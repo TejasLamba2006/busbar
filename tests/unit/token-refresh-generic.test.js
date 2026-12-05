@@ -8,6 +8,14 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+// proxyFetch sends direct requests through undici's own fetch and replaces
+// globalThis.fetch when imported, so route undici.fetch to the stub this test installs.
+const fetchStub = vi.hoisted(() => ({ current: null }));
+vi.mock("undici", async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetch: (...args) => fetchStub.current(...args),
+}));
+
 const originalFetch = global.fetch;
 
 function mockFetchOnce(payload, { ok = true, status = 200 } = {}) {
@@ -17,13 +25,13 @@ function mockFetchOnce(payload, { ok = true, status = 200 } = {}) {
     json: () => Promise.resolve(payload),
     text: () => Promise.resolve(JSON.stringify(payload)),
   });
-  global.fetch = fn;
+  global.fetch = fetchStub.current = fn;
   return fn;
 }
 
 describe("refreshAccessToken — config-driven profiles", () => {
-  beforeEach(() => { vi.clearAllMocks(); vi.resetModules(); global.fetch = originalFetch; });
-  afterEach(() => { global.fetch = originalFetch; });
+  beforeEach(() => { vi.clearAllMocks(); vi.resetModules(); global.fetch = fetchStub.current = originalFetch; });
+  afterEach(() => { global.fetch = fetchStub.current = originalFetch; });
 
   it("iflow: Basic Auth header from clientId:clientSecret, form body keeps client_secret", async () => {
     const fm = mockFetchOnce({ access_token: "if-acc", refresh_token: "if-rot", expires_in: 3600 });
@@ -103,8 +111,8 @@ describe("refreshAccessToken — config-driven profiles", () => {
   });
 });
 describe("Cline refresh", () => {
-  beforeEach(() => { vi.clearAllMocks(); vi.resetModules(); global.fetch = originalFetch; });
-  afterEach(() => { global.fetch = originalFetch; });
+  beforeEach(() => { vi.clearAllMocks(); vi.resetModules(); global.fetch = fetchStub.current = originalFetch; });
+  afterEach(() => { global.fetch = fetchStub.current = originalFetch; });
 
   it("uses the extension JSON refresh contract", async () => {
     const expiresAt = new Date(Date.now() + 3600 * 1000).toISOString();

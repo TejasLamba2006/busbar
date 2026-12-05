@@ -141,7 +141,9 @@
     "qc": "qwencloud",
     "qctp": "qwencloud",
     "qwencloud": "qwencloud",
-    "qwen-cloud": "qwencloud"
+    "qwen-cloud": "qwencloud",
+    "pc": "perch",
+    "perch": "perch"
   },
   "idToAlias": {
     "0w0": "0w0",
@@ -348,6 +350,7 @@
     "openvecta": "openvecta",
     "opper": "opper",
     "orcarouter": "orcarouter",
+    "perch": "perch",
     "perplexity": "perplexity",
     "perplexity-agent": "perplexity-agent",
     "perplexity-web": "perplexity-web",
@@ -681,6 +684,7 @@
     "openvecta",
     "opper",
     "orcarouter",
+    "perch",
     "perplexity",
     "perplexity-agent",
     "perplexity-web",

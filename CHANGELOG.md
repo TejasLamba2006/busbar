@@ -1,3 +1,13 @@
+# 1.0.74 (2026-12-05)
+
+## Features
+- **Perch provider (`perch`, `pc/*`)**: route Perch plan models (Claude Opus/Sonnet/Haiku 5.5, Fable 5.2, Gemini 4, GPT-6.x, Kimi, GLM, Grok, DeepSeek, Qwen, plus `pc/auto` server routing, the free Starter `pc/hy4-flash-starter`, and `pc/promo-model` for whichever free promo Perch is running, e.g. Qwen4 Free). A spent promo returns a clear error instead of silently billing the paid plan. Supabase browser sign-in (Google/GitHub) with rotating refresh tokens, per-account turn tickets, and Perch's event stream converted to OpenAI SSE. Marked at-your-own-risk: Perch's terms forbid third-party clients.
+
+## Fixes
+- **Tests**: update stale mocks and the catalog version in 10 unit test files (dashboard guard, peer trust, Codex STT/image, embeddings, MiniMax, playground caps).
+- **Tests**: fetch stubs reach requests again after the undici-direct `proxyFetch` change (token refresh, Codex/Kiro refresh, xAI OAuth, Qoder replay, proxy log); these suites no longer make real network calls.
+- **Tests**: golden URL/header snapshots and the provider baseline regenerated on Linux; per-request ids, timezone, app and Node versions are masked so snapshots stay stable across releases.
+
 # 1.0.73 (2026-11-29)
 
 ## Features

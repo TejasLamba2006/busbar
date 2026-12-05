@@ -1,8 +1,16 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+
+// proxyFetch sends direct requests through undici's own fetch and replaces
+// globalThis.fetch when imported, so route undici.fetch to the stub this test installs.
+const fetchStub = vi.hoisted(() => ({ current: null }));
+vi.mock("undici", async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetch: (...args) => fetchStub.current(...args),
+}));
 import { recordProxyLog, getProxyLogs, clearProxyLogs, maskProxyUrl } from "../../src/lib/proxyLogBuffer.js";
 
 const fetchMock = vi.fn();
-globalThis.fetch = fetchMock;
+globalThis.fetch = fetchStub.current = fetchMock;
 const { proxyAwareFetch } = await import("../../open-sse/utils/proxyFetch.js");
 
 beforeEach(() => { clearProxyLogs(); fetchMock.mockReset(); });

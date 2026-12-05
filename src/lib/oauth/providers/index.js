@@ -10,6 +10,7 @@ import xai from "./xai.js";
 import grokCli from "./grok-cli.js";
 import freepi from "./freepi.js";
 import freebuff from "./freebuff.js";
+import perch from "./perch.js";
 import muse from "./muse.js";
 import geminiCli from "./gemini-cli.js";
 import antigravity from "./antigravity.js";
@@ -43,6 +44,7 @@ const PROVIDERS = {
   "grok-cli": grokCli,
   freepi,
   freebuff,
+  perch,
   muse,
   "gemini-cli": geminiCli,
   antigravity,

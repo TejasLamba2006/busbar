@@ -852,3 +852,39 @@ export async function refreshNousToken(refreshToken, log) {
     }
   }, log);
 }
+
+// ── Perch (Supabase GoTrue) ──────────────────────────────────────────────────
+// Supabase rotates the refresh token on every refresh and revokes the old one, so
+// dedup by token value and surface invalid_grant (re-login) instead of retrying.
+export async function refreshPerchToken(refreshToken, credentials, log) {
+  const psd = credentials?.providerSpecificData || {};
+  if (!refreshToken || !psd.supabaseUrl || !psd.anonKey) return null;
+  return dedupRefresh("perch", refreshToken, async () => {
+    try {
+      const response = await fetch(`${psd.supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json", apikey: psd.anonKey },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+        signal: AbortSignal.timeout(30000),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.access_token) {
+        const code = data?.error_code || data?.error || `HTTP ${response.status}`;
+        if (response.status === 400 && /refresh_token|invalid_grant/i.test(String(code))) {
+          log?.warn?.("TOKEN_REFRESH", "Perch refresh token spent/revoked — sign in again");
+          return { error: "invalid_grant" };
+        }
+        log?.error?.("TOKEN_REFRESH", "Perch token refresh failed", { status: response.status, error: code });
+        return null;
+      }
+      return {
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token || refreshToken,
+        expiresIn: data.expires_in,
+      };
+    } catch (error) {
+      log?.error?.("TOKEN_REFRESH", `Error refreshing Perch token: ${error.message}`);
+      return null;
+    }
+  }, log);
+}

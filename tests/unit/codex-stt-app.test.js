@@ -3,12 +3,12 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(), refresh: vi.fn(), core: vi.fn(), clear: vi.fn(), mark: vi.fn(), access: vi.fn(), proxy: vi.fn(),
 }));
 vi.mock("@/sse/services/auth.js", () => ({ extractApiKey: () => null, isValidApiKey: vi.fn(), getProviderCredentials: mocks.get, clearAccountError: mocks.clear, markAccountUnavailable: mocks.mark }));
-vi.mock("@/lib/localDb", () => ({ getSettings: async () => ({}), getCustomModels: async () => [] }));
+vi.mock("@/lib/localDb", () => ({ getSettings: async () => ({}), getCustomModels: async () => [], getProviderNodes: async () => [] }));
 vi.mock("@/sse/services/model.js", () => ({ getModelInfo: async () => ({ provider: "codex", model: "transcribe" }) }));
 vi.mock("@/sse/services/keyAccess.js", () => ({ getKeyAccessContext: async () => ({}), enforceKeyAccessResolved: mocks.access }));
 vi.mock("@/sse/services/tokenRefresh.js", () => ({ checkAndRefreshToken: mocks.refresh }));
 vi.mock("@/lib/network/connectionProxy.js", () => ({ resolveConnectionProxyConfig: mocks.proxy }));
-vi.mock("open-sse/handlers/sttCore.js", () => ({ handleSttCore: mocks.core }));
+vi.mock("open-sse/handlers/sttCore.js", () => ({ handleSttCore: mocks.core, customNodeSttConfig: () => null }));
 import { handleStt } from "@/sse/handlers/stt.js";
 const credentials = { authType: "oauth", accessToken: "initial", refreshToken: "refresh", connectionId: "one", providerSpecificData: { workspaceId: "test-account" } };
 function request() {

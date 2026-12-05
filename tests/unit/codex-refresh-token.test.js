@@ -9,17 +9,25 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+// proxyFetch sends direct requests through undici's own fetch and replaces
+// globalThis.fetch when imported, so route undici.fetch to the stub this test installs.
+const fetchStub = vi.hoisted(() => ({ current: null }));
+vi.mock("undici", async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetch: (...args) => fetchStub.current(...args),
+}));
+
 const originalFetch = global.fetch;
 
 describe("Codex Refresh Token", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.resetModules();
-    global.fetch = originalFetch;
+    global.fetch = fetchStub.current = originalFetch;
   });
 
   afterEach(() => {
-    global.fetch = originalFetch;
+    global.fetch = fetchStub.current = originalFetch;
   });
 
   function mockFetchWithJson(payload) {
@@ -27,7 +35,7 @@ describe("Codex Refresh Token", () => {
       ok: true,
       json: () => Promise.resolve(payload),
     });
-    global.fetch = fetchMock;
+    global.fetch = fetchStub.current = fetchMock;
     return fetchMock;
   }
 

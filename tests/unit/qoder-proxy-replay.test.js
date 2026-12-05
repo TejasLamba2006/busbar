@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// proxyFetch sends direct requests through undici's own fetch and replaces
+// globalThis.fetch when imported, so route undici.fetch to the stub this test installs.
+const fetchStub = vi.hoisted(() => ({ current: null }));
+vi.mock("undici", async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetch: (...args) => fetchStub.current(...args),
+}));
+
 vi.mock("../../open-sse/services/qoderModels.js", () => ({
   getQoderModelConfig: vi.fn(async () => ({ key: "auto", max_output_tokens: 32 })),
   resolveQoderModels: vi.fn(),
@@ -30,7 +38,7 @@ async function loadExecutor(fetchMock, useProxy = true) {
   }
   if (useProxy) vi.stubEnv("HTTPS_PROXY", "http://proxy.test:3128");
   // Exercise the real proxyAwareFetch: it captures fetch when imported.
-  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("fetch", fetchStub.current = fetchMock);
   const { QoderExecutor } = await import("../../open-sse/executors/qoder.js");
   return new QoderExecutor();
 }
@@ -81,7 +89,8 @@ describe("Qoder signed inference transport", () => {
     expect(result.response.ok).toBe(true);
     await result.response.text();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(!!fetchMock.mock.calls[0][1].dispatcher).toBe(useProxy);
+    // Direct calls also carry a dispatcher (shared keep-alive Agent); only proxied ones use ProxyAgent.
+    expect(fetchMock.mock.calls[0][1].dispatcher?.constructor?.name === "ProxyAgent").toBe(useProxy);
   });
 
   it("preserves caller cancellation without replaying the request", async () => {

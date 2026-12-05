@@ -17,6 +17,7 @@ vi.mock("../../src/sse/services/auth.js", () => ({
 
 vi.mock("@/lib/localDb", () => ({
   getSettings: async () => ({ requireApiKey: false }),
+  getProviderNodes: async () => [],
 }));
 
 vi.mock("../../src/sse/services/model.js", () => ({
@@ -53,6 +54,7 @@ vi.mock("../../src/sse/utils/logger.js", () => ({
 
 vi.mock("@/lib/usageDb.js", () => ({
   saveRequestUsage: vi.fn(),
+  saveRequestDetail: vi.fn(async () => {}),
 }));
 
 import { handleImageGeneration } from "../../src/sse/handlers/imageGeneration.js";

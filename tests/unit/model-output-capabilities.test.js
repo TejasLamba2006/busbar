@@ -7,7 +7,7 @@ const OUTPUT_KEYS = ["imageOutput", "audioOutput", "videoOutput"];
 
 describe("declared model output capabilities", () => {
   it("bumps the catalog schema so existing snapshots rebuild", () => {
-    expect(CATALOG_VERSION).toBe(4);
+    expect(CATALOG_VERSION).toBe(5);
   });
 
   it("has safe false defaults and UI metadata for every output", () => {

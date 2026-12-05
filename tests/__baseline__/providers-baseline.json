@@ -1351,7 +1351,7 @@
       "X-Stainless-Runtime": "node",
       "X-Stainless-Lang": "js",
       "X-Stainless-Arch": "x64",
-      "X-Stainless-Os": "MacOS",
+      "X-Stainless-Os": "Linux",
       "X-Stainless-Timeout": "600"
     },
     "transports": [
@@ -1371,7 +1371,7 @@
           "X-Stainless-Runtime": "node",
           "X-Stainless-Lang": "js",
           "X-Stainless-Arch": "x64",
-          "X-Stainless-Os": "MacOS",
+          "X-Stainless-Os": "Linux",
           "X-Stainless-Timeout": "600"
         },
         "auth": {
@@ -1396,7 +1396,7 @@
           "X-Stainless-Runtime": "node",
           "X-Stainless-Lang": "js",
           "X-Stainless-Arch": "x64",
-          "X-Stainless-Os": "MacOS",
+          "X-Stainless-Os": "Linux",
           "X-Stainless-Timeout": "600"
         },
         "auth": {
@@ -1422,7 +1422,7 @@
           "X-Stainless-Runtime": "node",
           "X-Stainless-Lang": "js",
           "X-Stainless-Arch": "x64",
-          "X-Stainless-Os": "MacOS",
+          "X-Stainless-Os": "Linux",
           "X-Stainless-Timeout": "600"
         },
         "auth": {
@@ -2382,5 +2382,9 @@
         }
       }
     ]
+  },
+  "perch": {
+    "baseUrl": "https://app.perchai.app/api/perch-terminal/model-call",
+    "format": "openai"
   }
 }

@@ -18,6 +18,7 @@ import { GrokWebExecutor } from "./grok-web.js";
 import { GrokCliExecutor } from "./grok-cli.js";
 import { FreepiExecutor } from "./freepi.js";
 import { FreebuffExecutor } from "./freebuff.js";
+import { PerchExecutor } from "./perch.js";
 import { PerplexityWebExecutor } from "./perplexity-web.js";
 import { DeepSeekWebExecutor } from "./deepseek-web.js";
 import { GeminiWebExecutor } from "./gemini-web.js";
@@ -64,6 +65,7 @@ const executors = {
   freepi: new FreepiExecutor(),
   fp: new FreepiExecutor(), // Alias
   freebuff: new FreebuffExecutor(),
+  perch: new PerchExecutor(),
   fb: new FreebuffExecutor(), // Alias
   "grok-cli": new GrokCliExecutor(),
   gcli: new GrokCliExecutor(), // Alias
@@ -135,6 +137,7 @@ export { GrokWebExecutor } from "./grok-web.js";
 export { GrokCliExecutor } from "./grok-cli.js";
 export { FreepiExecutor } from "./freepi.js";
 export { FreebuffExecutor } from "./freebuff.js";
+export { PerchExecutor } from "./perch.js";
 export { PerplexityWebExecutor } from "./perplexity-web.js";
 export { DeepSeekWebExecutor } from "./deepseek-web.js";
 export { GeminiWebExecutor } from "./gemini-web.js";

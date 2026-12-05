@@ -30,6 +30,7 @@ vi.mock("@/shared/constants/config", () => ({
 
 vi.mock("@/shared/constants/providers", () => ({
   getProviderAlias: (provider) => provider,
+  ALIAS_TO_ID: {},
 }));
 
 vi.mock("open-sse/providers/capabilities.js", () => ({

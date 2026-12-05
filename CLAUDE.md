@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-9Router (`9router-app`) — a local AI routing gateway + Next.js dashboard. It exposes one OpenAI-compatible endpoint (`/v1/*`) and routes traffic across 40+ upstream providers with format translation, model-combo fallback, multi-account fallback, OAuth/API-key credential management, token refresh, quota/usage tracking, and optional cloud sync.
+Busbar (`busbar-app`) — a fork of [9Router](https://github.com/decolua/9router): a local AI routing gateway + Next.js dashboard. It exposes one OpenAI/Anthropic/Gemini-compatible endpoint (`/v1/*`) and routes traffic across ~290 upstream providers with format translation, model-combo fallback, multi-account fallback, OAuth/API-key credential management, token refresh, quota/usage tracking, and optional cloud sync.
 
 Two published artifacts live in this one repo:
-- The **dashboard + gateway** (root `package.json`, `9router-app`) — the Next.js server that does the actual routing.
-- The **CLI launcher** (`cli/`, published to npm as `9router`) — a separate package that installs/starts the server and manages the tray. It has its own `package.json`, version, and build.
+- The **dashboard + gateway** (root `package.json`, `busbar-app`) — the Next.js server that does the actual routing.
+- The **CLI launcher** (`cli/`, published to npm as `busbar-ai`; bins `busbar`/`busbar-ai`, `9router` kept as alias) — a separate package that installs/starts the server and manages the tray. It has its own `package.json`, version, and build.
 
-The code lives in `src/` (Next.js app + dashboard/compat APIs), `open-sse/` (the provider-agnostic routing/translation engine), `cli/` (the launcher package), and `tests/`.
+The code lives in `src/` (Next.js app + dashboard/compat APIs), `open-sse/` (the provider-agnostic routing/translation engine), `cli/` (the launcher package), and `tests/`. `gitbook/` is a separate Next.js docs site (own `package.json`); `skills/` holds upstream 9Router agent-skill markdown.
 
 ## Commands
 
@@ -18,7 +18,7 @@ Dashboard/gateway (run from repo root):
 ```bash
 cp .env.example .env
 npm install
-PORT=20128 NEXT_PUBLIC_BASE_URL=http://localhost:20128 npm run dev   # dev (webpack, port 20127 by default via next dev)
+PORT=20128 NEXT_PUBLIC_BASE_URL=http://localhost:20128 npm run dev   # dev; script pins --port 20127, pass `-- --port 20128` to override
 npm run build && PORT=20128 HOSTNAME=0.0.0.0 npm run start           # production
 ```
 - Bun variants: `npm run dev:bun` / `build:bun` / `start:bun`.
@@ -38,15 +38,17 @@ cd tests && npm install                 # then tests' own deps (vitest) → test
 npx vitest run                          # all tests; auto-discovers tests/vitest.config.js
 npx vitest run unit/capabilities.test.js   # single file (path relative to tests/)
 ```
-> The committed `tests/package.json` `test` script hardcodes Unix paths (`NODE_PATH=/tmp/node_modules …`) — a shared-install workaround from upstream. On Windows (or anywhere), ignore it and use the `npx vitest` form above; `vitest.config.js` resolves the `open-sse`/`@/` aliases from the repo root regardless of where vitest lives.
+> `vitest.config.js` resolves the `open-sse`/`@/` aliases from the repo root regardless of where vitest lives.
 >
-> **The suite is NOT expected to be all-green on a plain checkout.** ~938 pass, ~64 fail. Judge regressions with `tests/__baseline__/verify-no-regression.mjs`, not a raw run. Expected red:
-> - 26 catalogued in `tests/__baseline__/known-fails.txt` (rtk, oauth-cursor-auto-import, translator-request-normalization, …).
+> **The suite is NOT expected to be all-green on a plain checkout.** As of 2026-12-05: 6478 tests, ~6340 pass, ~37 fail, 101 skipped (Linux, Node 26, `better-sqlite3` install script blocked by npm, so its bindings tests fail). A few DB-backed tests flake with `database is locked` under full parallel runs; rerun the file alone before calling it a regression. Judge regressions with `tests/__baseline__/verify-no-regression.mjs`, not a raw run: `npx vitest run --reporter=json --outputFile=/tmp/r.json` then `node __baseline__/verify-no-regression.mjs /tmp/r.json`. Caveat: it keys tests by `name.split("/app/")[1]`, i.e. it assumes the repo is mounted at `/app` (Docker); on any other path every failure reads as a regression. Expected red:
+> - 20 catalogued in `tests/__baseline__/known-fails.txt` (rtk, oauth-cursor-auto-import, translator-request-normalization, …).
 > - `unit/embeddings.cloud.test.js` imports `cloud/src/handlers/embeddings.js` — the `cloud/` worker dir is **not in this repo**, so it always fails here.
-> - `unit/xai-oauth-service.test.js` times out (5s) when the xAI endpoint-discovery fetch isn't reachable/mocked.
-> - `real/*.real.test.js` make live provider calls — need credentials, skip otherwise.
-- `*.real.test.js` under `tests/translator/real/` make live provider calls — skip unless credentials are set.
-- Regression baselines: `tests/__baseline__/verify-*.mjs` compare against committed snapshots (providers, aliases, OAuth URLs). Run these after touching provider registry / alias logic.
+> - `unit/mimo-free.live.test.js` makes a live call to MiMo and fails offline or when the endpoint changes.
+> - `translator/real/*.real.test.js` make live provider calls — need credentials, skip otherwise.
+- `tests/translator/AGENTS.md` documents the translator test layout (matrix, golden snapshots, `registerAll.js` side-effect imports).
+- Regression baselines: `tests/__baseline__/verify-*.mjs` compare against committed snapshots (providers, aliases, OAuth URLs). Run these after touching provider registry / alias logic. Adding a provider legitimately changes `providers-baseline.json` and `alias-baseline.json`; refresh with `node tests/__baseline__/snapshot-providers.mjs` and `node tests/__baseline__/verify-alias.mjs --snapshot` (add new alias tokens to `ALIAS_TOKENS` first).
+- **Baselines and golden snapshots are generated on Linux x64.** Claude-cloaked providers (e.g. agentrouter) emit `X-Stainless-Os`/`X-Stainless-Arch` from the host, so `verify-providers` and `translator/golden-url-header` diff on macOS/Windows/arm64. That's expected — don't re-snapshot from another OS.
+- **Stubbing `fetch` in tests:** `open-sse/utils/proxyFetch.js` replaces `globalThis.fetch` on import and sends direct requests through `undici`'s own `fetch`, so `global.fetch = vi.fn()` alone never intercepts. Mock `undici`'s `fetch` to call your stub (see the `fetchStub` block in `tests/unit/token-refresh-generic.test.js`), or `vi.mock` `proxyFetch.js` directly. Direct requests also always carry a shared keep-alive `dispatcher`, so tell proxy vs direct apart by `dispatcher instanceof ProxyAgent`, not by whether a dispatcher is present.
 
 ## Architecture
 
@@ -70,14 +72,15 @@ Two authoritative docs already exist — read them before working in these areas
 - Never hardcode role/block/model strings — use `open-sse/translator/schema/` and `open-sse/config/` constants. Config-driven and DRY is enforced by convention here.
 
 ### Provider registry (`open-sse/providers/registry/*`)
-- One file per provider. `providers/registry/index.js` is an **auto-generated** static import list — regenerate it with `scripts/migrate-registry.mjs` / `injectDisplayToRegistry.mjs`, don't hand-edit.
-- Add a provider: copy `providers/REGISTRY_TEMPLATE.js`, add models to `config/providerModels.js`. Only add an executor for non-OpenAI-compatible upstreams.
+- One file per provider. `providers/registry/index.js` is a static import list: when adding a provider, append `import pN from "./<id>.js";` and `pN,` at the end (next free N). **Don't run `scripts/migrate-registry.mjs` / `injectDisplayToRegistry.mjs` for this** — they rewrite every registry file's schema/display block, not the index.
+- Add a provider: copy `providers/REGISTRY_TEMPLATE.js`, put its models in the registry file's `models[]` (`config/providerModels.js` derives `PROVIDER_MODELS` from the registry). A model's wire id can differ from its public id via `upstreamModelId` (read by `getModelUpstreamId`). Only add an executor for non-OpenAI-compatible upstreams; OAuth flows live in `src/lib/oauth/providers/<id>.js` (+ `index.js`), refresh handlers in `open-sse/services/tokenRefresh/providers.js` + the `REFRESH_HANDLERS` map in `open-sse/services/tokenRefresh.js`.
+- Many files are CRLF (e.g. `open-sse/executors/index.js`, `open-sse/config/providerModels.js`). Edit with tools that preserve line endings; a script that rewrites them turns a 3-line diff into a whole-file diff.
 
 ### Persistence — IMPORTANT (ARCHITECTURE.md is stale here)
 State is **no longer `db.json`**. It's a SQLite layer under `src/lib/db/` with an adapter fallback chain (`driver.js`): `bun:sqlite` → `better-sqlite3` (optional native dep) → `node:sqlite` (Node ≥22.5) → `sql.js` (pure-JS fallback, always works). `better-sqlite3` is deliberately in `optionalDependencies` so install never fails without build tools.
 - `src/lib/localDb.js` is a **backward-compat shim** re-exporting `src/lib/db/index.js`. New code should import from `@/lib/db/index.js`; per-entity logic lives in `src/lib/db/repos/*`. Schema/migrations in `src/lib/db/migrations/`.
-- DB file location resolves via `src/lib/db/paths.js` (`DATA_DIR`, else `~/.9router/`).
-- Usage/logs (`src/lib/usageDb.js`, `usage.json` + `log.txt`) still live under `~/.9router` and do **not** follow `DATA_DIR`.
+- DB file is `<DATA_DIR>/db/data.sqlite` (`src/lib/db/paths.js`). `DATA_DIR` resolves in `src/lib/dataDir.js`: env `DATA_DIR`, else `~/.busbar` (`%APPDATA%\busbar` on Windows). A legacy `~/.9router` dir is copied over once on first start.
+- `src/lib/usageDb.js` is also a shim — usage, request logs and request details live in the same SQLite DB; legacy `usage.json`/`db.json` are migration inputs only (`LEGACY_FILES` in `paths.js`).
 
 ### RTK token saver (`open-sse/rtk/`)
 Pre-translate hooks that compress `tool_result` content in-place to cut tokens. **Fail-open**: any error returns null and leaves the body untouched — never throw out of them. Skips `is_error`/`status:"error"` results to preserve traces.

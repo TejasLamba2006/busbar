@@ -1,10 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// proxyFetch sends direct requests through undici's own fetch and replaces
+// globalThis.fetch when imported, so route undici.fetch to the stub this test installs.
+const fetchStub = vi.hoisted(() => ({ current: null }));
+vi.mock("undici", async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetch: (...args) => fetchStub.current(...args),
+}));
+
 describe("xai/oauth service", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.restoreAllMocks();
-    vi.stubGlobal("fetch", vi.fn());
+    vi.stubGlobal("fetch", fetchStub.current = vi.fn());
   });
 
   it("validates discovered endpoints are https x.ai URLs", async () => {

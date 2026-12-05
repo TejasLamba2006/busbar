@@ -71,6 +71,7 @@ vi.mock("../../open-sse/utils/streamHandler.js", () => ({
 
 vi.mock("../../open-sse/services/tokenRefresh.js", () => ({
   refreshWithRetry: vi.fn(),
+  TOKEN_EXPIRY_BUFFER_MS: 5 * 60 * 1000,
 }));
 
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({

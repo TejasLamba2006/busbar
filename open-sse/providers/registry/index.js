@@ -310,6 +310,7 @@ import p314 from "./sensenova-intl.js";
 import p315 from "./opendesign-go.js";
 import p316 from "./deeprelay.js";
 import p317 from "./qwencloud.js";
+import p318 from "./perch.js";
 export default [
   p0,
   p1,
@@ -621,4 +622,5 @@ export default [
   p315,
   p316,
   p317,
+  p318,
 ];
