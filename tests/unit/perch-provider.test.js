@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import { PROVIDERS, PROVIDER_OAUTH } from "open-sse/providers/index.js";
 import { getModelUpstreamId, getProviderModels } from "open-sse/config/providerModels.js";
 import { getExecutor } from "open-sse/executors/index.js";
@@ -17,6 +18,36 @@ const readChunks = async (stream) => {
 };
 
 describe("perch provider", () => {
+  it("OAuth modal sends Perch to a 127.0.0.1 loopback redirect (only kind Perch's Supabase allows)", () => {
+    const src = readFileSync(new URL("../../src/shared/components/OAuthModal.js", import.meta.url), "utf8");
+    expect(src).toMatch(/provider === "perch"\)\s*\{[\s\S]{0,500}redirectUri = "http:\/\/127\.0\.0\.1:\d+\/callback"/);
+  });
+
+  it("exchanges the PKCE code via Perch's /data-edge proxy, not the Supabase project", async () => {
+    const calls = [];
+    const fetchMock = vi.fn(async (url, init) => {
+      calls.push([String(url), init]);
+      if (String(url).endsWith("/cli-auth/config")) {
+        return Response.json({ ok: true, appUrl: "https://app.perchai.app", supabaseUrl: "https://proj.supabase.co", supabaseAnonKey: "sb_publishable_test", providers: ["google"] });
+      }
+      return Response.json({ access_token: "AT", refresh_token: "RT", expires_in: 3600, user: { id: "u1", email: "a@b.c" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { default: perch } = await import("../../src/lib/oauth/providers/perch.js");
+      const config = await perch.prepareConfig(perch.config);
+      expect(perch.buildAuthUrl(config, "http://127.0.0.1:53123/callback", "s", "CH")).toMatch(/^https:\/\/proj\.supabase\.co\/auth\/v1\/authorize\?/);
+      const tokens = await perch.exchangeToken(config, "http://127.0.0.1:53123/callback?code=abcdefabcdefabcdefabcdef", null, "VER");
+      const [url, init] = calls.at(-1);
+      expect(url).toBe("https://app.perchai.app/data-edge/auth/v1/token?grant_type=pkce");
+      expect(init.headers.apikey).toBe("sb_publishable_test");
+      expect(JSON.parse(init.body)).toEqual({ auth_code: "abcdefabcdefabcdefabcdef", code_verifier: "VER" });
+      expect(perch.mapTokens(tokens).providerSpecificData.supabaseUrl).toBe("https://app.perchai.app/data-edge");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("is registered with oauth config, models and executor", () => {
     expect(PROVIDERS.perch).toBeTruthy();
     expect(PROVIDER_OAUTH.perch.configUrl).toMatch(/cli-auth\/config$/);

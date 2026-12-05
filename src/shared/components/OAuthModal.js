@@ -368,6 +368,11 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         redirectUri = "http://localhost:1455/auth/callback";
       } else if (provider === "xai") {
         redirectUri = "http://127.0.0.1:56121/callback";
+      } else if (provider === "perch") {
+        // Perch's Supabase only allows 127.0.0.1 loopback redirects (what perchai-cli uses); anything
+        // else (incl. localhost:443) is bounced to chat.perchai.app and the code is lost. Nothing listens
+        // on this port, so the user copies the failed page's URL (it carries ?code=) into the paste box.
+        redirectUri = "http://127.0.0.1:53123/callback";
       } else {
         redirectUri = `http://localhost:${appPort}/callback`;
       }

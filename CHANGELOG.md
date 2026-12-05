@@ -1,3 +1,9 @@
+# 1.0.75 (2026-12-05)
+
+## Fixes
+- **Perch sign-in**: the browser login now returns to a `127.0.0.1` loopback callback (the only redirect Perch's Supabase allows; `localhost:443` was bounced to chat.perchai.app). Copy the failed page's URL (it carries `?code=`) into the paste box.
+- **Perch token exchange/refresh**: go through Perch's `/data-edge` GoTrue proxy. The Supabase project rejects the published key directly (401 "Unregistered API key"), so every sign-in failed at the exchange step.
+
 # 1.0.74 (2026-12-05)
 
 ## Features

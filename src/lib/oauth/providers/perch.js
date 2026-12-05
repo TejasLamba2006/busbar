@@ -12,8 +12,11 @@ export async function loadPerchAuthConfig(configUrl = CONFIG.configUrl) {
   const anonKey = c?.supabaseAnonKey?.trim();
   if (!supabaseUrl || !anonKey) throw new Error(`Perch auth config unavailable (HTTP ${res.status})`);
   const providers = new Set(c.providers || []);
+  const appUrl = (c.appUrl || CONFIG.appUrl || "https://app.perchai.app").trim().replace(/\/+$/, "");
   return {
-    supabaseUrl,
+    // Token/refresh calls go through Perch's own GoTrue proxy (`/data-edge`, the CLI's "edge" mode).
+    // Calling the Supabase project directly with this publishable key answers 401 "Unregistered API key".
+    supabaseUrl: `${appUrl}/data-edge`,
     anonKey,
     authUrl: c.authUrl?.trim().replace(/\/+$/, "") || supabaseUrl,
     provider: providers.has("google") ? "google" : providers.has("github") ? "github" : "google",
