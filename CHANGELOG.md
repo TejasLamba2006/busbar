@@ -1,3 +1,8 @@
+# 1.0.76 (2026-12-06)
+
+## Fixes
+- **Perch sign-in**: set `signup_source: "cli"` on the Supabase user after token exchange (the same call the real Perch CLI makes). Without this Perch's server blocks hosted models with "Direct API access is not included" (`perch_surface_required`).
+
 # 1.0.75 (2026-12-05)
 
 ## Fixes

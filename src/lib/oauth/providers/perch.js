@@ -62,6 +62,18 @@ const perch = {
     if (!res.ok || !data.access_token) {
       throw new Error(`Perch token exchange failed: ${data.error_description || data.msg || data.error || `HTTP ${res.status}`}`);
     }
+    // Perch's server checks signup_source === "cli" in the user metadata to allow
+    // hosted-model access. Without this the account gets "Direct API access is not
+    // included" (perch_surface_required). The real CLI does the same call right after
+    // exchangeCodeForSession. Best-effort: a failure here doesn't block login.
+    const src = data.user?.user_metadata?.signup_source;
+    if (!src || src === "unknown") {
+      await fetch(`${config.supabaseUrl}/auth/v1/user`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.access_token}`, apikey: config.anonKey },
+        body: JSON.stringify({ data: { signup_source: "cli" } }),
+      }).catch(() => {});
+    }
     return { ...data, supabase_url: config.supabaseUrl, anon_key: config.anonKey };
   },
   mapTokens: (tokens) => ({
