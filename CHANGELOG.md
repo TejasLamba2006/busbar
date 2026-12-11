@@ -1,3 +1,8 @@
+# 1.0.77 (2026-12-12)
+
+## Fixes
+- **Claude passthrough detection**: a client is treated as Claude Code only when its User-Agent says `claude-cli` or `claude-code`. Before, `x-app: cli` alone was enough, so other Anthropic SDK agents (oh-my-pi, pi, custom harnesses) that send that header were passed through natively. That path skips the Claude Code cloaking the translator adds, and Anthropic answered every such request with 429 `rate_limit_error` while utilization was near zero. These clients now go through the normal translated path, like requests without the header.
+
 # 1.0.76 (2026-12-06)
 
 ## Fixes

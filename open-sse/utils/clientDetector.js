@@ -19,7 +19,6 @@ const NATIVE_PAIRS = {
  */
 export function detectClientTool(headers = {}, body = {}) {
   const ua = (headers["user-agent"] || "").toLowerCase();
-  const xApp = (headers["x-app"] || "").toLowerCase();
   const openaiIntent = (headers["openai-intent"] || "").toLowerCase();
   const initiator = (headers["x-initiator"] || headers["X-Initiator"] || "").toLowerCase();
   const originator = (headers["originator"] || "").toLowerCase();
@@ -32,8 +31,11 @@ export function detectClientTool(headers = {}, body = {}) {
     return "github-copilot";
   }
 
-  // Claude Code / Claude CLI
-  if (ua.includes("claude-cli") || ua.includes("claude-code") || xApp === "cli") return "claude";
+  // Claude Code / Claude CLI. Match the UA only: other Anthropic SDK clients
+  // (oh-my-pi, pi, custom agents) also send `x-app: cli`, but they don't carry
+  // Claude Code's billing header, metadata or tool shape. Passing them through
+  // natively skips the cloaking the translator adds, and Anthropic answers 429.
+  if (ua.includes("claude-cli") || ua.includes("claude-code")) return "claude";
 
   // Gemini CLI
   if (ua.includes("gemini-cli")) return "gemini-cli";
