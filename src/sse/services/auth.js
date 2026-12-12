@@ -374,7 +374,7 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
   if (
     Number(status) === 499 ||
     ((Number(status) === 502 || Number(status) === 504) &&
-      /FUNCTION_INVOCATION_TIMEOUT|An error occurred with your deployment|DEPLOYMENT_|fetch connect timeout|stream_terminated|\bterminated\b|other side closed|socket hang up|ECONNRESET|UND_ERR_SOCKET/i.test(String(errorText || "")))
+      /FUNCTION_INVOCATION_TIMEOUT|An error occurred with your deployment|DEPLOYMENT_|fetch connect timeout|stream_terminated|\bterminated\b|other side closed|socket hang up|ECONNRESET|UND_ERR_SOCKET|zero usable content|returned an empty stream|dropped before first output/i.test(String(errorText || "")))
   ) {
     log.warn("AUTH", `Skipping account lock for ${connectionId.slice(0, 8)}: transient transport/stream drop (${status})`);
     return { shouldFallback: true, cooldownMs: 0 };
