@@ -1,3 +1,15 @@
+# 1.0.78 (2026-12-13)
+
+## Fixes
+- **Empty-turn 502 no longer locks the account**: an upstream stream that closes with zero usable content is a per-request failure, so it no longer puts the whole account/model into the 30s transient cooldown. Before, one empty turn made every other session on that account fail with `503 ... retry-after`.
+- **Gemini/Vertex tool schemas**: a tool parameter named `items`, `required` or `properties` is no longer dropped from `properties` while still listed in `required` (Gemini answered `400 required fields ['items'] are not defined`). Ported from 9router `befb210`.
+- **429 lock release**: a 429-limited Claude or Codex account is unlocked as soon as its live usage shows quota is back, instead of waiting out the cooldown.
+- **Stalled Responses JSON buffering**: an idle timeout (`RESPONSES_JSON_IDLE_TIMEOUT_MS`, default 120s) fails over instead of hanging.
+- **Codex**: startup and in-stream overloads surface as real errors (failover) instead of an empty 200; tool schemas drop `uniqueItems` and regex lookarounds Codex rejects.
+- **Proxy**: keep-alive sockets are capped and a request on a stale socket is replayed once; the TLS curve list defaults to `X25519:P-256:P-384`.
+- **Fallback rules**: quota wording the rules table missed (`rate_limit_exceeded`, tokens per minute, "exceeded your current quota") backs the account off.
+- **Zed**: PKCS#1 keys are no longer mistaken for tokens.
+
 # 1.0.77 (2026-12-12)
 
 ## Fixes

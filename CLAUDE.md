@@ -8,7 +8,7 @@ Busbar (`busbar-app`) — a fork of [9Router](https://github.com/decolua/9router
 
 Two published artifacts live in this one repo:
 - The **dashboard + gateway** (root `package.json`, `busbar-app`) — the Next.js server that does the actual routing.
-- The **CLI launcher** (`cli/`, published to npm as `busbar-ai`; bins `busbar`/`busbar-ai`, `9router` kept as alias) — a separate package that installs/starts the server and manages the tray. It has its own `package.json`, version, and build.
+- The **CLI launcher** (`cli/`, published to npm as `busbar-ai`; bins `busbar`/`busbar-ai`) — a separate package that installs/starts the server and manages the tray. It has its own `package.json` and build (`cli/scripts/build-cli.js`). Its SQLite deps (`sql.js`, `better-sqlite3`) and `systray2` are not bundled: `cli/hooks/postinstall.js` installs them into `~/.9router/runtime/node_modules` (legacy path kept), and `cli.js` self-heals them at startup.
 
 The code lives in `src/` (Next.js app + dashboard/compat APIs), `open-sse/` (the provider-agnostic routing/translation engine), `cli/` (the launcher package), and `tests/`. `gitbook/` is a separate Next.js docs site (own `package.json`); `skills/` holds upstream 9Router agent-skill markdown.
 
@@ -92,4 +92,4 @@ Pre-translate hooks that compress `tool_result` content in-place to cut tokens. 
 - Security-sensitive env: `JWT_SECRET` (session cookie), `INITIAL_PASSWORD` (default `123456` — must override), `API_KEY_SECRET`, `MACHINE_ID_SALT`. Full env contract in `.env.example` and ARCHITECTURE.md's env matrix.
 - Binary/protobuf upstreams (kiro EventStream, cursor protobuf, commandcode NDJSON) don't round-trip through OpenAI — they're handled inside their own executor, not the translator.
 - **Security-first on PRs**: Security is the top priority when reviewing or creating PRs. Audit authentication, credential/token storage & leaks, header manipulation (`X-Forwarded-For`), and SSRF risks before functional logic. Always include explicit security warnings/notes when reporting PR reviews or changes to the user.
-- Versioning: root and `cli/` are versioned independently; changes are logged in `CHANGELOG.md`. Commit style is Conventional Commits (`fix(translator): …`, `feat(...)`).
+- Versioning: root and `cli/` are separate packages but bumped in lockstep (same version every release); changes are logged in `CHANGELOG.md`. Commit style is Conventional Commits (`fix(translator): …`, `feat(...)`).
