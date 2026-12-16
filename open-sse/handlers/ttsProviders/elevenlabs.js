@@ -50,6 +50,10 @@ const OUTPUT_FORMATS = {
   pcm: { param: "pcm_24000", format: "pcm" },
 };
 
+// ElevenLabs-native output_format (codec_samplerate[_bitrate], e.g. pcm_16000,
+// mp3_44100_128, ulaw_8000). When a client sends one it goes upstream as-is.
+const NATIVE_OUTPUT_FORMAT = /^(mp3|pcm|wav|opus|ulaw|alaw)_\d+(_\d+)?$/;
+
 // ElevenLabs-native request fields a client may pass through on /v1/audio/speech.
 // Anything omitted keeps the voice's own stored settings (nothing is forced here).
 const PASSTHROUGH_FIELDS = [
@@ -75,7 +79,11 @@ export default {
     }
 
     // response_format "json" is the router's base64 envelope, not a codec → mp3.
-    const out = OUTPUT_FORMATS[responseFormat] || OUTPUT_FORMATS.mp3;
+    const native = typeof options?.output_format === "string" && NATIVE_OUTPUT_FORMAT.test(options.output_format)
+      ? options.output_format : null;
+    const out = native
+      ? { param: native, format: native.split("_")[0] }
+      : OUTPUT_FORMATS[responseFormat] || OUTPUT_FORMATS.mp3;
 
     const body = { text, model_id: modelId };
     if (language) body.language_code = language;
@@ -83,7 +91,11 @@ export default {
       if (options?.[key] !== undefined) body[key] = options[key];
     }
 
-    const url = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=${out.param}`;
+    // Per-connection API root, e.g. a data-residency host (https://api.in.residency.elevenlabs.io):
+    // residency keys are rejected by the global host.
+    const root = String(credentials.providerSpecificData?.baseUrl || "https://api.elevenlabs.io")
+      .replace(/\/+$/, "").replace(/\/v1(\/text-to-speech)?$/, "");
+    const url = `${root}/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=${out.param}`;
     const res = await fetch(url, {
       method: "POST",
       headers: { "xi-api-key": credentials.apiKey, "Content-Type": "application/json" },

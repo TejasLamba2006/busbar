@@ -23,6 +23,14 @@ export default {
   },
   models: [
     { id: "sarvam-105b", name: "Sarvam 105B", contextLength: 131072 },
-    { id: "sarvam-30b", name: "Sarvam 30B", contextLength: 65536 }
-  ]
+    { id: "sarvam-30b", name: "Sarvam 30B", contextLength: 65536 },
+    { id: "saarika:v2.5", name: "Saarika v2.5", params: ["language"], kind: "stt" }
+  ],
+  serviceKinds: ["llm", "stt"],
+  sttConfig: {
+    baseUrl: "https://api.sarvam.ai/speech-to-text",
+    authType: "apikey",
+    authHeader: "api-subscription-key",
+    format: "sarvam-stt"
+  }
 };

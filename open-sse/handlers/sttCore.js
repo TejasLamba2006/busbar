@@ -27,6 +27,7 @@ function buildAuthHeaders(cfg, token) {
     case "token":      return { "Authorization": `Token ${token}` };
     case "x-api-key":  return { "x-api-key": token };
     case "xi-api-key": return { "xi-api-key": token };
+    case "api-subscription-key": return { "api-subscription-key": token };
     case "key":        return { "Authorization": `Key ${token}` };
     default:           return { "Authorization": `Bearer ${token}` };
   }
@@ -180,7 +181,9 @@ async function transcribeElevenLabs(cfg, file, model, token, formData) {
     fd.append("additional_formats", JSON.stringify([{ format: extraFormat }]));
   }
 
-  const res = await fetch(cfg.baseUrl, { method: "POST", headers: buildAuthHeaders(cfg, token), body: fd });
+  // A connection override may be the bare API root (shared with TTS, e.g. a residency host).
+  const url = /\/speech-to-text$/.test(cfg.baseUrl) ? cfg.baseUrl : `${cfg.baseUrl.replace(/\/v1$/, "")}/v1/speech-to-text`;
+  const res = await fetch(url, { method: "POST", headers: buildAuthHeaders(cfg, token), body: fd });
   if (!res.ok) return upstreamError(res);
 
   const data = await res.json();
@@ -202,6 +205,20 @@ async function transcribeElevenLabs(cfg, file, model, token, formData) {
   }
   if (fmt === "text") return textResponse(text);
   return jsonResponse({ text });
+}
+
+// Sarvam: multipart POST /speech-to-text (api-subscription-key). language is a BCP-47
+// code like hi-IN; blank is omitted so Sarvam auto-detects. Reply carries `transcript`.
+async function transcribeSarvam(cfg, file, model, token, formData) {
+  const fd = new FormData();
+  fd.append("file", file, file.name || "audio.wav");
+  fd.append("model", model);
+  const lang = formData.get("language");
+  if (typeof lang === "string" && lang.trim()) fd.append("language_code", lang.trim());
+  const res = await fetch(cfg.baseUrl, { method: "POST", headers: buildAuthHeaders(cfg, token), body: fd });
+  if (!res.ok) return upstreamError(res);
+  const data = await res.json();
+  return jsonResponse({ text: data.transcript || "", ...(data.language_code ? { language: data.language_code } : {}) });
 }
 
 // ElevenLabs returns `additional_formats[].content` as a plain string (srt/vtt) or
@@ -356,6 +373,7 @@ export async function handleSttCore({ provider, model, formData, credentials, st
       case "huggingface-asr": return await transcribeHuggingFace(cfg, file, model, token);
       case "gemini-stt":      return await transcribeGemini(cfg, file, model, token, formData);
       case "elevenlabs-stt":  return await transcribeElevenLabs(cfg, file, model, token, formData);
+      case "sarvam-stt":      return await transcribeSarvam(cfg, file, model, token, formData);
       default:                return await transcribeOpenAICompatible(cfg, file, model, token, formData);
     }
   } catch (err) {

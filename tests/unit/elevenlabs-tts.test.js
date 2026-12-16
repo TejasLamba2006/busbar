@@ -64,6 +64,25 @@ describe("ElevenLabs TTS", () => {
     expect(result.response.headers.get("Content-Type")).toBe(contentType);
   });
 
+  it("passes a native output_format through as-is and keeps it out of the body", async () => {
+    const { result, url, sent } = await synth({ responseFormat: "pcm", options: { output_format: "pcm_16000" } });
+    expect(url.searchParams.get("output_format")).toBe("pcm_16000");
+    expect(result.response.headers.get("Content-Type")).toBe("audio/pcm");
+    expect(sent.output_format).toBeUndefined();
+  });
+
+  it("ignores a non-native output_format and falls back to response_format", async () => {
+    const { url } = await synth({ responseFormat: "pcm", options: { output_format: "pcm&x=1" } });
+    expect(url.searchParams.get("output_format")).toBe("pcm_24000");
+  });
+
+  it("sends to the connection's API root (data-residency host) when set", async () => {
+    const { url } = await synth({
+      credentials: { apiKey: "k", providerSpecificData: { baseUrl: "https://api.in.residency.elevenlabs.io/v1/" } },
+    });
+    expect(url.origin + url.pathname).toBe("https://api.in.residency.elevenlabs.io/v1/text-to-speech/voice123");
+  });
+
   it("maps language to language_code", async () => {
     const { sent } = await synth({ language: "ja" });
     expect(sent.language_code).toBe("ja");

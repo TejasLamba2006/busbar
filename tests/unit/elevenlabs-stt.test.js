@@ -107,6 +107,15 @@ describe("ElevenLabs Scribe dispatch", () => {
     await expect(result.response.json()).resolves.toEqual({ text: "hello from scribe" });
   });
 
+  it("appends /v1/speech-to-text when the connection Base URL is a bare API root", async () => {
+    const calls = stubFetch();
+    await handleSttCore({
+      provider: "elevenlabs", model: "scribe_v1", formData: mkFormData(), sttConfig: STTCFG,
+      credentials: { ...CRED, providerSpecificData: { baseUrl: "https://api.in.residency.elevenlabs.io/" } },
+    });
+    expect(calls[0].url).toBe("https://api.in.residency.elevenlabs.io/v1/speech-to-text");
+  });
+
   it("registry model ids dispatch through sttConfig.format (no hardcoded model check)", async () => {
     const sttModels = (PROVIDER_MODELS.el || []).filter((m) => m.kind === "stt");
     expect(sttModels.length).toBeGreaterThan(0);

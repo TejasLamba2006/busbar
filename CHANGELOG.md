@@ -1,3 +1,10 @@
+# 1.0.79 (2026-12-16)
+
+## Features
+- **Sarvam speech-to-text (`sarvam/saarika:v2.5`)**: `/v1/audio/transcriptions` now routes to Sarvam's `speech-to-text` API with the same Sarvam API key the chat models use. `language` (e.g. `hi-IN`) goes up as `language_code`; leave it blank to let Sarvam detect the language. The reply is the usual `{ "text": ... }`.
+- **ElevenLabs data residency**: an ElevenLabs connection's Base URL (`providerSpecificData.baseUrl`) can be the API root of a residency host such as `https://api.in.residency.elevenlabs.io`; TTS and Scribe STT both use it. Residency keys are rejected by the global host.
+- **ElevenLabs `output_format`**: `/v1/audio/speech` passes an ElevenLabs output format (`pcm_16000`, `mp3_44100_128`, `ulaw_8000`, ...) straight through. Without it, `response_format` still picks the format as before (`pcm` is 24 kHz).
+
 # 1.0.78 (2026-12-13)
 
 ## Fixes
