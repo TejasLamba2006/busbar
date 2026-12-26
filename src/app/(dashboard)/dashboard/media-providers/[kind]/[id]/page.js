@@ -229,7 +229,7 @@ export default function MediaProviderDetailPage() {
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(payload),
             });
-            if (!response.ok) return;
+            if (!response.ok) return (await response.json().catch(() => ({}))).error || "Failed to update provider node";
             const { node } = await response.json();
             setCustomNode(node);
             setShowEditModal(false);

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { deleteProviderConnectionsByProvider, deleteProviderNode, getProviderConnections, getProviderNodeById, updateProviderConnection, updateProviderNode } from "@/models";
 import { getNodeServiceKinds, isValidNodeServiceKinds } from "@/shared/constants/providers";
+import { prefixConflictResponse } from "../prefixConflict.js";
 
 // PUT /api/provider-nodes/[id] - Update provider node
 export async function PUT(request, { params }) {
@@ -20,6 +21,12 @@ export async function PUT(request, { params }) {
 
     if (!prefix?.trim()) {
       return NextResponse.json({ error: "Prefix is required" }, { status: 400 });
+    }
+
+    // Keeping the stored prefix is never a conflict, or a node that already clashes could not be edited.
+    if (node.prefix?.trim().toLowerCase() !== prefix.trim().toLowerCase()) {
+      const conflict = await prefixConflictResponse(prefix, id);
+      if (conflict) return conflict;
     }
 
     // Only validate apiType and media services for OpenAI Compatible nodes

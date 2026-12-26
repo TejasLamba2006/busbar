@@ -877,7 +877,11 @@ async function handleEditCustomNode(node) {
   }
 
   showStatus("Updating...", "info");
-  const res = await api.updateProviderNode(node.id, updates);
+  // PUT replaces the whole node, so send the current values for what was left blank.
+  const { name: currentName, prefix: currentPrefix, baseUrl: currentBaseUrl, apiType } = node;
+  const res = await api.updateProviderNode(node.id, {
+    name: currentName, prefix: currentPrefix, baseUrl: currentBaseUrl, apiType, ...updates,
+  });
   if (res.success) {
     Object.assign(node, updates);
     showStatus("✓ Updated!", "success");

@@ -10,7 +10,7 @@ const MEDIA_ONLY_ALIASES = {
   "aws-polly": "aws-polly",
 };
 
-const ALIAS_TO_PROVIDER_ID = { ...MEDIA_ONLY_ALIASES };
+export const ALIAS_TO_PROVIDER_ID = { ...MEDIA_ONLY_ALIASES };
 const UNIQUE_SLASH_MODEL_TO_PROVIDER = new Map();
 const AMBIGUOUS_SLASH_MODELS = new Set();
 for (const entry of REGISTRY) {

@@ -19,6 +19,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
     serviceKinds: [],
   });
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [checkKey, setCheckKey] = useState("");
   const [checkModelId, setCheckModelId] = useState("");
   const [validating, setValidating] = useState(false);
@@ -54,7 +55,8 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
         payload.apiType = formData.apiType;
         payload.serviceKinds = formData.serviceKinds;
       }
-      await onSave(payload);
+      // onSave resolves to the server's error message when the save is refused.
+      setSaveError((await onSave(payload)) || "");
     } finally {
       setSaving(false);
     }
@@ -165,6 +167,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
             {validationResult === "success" ? "Valid" : "Invalid"}
           </Badge>
         )}
+        {saveError && <p className="text-sm text-red-500" role="alert">{saveError}</p>}
         <div className="flex gap-2">
           <Button onClick={handleSubmit} fullWidth disabled={!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim() || saving}>
             {saving ? "Saving..." : "Save"}
