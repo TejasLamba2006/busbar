@@ -150,9 +150,9 @@ async function renderAd(state, token, sessionId, slot, turnId, { trigger } = {})
   }
 }
 
-// One banner ad per user message (x-freepi-cli's newer cadence), an inline ad on every
-// 5th turn, and both slots again when the server forces them (403 ads_required).
-async function ensureAds(credentials, state, token, sessionId, turnId, force = false) {
+// One banner ad per user message (free-pi-cli's newer cadence), an inline ad on every
+// 5th one, and both slots again when the server forces them (403 ads_required).
+async function ensureAds(state, token, sessionId, turnId, force = false) {
   const slots = [];
   if (force) {
     state.lastClickTokens = { banner: null, inline: null };
@@ -177,14 +177,14 @@ function takeRenderedAdToken(state) {
 
 // Headers free-pi-cli puts on every completion: turn id, ad context opt-out (busbar has no
 // ad-context consent), tool-error summary, the rendered ad's token once, and the cost arm.
-function completionHeaders(turnId, adToken) {
+function completionHeaders(accountToken, turnId, adToken) {
   const headers = {
     [TURN_HEADER]: turnId,
     [AD_CONTEXT_HEADER]: AD_CONTEXT_OPT_OUT,
     "x-freepi-tool-errors": "v1:",
   };
   if (adToken) headers[AD_TOKEN_HEADER] = adToken;
-  const costArm = getCachedFreepiCostArm();
+  const costArm = getCachedFreepiCostArm(accountToken);
   if (costArm) headers["x-freepi-cost-exp"] = costArm;
   return headers;
 }
@@ -218,20 +218,21 @@ export class FreepiExecutor extends DefaultExecutor {
     const sessionId = stableSessionId(args.credentials);
     const state = stateFor(args.credentials);
     const turnId = randomUUID();
-    await ensureAds(args.credentials, state, token, sessionId, turnId);
+    // A request ending in a tool result is the same user message still running: no new ad.
+    if (args.body?.messages?.at(-1)?.role !== "tool") await ensureAds(state, token, sessionId, turnId);
     const adToken = takeRenderedAdToken(state);
-    const result = await super.execute(withHeaders(args, completionHeaders(turnId, adToken)));
+    const result = await super.execute(withHeaders(args, completionHeaders(token, turnId, adToken)));
     const status = result?.response?.status;
     if (![400, 403, 426].includes(status)) return result;
 
     const text = await peek(result.response);
     if (status === 403 && /ads_required/.test(text)) {
-      await ensureAds(args.credentials, state, token, sessionId, turnId, true);
-      return super.execute(withHeaders(args, completionHeaders(turnId, takeRenderedAdToken(state))));
+      await ensureAds(state, token, sessionId, turnId, true);
+      return super.execute(withHeaders(args, completionHeaders(token, turnId, takeRenderedAdToken(state))));
     }
     if (status === 426 || (status === 400 && VERSION_RE.test(text) && !SESSION_RE.test(text))) {
       await getFreepiClientVersion(true, token);
-      return super.execute(withHeaders(args, completionHeaders(turnId, undefined)));
+      return super.execute(withHeaders(args, completionHeaders(token, turnId, undefined)));
     }
     return result;
   }

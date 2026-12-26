@@ -301,3 +301,25 @@ describe("getFreepiUsage", () => {
     expect(r.quotas["Daily allowance (USD)"].remainingPercentage).toBe(25);
   });
 });
+
+describe("FreepiExecutor per-account and per-message behaviour", () => {
+  it("skips the ad on a tool-result follow-up and keeps one account's cost arm off another", async () => {
+    const { resetFreepiAdsForTests } = await import("open-sse/executors/freepi.js");
+    resetFreepiAdsForTests();
+    fetchMock.mockReset();
+    proxyFetchMock.mockReset();
+    fetchMock.mockImplementation(async (url) =>
+      String(url).endsWith("/client-version") ? json({ ...CV, cost_experiment: { arm: "arm-a" } }) : json({}));
+    proxyFetchMock.mockImplementation(async () => json({ ok: true }));
+    await resolveFreepiModels("jwt-a", { force: true });
+    const ex = new FreepiExecutor();
+    const run = (token, role) => ex.execute({ model: "particle", body: { messages: [{ role, content: "x" }] }, stream: false, credentials: { accessToken: token, connectionId: token } });
+    await run("jwt-a", "tool");
+    await run("jwt-b", "user");
+    const ads = fetchMock.mock.calls.filter(([u]) => String(u).includes("/ads/next"));
+    expect(ads.map(([, init]) => init.headers.Authorization)).toEqual(["Bearer jwt-b"]);
+    const [a, b] = proxyFetchMock.mock.calls.map(([, init]) => init.headers);
+    expect(a["x-freepi-cost-exp"]).toBe("arm-a");
+    expect(b["x-freepi-cost-exp"]).toBeUndefined();
+  });
+});

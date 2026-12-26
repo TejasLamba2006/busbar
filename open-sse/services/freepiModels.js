@@ -44,6 +44,7 @@ async function load(force, token = null) {
         notice: typeof data.notice === "string" ? data.notice : undefined,
         defaultModel: typeof data.default_model === "string" ? data.default_model : undefined,
         costArm: typeof data?.cost_experiment?.arm === "string" ? data.cost_experiment.arm : undefined,
+        token,
       };
     } catch {
       // keep stale data on failure, but back off for the full TTL window
@@ -56,6 +57,7 @@ async function load(force, token = null) {
         notice: cache?.notice,
         defaultModel: cache?.defaultModel,
         costArm: cache?.costArm,
+        token: cache?.token,
       };
     } finally {
       inflight = null;
@@ -69,8 +71,9 @@ export function getCachedFreepiVersion() {
   return cache?.version || FREEPI_FALLBACK_VERSION;
 }
 
-export function getCachedFreepiCostArm() {
-  return cache?.costArm;
+// The arm is assigned per account, so never hand one account's arm to another.
+export function getCachedFreepiCostArm(token) {
+  return cache?.token === token ? cache?.costArm : undefined;
 }
 
 export function getCachedFreepiNotice() {
