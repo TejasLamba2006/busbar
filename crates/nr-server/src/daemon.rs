@@ -186,10 +186,11 @@ pub struct StopResult {
 
 #[derive(Debug, thiserror::Error)]
 pub enum StartError {
-    #[error("rs-router is already running")]
+    #[error("{} is already running", crate::cmd::binary_name())]
     AlreadyRunning { pid: u32, url: String },
     #[error(
-        "rs-router is already running on {url} ({who}) — stop it first, or start this binary without the daemon"
+        "{} is already running on {url} ({who}) — stop it first, or start this binary without the daemon",
+        crate::cmd::binary_name()
     )]
     PortHeld { url: String, who: String },
     #[error(transparent)]

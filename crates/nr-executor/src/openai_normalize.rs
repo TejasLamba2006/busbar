@@ -17,7 +17,36 @@ pub(crate) fn apply_provider_rules(provider: &str, body: &mut Value) {
         "utim" => crate::providers::utim::shape_chat_body(body),
         _ => {}
     }
+    floor_max_completion_tokens(body);
 }
+
+/// Busbar `maxTokens.js`: gpt-5 and newer and the o-series reject `max_tokens` on Chat
+/// Completions, and reject a cap under 16 (Claude Code validates a model with `max_tokens: 1`).
+fn floor_max_completion_tokens(body: &mut Value) {
+    if !body.get("model").and_then(Value::as_str).is_some_and(uses_max_completion_tokens) {
+        return;
+    }
+    rename_max_tokens(body);
+    if let Some(limit) = body.get_mut("max_completion_tokens")
+        && limit.as_f64().is_some_and(|n| n < 16.0)
+    {
+        *limit = json!(16);
+    }
+}
+
+fn uses_max_completion_tokens(model: &str) -> bool {
+    model.to_ascii_lowercase().split('/').any(|part| {
+        if let Some(version) = part.strip_prefix("gpt-") {
+            let digits = version.bytes().take_while(u8::is_ascii_digit).count();
+            return digits >= 2 || (digits == 1 && version.as_bytes()[0] >= b'5');
+        }
+        part.strip_prefix('o').is_some_and(|rest| {
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            digits > 0 && !rest.starts_with('0') && matches!(rest.as_bytes().get(digits), None | Some(b'-'))
+        })
+    })
+}
+
 
 /// Go `renameMaxTokensBody`: `max_tokens` moves onto `max_completion_tokens` (an explicit
 /// client value wins) because current OpenAI models answer 400 to the old name.
@@ -134,3 +163,23 @@ fn clamp_fields(object: &mut Map<String, Value>, cap: u32) {
 #[cfg(test)]
 #[path = "openai_normalize_go_test.rs"]
 mod go_test;
+
+#[cfg(test)]
+mod busbar_test {
+    use super::*;
+
+    #[test]
+    fn a_tiny_cap_is_raised_for_models_that_reject_it_and_others_are_untouched() {
+        for model in ["gpt-5", "openrouter/gpt-6-mini", "o3-mini"] {
+            let mut body = json!({"model": model, "max_tokens": 1});
+            apply_provider_rules("openai-compatible-x", &mut body);
+            assert_eq!(body["max_completion_tokens"], 16, "{model}");
+            assert!(body.get("max_tokens").is_none());
+        }
+        for model in ["gpt-4o", "gpt-oss-20b", "pro3"] {
+            let mut body = json!({"model": model, "max_tokens": 1});
+            apply_provider_rules("openai-compatible-x", &mut body);
+            assert_eq!(body["max_tokens"], 1, "{model}");
+        }
+    }
+}

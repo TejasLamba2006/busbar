@@ -1,3 +1,4 @@
+pub mod agentastic;
 pub mod agentrouter;
 pub mod agy_acp;
 pub mod autoclaw;

@@ -142,6 +142,8 @@ pub struct Capabilities {
     pub video_input: bool,
     pub image_output: bool,
     pub audio_output: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub video_output: bool,
     pub search: bool,
     pub tools: bool,
     pub reasoning: bool,
@@ -171,6 +173,8 @@ pub struct CapabilitiesDetail {
     pub video_input: bool,
     pub image_output: bool,
     pub audio_output: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub video_output: bool,
     pub search: bool,
     pub tools: bool,
     pub reasoning: bool,
@@ -285,6 +289,7 @@ fn merge_capabilities(mut base: Capabilities, overlay: Capabilities) -> Capabili
     base.video_input |= overlay.video_input;
     base.image_output |= overlay.image_output;
     base.audio_output |= overlay.audio_output;
+    base.video_output |= overlay.video_output;
     base.search |= overlay.search;
     if let Some(tools_declared) = overlay.tools_declared {
         base.tools = tools_declared;
@@ -479,6 +484,7 @@ pub fn get_capabilities_detail_for_model(provider: &str, model: &str) -> Capabil
         video_input: caps.video_input,
         image_output: caps.image_output,
         audio_output: caps.audio_output,
+        video_output: caps.video_output,
         search: caps.search,
         tools: caps.tools,
         reasoning: caps.reasoning,
@@ -714,6 +720,20 @@ fn capabilities_with(provider: &str, model: &str, literal_ids: bool) -> Capabili
     {
         caps.audio_output = true;
     }
+    // free-pi publishes no limits of its own.
+    if canonical == "free-pi" {
+        caps.context_window = crate::free_pi::context_window(model);
+        caps.max_output = crate::free_pi::MAX_OUTPUT_TOKENS;
+    }
+    // Ids like "agentastic:opus" match no model table: without this the requested effort is stripped.
+    if canonical == "agentastic" {
+        caps.reasoning = true;
+        caps.thinking_format = "openai".into();
+        if let Some((context_window, max_output)) = crate::agentastic::limits(model) {
+            caps.context_window = context_window;
+            caps.max_output = max_output;
+        }
+    }
     if let Some(custom) = crate::custom_caps::get_custom_model_caps(provider, model) {
         caps = merge_capabilities(caps, custom);
     }
@@ -946,6 +966,9 @@ pub fn get_thinking_levels(provider: &str, model: &str) -> Vec<&'static str> {
         return Vec::new();
     }
     let mut levels = None;
+    if matches!(provider, "agentastic" | "ast") {
+        levels = Some(&["none", "low", "medium", "high", "xhigh", "max"][..]);
+    }
     if provider == "codex" {
         let base = model
             .rsplit_once('(')

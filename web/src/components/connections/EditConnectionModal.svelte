@@ -91,6 +91,9 @@
   let seededPriority = $state<number>(connection.priority ?? 1)
   let ignoreRateLimit = $state<boolean>(connection.ignoreRateLimit === true)
   let seededIgnoreRateLimit = $state<boolean>(connection.ignoreRateLimit === true)
+  // On unless stored as `false`: the server blocks paid extra usage by default.
+  let blockExtraUsage = $state(connection.providerSpecificData?.blockExtraUsage !== false)
+  const seededBlockExtraUsage = connection.providerSpecificData?.blockExtraUsage !== false
   let testStatus = $state<TestStatus>(null)
   let testError = $state<string | null>(null)
   let isTesting = $state(false)
@@ -206,6 +209,9 @@
       }
       if (ignoreRateLimit !== seededIgnoreRateLimit) {
         payload.ignoreRateLimit = ignoreRateLimit
+      }
+      if (blockExtraUsage !== seededBlockExtraUsage) {
+        payload.providerSpecificData = { blockExtraUsage }
       }
       if (isCodex) {
         const next = [...enabledModels].sort()
@@ -338,6 +344,18 @@
           the window out. Model locks and OAuth re-login parks still apply.
         </p>
       </div>
+
+      {#if connection.provider === 'claude'}
+        <div>
+          <label class="flex items-center gap-2 text-xs text-text-main">
+            <input type="checkbox" bind:checked={blockExtraUsage} class="accent-primary" />
+            <span class="font-medium">Block Claude extra usage</span>
+          </label>
+          <p class="mt-1 text-[11px] text-text-subtle">
+            Prevent paid credits after subscription limits are exhausted.
+          </p>
+        </div>
+      {/if}
 
       {#if isCodex && codexCatalog.length > 0}
         <div>

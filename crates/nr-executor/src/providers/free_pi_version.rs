@@ -8,8 +8,8 @@ use parking_lot::Mutex;
 use serde::Deserialize;
 
 pub(crate) use nr_providers::free_pi::{CLIENT_VERSION, CODE_UPGRADE_REQUIRED, ORIGIN};
-const CLIENT_VERSION_TTL: Duration = Duration::from_secs(15 * 60);
-const CLIENT_VERSION_TIMEOUT: Duration = Duration::from_secs(5);
+const CLIENT_VERSION_TTL: Duration = Duration::from_secs(30 * 60);
+const CLIENT_VERSION_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
 pub(crate) struct VersionInfo {
@@ -17,12 +17,29 @@ pub(crate) struct VersionInfo {
     pub min: String,
     #[serde(default)]
     pub latest: String,
+    #[serde(default)]
+    pub cost_experiment: CostExperiment,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+pub(crate) struct CostExperiment {
+    #[serde(default)]
+    pub arm: String,
+}
+
+/// The account a fetch is made for: its bearer token and its stable account key.
+#[derive(Clone, Copy)]
+pub(crate) struct Account<'a> {
+    pub token: &'a str,
+    pub key: &'a str,
 }
 
 #[derive(Default)]
 struct State {
     endpoint: Option<String>,
     snapshot: VersionInfo,
+    /// The account the snapshot was fetched for: its cost arm is never handed to another.
+    arm_account: String,
     fetched: Option<Instant>,
     in_flight: bool,
 }
@@ -32,7 +49,9 @@ static STATE: Mutex<State> = Mutex::new(State {
     snapshot: VersionInfo {
         min: String::new(),
         latest: String::new(),
+        cost_experiment: CostExperiment { arm: String::new() },
     },
+    arm_account: String::new(),
     fetched: None,
     in_flight: false,
 });
@@ -44,6 +63,10 @@ fn endpoint() -> String {
         .clone()
         .unwrap_or_else(|| format!("{ORIGIN}/client-version"))
 }
+
+/// The snapshot and the endpoint are process-wide, as in Go: tests that touch them take this.
+#[cfg(test)]
+pub(crate) static TEST_SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[cfg(test)]
 pub(crate) fn set_endpoint_for_testing(url: Option<String>) {
@@ -59,15 +82,32 @@ pub(crate) fn snapshot_for_testing() -> VersionInfo {
 pub(crate) fn reset_for_testing() {
     let mut state = STATE.lock();
     state.snapshot = VersionInfo::default();
+    state.arm_account.clear();
     state.fetched = None;
     state.in_flight = false;
 }
 
-/// One GET of the published feed.
-pub(crate) async fn fetch(client: &impl crate::relay::Dial) -> Result<VersionInfo, String> {
-    let response = client
+/// The `x-freepi-cost-exp` value of `account`, when the feed assigned it one.
+pub(crate) fn cost_arm(account_key: &str) -> Option<String> {
+    let state = STATE.lock();
+    (state.arm_account == account_key && !state.snapshot.cost_experiment.arm.is_empty())
+        .then(|| state.snapshot.cost_experiment.arm.clone())
+}
+
+/// One GET of the published feed, signed for `account` as free-pi-cli does.
+pub(crate) async fn fetch(
+    client: &impl crate::relay::Dial,
+    account: Option<Account<'_>>,
+) -> Result<VersionInfo, String> {
+    let mut request = client
         .get(endpoint())
-        .header(http::header::ACCEPT, "application/json")
+        .header(http::header::ACCEPT, "application/json");
+    if let Some(account) = account {
+        request = request
+            .header(http::header::AUTHORIZATION, format!("Bearer {}", account.token))
+            .header("x-freepi-cost-exp", "1");
+    }
+    let response = request
         .timeout(CLIENT_VERSION_TIMEOUT)
         .send()
         .await
@@ -90,8 +130,12 @@ pub(crate) async fn fetch(client: &impl crate::relay::Dial) -> Result<VersionInf
 
 /// Choose the header: the highest of stored pin, published `latest` and the compiled-in
 /// floor, lifted to `min` and capped at `latest` when the feed is coherent.
-pub(crate) async fn resolve(client: &impl crate::relay::Dial, stored: &str) -> String {
-    let snapshot = snapshot_or_refresh(client).await;
+pub(crate) async fn resolve(
+    client: &impl crate::relay::Dial,
+    stored: &str,
+    account: Option<Account<'_>>,
+) -> String {
+    let snapshot = snapshot_or_refresh(client, account).await;
     let mut chosen = CLIENT_VERSION;
     for candidate in [stored, snapshot.latest.as_str(), CLIENT_VERSION] {
         if compare(candidate, chosen) == Ordering::Greater {
@@ -111,15 +155,25 @@ pub(crate) async fn resolve(client: &impl crate::relay::Dial, stored: &str) -> S
 }
 
 /// Bypass the TTL: fetch now and replace the snapshot.
-pub(crate) async fn refresh(client: &impl crate::relay::Dial) -> Result<(), String> {
-    let snapshot = fetch(client).await?;
-    let mut state = STATE.lock();
-    state.snapshot = snapshot;
-    state.fetched = Some(Instant::now());
+pub(crate) async fn refresh(
+    client: &impl crate::relay::Dial,
+    account: Option<Account<'_>>,
+) -> Result<(), String> {
+    let snapshot = fetch(client, account).await?;
+    store(&mut STATE.lock(), snapshot, account);
     Ok(())
 }
 
-async fn snapshot_or_refresh(client: &impl crate::relay::Dial) -> VersionInfo {
+fn store(state: &mut State, snapshot: VersionInfo, account: Option<Account<'_>>) {
+    state.snapshot = snapshot;
+    state.arm_account = account.map(|account| account.key.to_owned()).unwrap_or_default();
+    state.fetched = Some(Instant::now());
+}
+
+async fn snapshot_or_refresh(
+    client: &impl crate::relay::Dial,
+    account: Option<Account<'_>>,
+) -> VersionInfo {
     {
         let mut state = STATE.lock();
         let fresh = state
@@ -130,13 +184,12 @@ async fn snapshot_or_refresh(client: &impl crate::relay::Dial) -> VersionInfo {
         }
         state.in_flight = true;
     }
-    let fetched = fetch(client).await;
+    let fetched = fetch(client, account).await;
     let mut state = STATE.lock();
     state.in_flight = false;
     match fetched {
         Ok(info) => {
-            state.snapshot = info.clone();
-            state.fetched = Some(Instant::now());
+            store(&mut state, info.clone(), account);
             info
         }
         Err(_) => state.snapshot.clone(),
@@ -199,8 +252,6 @@ mod resolver_port {
     use super::*;
     use crate::providers::test_support::{MockResp, spawn_mock};
 
-    /// The snapshot and the endpoint are process-wide, as in Go.
-    static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     /// Points the feed at a loopback server answering `body` and clears the cache.
     async fn feed(body: &'static str) -> String {
@@ -213,9 +264,9 @@ mod resolver_port {
     // go: internal/providers/freepi_version_test.go::TestResolveFreePiClientVersion_LiftsAStalePinOverTheFloor
     #[tokio::test]
     async fn stale_pin_is_lifted_over_the_floor() {
-        let _serial = SERIAL.lock().await;
+        let _serial = TEST_SERIAL.lock().await;
         feed(r#"{"min":"0.6.16","latest":"0.7.2"}"#).await;
-        assert_eq!(resolve(&reqwest::Client::new(), "0.6.10").await, "0.7.2");
+        assert_eq!(resolve(&reqwest::Client::new(), "0.6.10", None).await, "0.7.2");
         reset_for_testing();
         set_endpoint_for_testing(None);
     }
@@ -223,7 +274,7 @@ mod resolver_port {
     // go: internal/providers/freepi_version_test.go::TestResolveFreePiClientVersion_PrefersTheNewestCandidate
     #[tokio::test]
     async fn published_latest_and_min_decide_the_header() {
-        let _serial = SERIAL.lock().await;
+        let _serial = TEST_SERIAL.lock().await;
         for (name, body, stored, want) in [
             ("published latest caps a newer stored version", r#"{"min":"0.6.2","latest":"0.6.28"}"#, "0.9", "0.6.28"),
             ("published latest is newer than stored", r#"{"min":"0.6.2","latest":"0.8"}"#, "0.7", "0.8"),
@@ -232,7 +283,7 @@ mod resolver_port {
             ("unpublished stored version is clamped to the live latest", r#"{"min":"0.6.28","latest":"0.6.28"}"#, "0.7", "0.6.28"),
         ] {
             feed(body).await;
-            assert_eq!(resolve(&reqwest::Client::new(), stored).await, want, "{name}");
+            assert_eq!(resolve(&reqwest::Client::new(), stored, None).await, want, "{name}");
         }
         reset_for_testing();
         set_endpoint_for_testing(None);
@@ -241,7 +292,7 @@ mod resolver_port {
     // go: internal/providers/freepi_version_test.go::TestResolveFreePiClientVersion_SurvivesAFailedRefresh
     #[tokio::test]
     async fn failed_refresh_keeps_the_stored_or_compiled_version() {
-        let _serial = SERIAL.lock().await;
+        let _serial = TEST_SERIAL.lock().await;
         for (name, stored, want) in [
             ("compiled-in fallback beats a stale pin", "0.6.10", CLIENT_VERSION),
             ("a newer pin is kept when no feed can contradict it", "0.9", "0.9"),
@@ -249,7 +300,7 @@ mod resolver_port {
             reset_for_testing();
             // Port 1 is closed, so the fetch fails fast without leaving the machine.
             set_endpoint_for_testing(Some("http://127.0.0.1:1/client-version".into()));
-            assert_eq!(resolve(&reqwest::Client::new(), stored).await, want, "{name}");
+            assert_eq!(resolve(&reqwest::Client::new(), stored, None).await, want, "{name}");
         }
         reset_for_testing();
         set_endpoint_for_testing(None);
@@ -258,7 +309,7 @@ mod resolver_port {
     // go: internal/providers/freepi_version_test.go::TestResolveFreePiClientVersion_CachesWithinTheTTL
     #[tokio::test]
     async fn snapshot_is_cached_within_the_ttl() {
-        let _serial = SERIAL.lock().await;
+        let _serial = TEST_SERIAL.lock().await;
         reset_for_testing();
         let calls = std::sync::Arc::new(AtomicUsize::new(0));
         let counted = calls.clone();
@@ -270,7 +321,7 @@ mod resolver_port {
         set_endpoint_for_testing(Some(url));
         let client = reqwest::Client::new();
         for _ in 0..3 {
-            resolve(&client, "0.7").await;
+            resolve(&client, "0.7", None).await;
         }
         assert_eq!(calls.load(Ordering::SeqCst), 1, "endpoint calls within the TTL");
         reset_for_testing();
@@ -280,7 +331,7 @@ mod resolver_port {
     // go: internal/providers/freepi_version_test.go::TestRefreshFreePiClientVersion_BypassesTheTTL
     #[tokio::test]
     async fn refresh_ignores_the_ttl() {
-        let _serial = SERIAL.lock().await;
+        let _serial = TEST_SERIAL.lock().await;
         reset_for_testing();
         let calls = std::sync::Arc::new(AtomicUsize::new(0));
         let counted = calls.clone();
@@ -291,8 +342,8 @@ mod resolver_port {
         .await;
         set_endpoint_for_testing(Some(url));
         let client = reqwest::Client::new();
-        refresh(&client).await.expect("refresh");
-        refresh(&client).await.expect("second refresh");
+        refresh(&client, None).await.expect("refresh");
+        refresh(&client, None).await.expect("second refresh");
         assert_eq!(calls.load(Ordering::SeqCst), 2, "refresh ignores the TTL");
         assert_eq!(snapshot_for_testing().latest, "0.8");
         reset_for_testing();

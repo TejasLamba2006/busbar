@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const RELAY_TTL: Duration = Duration::from_secs(5 * 60);
+const RELAY_TTL: Duration = Duration::from_secs(10 * 60);
 const RELAY_MAX_ENTRIES: usize = 64;
 const RELAY_MAX_VALUE_LEN: usize = 4096;
 const CALLBACK_PAGE: &str = include_str!("callback_page.html");
@@ -22,6 +22,8 @@ const CALLBACK_PAGE: &str = include_str!("callback_page.html");
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct RelayEntry {
     pub raw: String,
+    /// `raw` is a token rather than an authorization code (`POST /api/oauth/relay` only).
+    pub token: bool,
     pub error_code: String,
     pub error_desc: String,
 }
@@ -32,7 +34,7 @@ struct Stored<T> {
 }
 
 /// What the callback page saw, keyed by OAuth `state`, plus which `state`s belong to a reconnect of
-/// an existing connection. Both expire after five minutes and are capped at 64 entries.
+/// an existing connection. Both expire after ten minutes and are capped at 64 entries.
 #[derive(Default)]
 pub(crate) struct CallbackRelay {
     entries: HashMap<String, Stored<RelayEntry>>,
@@ -66,7 +68,7 @@ impl CallbackRelay {
         insert_bounded(
             &mut self.entries,
             state,
-            RelayEntry { raw: raw.into(), error_code: error_code.into(), error_desc: error_desc.into() },
+            RelayEntry { raw: raw.into(), token: false, error_code: error_code.into(), error_desc: error_desc.into() },
             now,
         );
     }
@@ -197,6 +199,78 @@ pub(crate) fn serve_result(relay: &Mutex<CallbackRelay>, query: &HashMap<String,
         None => json!({"found": false}),
     };
     ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
+}
+
+/// Caps of `POST /api/oauth/relay`: an oversized member counts as absent.
+const POST_STATE_MAX: usize = 512;
+const POST_CODE_MAX: usize = 16_000;
+const POST_DESC_MAX: usize = 2048;
+
+/// POST /api/oauth/relay: a popup that cannot reach its opener leaves the result here. Stored
+/// with what `/callback` records, so either read route hands it out once.
+pub(crate) fn serve_relay_post(relay: &Mutex<CallbackRelay>, body: &[u8]) -> Response {
+    let refuse = |message: &str| {
+        (StatusCode::BAD_REQUEST, Json(json!({"error": message}))).into_response()
+    };
+    let Ok(body) = serde_json::from_slice::<serde_json::Value>(body) else {
+        return refuse("Invalid request body");
+    };
+    let text = |key: &str, max: usize| {
+        body.get(key)
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty() && value.len() <= max)
+            .unwrap_or_default()
+    };
+    let state = text("state", POST_STATE_MAX);
+    let code = text("code", POST_CODE_MAX);
+    let token = text("token", POST_CODE_MAX);
+    let error_code = text("error", POST_STATE_MAX);
+    if state.is_empty() || (code.is_empty() && token.is_empty() && error_code.is_empty()) {
+        return refuse("Missing state or result");
+    }
+    let entry = RelayEntry {
+        raw: first_non_empty([code, token]).into(),
+        token: code.is_empty() && !token.is_empty(),
+        error_code: error_code.into(),
+        error_desc: text("errorDescription", POST_DESC_MAX).into(),
+    };
+    let now = Instant::now();
+    let mut relay = lock(relay);
+    relay.prune(now);
+    insert_bounded(&mut relay.entries, state, entry, now);
+    Json(json!({"ok": true})).into_response()
+}
+
+/// GET /api/oauth/relay?state=: the entry once, else `{pending:true}`.
+pub(crate) fn serve_relay_get(relay: &Mutex<CallbackRelay>, query: &HashMap<String, String>) -> Response {
+    let state = query.get("state").map_or("", |state| state.trim());
+    if state.is_empty() || state.len() > POST_STATE_MAX {
+        return (StatusCode::BAD_REQUEST, Json(json!({"error": "Missing state"}))).into_response();
+    }
+    let Some(entry) = lock(relay).take(state) else {
+        return Json(json!({"pending": true})).into_response();
+    };
+    let mut body = json!({"state": state});
+    let result_key = if entry.token { "token" } else { "code" };
+    for (key, value) in [
+        (result_key, entry.raw),
+        ("error", entry.error_code),
+        ("errorDescription", entry.error_desc),
+    ] {
+        if !value.is_empty() {
+            body[key] = json!(value);
+        }
+    }
+    Json(body).into_response()
+}
+
+pub(crate) async fn relay_post(body: axum::body::Bytes) -> Response {
+    serve_relay_post(&RELAY, &body)
+}
+
+pub(crate) async fn relay_get(Query(query): Query<HashMap<String, String>>) -> Response {
+    serve_relay_get(&RELAY, &query)
 }
 
 pub(crate) async fn callback_page(uri: Uri) -> Response {

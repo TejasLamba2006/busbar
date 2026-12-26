@@ -11,6 +11,47 @@ use std::{
 use crate::atomicfile;
 
 pub const DEFAULT_PORT: u16 = 20130;
+pub const BUSBAR_DEFAULT_PORT: u16 = 20128;
+/// Set by the npm launcher; a binary renamed `busbar` needs no variable.
+pub const BUSBAR_ENV: &str = "BUSBAR_RUNTIME";
+/// How an npm installation updates: it never replaces its own binary.
+pub const NPM_UPDATE_MESSAGE: &str = "this installation is updated with npm: npm install -g busbar-ai@next, then 'busbar restart'";
+
+/// Whether this process runs as Busbar, decided once: program name `busbar` or `BUSBAR_RUNTIME`.
+pub fn is_busbar() -> bool {
+    static BUSBAR: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        std::env::var_os(BUSBAR_ENV).is_some_and(|v| !v.is_empty())
+            || std::env::args_os()
+                .next()
+                .is_some_and(|a| Path::new(&a).file_stem().is_some_and(|n| n == "busbar"))
+    });
+    *BUSBAR
+}
+
+fn data_dir_name(busbar: bool) -> &'static str {
+    if busbar { ".busbar" } else { ".9router" }
+}
+
+/// `port.json` in the data dir, written when `serverPort` is saved and read at the next start.
+pub fn write_port_file(data_dir: &Path, port: u16) -> std::io::Result<()> {
+    std::fs::create_dir_all(data_dir)?;
+    atomicfile::write_file(
+        &data_dir.join("port.json"),
+        format!("{{\"port\":{port}}}").as_bytes(),
+        0o600,
+    )
+    .map_err(std::io::Error::other)
+}
+
+fn read_port_file(data_dir: &Path) -> Option<u16> {
+    let text = std::fs::read(data_dir.join("port.json")).ok()?;
+    let value: serde_json::Value = serde_json::from_slice(&text).ok()?;
+    let port = &value["port"];
+    port.as_u64()
+        .or_else(|| port.as_str()?.parse().ok())
+        .and_then(|p| u16::try_from(p).ok())
+        .filter(|p| *p > 0)
+}
 pub const DEFAULT_API_KEY_SECRET: &str = "endpoint-proxy-api-key-secret";
 pub const DEFAULT_MACHINE_ID_SALT: &str = "endpoint-proxy-salt";
 
@@ -82,6 +123,8 @@ pub struct Config {
     pub adhd_enabled: bool,
     pub seat_attempt_budget_ms: i64,
     pub cli: CliParams,
+    /// Runs as Busbar (see [`is_busbar`]).
+    pub busbar: bool,
 }
 
 impl Default for Config {
@@ -89,7 +132,7 @@ impl Default for Config {
         Config {
             host: String::new(),
             port: DEFAULT_PORT,
-            data_dir: home_dir().join(".9router"),
+            data_dir: home_dir().join(data_dir_name(false)),
             jwt_secret: None,
             initial_password: None,
             database: None,
@@ -101,6 +144,7 @@ impl Default for Config {
             adhd_enabled: false,
             seat_attempt_budget_ms: 0,
             cli: CliParams::default(),
+            busbar: false,
         }
     }
 }
@@ -213,6 +257,10 @@ impl Config {
 
     /// Go `LoadConfigFromViper` minus the filesystem writes.
     pub fn from_source(src: &EnvSource<'_>, env_candidates: &[PathBuf]) -> Self {
+        Self::from_source_as(src, env_candidates, is_busbar())
+    }
+
+    pub fn from_source_as(src: &EnvSource<'_>, env_candidates: &[PathBuf], busbar: bool) -> Self {
         let host = {
             let h = src.get("HOST").trim().to_owned();
             if h.is_empty() {
@@ -221,14 +269,20 @@ impl Config {
                 h
             }
         };
+        let data_dir = match src.get("DATA_DIR") {
+            d if d.is_empty() => resolve_data_dir_as(src, env_candidates, busbar),
+            d => PathBuf::from(d),
+        };
         let port = u16::try_from(src.get_int("PORT"))
             .ok()
             .filter(|p| *p > 0)
-            .unwrap_or(DEFAULT_PORT);
-        let data_dir = match src.get("DATA_DIR") {
-            d if d.is_empty() => resolve_data_dir_with(src, env_candidates),
-            d => PathBuf::from(d),
-        };
+            .unwrap_or_else(|| {
+                if busbar {
+                    read_port_file(&data_dir).unwrap_or(BUSBAR_DEFAULT_PORT)
+                } else {
+                    DEFAULT_PORT
+                }
+            });
         let mut database = src.get("DATABASE_URL").trim().to_owned();
         if database.is_empty() {
             database = src.get("DB_PATH");
@@ -249,6 +303,7 @@ impl Config {
             adhd_enabled: src.get_bool("ADHD_ENABLED", false),
             seat_attempt_budget_ms: src.get_int("SEAT_ATTEMPT_BUDGET_MS"),
             cli: CliParams::from_env_source(src),
+            busbar,
         }
     }
 
@@ -346,8 +401,12 @@ pub fn resolve_data_dir() -> PathBuf {
 }
 
 /// `DATA_DIR` from the OS environment, then from the first readable `.env`
-/// candidate that sets it, then `~/.9router`.
+/// candidate that sets it, then `~/.9router` (`~/.busbar` as Busbar).
 pub fn resolve_data_dir_with(src: &EnvSource<'_>, env_candidates: &[PathBuf]) -> PathBuf {
+    resolve_data_dir_as(src, env_candidates, is_busbar())
+}
+
+fn resolve_data_dir_as(src: &EnvSource<'_>, env_candidates: &[PathBuf], busbar: bool) -> PathBuf {
     if let Some(d) = (src.os)("DATA_DIR")
         .map(|d| d.trim().to_owned())
         .filter(|d| !d.is_empty())
@@ -366,7 +425,7 @@ pub fn resolve_data_dir_with(src: &EnvSource<'_>, env_candidates: &[PathBuf]) ->
             return PathBuf::from(dir);
         }
     }
-    home_dir().join(".9router")
+    home_dir().join(data_dir_name(busbar))
 }
 
 /// `.env` in the working directory, then beside the executable, so a daemon

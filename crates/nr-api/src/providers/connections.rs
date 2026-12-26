@@ -210,6 +210,7 @@ fn sanitize(c: &ProviderConnection) -> Value {
             "isMediaActive",
             "enabledModels",
             "chatgptPlanType",
+            "blockExtraUsage",
         ] {
             if let Some(value) = psd.get(key).filter(|value| !value.is_null()) {
                 out.insert(key.into(), value.clone());
@@ -698,6 +699,15 @@ async fn update_connection(
         state
             .repo
             .update_provider_connection(&id, name, priority, active, &persisted_data)
+            // Allowing extra usage takes effect at once, not at the next usage read.
+            .and_then(|()| {
+                let raw = serde_json::to_string(&persisted_data).unwrap_or_default();
+                if nr_db::repo::claude_extra_usage_blocked(&raw) {
+                    Ok(())
+                } else {
+                    state.repo.sync_claude_extra_usage(&id, None)
+                }
+            })
     {
         return error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string());
     }

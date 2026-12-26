@@ -83,6 +83,7 @@ impl OauthRefresher {
         let (endpoint, encoding, client_id, client_secret) = self.config(provider, connection)?;
         let url = self.endpoint(provider, &endpoint);
         match provider {
+            "agentastic" => return custom::agentastic(&self.http, &url, refresh_token).await,
             "autoclaw" => return custom::autoclaw(&self.http, &url, connection, refresh_token).await,
             "kiro" => {
                 let resolve = |default: &str| self.endpoint(provider, default);
@@ -242,6 +243,7 @@ impl OauthRefresher {
             .or_else(|| default_client_secret(provider));
         let custom = self.endpoints.get(provider).cloned();
         let (url, encoding) = match provider {
+            "agentastic" => (nr_providers::agentastic::REFRESH_URL, Encoding::Json),
             "claude" => ("https://api.anthropic.com/v1/oauth/token", Encoding::Json),
             "cline" | "clinepass" => ("https://api.cline.bot/api/v1/auth/refresh", Encoding::Json),
             "cursor" => ("https://api2.cursor.sh/oauth/token", Encoding::Form),

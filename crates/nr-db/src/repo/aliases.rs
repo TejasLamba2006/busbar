@@ -111,6 +111,9 @@ pub struct CustomModel {
     pub extra_body: Option<Value>,
     #[serde(default)]
     pub upstream_model_id: String,
+    /// STT only: `gemini-live` sends the model over the Live API.
+    #[serde(default)]
+    pub transport: String,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

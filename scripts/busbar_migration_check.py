@@ -229,7 +229,7 @@ def main():
         browser = Client()
         check("rs-router: login with Busbar's bcrypt password", browser.call("POST", "/api/auth/login", {"password": PASSWORD})[0] == 200)
         keys = ids["keys"]
-        touched, created = {}, set()
+        touched, created = {}, {("activityLog", "*")}  # rs-router logs its own activity there
 
         def call(name, method, path, body=None, headers=None, ok=(200, 201)):
             status, answer = browser.call(method, path, body, headers)

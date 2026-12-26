@@ -704,13 +704,13 @@ mod tests {
         // The pins describe the Go-ported JSON; the rows generated from Busbar are checked on their own.
         let go_models: BTreeMap<String, Vec<String>> =
             serde_json::from_str(include_str!("provider_models.json")).unwrap();
-        assert_eq!(go_models.len(), 200);
-        assert_eq!(go_models.values().map(Vec::len).sum::<usize>(), 2619);
+        assert_eq!(go_models.len(), 201);
+        assert_eq!(go_models.values().map(Vec::len).sum::<usize>(), 2783);
         let busbar_rows = crate::registry::BUSBAR_MODELS
             .iter()
             .filter(|(provider, _)| !go_models.contains_key(*provider))
             .count();
-        assert_eq!(PROVIDER_MODELS.len(), 200 + busbar_rows);
+        assert_eq!(PROVIDER_MODELS.len(), 201 + busbar_rows);
         assert_eq!(PROVIDER_ALIASES.len(), 149);
         assert_eq!(resolve_provider_alias("ag"), "antigravity");
         assert_eq!(resolve_provider_alias("mmf"), "mimo-free");
@@ -745,7 +745,7 @@ mod tests {
         assert!(!is_truthy_free_field(&serde_json::Value::String(
             "false".into()
         )));
-        assert_eq!(REGISTRY_ALIASES.len(), 89);
+        assert_eq!(REGISTRY_ALIASES.len(), 90);
         assert_eq!(GOAT_CONTEXT_WINDOWS.len(), 115);
         assert_eq!(
             MODEL_FORMATS["commandcodeGoatModelFormats"]

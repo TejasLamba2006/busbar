@@ -107,7 +107,7 @@ pub(super) async fn attempt(
         rewrite_model(body, model)
     };
     if kind == "systemone" {
-        body = rewrite_systemone_model(&body, &connection.provider, model);
+        body = rewrite_systemone_model(state, &body, &connection.provider, model);
     }
     target_url = if kind == "embedding"
         && nr_providers::models::resolve_provider_alias(&connection.provider) == "gemini"
@@ -200,6 +200,8 @@ pub(super) async fn attempt(
         "DELETE" => client.delete(&target_url),
         // Keenable rejects unknown params, so its search body stays query-only (no model rewrite).
         _ if kind == "webSearch" && connection.provider == "keenable" => client.post(&target_url).body(body.clone()),
+        // Already carries the upstream model id; the rewrite below would put the listed one back.
+        _ if kind == "systemone" => client.post(&target_url).body(body.clone()),
         _ => client.post(&target_url).body(if content_type.to_ascii_lowercase().starts_with("multipart/form-data") { super::forward::replace_multipart_model(&body, content_type, model) } else { rewrite_model(&body, model) }),
     };
     if let Ok(value) = header::HeaderValue::from_str(content_type) { request = request.header(header::CONTENT_TYPE, value); }
@@ -372,8 +374,23 @@ fn build_systemone_url(override_url: &str, cfg_url: &str, cfg_path: &str) -> Str
     format!("{base}{path}")
 }
 
-fn rewrite_systemone_model(body: &[u8], provider: &str, model: &str) -> Vec<u8> {
-    let model = nr_providers::models::provider_model_upstream_id(provider, model);
+/// A custom model may be listed under its own id and served upstream under another.
+fn rewrite_systemone_model(state: &ApiState, body: &[u8], provider: &str, model: &str) -> Vec<u8> {
+    let custom = state
+        .repo
+        .get_custom_models()
+        .unwrap_or_default()
+        .into_iter()
+        .find(|row| {
+            row.model_type == "systemone"
+                && row.id == model
+                && nr_providers::registry::resolve_alias(&row.provider_alias) == provider
+                && !row.upstream_model_id.trim().is_empty()
+        });
+    let model = custom.map_or_else(
+        || nr_providers::models::provider_model_upstream_id(provider, model),
+        |row| row.upstream_model_id.trim().to_owned(),
+    );
     let Ok(mut value) = serde_json::from_slice::<Value>(body) else { return body.to_vec() };
     if let Some(object) = value.as_object_mut() { object.insert("model".into(), Value::String(model)); }
     serde_json::to_vec(&value).unwrap_or_else(|_| body.to_vec())

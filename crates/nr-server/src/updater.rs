@@ -583,6 +583,12 @@ pub fn start_background_check(
     initial_auto_update: bool,
     restart: std::sync::Arc<dyn Fn() + Send + Sync>,
 ) {
+    if nr_core::config::is_busbar() {
+        if initial_auto_update {
+            tracing::warn!("{}", nr_core::config::NPM_UPDATE_MESSAGE);
+        }
+        return;
+    }
     set_auto_update(initial_auto_update);
     let interval = std::env::var("AUTO_UPDATE_INTERVAL_HOURS")
         .ok()
@@ -758,6 +764,9 @@ pub async fn perform_self_update_at(
     download_url: &str,
     expected_sha256: &str,
 ) -> Result<(), String> {
+    if nr_core::config::is_busbar() {
+        return Err(nr_core::config::NPM_UPDATE_MESSAGE.into());
+    }
     if download_url.is_empty() {
         return Err(format!(
             "missing download URL for platform {}_{}",
@@ -875,6 +884,12 @@ pub async fn perform_self_update(
 
 /// `version`: prints the version and the update state; a failed check is not an error.
 pub async fn print_version(out: &mut dyn Write) -> anyhow::Result<()> {
+    let name = crate::cmd::binary_name();
+    if nr_core::config::is_busbar() {
+        writeln!(out, "{name} version {CURRENT_VERSION} ({}/{})", host_os(), host_arch())?;
+        writeln!(out, "{}", nr_core::config::NPM_UPDATE_MESSAGE)?;
+        return Ok(());
+    }
     let http = reqwest::Client::new();
     let channel = Channel::from_env();
     if channel.update_url.is_empty() && channel.repo.is_empty() {
@@ -914,6 +929,10 @@ pub async fn print_version(out: &mut dyn Write) -> anyhow::Result<()> {
 
 /// `update`: check, then download and install the latest version.
 pub async fn run_update(out: &mut dyn Write) -> anyhow::Result<()> {
+    if nr_core::config::is_busbar() {
+        writeln!(out, "{}", nr_core::config::NPM_UPDATE_MESSAGE)?;
+        return Ok(());
+    }
     let http = reqwest::Client::new();
     let channel = Channel::from_env();
     if channel.update_url.is_empty() && channel.repo.is_empty() {

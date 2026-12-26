@@ -11,7 +11,10 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, SecondsFormat, Utc};
 use nr_db::repo::Repo;
 use nr_db::settings::SettingsData;
-use nr_db::usage::{RequestDetailWrite, UsageBundleWrite, UsageHistoryWrite};
+use nr_db::usage::{
+    DetailRow as StoredDetail, NewActivity, RequestDetailWrite, UsageBundleWrite,
+    UsageHistoryWrite, first_in_window, push_request_error,
+};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -59,6 +62,17 @@ pub fn should_log_request_detail(settings: Option<&SettingsData>, is_error: bool
         Some("errors_only") => is_error,
         _ => true,
     }
+}
+
+/// A connection just parked for a model.
+pub(crate) struct Cooldown<'a> {
+    pub connection_id: &'a str,
+    pub connection_name: &'a str,
+    pub provider: &'a str,
+    pub model: &'a str,
+    pub seconds: i64,
+    pub status: u16,
+    pub reason: &'a str,
 }
 
 /// Request context needed to log a usage record. `conn_name` and `conn_email` identify the
@@ -823,11 +837,21 @@ impl ChatState {
                     usage.reasoning_tokens,
                     evidence.json_members()
                 ),
-                // Raw, unescaped, in this member order: the stored shape Go's format string writes.
-                meta: format!(
-                    "{{\"provider\":\"{}\",\"model\":\"{}\",\"connectionId\":\"{}\"}}",
-                    info.provider, info.model, info.connection_id
-                ),
+                // Raw, unescaped, in this member order: the stored shape Go's format string writes,
+                // then Busbar's `ms` and `ttft` for its timeline.
+                meta: {
+                    let timing = if latency_ms <= 0 {
+                        String::new()
+                    } else if ttft_ms > 0 && ttft_ms < latency_ms {
+                        format!(",\"ms\":{latency_ms},\"ttft\":{ttft_ms}")
+                    } else {
+                        format!(",\"ms\":{latency_ms}")
+                    };
+                    format!(
+                        "{{\"provider\":\"{}\",\"model\":\"{}\",\"connectionId\":\"{}\"{timing}}}",
+                        info.provider, info.model, info.connection_id
+                    )
+                },
                 session_tag: ctx.run_tag.clone(),
                 tags: ctx.tags.clone(),
             },
@@ -901,6 +925,7 @@ impl ChatState {
                 .unwrap_or_default(),
         };
         if should_log_request_detail(settings.as_deref(), false)
+            && self.stores_request_details(settings.as_deref())
             && keep_sampled_trace(settings.as_deref(), latency_ms, rand::random::<f64>())
         {
             bundle.detail = Some(RequestDetailWrite {
@@ -1172,24 +1197,106 @@ impl ChatState {
                 i32::from(status_code),
             );
         }
-        let log_detail = should_log_request_detail(settings.as_deref(), true);
+        let log_detail = should_log_request_detail(settings.as_deref(), true)
+            && self.stores_request_details(settings.as_deref());
         let proxy_blocked = matches!(error, nr_core::Error::Upstream { body, .. } if body.contains("\"proxy_error\""));
         let (provider, model) = (info.provider.clone(), info.model.clone());
-        let (conn, detail_id) = (info.connection_id.clone(), request_id);
         // The row goes to disk like any other: pasted credentials are masked out of it first.
-        let data = if log_detail {
-            crate::lanes::guardrails::redact_failure_payload(row).to_string()
-        } else {
-            String::new()
-        };
+        if log_detail {
+            self.usage_writer.detail(StoredDetail {
+                id: request_id,
+                timestamp: String::new(),
+                provider: provider.clone(),
+                model: model.clone(),
+                connection_id: info.connection_id.clone(),
+                status: "error".into(),
+                data: crate::lanes::guardrails::redact_failure_payload(row)
+                    .to_string()
+                    .into_bytes(),
+            });
+        }
+        if !ctx.client_canceled {
+            self.record_request_error(&provider, &model, status_code, &message);
+        }
         let status = status.to_owned();
         self.usage_writer.defer(move |repo| {
-            if log_detail {
-                let _ = repo
-                    .insert_request_detail(&detail_id, &provider, &model, &conn, "error", &data);
-            }
             if !proxy_blocked {
                 upsert_daily_usage_error(repo, &provider, &model, &status);
+            }
+        });
+    }
+
+    /// Also hands the writer the policy of this request's settings.
+    fn stores_request_details(&self, settings: Option<&SettingsData>) -> bool {
+        let busbar = self.repo.uses_busbar_defaults();
+        let Some(settings) = settings else {
+            return !busbar;
+        };
+        let policy = settings.request_details(busbar);
+        self.usage_writer.set_detail_policy(policy);
+        policy.enabled
+    }
+
+    /// Busbar `emitRequestError`: the dashboard toast and one deduped `request.error` activity row.
+    fn record_request_error(&self, provider: &str, model: &str, status: u16, message: &str) {
+        push_request_error(provider, model, Some(status), message);
+        if !first_in_window(&format!("re|{provider}|{model}")) {
+            return;
+        }
+        let name = if provider.is_empty() { "upstream" } else { provider };
+        let slash = if model.is_empty() { "" } else { "/" };
+        let brief = message.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.record_system_activity(NewActivity {
+            kind: "request.error",
+            actor: "system",
+            target: Some([provider, model].iter().filter(|part| !part.is_empty()).copied().collect::<Vec<_>>().join("/")),
+            summary: format!(
+                "{name}{slash}{model} failed [{status}]: {}",
+                brief.chars().take(140).collect::<String>()
+            ),
+            meta: Some(json!({"status": status, "provider": provider, "model": model})),
+        });
+    }
+
+    /// Busbar's `account.cooldown` activity row for a connection just parked.
+    pub(crate) fn record_cooldown(&self, parked: Cooldown<'_>) {
+        let Cooldown {
+            connection_id,
+            connection_name,
+            provider,
+            model,
+            seconds,
+            status,
+            reason,
+        } = parked;
+        if !first_in_window(&format!("ac|{connection_id}|{model}|{status}")) {
+            return;
+        }
+        let name = if connection_name.is_empty() {
+            connection_id.chars().take(8).collect()
+        } else {
+            connection_name.to_owned()
+        };
+        let brief = reason.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.record_system_activity(NewActivity {
+            kind: "account.cooldown",
+            actor: "system",
+            target: Some(format!("{provider}/{name}")),
+            summary: format!(
+                "{provider} \"{name}\" paused for {model} for {seconds}s [{status}]: {}",
+                brief.chars().take(120).collect::<String>()
+            ),
+            meta: Some(json!({"status": status, "provider": provider, "model": model, "cooldownSec": seconds})),
+        });
+    }
+
+    /// Writes a gateway event off the request path; provider text in it is masked first.
+    fn record_system_activity(&self, mut event: NewActivity) {
+        let summary = crate::lanes::guardrails::redact_failure_payload(json!({"s": event.summary}));
+        event.summary = summary["s"].as_str().unwrap_or_default().chars().take(300).collect();
+        self.usage_writer.defer(move |repo| {
+            if let Err(error) = repo.insert_activity(&event) {
+                tracing::warn!(%error, "activity write failed");
             }
         });
     }

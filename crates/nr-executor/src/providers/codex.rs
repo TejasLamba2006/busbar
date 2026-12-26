@@ -88,7 +88,8 @@ impl Executor for CodexExecutor {
         }
         let fold_response = !req.stream;
         let client_format = req.client_format;
-        let fold_timeout = crate::executors::provider_stall_timeout(&req);
+        let fold_timeout = crate::executors::provider_stall_timeout(&req)
+            .min(crate::stall::responses_json_idle_timeout());
         apply_codex_headers(&mut req, lite);
         req.upstream.format = ProviderFormat::OpenAiResponses;
         if fold_response {

@@ -27,9 +27,10 @@ impl Router {
         }
     }
 
-    /// The local gateway on its default port.
+    /// The local gateway on its configured port.
     pub fn local() -> Router {
-        Router::new("http://localhost:20130")
+        let port = nr_core::config::Config::from_env().port;
+        Router::new(format!("http://localhost:{port}"))
     }
 }
 

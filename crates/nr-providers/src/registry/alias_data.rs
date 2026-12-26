@@ -6,6 +6,7 @@ pub(super) static PROVIDER_ALIASES: &[(&str, &str)] = &[
     ("af", "api-airforce"),
     ("ag", "antigravity"),
     ("agcpy", "agy-acp"),
+    ("agentastic-ai", "agentastic"),
     ("agnes-ai", "agnes"),
     ("ali", "alicode"),
     ("ali-tp", "alitp-intl"),
@@ -13,6 +14,7 @@ pub(super) static PROVIDER_ALIASES: &[(&str, &str)] = &[
     ("alitp", "alitp-intl"),
     ("ant", "anthropic"),
     ("ark", "volcengine-ark"),
+    ("ast", "agentastic"),
     ("atmo", "atmorouter"),
     ("atria-asi", "atria"),
     ("au", "autoclaw"),
@@ -155,6 +157,7 @@ pub(super) static PROVIDER_ALIASES: &[(&str, &str)] = &[
 
 // Provider id -> alias upstream publishes it under (the `/v1/models` prefix).
 pub(super) static REGISTRY_ALIASES: &[(&str, &str)] = &[
+    ("agentastic", "ast"),
     ("agy-acp", "agcpy"),
     ("antigravity", "ag"),
     ("api-airforce", "af"),

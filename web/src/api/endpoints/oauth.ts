@@ -193,6 +193,8 @@ const oauthEndpoints = {
       interval: number
       expiresIn: number
       consentVersion: string
+      /** Browser sign-in: `userCode` is the confirmation code the page must show. */
+      connect?: boolean
     }>('/api/oauth/free-pi/initiate', {
       method: 'POST',
       body: JSON.stringify({ consentAccepted: true, consentVersion }),

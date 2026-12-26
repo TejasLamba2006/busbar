@@ -574,12 +574,13 @@ pub(super) fn admin_routes() -> Router<ApiState> {
         .route("/api/version/auto-update", post(auto_update))
 }
 async fn status(State(state): State<ApiState>) -> Response {
-    let auto = state
-        .repo
-        .get_settings_raw()
-        .ok()
-        .and_then(|settings| settings.get("autoUpdate").and_then(Value::as_bool))
-        .unwrap_or_else(|| AUTO_UPDATE.load(Ordering::Relaxed));
+    let auto = !state.config.busbar
+        && state
+            .repo
+            .get_settings_raw()
+            .ok()
+            .and_then(|settings| settings.get("autoUpdate").and_then(Value::as_bool))
+            .unwrap_or_else(|| AUTO_UPDATE.load(Ordering::Relaxed));
     let update_in_progress = UPDATE_IN_PROGRESS.load(Ordering::Acquire);
     let updater = updater(&state);
     let has_source = updater.manifest_url.is_some() || !updater.repository.is_empty();
@@ -639,7 +640,18 @@ async fn check(State(state): State<ApiState>) -> Response {
     }
 }
 async fn update(State(state): State<ApiState>) -> Response {
+    if state.config.busbar {
+        return npm_update_only();
+    }
     updater(&state).update(&state).await
+}
+/// An npm installation never replaces its own binary.
+fn npm_update_only() -> Response {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({"error": nr_core::config::NPM_UPDATE_MESSAGE})),
+    )
+        .into_response()
 }
 fn updater(state: &ApiState) -> SelfUpdater {
     let env_value = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
@@ -669,6 +681,9 @@ async fn auto_update(State(state): State<ApiState>, body: axum::body::Bytes) -> 
         )
             .into_response();
     };
+    if request.enabled && state.config.busbar {
+        return npm_update_only();
+    }
     let repo = state.repo.clone();
     let enabled = request.enabled;
     let saved = tokio::task::spawn_blocking(move || {
@@ -765,6 +780,20 @@ mod handler_tests {
     }
 
     // go: internal/handlers/chat/version_test.go::TestHandleVersion
+    #[tokio::test]
+    async fn an_npm_installation_answers_updates_with_the_npm_command() {
+        let (_file, mut state) = test_state();
+        std::sync::Arc::make_mut(&mut state.config).busbar = true;
+        for (uri, body) in [
+            ("/api/version/update", "{}"),
+            ("/api/version/auto-update", r#"{"enabled":true}"#),
+        ] {
+            let (status, answer) = send(&state, "POST", uri, body).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
+            assert!(answer["error"].as_str().unwrap().contains("npm install -g busbar-ai"), "{answer}");
+        }
+    }
+
     #[tokio::test]
     async fn version_names_the_running_version() {
         let _env = UpdateUrl::set(None).await;

@@ -2,7 +2,11 @@
 
 use serde_json::{Map, Value};
 
-const NUMERIC_KEYS: [&str; 22] = [
+const NUMERIC_KEYS: [&str; 26] = [
+    "observabilityMaxRecords",
+    "observabilityBatchSize",
+    "observabilityFlushIntervalMs",
+    "observabilityMaxJsonSize",
     "defaultRpm",
     "defaultTpm",
     "defaultConcurrency",
@@ -29,6 +33,16 @@ const NUMERIC_KEYS: [&str; 22] = [
 
 /// A quota written as a string would read back as zero, which is "no limit".
 pub(super) fn validate_numeric_settings(updates: &Map<String, Value>) -> Result<(), String> {
+    if let Some(port) = updates.get("serverPort")
+        && !port.as_u64().is_some_and(|port| (1..=65535).contains(&port))
+    {
+        return Err("serverPort must be an integer between 1 and 65535".into());
+    }
+    if let Some(mode) = updates.get("claudeClassifierCompat")
+        && !matches!(mode.as_str(), Some("off" | "auto" | "always"))
+    {
+        return Err("claudeClassifierCompat must be off, auto or always".into());
+    }
     for key in NUMERIC_KEYS {
         match updates.get(key) {
             None | Some(Value::Null | Value::Number(_)) => {}

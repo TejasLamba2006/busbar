@@ -54,10 +54,11 @@ pub mod tracker;
 pub(crate) mod usage_capture;
 pub mod usage_evidence;
 pub mod usage_log;
+mod web_intercept;
 
 pub use attempt::{AttemptRequest, ModelAttempt};
 pub use model::ModelTarget;
 pub use request::ChatRequest;
 pub use service::routes;
-pub use state::ChatState;
+pub use state::{AfterServed, ChatState};
 pub use tracker::LiveTracker;

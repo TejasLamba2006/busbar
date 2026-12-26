@@ -105,15 +105,16 @@ async fn free_pi_session_id_is_stable_per_account() {
     );
 }
 
-// go: internal/integration/free_pi_test.go::TestFreePi_ConflictResetsOnceAndRetries
+// Go's TestFreePi_ConflictResetsOnceAndRetries resets the account's other sessions here; Busbar
+// 1.0.80, like free-pi-cli, answers with the 409 and leaves them alone.
 #[tokio::test]
-async fn free_pi_conflict_resets_once_and_retries() {
+async fn free_pi_conflict_is_returned_and_resets_no_session() {
     let env = Env::new();
     let (up, resets) = conflict_upstream(&env).await;
     add_free_pi(&env, "conn-freepi", &free_pi_token(&unique("conflict")), &up, json!({}));
     let res = env.post("/v1/chat/completions", &free_pi_body()).await;
-    res.assert_status(200);
-    assert_eq!(resets.load(Ordering::SeqCst), 1, "session reset must be called exactly once");
+    res.assert_status(409);
+    assert_eq!(resets.load(Ordering::SeqCst), 0, "another session was closed");
 }
 
 // go: internal/integration/free_pi_test.go::TestFreePi_ConflictSurfacesWhenAutoResetOff

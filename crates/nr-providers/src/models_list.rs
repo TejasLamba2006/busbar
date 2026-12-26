@@ -17,6 +17,7 @@ const MODELS_LIST_URL: &[(&str, &str)] = &[
         "https://api.commandcode.ai/provider/v1/models",
     ),
     ("cmc-goat", "https://api.commandcode.ai/provider/v1/models"),
+    ("agentastic", crate::agentastic::MODELS_URL),
     ("dahl", "https://inference.dahl.global/v1/models"),
     ("free-pi", "https://api.freepi.ai/client-version"),
     ("hcnsec", "https://api.hcnsec.cn/v1/models"),

@@ -19,6 +19,16 @@ pub(crate) fn resolve_stall_timeout_values(primary: Option<&str>, secondary: Opt
         .unwrap_or(DEFAULT_STALL_TIMEOUT)
 }
 
+/// Busbar `RESPONSES_JSON_IDLE_TIMEOUT_MS`: the longest silence while a Responses stream is
+/// folded into one JSON reply for a client that did not ask for a stream.
+pub(crate) fn responses_json_idle_timeout() -> Duration {
+    std::env::var("RESPONSES_JSON_IDLE_TIMEOUT_MS")
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|millis| *millis > 0)
+        .map_or(Duration::from_secs(120), Duration::from_millis)
+}
+
 pub async fn next_chunk<S, E>(
     upstream: &mut S,
     timeout: Duration,

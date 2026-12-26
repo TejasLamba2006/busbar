@@ -1371,3 +1371,21 @@ fn gate_blocks_untested_sso_only_configurations() {
         "a pass must not carry over to a different secret"
     );
 }
+
+#[test]
+fn saml_admits_what_a_busbar_database_admits() {
+    let idp = idp1();
+    let mut settings = serde_json::Map::new();
+    settings.insert("samlEntryPoint".into(), json!("https://idp.example.com/sso"));
+    settings.insert("samlCert".into(), json!(idp.cert_pem));
+    // Busbar's key, pointing the email at another attribute.
+    settings.insert("samlAttributeEmail".into(), json!("name"));
+    let cfg = super::saml::read_saml_settings(&settings).expect("configured");
+    // Busbar's IdPs name the SP entity ID as audience, not the ACS URL.
+    let sign = |audience: &str| {
+        idp.signed_response("u@example.com", "other@example.com", audience, "_req1", five_minutes())
+    };
+    let profile = verify_saml_assertion(&sign("urn:9router:sp"), &cfg, ACS, "_req1").expect("admitted");
+    assert_eq!(profile.email, "other@example.com");
+    assert!(verify_saml_assertion(&sign("urn:another:sp"), &cfg, ACS, "_req1").is_err());
+}

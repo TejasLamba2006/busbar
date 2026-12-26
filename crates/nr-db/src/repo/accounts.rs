@@ -4,6 +4,36 @@ use chrono::{Duration, Utc};
 use rusqlite::OptionalExtension;
 use serde_json::Value;
 
+// Busbar `claudeExtraUsage.js`: a Claude account parked because its next request would bill as
+// paid extra usage. The field values are what a Busbar database holds.
+const EXTRA_USAGE_SOURCE: &str = "extra_usage";
+const EXTRA_USAGE_MESSAGE: &str =
+    "Claude extra usage was detected and blocked by this connection policy.";
+
+fn is_extra_usage_state(data: &serde_json::Map<String, Value>) -> bool {
+    // The message too: a later error rewrites `lastError` but leaves the source behind.
+    data.get("lastErrorSource").and_then(Value::as_str) == Some(EXTRA_USAGE_SOURCE)
+        && data.get("lastError").and_then(Value::as_str) == Some(EXTRA_USAGE_MESSAGE)
+}
+
+/// Whether the connection refuses paid extra usage: `blockExtraUsage` is on unless set `false`.
+pub fn claude_extra_usage_blocked(raw: &str) -> bool {
+    data_map(raw)
+        .get("providerSpecificData")
+        .and_then(|psd| psd.get("blockExtraUsage"))
+        != Some(&Value::Bool(false))
+}
+
+/// `None` when the row carries no extra-usage park; otherwise until when it holds, `Some(None)`
+/// when the owner has since allowed extra usage. `ignoreRateLimit` does not lift it: that flag
+/// is about rate limits, not about billing.
+pub fn claude_extra_usage_park(raw: &str) -> Option<Option<chrono::DateTime<Utc>>> {
+    if !is_extra_usage_state(&data_map(raw)) {
+        return None;
+    }
+    Some(connection_cooldown_until(raw).filter(|_| claude_extra_usage_blocked(raw)))
+}
+
 /// OAuth rejection backoff: five minutes doubled, capped at one day.
 pub fn oauth_lock_delay(failures: u32) -> Duration {
     let n = failures.clamp(1, 16) - 1;
@@ -276,6 +306,10 @@ impl Repo {
                 .db()?;
             let Some(raw) = raw else { return Ok(()) };
             let mut data = data_map(&raw);
+            // A request already in flight when the account was parked must not unpark it.
+            if is_extra_usage_state(&data) {
+                return Ok(());
+            }
             let mut stale = false;
             let mut reset = |key: &str, healthy: Value| {
                 if let Some(value) = data.get_mut(key)
@@ -324,6 +358,63 @@ impl Repo {
             );
             data.insert("backoffLevel".into(), Value::from(backoff));
             data.insert("status".into(), Value::String("error".into()));
+        })
+    }
+
+    /// Parks a Claude account until `queued_until` because usage shows extra usage queued, or
+    /// lifts such a park when `queued_until` is `None` or the owner allows extra usage. No other
+    /// cooldown is touched.
+    pub fn sync_claude_extra_usage(
+        &self,
+        id: &str,
+        queued_until: Option<chrono::DateTime<Utc>>,
+    ) -> Result<()> {
+        self.db().with(|c| {
+            let raw: Option<String> = c
+                .query_row("SELECT data FROM providerConnections WHERE id=?", [id], |r| r.get(0))
+                .optional()
+                .db()?;
+            let Some(raw) = raw else { return Ok(()) };
+            let mut data = data_map(&raw);
+            let fields: [(&str, Value); 8] = match queued_until
+                .filter(|_| claude_extra_usage_blocked(&raw))
+            {
+                Some(until) => {
+                    let until = Value::from(fmt_ts(until));
+                    if is_extra_usage_state(&data) && data.get("rateLimitedUntil") == Some(&until) {
+                        return Ok(());
+                    }
+                    let backoff = data.get("backoffLevel").and_then(Value::as_i64).unwrap_or(0);
+                    [
+                        ("testStatus", "unavailable".into()),
+                        ("lastError", EXTRA_USAGE_MESSAGE.into()),
+                        ("lastErrorAt", now_utc().into()),
+                        ("lastErrorType", "quota_exhausted".into()),
+                        ("lastErrorSource", EXTRA_USAGE_SOURCE.into()),
+                        ("errorCode", 429.into()),
+                        ("rateLimitedUntil", until),
+                        ("backoffLevel", backoff.max(1).into()),
+                    ]
+                }
+                None if is_extra_usage_state(&data) => [
+                    ("testStatus", "active".into()),
+                    ("lastError", Value::Null),
+                    ("lastErrorAt", Value::Null),
+                    ("lastErrorType", Value::Null),
+                    ("lastErrorSource", Value::Null),
+                    ("errorCode", Value::Null),
+                    ("rateLimitedUntil", Value::Null),
+                    ("backoffLevel", 0.into()),
+                ],
+                None => return Ok(()),
+            };
+            data.extend(fields.map(|(key, value)| (key.to_owned(), value)));
+            c.execute(
+                "UPDATE providerConnections SET data=?,updatedAt=? WHERE id=?",
+                rusqlite::params![serde_json::to_string(&data)?, now_utc(), id],
+            )
+            .db()?;
+            Ok(())
         })
     }
 

@@ -3,6 +3,9 @@
 use axum::Router;
 use nr_api::ApiState;
 
+mod agentastic;
+#[cfg(test)]
+mod agentastic_tests;
 mod authcode;
 #[cfg(test)]
 mod authcode_tests;

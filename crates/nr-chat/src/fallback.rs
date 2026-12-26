@@ -298,11 +298,26 @@ impl ChatState {
             && let Some(bound) = self.session_affinity.get(provider, model, session)
         {
             if let Some(index) = connections.iter().position(|conn| conn.id == bound) {
-                connections[..=index].rotate_right(1);
-                return Ok(connections);
+                // A conversation that only prefers its account moves off a full one.
+                if affinity == Some(true)
+                    || !crate::connections::over_cap(&connections, |conn| {
+                        !crate::connections::connection_model_blocked(conn, provider, model)
+                    })
+                    .contains(&bound)
+                {
+                    connections[..=index].rotate_right(1);
+                    return Ok(connections);
+                }
+            } else {
+                self.session_affinity.evict(provider, model, session);
             }
-            self.session_affinity.evict(provider, model, session);
         }
+        // Accounts at their `maxConcurrent` go behind the ones with room, out of the rotation.
+        let full = crate::connections::split_full(&mut connections, |conn| {
+            !crate::connections::connection_model_blocked(conn, provider, model)
+                && !crate::connections::account_park_blocked(conn)
+                    .is_some_and(|until| until > Utc::now())
+        });
         let ranked =
             crate::lanes::codex::rank_by_plan(provider, &mut connections, settings.as_deref());
         if !ranked
@@ -315,6 +330,7 @@ impl ChatState {
             }
             connections = self.apply_connection_strategy(&mut connections, &strategy);
         }
+        connections.extend(full);
         Ok(connections)
     }
 
@@ -360,6 +376,9 @@ impl ChatState {
         failure: &UpstreamFailure,
         combo_gateway_fault: bool,
     ) {
+        if nr_providers::errors::is_transient_drop(failure.status, &failure.body) {
+            return;
+        }
         let conn = &selected.conn;
         let text = extract_error_text(&failure.body);
         // Go `classifyClaudeError`: a request-scoped Claude failure parks nothing, and a unified
@@ -407,8 +426,20 @@ impl ChatState {
                     .repo
                     .lock_connection_model(&conn.id, model, cooldown_sec, new_backoff);
             }
+            let name = conn.name.as_deref().or(conn.email.as_deref()).unwrap_or_default();
+            self.record_cooldown(crate::usage_log::Cooldown {
+                connection_id: &conn.id,
+                connection_name: name,
+                provider,
+                model,
+                seconds: cooldown_sec,
+                status: failure.status,
+                reason: &message,
+            });
         }
+        // A 404 is about the model on this account, never about the account.
         let scoped = classification.model_scoped
+            || failure.status == 404
             || is_model_scoped_error(failure.status, &text, model, &[failure.body.as_slice()])
             || (combo_gateway_fault && is_combo_gateway_fault(failure));
         if scoped || ignores {
@@ -711,7 +742,10 @@ impl ChatState {
                         model,
                         nr_resilience::observ::FALLBACK_UPSTREAM_ERROR,
                     );
+                    let dropped =
+                        nr_providers::errors::is_transient_drop(failure.status, &failure.body);
                     if shared_breaker
+                        && !dropped
                         && modelbreaker::counts_toward_breaker(&modelbreaker::classify(
                             failure.status,
                             &failure.body,
@@ -745,6 +779,7 @@ impl ChatState {
                         &[failure.body.as_slice()],
                     );
                     if !select.is_probe
+                        && !dropped
                         && (matches!(failure.status, 404 | 500..=504)
                             || (failure.status == 429 && model_scoped))
                     {
@@ -769,12 +804,14 @@ impl ChatState {
                     );
                     let retryable = is_retryable_status(failure.status)
                         || model_scoped
-                        // Only a 400 can turn into a credit verdict; a 404 or 5xx never parks (the
-                        // classifier's generic rows for them are not Go's retryable set).
-                        || (failure.status == 400
+                        // Only a 400 or a 413 (Groq's per-minute token limit) can turn into a
+                        // quota verdict; a 5xx never parks here.
+                        || (matches!(failure.status, 400 | 413)
                             && classification.should_fallback
                             && classification.cooldown_ms > 0)
-                        || classification.model_scoped;
+                        || classification.model_scoped
+                        // Antigravity reads its own roster and quota; its 404 stays the answer.
+                        || (failure.status == 404 && provider != "antigravity");
                     if retryable {
                         let combo_gateway_fault = !request.target.combo_models.is_empty()
                             && is_combo_gateway_fault(&failure);
@@ -877,6 +914,7 @@ impl ChatState {
         } else {
             None
         };
+        let in_flight = crate::connections::InFlight::enter(&connection);
         let balancer = self.balancer.clone();
         self.tracker
             .with(|tracker| tracker.track_pending(model, provider, &connection.id, true));
@@ -903,6 +941,10 @@ impl ChatState {
                 if admission.is_some() {
                     crate::lanes::antigravity::record_outcome(&connection.id, response.status, &[]);
                 }
+                let response = match in_flight {
+                    Some(slot) => hold_until_stream_ends(response, slot),
+                    None => response,
+                };
                 Ok(match admission {
                     Some(admission) => hold_until_stream_ends(response, admission),
                     None => response,
@@ -1016,11 +1058,11 @@ pub(crate) fn connection_can_authenticate(provider: &str, data: &crate::conn_dat
             .is_ok_and(|(config, _)| config.auth_type == nr_policy::customjson::AuthType::None)
 }
 
-/// Keeps an admission alive until the response body is dropped (stream end, error or
+/// Keeps an admission or in-flight slot alive until the response body is dropped (stream end, error or
 /// client disconnect); a buffered body is complete, so the admission ends with it.
-fn hold_until_stream_ends(
+fn hold_until_stream_ends<T: Send + 'static>(
     mut response: ExecResponse,
-    admission: crate::lanes::antigravity::Admission,
+    admission: T,
 ) -> ExecResponse {
     use futures::StreamExt;
     if let ExecBody::Stream(stream) = response.body {

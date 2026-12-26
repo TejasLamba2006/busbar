@@ -218,7 +218,7 @@ pub(super) fn node_label(node: &nr_db::repo::ProviderNode) -> String {
     }
 }
 
-fn stored_prefix(node: &nr_db::repo::ProviderNode) -> String {
+pub(super) fn stored_prefix(node: &nr_db::repo::ProviderNode) -> String {
     node.data
         .get("prefix")
         .and_then(Value::as_str)

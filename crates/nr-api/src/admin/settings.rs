@@ -300,9 +300,28 @@ async fn write(State(s): State<ApiState>, request: axum::extract::Request) -> Re
             return error(StatusCode::BAD_REQUEST, message);
         }
     }
+    // Busbar's CLI reads `port.json` at the next start.
+    let server_port = updates.get("serverPort").filter(|_| s.config.busbar).map(|value| {
+        value
+            .as_u64()
+            .or_else(|| value.as_str()?.parse().ok())
+            .and_then(|port| u16::try_from(port).ok())
+            .filter(|port| *port > 0)
+    });
+    if server_port == Some(None) {
+        return error(StatusCode::BAD_REQUEST, "serverPort must be an integer between 1 and 65535");
+    }
+    if let Some(Some(port)) = server_port {
+        updates.insert("serverPort".into(), port.into());
+    }
     let cleared_logo = super::logo::cleared_by_update(&s, &updates);
     if let Err(e) = s.repo.update_settings_raw(&updates) {
         return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+    }
+    if let Some(Some(port)) = server_port
+        && let Err(e) = nr_core::config::write_port_file(&s.config.data_dir, port)
+    {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, format!("write port.json: {e}"));
     }
     if let Ok(saved) = nr_db::settings::get_settings(&s.db) {
         push_user_pricing(&saved);
@@ -402,4 +421,22 @@ async fn save_webhook_events(
         return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
     }
     (StatusCode::OK, Json(webhook_view(&settings))).into_response()
+}
+
+#[cfg(test)]
+mod busbar_port_tests {
+    use crate::admin::test_support::{call, test_state};
+
+    #[tokio::test]
+    async fn saving_server_port_as_busbar_writes_port_json_and_refuses_a_bad_value() {
+        let (_file, mut state) = test_state();
+        std::sync::Arc::make_mut(&mut state.config).busbar = true;
+        let saved = state.config.data_dir.join("port.json");
+        let (status, _) = call(&state, "PUT", "/api/settings", Some(r#"{"serverPort":70000}"#)).await;
+        assert_eq!(status, 400);
+        assert!(!saved.exists());
+        let (status, _) = call(&state, "PUT", "/api/settings", Some(r#"{"serverPort":4321}"#)).await;
+        assert_eq!(status, 200);
+        assert_eq!(std::fs::read_to_string(saved).unwrap(), r#"{"port":4321}"#);
+    }
 }

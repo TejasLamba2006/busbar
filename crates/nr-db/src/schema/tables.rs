@@ -182,6 +182,23 @@ pub(super) const CORE: &[Table] = &[
         ],
     },
     Table {
+        name: "activityLog",
+        columns: &[
+            ("id", "INTEGER PRIMARY KEY AUTOINCREMENT"),
+            ("ts", "INTEGER NOT NULL"),
+            ("type", "TEXT NOT NULL"),
+            ("actor", "TEXT NOT NULL"),
+            ("target", "TEXT"),
+            ("summary", "TEXT NOT NULL"),
+            ("meta", "TEXT"),
+        ],
+        constraint: "",
+        indexes: &[
+            "CREATE INDEX IF NOT EXISTS idx_al_ts ON activityLog(ts DESC)",
+            "CREATE INDEX IF NOT EXISTS idx_al_type ON activityLog(type)",
+        ],
+    },
+    Table {
         name: "compressionAnalytics",
         columns: &[
             ("id", "INTEGER PRIMARY KEY AUTOINCREMENT"),

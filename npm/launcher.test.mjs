@@ -22,6 +22,7 @@ const { writeFileSync } = require("node:fs");
 const [mode, ...rest] = process.argv.slice(2);
 if (mode === "args") process.stdout.write(JSON.stringify(rest));
 else if (mode === "exit") process.exit(Number(rest[0]));
+else if (process.argv.includes("flags")) process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), busbar: process.env.BUSBAR_RUNTIME }));
 else if (mode === "wait") {
   if (rest[1] === "handle") process.on("SIGTERM", () => { writeFileSync(rest[0] + ".term", ""); process.exit(3); });
   writeFileSync(rest[0], String(process.pid));
@@ -114,17 +115,23 @@ describe("busbar-ai launcher", { skip: !KEYS.includes(key) && `no platform packa
   });
 
   test("a retired flag prints its replacement and exits 2", async () => {
-    await assert.rejects(run(busbar(full), ["-p", "3000", "args"]), (error) => {
+    await assert.rejects(run(busbar(full), ["--update", "args"]), (error) => {
       assert.equal(error.code, 2);
-      assert.match(error.stderr, /PORT=<port>/);
+      assert.match(error.stderr, /npm install -g busbar-ai/);
       return true;
     });
   });
 
+  test("the old CLI's flags reach the binary, which is told it runs as Busbar", async () => {
+    const args = ["-p", "3000", "--save-port", "--host", "127.0.0.1", "-n", "-l", "-t", "flags"];
+    const { stdout } = await run(busbar(full), args);
+    assert.deepEqual(JSON.parse(stdout), { argv: args, busbar: "1" });
+  });
+
   test("a retired no-op flag is dropped with a note", async () => {
-    const { stdout, stderr } = await run(busbar(full), ["--no-browser", "args", "x"]);
+    const { stdout, stderr } = await run(busbar(full), ["--skip-update", "args", "x"]);
     assert.deepEqual(JSON.parse(stdout), ["x"]);
-    assert.match(stderr, /--no-browser was ignored/);
+    assert.match(stderr, /--skip-update was ignored/);
   });
 
   test("SIGTERM reaches the child, which exits with its own code", async () => {

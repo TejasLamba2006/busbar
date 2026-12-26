@@ -292,7 +292,7 @@ async fn poll_token_classifies_the_real_reply_shapes() {
         }))
         .await;
         let ctx = Ctx { state: state.clone(), base };
-        let got = poll_token(&ctx, "sess-1").await;
+        let got = poll_token(&ctx, "sess-1", None).await;
         match case.want {
             None => assert!(got.is_err(), "{}: expected an error, got {got:?}", case.name),
             Some((status, token, retry_after)) => {
@@ -368,4 +368,44 @@ async fn saved_connection_is_sealed_and_reactivated_on_reconnect() {
     let data: Value = serde_json::from_str(&row.data).unwrap();
     assert_eq!(data["providerSpecificData"]["freePiConsentVersion"], CONSENT_VERSION);
     assert_eq!(data["providerSpecificData"]["authMethod"], "device_flow");
+}
+
+/// free-pi-cli's browser sign-in: the start reply's secret is echoed on the connect poll, and a
+/// denial ends the attempt instead of spinning.
+#[tokio::test]
+async fn connect_sign_in_echoes_the_poll_secret_and_ends_on_denial() {
+    let _serial = SERIAL.lock().await;
+    let (state, _dir) = test_state();
+    let polled = Arc::new(Mutex::new(Vec::<String>::new()));
+    let log = polled.clone();
+    let base = serve(Router::new().fallback(move |uri: Uri, body: String| {
+        let log = log.clone();
+        async move {
+            match uri.path() {
+                "/auth/connect/start" => reply(200, r#"{"session_id":"conn-1","poll_secret":"ps-1","connect_url":"https://freepi.example/c/1","confirm_code":"WXYZ"}"#),
+                "/auth/connect/poll" => {
+                    log.lock().unwrap().push(body);
+                    reply(403, r#"{"code":"denied","message":"cancelled in the browser"}"#)
+                }
+                _ => reply(404, "{}"),
+            }
+        }
+    }))
+    .await;
+    let (status, got) = call(
+        app(&state, &base),
+        json_request("POST", "/api/oauth/free-pi/initiate", &accepted()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{got}");
+    assert_eq!((got["connect"].as_bool(), got["userCode"].as_str()), (Some(true), Some("WXYZ")));
+    assert_eq!(got["verificationUri"], "https://freepi.example/c/1");
+    let (_, end) = call(
+        app(&state, &base),
+        json_request("POST", "/api/oauth/free-pi/poll", r#"{"sessionId":"conn-1"}"#),
+    )
+    .await;
+    assert_eq!(end["status"], "failed", "{end}");
+    assert!(polled.lock().unwrap()[0].contains("\"poll_secret\":\"ps-1\""));
+    assert!(!pending_known("conn-1"));
 }

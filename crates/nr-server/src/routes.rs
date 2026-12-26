@@ -153,6 +153,10 @@ fn build_inner_router(state: AppState, json_limit: i64) -> Router {
     let dashboard_api = dashboard_routes(state.clone())
         .merge(dashboard_api)
         .merge(nr_oauth::dashboard_routes(ApiState::from_ref(&state)).with_state::<AppState>(()))
+        .route_layer(middleware::from_fn_with_state(
+            ApiState::from_ref(&state),
+            nr_api::usage::record_changes,
+        ))
         .route_layer(idempotency_layer.clone())
         .route_layer(middleware::from_fn_with_state(
             state.auth.clone(),

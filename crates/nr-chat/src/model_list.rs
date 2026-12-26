@@ -240,7 +240,10 @@ fn model_entry(
         caps.search |= on("search");
         caps.tools |= on("tools");
         caps.image_output |= on("image") || on("imageOutput");
-        caps.audio_input |= on("audio");
+        caps.audio_input |= on("audio") || on("audioInput");
+        caps.video_input |= on("videoInput");
+        caps.audio_output |= on("audioOutput");
+        caps.video_output |= on("videoOutput");
     }
     let context = u32::try_from(declared.0)
         .ok()

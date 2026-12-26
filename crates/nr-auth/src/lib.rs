@@ -392,6 +392,17 @@ pub async fn current_session(headers: HeaderMap, state: &AuthState) -> bool {
     current_session_claims(&headers, state).await.is_some()
 }
 
+/// Busbar's log pages under `/api/usage/`.
+fn is_log_path(path: &str) -> bool {
+    let Some(page) = path.strip_prefix("/api/usage/") else {
+        return false;
+    };
+    matches!(
+        page,
+        "activity" | "errors" | "history" | "logs" | "request-logs" | "request-log" | "request-timeline" | "proxy-logs"
+    ) || page.starts_with("request-log/")
+}
+
 /// Public browser-flow and bootstrap routes that sit behind the dashboard gate in this router but
 /// authenticate themselves (Go registers them on a router with no gate).
 fn is_public_path(path: &str) -> bool {
@@ -653,17 +664,28 @@ pub async fn require_dashboard_auth(
     if is_public_path(&path) {
         return next.run(request).await;
     }
+    // An OAuth popup can return on 127.0.0.1, where the localhost dashboard cookie is not sent.
+    // Only the local write is open; reading the entry back still needs dashboard auth.
+    if path == "/api/oauth/relay"
+        && request.method() == axum::http::Method::POST
+        && is_local_browser_write(&request)
+    {
+        return next.run(request).await;
+    }
     let headers = request.headers().clone();
     let key = api_key_from_request(&request);
     let session = current_session(headers.clone(), &state).await;
-    if matches!(
-        path.as_str(),
-        "/api/translator/console-logs"
-            | "/api/translator/console-logs/stream"
-            | "/api/translator/console-logs/level"
-            | "/api/translator/console-logs/export"
-            | "/api/translator/console-logs/tail"
-    ) {
+    // Operational logs: a client API key never reads them.
+    if is_log_path(&path)
+        || matches!(
+            path.as_str(),
+            "/api/translator/console-logs"
+                | "/api/translator/console-logs/stream"
+                | "/api/translator/console-logs/level"
+                | "/api/translator/console-logs/export"
+                | "/api/translator/console-logs/tail"
+        )
+    {
         if !require_login(&state).await || session || cli_authorized(&headers, &state) {
             return next.run(request).await;
         }
@@ -846,6 +868,28 @@ pub fn is_local_request(request: &Request<Body>) -> bool {
         .extensions()
         .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
         .is_some_and(|connect| connect.0.ip().is_loopback())
+}
+
+/// Busbar `isLocalRequest`: a loopback peer that no proxy forwarded for, and no foreign page
+/// (an `Origin`, when sent, is loopback too).
+fn is_local_browser_write(request: &Request<Body>) -> bool {
+    let headers = request.headers();
+    let loopback_peer = request
+        .extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .is_some_and(|connect| connect.0.ip().to_canonical().is_loopback());
+    loopback_peer
+        && !headers.contains_key("x-forwarded-for")
+        && !headers.contains_key("x-real-ip")
+        && headers.get(header::ORIGIN).is_none_or(|origin| {
+            origin
+                .to_str()
+                .ok()
+                .and_then(|origin| url::Url::parse(origin).ok())
+                .is_some_and(|url| {
+                    matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
+                })
+        })
 }
 
 pub fn login_locked(ip: &str, now: SystemTime) -> Option<u64> {

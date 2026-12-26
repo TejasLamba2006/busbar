@@ -95,6 +95,18 @@ pub struct BudgetConfig {
 }
 
 impl ComboStrategy {
+    /// Busbar `parseRouterModels`: the stored `routerModel` is one id, a comma-separated list or
+    /// an array (read here as the joined string); blanks and duplicates are dropped.
+    pub fn router_models(&self) -> Vec<&str> {
+        let mut models: Vec<&str> = Vec::new();
+        for model in self.router_model.split(',').map(str::trim) {
+            if !model.is_empty() && !models.contains(&model) {
+                models.push(model);
+            }
+        }
+        models
+    }
+
     /// Resolve absent grace to upstream's five-minute default.
     pub fn first_token_grace(&self) -> i64 {
         self.first_token_grace_ms
@@ -392,6 +404,22 @@ pub struct SettingsData {
     pub auto_backup_keep: i64,
     pub require_login: bool,
     pub session_timeout: String,
+    /// Busbar's settings below; names and defaults are its `DEFAULT_SETTINGS`.
+    pub observability_max_records: i64,
+    pub observability_batch_size: i64,
+    pub observability_flush_interval_ms: i64,
+    /// KiB per stored JSON payload field.
+    pub observability_max_json_size: i64,
+    pub custom_prompt_enabled: bool,
+    pub custom_prompt: String,
+    pub headroom_compress_user_messages: bool,
+    /// `off`, `auto` or `always`.
+    pub claude_classifier_compat: String,
+    pub web_search_route_model: String,
+    pub web_search_fallback_provider: String,
+    pub web_fetch_fallback_provider: String,
+    pub server_port: i64,
+    pub dns_tool_enabled: BTreeMap<String, bool>,
 }
 
 impl Default for SettingsData {
@@ -515,6 +543,19 @@ impl Default for SettingsData {
             auto_backup_keep: 7,
             require_login: true,
             session_timeout: "24h".into(),
+            observability_max_records: 1000,
+            observability_batch_size: 20,
+            observability_flush_interval_ms: 5000,
+            observability_max_json_size: 5,
+            custom_prompt_enabled: false,
+            custom_prompt: String::new(),
+            headroom_compress_user_messages: false,
+            claude_classifier_compat: "off".into(),
+            web_search_route_model: String::new(),
+            web_search_fallback_provider: String::new(),
+            web_fetch_fallback_provider: String::new(),
+            server_port: 20128,
+            dns_tool_enabled: BTreeMap::new(),
         }
     }
 }
@@ -804,7 +845,61 @@ impl SettingsData {
         {
             self.session_timeout = value.to_owned();
         }
+        positive_int!(observability_max_records, "observabilityMaxRecords");
+        positive_int!(observability_batch_size, "observabilityBatchSize");
+        positive_int!(observability_flush_interval_ms, "observabilityFlushIntervalMs");
+        positive_int!(observability_max_json_size, "observabilityMaxJsonSize");
+        bool_field!(custom_prompt_enabled, "customPromptEnabled");
+        string_field!(custom_prompt, "customPrompt");
+        bool_field!(headroom_compress_user_messages, "headroomCompressUserMessages");
+        string_field!(claude_classifier_compat, "claudeClassifierCompat");
+        string_field!(web_search_route_model, "webSearchRouteModel");
+        string_field!(web_search_fallback_provider, "webSearchFallbackProvider");
+        string_field!(web_fetch_fallback_provider, "webFetchFallbackProvider");
+        positive_int!(server_port, "serverPort");
+        if let Some(values) = raw.get("dnsToolEnabled").and_then(Value::as_object) {
+            self.dns_tool_enabled = values
+                .iter()
+                .filter_map(|(tool, on)| on.as_bool().map(|on| (tool.clone(), on)))
+                .collect();
+        }
     }
+
+    /// Whether and how request details are stored. `busbar`: the database carries Busbar's stamp,
+    /// so Busbar's defaults apply to what it never wrote; any other database keeps storing every
+    /// detail, uncapped and uncut, unless it says otherwise.
+    pub fn request_details(&self, busbar: bool) -> RequestDetailPolicy {
+        self.request_details_with(busbar, std::env::var("ENABLE_REQUEST_LOGS").ok().as_deref())
+    }
+
+    fn request_details_with(&self, busbar: bool, env: Option<&str>) -> RequestDetailPolicy {
+        let set = |key: &str| busbar || self.raw.contains_key(key);
+        let flag = self.raw.get("enableObservability").and_then(Value::as_bool);
+        RequestDetailPolicy {
+            enabled: env.map_or_else(
+                || flag.unwrap_or(!busbar),
+                |env| env.eq_ignore_ascii_case("true"),
+            ),
+            max_records: set("observabilityMaxRecords").then_some(self.observability_max_records),
+            max_json_bytes: set("observabilityMaxJsonSize")
+                .then(|| usize::try_from(self.observability_max_json_size.saturating_mul(1024)).unwrap_or(usize::MAX)),
+            batch: (set("observabilityBatchSize") || set("observabilityFlushIntervalMs")).then(|| {
+                (
+                    usize::try_from(self.observability_batch_size).unwrap_or(1),
+                    Duration::from_millis(self.observability_flush_interval_ms.unsigned_abs()),
+                )
+            }),
+        }
+    }
+}
+
+/// How request details are stored; `None` means no limit (or no delay for `batch`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RequestDetailPolicy {
+    pub enabled: bool,
+    pub max_records: Option<i64>,
+    pub max_json_bytes: Option<usize>,
+    pub batch: Option<(usize, Duration)>,
 }
 
 fn number(value: Option<&Value>) -> Option<f64> {
@@ -1055,7 +1150,13 @@ fn parse_combo_strategies(value: Option<&Value>) -> BTreeMap<String, ComboStrate
                 smart_policy: get_string("smartPolicy"),
                 session_sticky: entry.get("sessionSticky").and_then(Value::as_bool),
                 confidence_threshold: confidence,
-                router_model: get_string("routerModel"),
+                router_model: entry
+                    .get("routerModel")
+                    .and_then(Value::as_array)
+                    .map_or_else(
+                        || get_string("routerModel"),
+                        |list| list.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(","),
+                    ),
                 respect_stored_order: entry
                     .get("respectStoredOrder")
                     .and_then(Value::as_bool)

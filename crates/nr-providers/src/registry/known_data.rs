@@ -16,6 +16,23 @@ pub const GROK_CLI_PAGER_USER_AGENT: &str = "grok-pager/1.0.44 grok-shell/1.0.44
 
 pub(super) static KNOWN_PROVIDERS: &[(&str, ProviderConfig)] = &[
     (
+        "agentastic",
+        ProviderConfig {
+            base_url: Some(crate::agentastic::RESPONSES_URL),
+            validate_url: Some(crate::agentastic::MODELS_URL),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            format: Some(ProviderFormat::OpenAiResponses),
+            executor_kind: ExecutorKind::Responses,
+            static_headers: &[
+                ("originator", crate::agentastic::ORIGINATOR),
+                ("User-Agent", crate::agentastic::USER_AGENT),
+            ],
+            thinking_format: Some(ThinkingFormat::OpenAi),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
         "agnes",
         ProviderConfig {
             base_url: Some("https://apihub.agnes-ai.com/v1/chat/completions"),

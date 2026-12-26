@@ -14,20 +14,14 @@ function fail(message, code = 1) {
 
 // What the Node CLI of busbar-ai 1.x accepted before the command word and the Rust binary does not.
 // "stop" prints the replacement and exits; "drop" notes it and runs on without the flag.
-const PORT = ["stop", "-p/--port is gone: set PORT=<port> in the environment or in a .env file (the default is now 20130, was 20128)"];
-const HOST = ["stop", "-H/--host is gone: set HOST=<host> in the environment or in a .env file (unset binds every interface)"];
-const LOG = ["stop", "-l/--log is gone: 'busbar serve' runs in the foreground and prints the log, 'busbar logs' prints the tail of the background log"];
-const TRAY = ["stop", "-t/--tray is gone: 'busbar start' runs the gateway in the background, 'busbar service install' starts it at boot"];
 const UPDATE = ["stop", "update is done with npm: npm install -g busbar-ai@next, then 'busbar restart'"];
-const NO_BROWSER = ["drop", "-n/--no-browser was ignored: the gateway never opens a browser by itself"];
-const SKIP_UPDATE = ["drop", "--skip-update was ignored: the gateway only updates itself with --auto-update"];
+const SKIP_UPDATE = ["drop", "--skip-update was ignored: an npm installation never updates itself"];
 const RETIRED_FLAGS = Object.setPrototypeOf({
-  "-p": PORT, "--port": PORT, "-H": HOST, "--host": HOST,
-  "--save-port": ["stop", "--save-port is gone: put PORT=<port> in a .env file in the directory you start it from"],
-  "-l": LOG, "--log": LOG, "-t": TRAY, "--tray": TRAY,
-  "--update": UPDATE, "-n": NO_BROWSER, "--no-browser": NO_BROWSER, "--skip-update": SKIP_UPDATE,
+  "--update": UPDATE, "--skip-update": SKIP_UPDATE,
   "-v": ["stop", "-v is gone: use --version"],
 }, null);
+// Flags the binary takes whose value may be the next argument.
+const VALUE_FLAGS = new Set(["-p", "--port", "-H", "--host"]);
 const RETIRED_COMMANDS = Object.setPrototypeOf({
   update: UPDATE,
   show: ["stop", "'busbar show' is gone and has no replacement; 'busbar connect <server-url> --dry-run' prints what connect would write"],
@@ -42,6 +36,7 @@ function applyRetired(args) {
     const retired = RETIRED_FLAGS[args[i].split("=")[0]];
     if (!retired) {
       kept.push(args[i]);
+      if (VALUE_FLAGS.has(args[i]) && i + 1 < args.length) kept.push(args[++i]);
     } else if (retired[0] === "stop") {
       fail(retired[1], 2);
     } else {
@@ -64,12 +59,13 @@ if (!supported.includes(key)) {
 
 let binary;
 try {
-  binary = join(dirname(require.resolve(`${name}/package.json`)), "native", "rs-router");
+  binary = join(dirname(require.resolve(`${name}/package.json`)), "native", "busbar");
 } catch {
   fail(`the platform package ${name} is not installed (installed with --omit=optional?); reinstall with: npm install -g busbar-ai@${pkg.version}`);
 }
 
-const child = spawn(binary, args, { stdio: "inherit" });
+// BUSBAR_RUNTIME makes the binary use Busbar's port, data directory and name.
+const child = spawn(binary, args, { stdio: "inherit", env: { ...process.env, BUSBAR_RUNTIME: "1" } });
 child.on("error", (error) => fail(`cannot run ${binary}: ${error.message}`));
 
 // On a terminal SIGINT, SIGHUP and SIGQUIT already reach the child through the process group, and a

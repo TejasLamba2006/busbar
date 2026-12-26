@@ -377,7 +377,15 @@ pub(super) async fn dispatch(
             .await
         }
         "gemini" => {
-            if super::stt_gemini::is_live_model(&target.model) {
+            let custom_live = || {
+                state.repo.get_custom_models().unwrap_or_default().iter().any(|row| {
+                    row.model_type == "stt"
+                        && row.id == target.model
+                        && nr_providers::registry::resolve_alias(&row.provider_alias) == provider
+                        && row.transport.trim() == "gemini-live"
+                })
+            };
+            if super::stt_gemini::is_live_model(&target.model) || custom_live() {
                 super::stt_gemini::transcribe_live(
                     state,
                     body,

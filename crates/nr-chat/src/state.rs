@@ -57,7 +57,13 @@ pub struct ChatState {
     /// Whether the key this state serves has a Busbar model list: a connection it pins that it
     /// may not use is answered like one that does not exist.
     pub model_rule: bool,
+    /// Run after a `claude` account served a request. The server installs the extra-usage check,
+    /// which reads the usage API; a state without it (tests) reads nothing.
+    pub after_claude_served: Option<AfterServed>,
 }
+
+pub type AfterServed =
+    Arc<dyn Fn(&ChatState, &nr_db::repo::ProviderConnection) + Send + Sync>;
 
 impl ChatState {
     /// This state for one request made with `key`. A key with a client account is confined to
@@ -159,6 +165,7 @@ impl ChatState {
             live_catalog: Arc::default(),
             client: None,
             model_rule: false,
+            after_claude_served: None,
         }
     }
 

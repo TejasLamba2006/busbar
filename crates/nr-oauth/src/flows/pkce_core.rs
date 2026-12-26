@@ -95,6 +95,13 @@ pub(crate) fn pkce_lookup(provider: &str) -> Option<PkceConfig> {
             email_from_id_token: true,
             ..PkceConfig::default()
         },
+        "agentastic" => PkceConfig {
+            authorize_url: nr_providers::agentastic::AUTHORIZE_URL.into(),
+            token_url: nr_providers::agentastic::TOKEN_URL.into(),
+            conn_prefix: "ast-",
+            display: "Agentastic",
+            ..PkceConfig::default()
+        },
         "gitlab" => PkceConfig {
             authorize_url: "https://gitlab.com/oauth/authorize".into(),
             token_url: "https://gitlab.com/oauth/token".into(),
@@ -162,7 +169,7 @@ pub(crate) fn random_string(n: usize) -> String {
         .collect()
 }
 
-fn random_b64(n: usize) -> String {
+pub(crate) fn random_b64(n: usize) -> String {
     let mut bytes = vec![0u8; n];
     rand::rng().fill_bytes(&mut bytes);
     URL_SAFE_NO_PAD.encode(bytes)
@@ -918,7 +925,7 @@ pub(crate) fn validate_codex_connection_data(
 
 /// Upserts a connection row, keeping the stored refresh token when the response omitted one
 /// (Codex only rotates it on the first exchange).
-async fn persist_connection(
+pub(crate) async fn persist_connection(
     state: &ApiState,
     connection_id: &str,
     provider: &str,
@@ -960,6 +967,9 @@ pub(crate) async fn complete_pkce_exchange(
     state: &ApiState,
     exchange: &PkceExchange,
 ) -> Result<PkceExchangeResult, ExchangeError> {
+    if exchange.provider == super::agentastic::PROVIDER {
+        return super::agentastic::complete(state, exchange).await;
+    }
     let tokens = exchange.request_token(&state.http).await?;
     let (mut data, email) = exchange.build_connection_data(&state.http, &tokens).await?;
     validate_codex_connection_data(&exchange.provider, &data)?;
@@ -1017,6 +1027,9 @@ pub(crate) async fn authorize(
             "unsupported provider (want claude|codex|xai|gitlab|chatgpt)",
         );
     };
+    if provider == super::agentastic::PROVIDER {
+        return super::agentastic::authorize(state, &cfg.authorize_url, query, headers);
+    }
     let redirect_uri = callback_redirect_uri_for(
         Some(&cfg),
         query.get("redirect_uri").map(String::as_str),

@@ -10,3 +10,5 @@ rustflags = ["-C", "link-arg=-fuse-ld=lld"]
 [env]
 TMPDIR = { value = ".tmp", relative = true }
 DATA_DIR = { value = ".tmp/data", relative = true }
+# Empty means unset: tests derive config paths from a temporary home and must not reach the developer's own.
+XDG_CONFIG_HOME = { value = "", force = true }

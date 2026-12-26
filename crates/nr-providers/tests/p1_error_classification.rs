@@ -698,3 +698,16 @@ fn model_fit_errors_require_supported_status_and_message() {
         );
     }
 }
+
+/// Busbar: an empty turn or a dropped stream parks nothing; Groq's TPM code backs off.
+#[test]
+fn transient_drops_and_busbar_quota_wording() {
+    use nr_providers::errors::is_transient_drop;
+    assert!(is_transient_drop(502, b"upstream event stream carried no completion chunk"));
+    assert!(is_transient_drop(504, b"fetch failed: other side closed"));
+    assert!(is_transient_drop(499, b""));
+    assert!(!is_transient_drop(502, b"bad gateway"));
+    assert!(!is_transient_drop(429, b"socket hang up"));
+    let groq = classify_error_for_provider(413, "Request too large rate_limit_exceeded", 0, "groq", None);
+    assert!(groq.should_fallback && groq.new_backoff_level == 1);
+}

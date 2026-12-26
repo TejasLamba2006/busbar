@@ -124,6 +124,89 @@ pub fn codex_account_serves_model(conn: &ProviderConnection, model: &str) -> boo
     enabled.is_empty() || enabled.iter().any(|m| m == model)
 }
 
+/// Busbar `maxConcurrent`: the connection's cap on requests in flight, when it has one.
+fn max_concurrent(data: &str) -> Option<usize> {
+    if !data.contains("maxConcurrent") {
+        return None;
+    }
+    let value: Value = serde_json::from_str(data).ok()?;
+    let cap = value
+        .get("maxConcurrent")
+        .or_else(|| value.pointer("/providerSpecificData/maxConcurrent"))?;
+    let cap = cap.as_f64().or_else(|| cap.as_str()?.parse().ok())?;
+    // The count is whole, so `count < 1.5` is `count < 2`.
+    (cap > 0.0).then(|| cap.ceil() as usize)
+}
+
+/// Requests in flight per capped connection, counted until the answer's body is gone.
+static IN_FLIGHT: std::sync::LazyLock<parking_lot::Mutex<std::collections::HashMap<String, usize>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// One request in flight on a capped connection; dropping it (answer finished, failed, or the
+/// client gone) frees the place.
+pub(crate) struct InFlight(String);
+
+impl InFlight {
+    /// `None` for a connection without a cap: nothing needs counting.
+    pub(crate) fn enter(connection: &ProviderConnection) -> Option<Self> {
+        max_concurrent(&connection.data)?;
+        *IN_FLIGHT.lock().entry(connection.id.clone()).or_default() += 1;
+        Some(Self(connection.id.clone()))
+    }
+}
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        let mut counts = IN_FLIGHT.lock();
+        if let Some(count) = counts.get_mut(&self.0) {
+            *count -= 1;
+            if *count == 0 {
+                counts.remove(&self.0);
+            }
+        }
+    }
+}
+
+/// Busbar `skipFullAccounts`: which connections are passed over because they are at their cap
+/// while another one that could serve (`usable`) has room. A full pool passes over none: it still
+/// serves, nothing waits.
+pub(crate) fn over_cap(
+    connections: &[ProviderConnection],
+    usable: impl Fn(&ProviderConnection) -> bool,
+) -> Vec<String> {
+    if connections.len() < 2 || !connections.iter().any(|c| c.data.contains("maxConcurrent")) {
+        return Vec::new();
+    }
+    let mut full = Vec::new();
+    let mut room = false;
+    for connection in connections.iter().filter(|connection| usable(connection)) {
+        let cap = max_concurrent(&connection.data);
+        if cap.is_some_and(|cap| IN_FLIGHT.lock().get(&connection.id).copied().unwrap_or(0) >= cap) {
+            full.push(connection.id.clone());
+        } else {
+            room = true;
+        }
+    }
+    if room { full } else { Vec::new() }
+}
+
+/// Takes the accounts [`over_cap`] names out of `connections`; the caller appends them behind the
+/// others, after any rotation.
+pub(crate) fn split_full(
+    connections: &mut Vec<ProviderConnection>,
+    usable: impl Fn(&ProviderConnection) -> bool,
+) -> Vec<ProviderConnection> {
+    let full = over_cap(connections, usable);
+    if full.is_empty() {
+        return Vec::new();
+    }
+    let (parked, open) = std::mem::take(connections)
+        .into_iter()
+        .partition(|connection| full.contains(&connection.id));
+    *connections = open;
+    parked
+}
+
 /// Routes a request for a pooled Azure deployment to the connections that own it: a pool is
 /// skipped unless it lists the model, and a fixed-deployment connection is skipped unless its
 /// deployment is the model. A model no pool declares keeps every connection (Go
@@ -369,6 +452,9 @@ pub fn ignores_rate_limit(conn: &ProviderConnection) -> bool {
 /// The account-cooldown question with the bypass applied: a flagged connection is never parked
 /// by the account-scoped quota cooldown (`rateLimitedUntil`).
 pub fn account_park_blocked(conn: &ProviderConnection) -> Option<DateTime<Utc>> {
+    if let Some(park) = nr_db::repo::claude_extra_usage_park(&conn.data) {
+        return park;
+    }
     if ignores_rate_limit(conn) {
         return None;
     }
@@ -429,7 +515,11 @@ pub fn force_min_cooldown_connection<'a>(
     let now = Utc::now();
     let mut best: Option<(&ProviderConnection, DateTime<Utc>)> = None;
     for conn in conns {
-        if exclude.contains(&conn.id) || !codex_account_serves_model(conn, model) {
+        if exclude.contains(&conn.id)
+            || !codex_account_serves_model(conn, model)
+            // Forcing a parked account would spend paid credits.
+            || nr_db::repo::claude_extra_usage_park(&conn.data).is_some()
+        {
             continue;
         }
         if connection_requires_reauth(&conn.data)
@@ -943,8 +1033,18 @@ impl ChatState {
         // A bound conversation stays on its account and leaves the rotation alone; the strategy
         // stamps the row it picks, so running it here would cost another session its turn.
         if let Some(bound) = self.session_affinity.get(provider, model, session) {
+            // A conversation that only prefers its account moves off a full one; a bound one
+            // stays.
+            let full = if binds {
+                Vec::new()
+            } else {
+                over_cap(&connections, |conn| {
+                    !exclude.contains(&conn.id) && !connection_model_blocked(conn, provider, model)
+                })
+            };
             let usable = connections.iter().find(|conn| {
                 conn.id == bound
+                    && !full.contains(&conn.id)
                     && !exclude.contains(&conn.id)
                     && codex_account_serves_model(conn, model)
                     && !connection_model_blocked(conn, provider, model)
@@ -960,6 +1060,13 @@ impl ChatState {
             self.session_affinity.evict(provider, model, session);
         }
         connections = filter_codex_quota_exhausted(provider, connections);
+        // The cap weighs only the accounts that could serve: a locked sibling is no room.
+        let full = split_full(&mut connections, |conn| {
+            !exclude.contains(&conn.id)
+                && !connection_model_blocked(conn, provider, model)
+                && binding_park_blocked(conn, now).is_none()
+                && account_park_blocked(conn).is_none_or(|until| until <= now)
+        });
         let ranked = crate::lanes::codex::rank_by_plan(provider, &mut connections, settings);
         if !ranked && connections.len() > 1 && has_strategy {
             let mut effective = strategy.clone();
@@ -968,6 +1075,7 @@ impl ChatState {
             }
             connections = self.apply_connection_strategy(&mut connections, &effective);
         }
+        connections.extend(full);
         let mut cooldown_until: Option<DateTime<Utc>> = None;
         let mut in_cooldown: Vec<ProviderConnection> = Vec::new();
         let mut note = |until: DateTime<Utc>,

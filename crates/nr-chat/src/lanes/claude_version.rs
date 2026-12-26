@@ -37,10 +37,16 @@ static STATE: LazyLock<parking_lot::Mutex<VersionState>> =
     LazyLock::new(Default::default);
 
 fn env_pin() -> Option<String> {
-    std::env::var("CLAUDE_CODE_VERSION")
-        .ok()
-        .filter(|value| !value.is_empty())
+    pin_from(|name| std::env::var(name).ok())
 }
+
+/// `CLAUDE_CODE_VERSION` (Go), else Busbar's `CLAUDE_CLI_VERSION`, which takes only `x.y.z`.
+fn pin_from(env: impl Fn(&str) -> Option<String>) -> Option<String> {
+    env("CLAUDE_CODE_VERSION")
+        .filter(|value| !value.is_empty())
+        .or_else(|| env("CLAUDE_CLI_VERSION").filter(|value| is_version(value)))
+}
+
 
 /// The CLI version a request presents (Go `ClaudeCLIVersion`): the `CLAUDE_CODE_VERSION` pin, else
 /// the newer of the last npm answer and the bundled version. Never waits for npm; a stale cache
@@ -214,4 +220,18 @@ fn is_version(value: &str) -> bool {
         && value
             .bytes()
             .all(|byte| byte.is_ascii_digit() || byte == b'.')
+}
+
+#[cfg(test)]
+mod pin_tests {
+    #[test]
+    fn the_busbar_pin_name_is_read_and_the_go_name_wins() {
+        let env = |pairs: &'static [(&str, &str)]| {
+            move |name: &str| pairs.iter().find(|(k, _)| *k == name).map(|(_, v)| (*v).to_owned())
+        };
+        assert_eq!(super::pin_from(env(&[("CLAUDE_CLI_VERSION", "2.1.400")])).as_deref(), Some("2.1.400"));
+        assert_eq!(super::pin_from(env(&[("CLAUDE_CLI_VERSION", "latest")])), None);
+        let both = env(&[("CLAUDE_CLI_VERSION", "2.1.400"), ("CLAUDE_CODE_VERSION", "2.1.401")]);
+        assert_eq!(super::pin_from(both).as_deref(), Some("2.1.401"));
+    }
 }

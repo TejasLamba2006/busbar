@@ -15,7 +15,7 @@ use super::{
     node_id::{
         MAX_PROVIDER_NODE_ID_LENGTH, apply_provider_node_rename, compose_provider_node_id,
         fill_blank_prefix, node_label, provider_node_literals, provider_node_prefix_conflict,
-        provider_node_suffix_of, resolve_provider_node_id, validate_node_id_suffix,
+        provider_node_suffix_of, resolve_provider_node_id, stored_prefix, validate_node_id_suffix,
     },
     node_validate::{is_cloud_metadata_url, is_valid_http_url, private_networking_allowed},
 };
@@ -313,10 +313,13 @@ async fn update_node(
     if prefix.is_empty() && node_type == "custom-embedding" {
         return json_error(StatusCode::BAD_REQUEST, "prefix is required");
     }
-    // The node being edited is excluded: keeping its own prefix across an unrelated edit is not a conflict.
-    let conflict = provider_node_prefix_conflict(&state, &prefix, &id);
-    if !conflict.is_empty() {
-        return prefix_conflict_response(&prefix, &conflict);
+    // Keeping the stored prefix is not a conflict, even when a provider added later claims it too:
+    // otherwise no other field of such a node could be edited.
+    if !stored_prefix(&node).eq_ignore_ascii_case(&prefix) {
+        let conflict = provider_node_prefix_conflict(&state, &prefix, &id);
+        if !conflict.is_empty() {
+            return prefix_conflict_response(&prefix, &conflict);
+        }
     }
     let requested_api_type = req.api_type.as_deref().unwrap_or_default();
     if node_type == "openai-compatible"

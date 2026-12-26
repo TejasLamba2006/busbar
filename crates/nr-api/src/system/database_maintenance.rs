@@ -57,7 +57,7 @@ async fn prune(State(state): State<ApiState>) -> axum::response::Response {
         .filter(|days| *days > 0)
         .unwrap_or(7);
     let repo = state.repo.clone();
-    match tokio::task::spawn_blocking(move || repo.prune_request_details(Duration::from_secs(retention_days as u64 * 86_400), 100_000)).await {
+    match tokio::task::spawn_blocking(move || repo.prune_request_details(Duration::from_secs(retention_days as u64 * 86_400), repo.request_detail_row_cap(100_000))).await {
         Ok(Ok(result)) => (StatusCode::OK, Json(json!({"success":true,"pruned":result.total(),"byAge":result.by_age,"bySize":result.by_size}))).into_response(),
         Ok(Err(error)) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error":format!("failed to prune database: {error}")}))).into_response(),
         Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error":format!("failed to prune database: {error}")}))).into_response(),

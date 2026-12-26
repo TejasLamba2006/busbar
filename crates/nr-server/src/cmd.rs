@@ -9,8 +9,11 @@ use crate::{
     service::{self, Backend, Host, Info, ServiceError},
 };
 
-/// `opencode-go` when the binary was renamed to that, else `rs-router`.
+/// `busbar` as Busbar, `opencode-go` when the binary was renamed to that, else `rs-router`.
 pub fn binary_name() -> &'static str {
+    if nr_core::config::is_busbar() {
+        return "busbar";
+    }
     let renamed = std::env::args_os()
         .next()
         .and_then(|a| {

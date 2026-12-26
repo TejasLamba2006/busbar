@@ -71,6 +71,8 @@ struct SessionState {
     client_version: String,
     auto_reset: bool,
     rotation_step: u64,
+    /// One id per request, kept across its retries (free-pi-cli `x-turn-id`).
+    turn_id: String,
 }
 
 /// A non-2xx upstream answer; reported to the caller exactly as served.
@@ -150,7 +152,7 @@ impl Executor for FreePiExecutor {
         let mut state = new_session_state(&req.credential, &req.conn_data);
         let manual = manual_client_version(&req.upstream.headers);
         state.client_version = if manual.is_empty() {
-            version::resolve(&client, &state.client_version).await
+            version::resolve(&client, &state.client_version, Some(account(&req, &state))).await
         } else {
             manual
         };
@@ -215,15 +217,14 @@ impl FreePiExecutor {
                         None => return Ok(fail.into_response()),
                     }
                 }
-                409 => {
-                    let (code, _) = error_code(&fail.body);
-                    match self.session_recovery(ctx, state, &code).await? {
-                        Recovery::Resp(resp) => resp,
-                        Recovery::Fail(replayed) => return Ok(replayed.into_response()),
-                        // Reset suppressed or failed: report the real conflict unchanged.
-                        Recovery::Skipped => return Ok(fail.into_response()),
+                400 if names_version(&fail.body) => {
+                    match version_retry(ctx, state, version::CODE_UPGRADE_REQUIRED).await {
+                        Some(resp) => resp,
+                        None => return Ok(fail.into_response()),
                     }
                 }
+                // Like free-pi-cli, a 409 is reported as is: no other session is reset.
+                409 => return Ok(fail.into_response()),
                 _ => match self.session_rotate_retry(ctx, state, &fail).await {
                     Some(resp) => resp,
                     None => {
@@ -529,6 +530,13 @@ async fn do_chat(ctx: &Ctx<'_>, state: &SessionState, body: &Value) -> Result<At
     }
     insert_header(&mut headers, "x-session-id", &state.session_id)?;
     insert_header(&mut headers, "x-client-version", &state.client_version)?;
+    insert_header(&mut headers, "x-turn-id", &state.turn_id)?;
+    // No ad-context consent is ever given to Gravity from here.
+    insert_header(&mut headers, "x-ad-context", "none")?;
+    insert_header(&mut headers, "x-freepi-tool-errors", "v1:")?;
+    if let Some(arm) = version::cost_arm(&state.account_key) {
+        insert_header(&mut headers, "x-freepi-cost-exp", &arm)?;
+    }
     if ctx.req.stream {
         insert_header(&mut headers, "accept", "text/event-stream")?;
     }
@@ -604,11 +612,11 @@ async fn version_retry(
             "free-pi 426 with a manual x-client-version; not overriding it");
         return None;
     }
-    if let Err(error) = version::refresh(ctx.client).await {
+    if let Err(error) = version::refresh(ctx.client, Some(account(ctx.req, state))).await {
         tracing::warn!(account = %state.account_key, %code, %error, "free-pi client-version refresh failed after 426");
         return None;
     }
-    let next = version::resolve(ctx.client, &state.client_version).await;
+    let next = version::resolve(ctx.client, &state.client_version, Some(account(ctx.req, state))).await;
     if next == state.client_version && code != version::CODE_UPGRADE_REQUIRED {
         tracing::warn!(account = %state.account_key, sent = %state.client_version, %code,
             "free-pi 426 but the published version floor did not advance past what we sent");
@@ -622,6 +630,20 @@ async fn version_retry(
         Ok(Attempt::Ok(resp)) => Some(resp),
         _ => None,
     }
+}
+
+fn account<'a>(req: &'a ExecRequest, state: &'a SessionState) -> version::Account<'a> {
+    version::Account {
+        token: &req.credential,
+        key: &state.account_key,
+    }
+}
+
+/// A 400 about the client version (free-pi-cli), not one about sessions.
+fn names_version(body: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(body).to_ascii_lowercase();
+    ["version", "outdated", "upgrade"].iter().any(|word| text.contains(word))
+        && !["session", "lease", "another active"].iter().any(|word| text.contains(word))
 }
 
 /// The operator's `x-client-version` override, matched case-insensitively.
@@ -797,6 +819,7 @@ fn new_session_state(token: &str, conn_data: &serde_json::Map<String, Value>) ->
             .and_then(Value::as_bool)
             .unwrap_or(true),
         rotation_step: ROTATION_COUNTER.fetch_add(1, Ordering::Relaxed) + 1,
+        turn_id: uuid::Uuid::new_v4().to_string(),
     }
 }
 

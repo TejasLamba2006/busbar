@@ -156,6 +156,19 @@ mod nodes {
         assert_eq!(status, StatusCode::OK, "{out}");
     }
 
+    #[tokio::test]
+    async fn a_node_older_than_the_provider_that_took_its_prefix_stays_editable() {
+        let (_f, state) = test_state();
+        let id = "openai-compatible-chat-old";
+        create_node(&state, id, "openai-compatible", "Mine", r#"{"prefix":"fp","apiType":"chat","baseUrl":"https://one.example/v1"}"#);
+        let (status, out) = put_node(&state, id, r#"{"name":"Mine","prefix":"fp","apiType":"chat","baseUrl":"https://two.example/v1"}"#).await;
+        assert_eq!(status, StatusCode::OK, "{out}");
+        let (status, out) = put_node(&state, id, r#"{"name":"Mine","prefix":"freepi","apiType":"chat","baseUrl":"https://two.example/v1"}"#).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{out}");
+        let (status, out) = post_node(&state, r#"{"name":"New","prefix":"FP","baseUrl":"https://one.example/v1"}"#).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{out}");
+    }
+
     // go: internal/handlers/dashboard/provider_nodes_prefix_test.go::TestHandleUpdateProviderNode_RejectsPrefixTakenByAnotherNode
     #[tokio::test]
     async fn update_rejects_prefix_taken_by_another_node() {

@@ -16,8 +16,15 @@ use nr_policy::constants::{
 };
 use rustls::crypto::{CryptoProvider, SupportedKxGroup, aws_lc_rs};
 
+/// Busbar drops an idle pooled connection after 4 s, before an edge does it silently.
+const BUSBAR_IDLE_TIMEOUT: Duration = Duration::from_secs(4);
+
 fn transport_settings() -> nr_policy::constants::TransportSettings {
-    nr_policy::constants::HttpTransportConfig::from_env().new_transport()
+    let mut settings = nr_policy::constants::HttpTransportConfig::from_env().new_transport();
+    if nr_core::config::is_busbar() && std::env::var_os("FETCH_KEEPALIVE_TIMEOUT_MS").is_none() {
+        settings.idle_conn_timeout = BUSBAR_IDLE_TIMEOUT;
+    }
+    settings
 }
 
 /// Go `DefaultHTTPTransportConfig.NewTransport().ResponseHeaderTimeout`: the shared wait for

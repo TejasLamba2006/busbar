@@ -214,6 +214,9 @@ async fn discover_connection_models(state: ApiState, id: String) -> axum::respon
     if provider == "zed" {
         return zed_connection_models(&state, &connection, &data).await;
     }
+    if matches!(provider, "bedrock" | "bedrock-xai") {
+        return bedrock_connection_models(&connection, &data, provider).await;
+    }
     let node = match state.repo.get_provider_node_by_id(provider) {
         Ok(value) => value,
         Err(err) => return error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
@@ -320,6 +323,15 @@ async fn discover_connection_models(state: ApiState, id: String) -> axum::respon
             headers.insert("Anthropic-Version".into(), "2023-06-01".into());
             headers.insert("Anthropic-Beta".into(), "oauth-2025-04-20".into());
         }
+        _ if provider == "agentastic" => {
+            headers.insert("Authorization".into(), bearer);
+            headers.insert("originator".into(), nr_providers::agentastic::ORIGINATOR.into());
+            headers.insert("User-Agent".into(), nr_providers::agentastic::USER_AGENT.into());
+        }
+        _ if provider == "free-pi" => {
+            headers.insert("Authorization".into(), bearer);
+            headers.insert("x-freepi-cost-exp".into(), "1".into());
+        }
         "muse" => {
             headers.insert("Authorization".into(), bearer);
             headers.insert("x-api-version".into(), "1.0.0".into());
@@ -369,8 +381,47 @@ async fn discover_connection_models(state: ApiState, id: String) -> axum::respon
             object.insert("name".into(), json!(name));
         }
     }
+    if provider == "free-pi" {
+        // The catalogue names carry a usage tag ("Gemini 4 Argon · premium").
+        for model in &mut models {
+            if let Some(Value::String(name)) = model.get_mut("name")
+                && let Some(cut) = name.find(" · ")
+            {
+                name.truncate(cut);
+            }
+        }
+    }
     let models = with_model_capabilities(provider, &models);
     Json(json!({"provider":connection.provider,"connectionId":connection.id,"models":models})).into_response()
+}
+
+/// Refresh Models on a Bedrock connection: the inference profiles the account can invoke now.
+async fn bedrock_connection_models(
+    connection: &nr_db::repo::ProviderConnection,
+    data: &Value,
+    provider: &str,
+) -> axum::response::Response {
+    let api_key = data.get("apiKey").and_then(Value::as_str).unwrap_or_default();
+    let empty = serde_json::Map::new();
+    let psd = data
+        .get("providerSpecificData")
+        .and_then(Value::as_object)
+        .unwrap_or(&empty);
+    match nr_executor::list_inference_profiles(provider, api_key, psd, "").await {
+        Ok(profiles) => {
+            let models: Vec<Value> = profiles
+                .into_iter()
+                .map(|(id, name)| json!({"id": id, "name": name}))
+                .collect();
+            let models = with_model_capabilities(provider, &models);
+            Json(json!({"provider":connection.provider,"connectionId":connection.id,"models":models}))
+                .into_response()
+        }
+        Err((status, message)) => error(
+            StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY),
+            message,
+        ),
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -1429,6 +1480,7 @@ fn cline_static_fallback(
 
 fn live_models_url(provider: &str) -> Option<&'static str> {
     Some(match provider {
+        "agentastic" => nr_providers::agentastic::MODELS_URL,
         "free-pi" => "https://api.freepi.ai/client-version",
         "tokenharbor" => "https://tokenharbor.ai/v1/models",
         "dahl" => "https://inference.dahl.global/v1/models",

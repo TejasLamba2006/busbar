@@ -8,6 +8,39 @@ use super::meta::{
 
 pub(super) static PROVIDER_META: &[ProviderMeta] = &[
     ProviderMeta {
+        id: "agentastic",
+        name: "Agentastic",
+        alias: "ast",
+        category: Category::OAuth,
+        auth_type: Some(AuthType::OAuth),
+        color: Some("#7C3AED"),
+        icon: Some("smart_toy"),
+        priority: 60,
+        description: None,
+        no_auth: false,
+        hidden: false,
+        usage: false,
+        auth_modes: &[AuthMode::OAuth],
+        auth_hint: None,
+        credential_form: None,
+        api_key_optional_with: None,
+        passthrough_models: false,
+        media_priority: 0,
+        service_kinds: &[ServiceKind::Llm],
+        hidden_kinds: &[],
+        website: Some("https://www.agentastic.com"),
+        notice: Some(Notice {
+            text: Some(
+                "Sign in with your Agentastic account (free tier includes Particle 1, Agentastic Free/Fast, Gemini Flash-Lite, GPT-6 Luna, Mistral Flash and more).",
+            ),
+            api_key_url: None,
+            signup_url: Some("https://www.agentastic.com/signup"),
+        }),
+        models_fetcher: None,
+        regions: &[],
+        ..ProviderMeta::EMPTY
+    },
+    ProviderMeta {
         id: "agnes",
         name: "Agnes AI",
         alias: "agnes",

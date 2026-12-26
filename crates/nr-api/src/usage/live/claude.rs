@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use reqwest::Client;
+use nr_chat::egress_client::Dial;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -144,8 +144,8 @@ pub async fn fetch_reactive_usage(
     ))
 }
 
-pub(super) async fn fetch_claude_usage(
-    client: &Client,
+pub(in crate::usage) async fn fetch_claude_usage(
+    client: &impl Dial,
     urls: &ClaudeUrls,
     token: &str,
 ) -> UsageResult {
@@ -305,6 +305,11 @@ pub(super) fn parse_claude_usage(data: Option<Obj>) -> UsageResult {
         }
     }
     let mut extra = Obj::new();
+    // Present on every readable payload, `null` included: it marks the read as evidence.
+    extra.insert(
+        "extraUsage".into(),
+        data.get("extra_usage").cloned().unwrap_or(Value::Null),
+    );
     if let Some(ember) = data.get("cedar_ember").and_then(Value::as_object) {
         extra.insert(
             "resetCredits".into(),
@@ -390,7 +395,7 @@ pub(super) fn claude_profile_plan(body: &[u8]) -> String {
 }
 
 /// Fail-open: a plan badge is decoration, never worth losing the quota rows.
-async fn fetch_claude_plan(client: &Client, url: &str, token: &str) -> Option<String> {
+async fn fetch_claude_plan(client: &impl Dial, url: &str, token: &str) -> Option<String> {
     let reply = usage_do(
         client,
         reqwest::Method::GET,

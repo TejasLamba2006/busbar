@@ -162,6 +162,16 @@ impl nr_executor::WebTools for GatewayWebTools {
         let key = self.caller()?;
         run_fetch(&self.0.scoped(key.as_ref()), key.as_ref(), url).await
     }
+
+    async fn call(&self, endpoint: &'static str, payload: Value) -> Result<String, String> {
+        let key = self.caller()?;
+        let model = payload
+            .get("model")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        run(&self.0.scoped(key.as_ref()), key.as_ref(), endpoint, &model, payload).await
+    }
 }
 
 /// Wires the hosted-web loop to the gateway's media lanes; call once at startup.
@@ -224,5 +234,36 @@ mod tests {
             "web search: empty query"
         );
         assert_eq!(tools.fetch("").await.unwrap_err(), "web fetch: empty url");
+    }
+
+    #[tokio::test]
+    async fn a_redirected_search_obeys_the_callers_model_list() {
+        let (_dir, state) = state();
+        seed_connection(&state, "tavily-acl", "tavily", "apikey", 1, serde_json::json!({"apiKey":"tvly-test"}));
+        state
+            .repo
+            .create_api_key(nr_db::repo::CreateApiKeyParams {
+                id: "acl".into(),
+                key: "test-api-key".into(),
+                name: None,
+                machine_id: None,
+                key_display: None,
+                token_quota: 0,
+                context_limit: 0,
+            })
+            .unwrap();
+        let mut key = state.repo.get_api_key_by_id("acl").unwrap().unwrap();
+        key.extra.insert("accessRestricted".into(), serde_json::json!(1));
+        key.extra.insert("accessAllow".into(), serde_json::json!(r#"["openai/gpt-4o"]"#));
+        let refused = super::run(
+            &state,
+            Some(&key),
+            "/v1/search",
+            "tavily/search",
+            serde_json::json!({"query":"rust"}),
+        )
+        .await
+        .unwrap_err();
+        assert!(refused.contains("status 403"), "{refused}");
     }
 }

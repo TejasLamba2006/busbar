@@ -621,6 +621,29 @@ async fn handle_chat(
             model = compact;
         }
     }
+    // `webSearchRouteModel` takes over a request that declares a native web search tool. A key
+    // that may not call that model keeps its own.
+    if let Some(route) = settings.as_ref().and_then(|settings| {
+        crate::web_intercept::route_model(&settings.web_search_route_model, &model, &body)
+    }) {
+        let permitted = (api_key_id.is_empty()
+            || crate::access_policy::check_model_access(
+                &state.repo,
+                &crate::access_policy::RequestMemos::default(),
+                Some(&crate::access_policy::KeyRef { id: api_key_id.clone(), plan_id: None }),
+                &nr_translator::thinking::strip_suffix(route),
+                &crate::resolution::access_candidates_for_request(&state, route, &request_memo),
+            )
+            .is_ok())
+            && auth_key.as_ref().is_none_or(|key| {
+                crate::key_access::check_requested(&state, &request_memo, key, route).is_ok()
+            });
+        if permitted {
+            tracing::info!(tag = "chat", requested = %model, routed = %route, "web search request routed");
+            body["model"] = Value::String(route.to_owned());
+            model = route.to_owned();
+        }
+    }
     // Both caches answer before model resolution: a retired model's cached answer is still the
     // answer this client paid for. Only non-streaming `/chat/completions` turns are cacheable.
     // The caches are shared by every key, so the answers of a key with a model list or a client
@@ -647,12 +670,26 @@ async fn handle_chat(
     } else {
         None
     };
-    let mut target = match crate::provider_prefs::resolve_model_with_prefs_for_request(
+    let resolved = crate::provider_prefs::resolve_model_with_prefs_for_request(
         &state,
         &model,
         &provider_preferences,
         &request_memo,
-    ) {
+    );
+    // A steer or a pinned account already names where the request goes.
+    let failover = (!provider_preferences.is_active() && pinned_connection.is_empty())
+        .then(|| {
+            crate::resolution::bare_failover(
+                &state,
+                &request_memo,
+                auth_key.as_ref(),
+                &api_key_id,
+                &model,
+                resolved.as_ref().ok(),
+            )
+        })
+        .flatten();
+    let mut target = match failover.map_or(resolved, Ok) {
         Ok(target) => target,
         Err(error) => return error_response(error.status(), &client_message(&error)),
     };
@@ -1555,7 +1592,9 @@ impl crate::ModelAttempt for ComboAttempt {
     }
 
     fn record_model_failure(&self, model: &str, failure: &crate::retry::UpstreamFailure) {
-        if crate::opencode_closure::is_closure_failure(failure) {
+        if crate::opencode_closure::is_closure_failure(failure)
+            || nr_providers::errors::is_transient_drop(failure.status, &failure.body)
+        {
             return;
         }
         let (prefix, bare) = model.split_once('/').unwrap_or(("", model));
@@ -1722,6 +1761,7 @@ impl crate::ModelAttempt for ComboAttempt {
             && !crate::lanes::guardrails::is_terminal(&failure.headers)
             // A flaky 200 is the answer's fault, not the account's (Go: ZeroContentError continues).
             && !nr_executor::is_flaky_failure(failure.status, &failure.body)
+            && !nr_providers::errors::is_transient_drop(failure.status, &failure.body)
             && let Ok(target) = crate::resolution::resolve_model_for_request(&self.state, &request_model, &self.request.request_memo)
             && let Ok(connections) = self.state.repo.provider_connections_for_request(
                 &self.request.request_memo,
@@ -1850,6 +1890,14 @@ pub(crate) async fn dial_connection_inner(
             let _ = state.repo.record_jailbreak_usage(&document.id);
         }
     }
+    // Native web search and fetch, for an upstream that cannot run them.
+    let web_plan = state
+        .repo
+        .settings_for_request(&request.request_memo)
+        .filter(|_| !crate::probe::is_probe())
+        .and_then(|settings| {
+            crate::web_intercept::prepare(&mut body, request.client_format, provider, &settings)
+        });
     let mut usage_log = crate::usage_capture::AttemptLog::new(
         state,
         request,
@@ -1988,7 +2036,7 @@ pub(crate) async fn dial_connection_inner(
     let attempt_request = crate::AttemptRequest {
         model: model.to_owned(),
         body,
-        stream: request.stream,
+        stream: request.stream && web_plan.is_none(),
         client_format: request.client_format,
     };
     // The breaker answers for the provider as a whole, the semaphore for this account; the slot
@@ -2175,6 +2223,11 @@ pub(crate) async fn dial_connection_inner(
     if crate::probe::is_probe() {
         return Ok(response);
     }
+    if provider == "claude"
+        && let Some(after) = &state.after_claude_served
+    {
+        after(state, &connection);
+    }
     // A served request proves the account is usable again.
     if provider == "codex" {
         crate::codex_quota_block::clear_codex_quota_block(&connection.id);
@@ -2206,7 +2259,22 @@ pub(crate) async fn dial_connection_inner(
     state
         .tracker
         .with(|tracker| tracker.track_pending(model, provider, &connection.id, false));
-    Ok(usage_log.serve(response))
+    let mut response = response;
+    if let Some(plan) = &web_plan {
+        crate::web_intercept::finish(
+            state,
+            plan,
+            request.client_format,
+            &request.api_key_id,
+            &mut response,
+        )
+        .await;
+    }
+    let mut response = usage_log.serve(response);
+    if web_plan.is_some() && request.stream {
+        crate::web_intercept::restream(&mut response, request.client_format);
+    }
+    Ok(response)
 }
 
 /// Go `gemini_handler.go` error half: a 404 parks the (account, model) pair, a 409/429 caches the

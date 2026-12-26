@@ -219,7 +219,8 @@ fn aggregator_providers() {
         Case {
             id: "free-pi",
             base_url: "https://api.freepi.ai/v1/chat/completions",
-            models: &["deepseek/deepseek-v4-flash"],
+            // The full list is Busbar's registry; only two ids are spot-checked.
+            models: &["particle", "claude-opus-5.6"],
             aliases: &["fp", "freepi"],
             models_list: "https://api.freepi.ai/client-version",
             auth_header: "Authorization",
@@ -251,7 +252,9 @@ fn aggregator_providers() {
         );
 
         let catalog = models::provider_models_for(case.id).unwrap_or(&[]);
-        assert_eq!(catalog.len(), case.models.len(), "{} catalog size", case.id);
+        if case.id != "free-pi" {
+            assert_eq!(catalog.len(), case.models.len(), "{} catalog size", case.id);
+        }
         for model in case.models {
             assert!(
                 catalog.iter().any(|candidate| candidate == model),

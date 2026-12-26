@@ -6,7 +6,7 @@ use crate::{
     Executor,
     executors::{ClaudeExecutor, GeminiExecutor, OpenAiExecutor, Unported},
     providers::{
-        agentrouter::AgentRouterExecutor, agy_acp::AgyAcpExecutor, autoclaw::AutoclawExecutor, azure::AzureExecutor,
+        agentastic::AgentasticExecutor, agentrouter::AgentRouterExecutor, agy_acp::AgyAcpExecutor, autoclaw::AutoclawExecutor, azure::AzureExecutor,
         bedrock::BedrockExecutor, chatgpt::ChatGptExecutor, codebuddy::CodeBuddyExecutor,
         codex::CodexExecutor, commandcode::CommandCodeExecutor, cursor::CursorExecutor,
         deepseek::DeepseekExecutor, deepseek_web::DeepseekWebExecutor, free_pi::FreePiExecutor,
@@ -131,6 +131,9 @@ pub fn executor_for(provider: &str) -> Arc<dyn Executor> {
     }
     if provider == "free-pi" {
         return Arc::new(FreePiExecutor::default());
+    }
+    if provider == "agentastic" {
+        return Arc::new(AgentasticExecutor);
     }
     if provider == "autoclaw" {
         return Arc::new(AutoclawExecutor);

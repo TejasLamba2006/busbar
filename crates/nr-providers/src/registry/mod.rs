@@ -484,10 +484,10 @@ mod tests {
                 "alias {alias} targets missing provider {canonical}"
             );
         }
-        assert_eq!(known_data::KNOWN_PROVIDERS.len(), 175);
-        assert_eq!(meta_data::PROVIDER_META.len(), 175);
-        assert_eq!(iter().len(), 175 + busbar_data::PROVIDERS.len());
-        assert_eq!(metadata().len(), 175 + busbar_data::META.len());
+        assert_eq!(known_data::KNOWN_PROVIDERS.len(), 176);
+        assert_eq!(meta_data::PROVIDER_META.len(), 176);
+        assert_eq!(iter().len(), 176 + busbar_data::PROVIDERS.len());
+        assert_eq!(metadata().len(), 176 + busbar_data::META.len());
         assert_eq!(busbar_data::PROVIDERS.len(), busbar_data::META.len());
     }
 

@@ -392,6 +392,7 @@ pub(super) fn ollama_urls(base: &str) -> ollama::OllamaUrls {
 pub(crate) use dispatch::Endpoints;
 pub(super) use dispatch::{apply_minimax_lease, fetch_antigravity_usage, fetch_provider_usage};
 
+pub(in crate::usage) use claude::fetch_claude_usage;
 pub use claude::{ClaudeUrls, ReactiveUsageError, fetch_reactive_usage as fetch_reactive_claude_usage};
 
 #[cfg(test)]

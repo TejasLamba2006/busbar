@@ -136,6 +136,46 @@ pub fn conceal_fingerprint_tools(body: &[u8]) -> (Vec<u8>, HashMap<String, Strin
     )
 }
 
+/// The free-tier gate answers 429 to a declared tool name containing "terminal"; such a tool
+/// travels as `run_command` and the returned map restores it.
+pub fn alias_terminal_tools(body: &[u8]) -> (Vec<u8>, HashMap<String, String>) {
+    let unchanged = || (body.to_vec(), HashMap::new());
+    let Ok(mut root) = serde_json::from_slice::<Value>(body) else {
+        return unchanged();
+    };
+    let Some(object) = root.as_object_mut() else {
+        return unchanged();
+    };
+    let Some(tools) = object.get_mut("tools").and_then(Value::as_array_mut) else {
+        return unchanged();
+    };
+    let mut taken: HashSet<String> = tools
+        .iter()
+        .filter_map(tool_name)
+        .map(|name| name.to_ascii_lowercase())
+        .collect();
+    let mut mapping = HashMap::new();
+    for tool in tools {
+        let Some(name) = tool_name(tool).filter(|n| n.to_ascii_lowercase().contains("terminal"))
+        else {
+            continue;
+        };
+        let mut alias = "run_command".to_owned();
+        let mut suffix = 2;
+        while !taken.insert(alias.clone()) {
+            alias = format!("run_command{suffix}");
+            suffix += 1;
+        }
+        set_tool_name(tool, &alias);
+        mapping.insert(alias, name);
+    }
+    if mapping.is_empty() {
+        return unchanged();
+    }
+    retarget_references(object, &mapping);
+    serde_json::to_vec(&root).map_or_else(|_| unchanged(), |encoded| (encoded, mapping))
+}
+
 fn tool_name(tool: &Value) -> Option<String> {
     tool.get("name")
         .and_then(Value::as_str)

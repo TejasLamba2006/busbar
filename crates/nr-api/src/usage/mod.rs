@@ -19,12 +19,14 @@ mod glm_reset;
 mod go_tests;
 mod history;
 pub mod live;
+mod logs;
 mod period;
 #[cfg(test)]
 mod parity_tests;
 mod providers;
 mod quota;
 mod quota_hooks;
+pub use quota_hooks::claude_extra_usage_sync;
 mod reset_credits;
 mod stats;
 mod window_cache;
@@ -42,8 +44,11 @@ use axum::Router;
 
 use crate::ApiState;
 
+pub use logs::record_changes;
+
 pub fn dashboard_routes() -> Router<ApiState> {
     history::dashboard_routes()
+        .merge(logs::dashboard_routes())
         .merge(analytics::dashboard_routes())
         .merge(dashboard::dashboard_routes())
         .merge(by_run::dashboard_routes())

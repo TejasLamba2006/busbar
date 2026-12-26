@@ -51,8 +51,9 @@ for (const [key, { os, cpu }] of Object.entries(PLATFORMS)) {
     publishConfig: launcher.publishConfig,
   });
   mkdirSync(join(dir, "native"));
-  copyFileSync(binaries[key], join(dir, "native/rs-router"));
-  chmodSync(join(dir, "native/rs-router"), 0o755);
+  // Named `busbar` so service units and restarts, which skip the launcher, run as Busbar too.
+  copyFileSync(binaries[key], join(dir, "native/busbar"));
+  chmodSync(join(dir, "native/busbar"), 0o755);
 }
 
 const dir = join(out, "busbar-ai");

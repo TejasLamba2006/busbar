@@ -164,3 +164,22 @@ fn sarvam_serves_speech_to_text() {
     assert!(registry::get_metadata("sarvam").is_some_and(|meta| meta.service_kinds.contains(&registry::ServiceKind::Stt)));
     assert_eq!(nr_providers::models::provider_model_kind("sarvam", "saarika:v2.5"), Some("stt"));
 }
+
+// Busbar 1.0.80: Agentastic and FreePi limits, thinking options and reserved prefixes.
+#[test]
+fn agentastic_and_free_pi_capabilities() {
+    use nr_providers::caps::{get_capabilities_detail_for_model, get_thinking_levels};
+    let opus = get_capabilities_detail_for_model("ast", "agentastic:opus");
+    assert!(opus.reasoning && opus.thinking_format.as_deref() == Some("openai"));
+    assert_eq!((opus.context_window, opus.max_output), (1_000_000, 128_000));
+    let mimo = get_capabilities_detail_for_model("agentastic", "agentastic:xiaomi/mimo-v2.6-pro");
+    assert_eq!((mimo.context_window, mimo.max_output), (1_048_576, 131_072));
+    assert_eq!(get_thinking_levels("agentastic", "agentastic:opus"), ["none", "low", "medium", "high", "xhigh", "max"]);
+    for (model, window) in [("particle", 850_000), ("deepseek-v4.1-flash-abliterated", 850_000), ("gpt-oss-20b", 131_072), ("brand-new", 262_144)] {
+        let caps = get_capabilities_detail_for_model("fp", model);
+        assert_eq!((caps.context_window, caps.max_output), (window, 32_768), "{model}");
+    }
+    for prefix in ["ast", "agentastic", "Agentastic-AI"] {
+        assert!(nr_providers::aliases::is_reserved_provider_prefix(prefix), "{prefix}");
+    }
+}

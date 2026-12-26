@@ -986,6 +986,10 @@ fn oauth_headers(provider: &str, _psd: &Map<String, Value>) -> Vec<(&'static str
             ("User-Agent", "opencode/1.18.31"),
         ],
         "muse" => vec![("Accept", "application/json"), ("x-api-version", "1.0.0")],
+        "agentastic" => vec![
+            ("originator", nr_providers::agentastic::ORIGINATOR),
+            ("User-Agent", nr_providers::agentastic::USER_AGENT),
+        ],
         "kimchi" => vec![
             ("Accept", "application/json"),
             ("User-Agent", "kimchi/0.1.40"),
@@ -1000,6 +1004,7 @@ pub(super) fn oauth_probe_url<'a>(provider: &str, psd: &'a Map<String, Value>) -
     override_url
         .or(match provider {
             "opencode-go" | "opencode-zen" => Some("https://opencode.ai/console/api/user"),
+            "agentastic" => Some(nr_providers::agentastic::MODELS_URL),
             "codex" => Some("https://chatgpt.com/backend-api/codex/responses"),
             "github" => Some("https://api.github.com/user"),
             "gitlab" => Some("https://gitlab.com/api/v4/user"),

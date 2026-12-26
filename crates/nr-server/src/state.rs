@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use std::{
     sync::{
         Arc,
@@ -59,6 +60,37 @@ impl FromRef<AppState> for AuthState {
     }
 }
 
+/// Copies an existing Busbar database once, before this server first opens (and migrates) it.
+/// A failed copy stops the start.
+fn back_up_before_first_open(config: &nr_core::config::Config) -> anyhow::Result<()> {
+    if !config.busbar || config.postgres_dsn().is_some() {
+        return Ok(());
+    }
+    let db = config.db_path();
+    let marker = db.with_file_name("opened-by-rs-router");
+    if marker.exists() {
+        return Ok(());
+    }
+    if db.exists() {
+        let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S-%f");
+        let target = db.with_file_name(format!("pre-rs-router-{stamp}.sqlite"));
+        rusqlite::Connection::open(&db)
+            .and_then(|conn| conn.execute("VACUUM INTO ?1", [target.to_string_lossy().as_ref()]))
+            .with_context(|| format!("back up {} to {}", db.display(), target.display()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600))?;
+        }
+        tracing::info!(backup = %target.display(), "database copied before its first open");
+    }
+    if let Some(dir) = marker.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(&marker, "")?;
+    Ok(())
+}
+
 impl AppState {
     pub fn open(config: Config) -> anyhow::Result<Self> {
         Self::open_with_console_log(config, nr_api::system::install_console_log())
@@ -69,6 +101,7 @@ impl AppState {
         console_log: nr_api::system::ConsoleLog,
     ) -> anyhow::Result<Self> {
         std::fs::create_dir_all(&config.data_dir)?;
+        back_up_before_first_open(&config)?;
         let db = Db::open(config.db_path())?;
         nr_db::schema::ensure_upstream_leases(&db)?;
         nr_db::schema::ensure_core_schema(&db)?;
@@ -214,5 +247,41 @@ mod tests {
         assert!(second.try_recv().is_ok());
         assert!(state.stop_requested.is_cancelled());
         assert!(state.draining.load(Ordering::SeqCst));
+    }
+}
+
+#[cfg(test)]
+mod backup_tests {
+    use super::*;
+
+    #[test]
+    fn an_existing_busbar_database_is_copied_once_before_the_first_open() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp");
+        std::fs::create_dir_all(&root).unwrap();
+        let dir = tempfile::tempdir_in(&root).unwrap();
+        let config = nr_core::config::Config {
+            data_dir: dir.path().join(".busbar"),
+            busbar: true,
+            ..Default::default()
+        };
+        std::fs::create_dir_all(config.db_path().parent().unwrap()).unwrap();
+        let conn = rusqlite::Connection::open(config.db_path()).unwrap();
+        conn.execute_batch("CREATE TABLE marker(v); INSERT INTO marker VALUES (7)").unwrap();
+        drop(conn);
+
+        back_up_before_first_open(&config).unwrap();
+        back_up_before_first_open(&config).unwrap();
+
+        let copies: Vec<_> = std::fs::read_dir(config.db_path().parent().unwrap())
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("pre-rs-router-"))
+            .collect();
+        assert_eq!(copies.len(), 1);
+        let v: i64 = rusqlite::Connection::open(&copies[0])
+            .unwrap()
+            .query_row("SELECT v FROM marker", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(v, 7);
     }
 }

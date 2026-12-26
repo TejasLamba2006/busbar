@@ -115,6 +115,39 @@ const CREDIT_CODES: &[&str] = &[
     "credit_balance_exhausted",
 ];
 
+/// What a turn that ended without an answer, or a dropped connection, reads like in a 502/504.
+const TRANSIENT_DROPS: &[&str] = &[
+    "function_invocation_timeout",
+    "an error occurred with your deployment",
+    "deployment_",
+    "fetch connect timeout",
+    "stream_terminated",
+    "other side closed",
+    "socket hang up",
+    "econnreset",
+    "und_err_socket",
+    "zero usable content",
+    "returned an empty stream",
+    "dropped before first output",
+    "carried no completion chunk",
+];
+
+/// Busbar `markAccountUnavailable`: an empty turn or a transport drop says nothing about the
+/// account or the model, so the next account is tried and nothing is parked.
+pub fn is_transient_drop(status: u16, body: &[u8]) -> bool {
+    if status == 499 {
+        return true;
+    }
+    if !matches!(status, 502 | 504) {
+        return false;
+    }
+    let text = String::from_utf8_lossy(body).to_ascii_lowercase();
+    TRANSIENT_DROPS.iter().any(|word| text.contains(word))
+        || text
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .any(|word| word == "terminated")
+}
+
 /// Classifies status and extracted message; provider codes stay provider-scoped.
 pub fn classify_error(
     status: u16,
@@ -230,6 +263,11 @@ pub fn classify_error_for_provider(
     }
     if text.contains("request not allowed") {
         return fixed_verdict(5_000, backoff_level);
+    }
+    // Groq's per-minute token limit is a 413 carrying only this code. A 400 naming it stays the
+    // request's own fault (a pinned Go rule).
+    if status != 400 && text.contains("rate_limit_exceeded") {
+        return backoff_verdict(backoff_level);
     }
     for word in BACKOFF_WORDS {
         if text.contains(word) {

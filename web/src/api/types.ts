@@ -48,6 +48,8 @@ export interface ProviderConnection {
     disabledKinds?: string[]
     mediaEnabled?: boolean
     isMediaActive?: boolean
+    /** Claude only: `false` allows paid extra usage; the server blocks it otherwise. */
+    blockExtraUsage?: boolean
     [key: string]: unknown
   }
 }

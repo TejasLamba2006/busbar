@@ -9,13 +9,14 @@ use std::{
 
 use anyhow::Context;
 use axum::extract::FromRef;
-use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind};
+use clap::{Arg, ArgAction, ArgMatches, Args, CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind};
 use nr_core::config::{CliParams, Config};
 
 use crate::{AppState, cmd, daemon, dbcmd, doctor, menu, service::BACKEND_OVERRIDE_ENV, updater};
 
 /// Root flags a misplaced sub-command argument may be rewritten into guidance for.
-const ROOT_FLAGS: [&str; 7] = [
+const ROOT_FLAGS: [&str; 8] = [
+    "app",
     "rtk",
     "caveman",
     "ponytail",
@@ -54,6 +55,9 @@ pub struct Cli {
     /// run as a background daemon: detaches from the terminal and returns
     #[arg(short = 'd', long, num_args = 0..=1, default_missing_value = "true", require_equals = true)]
     background: Option<bool>,
+    /// open the dashboard in its own window, starting the gateway when needed; --app=<url> opens another server
+    #[arg(long, value_name = "URL", num_args = 0..=1, default_missing_value = "", require_equals = true)]
+    app: Option<String>,
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -266,8 +270,73 @@ pub fn guide_misplaced_root_flag(message: &str, is_subcommand: bool) -> String {
     )
 }
 
-fn parse(args: Vec<String>) -> Result<Cli, anyhow::Error> {
-    let command = Cli::command().bin_name(cmd::binary_name());
+/// Flags of the Node CLI that Busbar 1.x accepted before the command word; only Busbar has them.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct OldFlags {
+    port: Option<u16>,
+    host: Option<String>,
+    save_port: bool,
+    log: bool,
+    tray: bool,
+}
+
+impl OldFlags {
+    fn read(matches: &ArgMatches) -> Self {
+        Self {
+            port: matches.get_one("port").copied(),
+            host: matches.get_one::<String>("host").cloned(),
+            save_port: matches.get_flag("save-port"),
+            log: matches.get_flag("log"),
+            tray: matches.get_flag("tray"),
+        }
+    }
+
+    /// Applies the typed values over environment and `port.json`, and returns the arguments a
+    /// daemon, a service unit or a restart must repeat.
+    fn apply(&self, config: &mut Config) -> std::io::Result<Vec<String>> {
+        let mut forward = Vec::new();
+        if let Some(port) = self.port {
+            config.port = port;
+            forward.push(format!("--port={port}"));
+        }
+        if let Some(host) = &self.host {
+            config.host.clone_from(host);
+            forward.push(format!("--host={host}"));
+        }
+        if self.save_port {
+            nr_core::config::write_port_file(&config.data_dir, config.port)?;
+        }
+        Ok(forward)
+    }
+}
+
+fn old_args() -> [Arg; 6] {
+    let switch = |id: &'static str, short: char, help: &'static str| {
+        Arg::new(id).short(short).long(id).action(ArgAction::SetTrue).help(help)
+    };
+    [
+        Arg::new("port")
+            .short('p')
+            .long("port")
+            .value_parser(clap::value_parser!(u16).range(1..))
+            .help("port to listen on (over PORT and the saved port)"),
+        Arg::new("host").short('H').long("host").help("host to bind (over HOST)"),
+        Arg::new("save-port")
+            .long("save-port")
+            .action(ArgAction::SetTrue)
+            .help("save the port to port.json for later runs"),
+        switch("no-browser", 'n', "accepted; the gateway never opens a browser"),
+        switch("log", 'l', "run in the foreground and show the log"),
+        switch("tray", 't', "run in the background"),
+    ]
+}
+
+fn parse(args: Vec<String>, busbar: bool) -> Result<(Cli, OldFlags), anyhow::Error> {
+    let name = cmd::binary_name();
+    let mut command = Cli::command().name(name).bin_name(name);
+    if busbar {
+        command = command.args(old_args());
+    }
     let matches = match command.try_get_matches_from(args) {
         Ok(m) => m,
         Err(e) => match e.kind() {
@@ -315,8 +384,13 @@ fn parse(args: Vec<String>) -> Result<Cli, anyhow::Error> {
             ),
         },
     };
-    Cli::from_arg_matches(&matches).map_err(|e| anyhow::anyhow!("{e}"))
+    let old = if busbar { OldFlags::read(&matches) } else { OldFlags::default() };
+    let cli = Cli::from_arg_matches(&matches).map_err(|e| anyhow::anyhow!("{e}"))?;
+    Ok((cli, old))
 }
+
+/// Port and host flags typed at launch, repeated by the in-place restart.
+static LAUNCH_ARGS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
 
 /// The parsed root flags as Go's `CLIParams` plus which switches were typed.
 struct RootFlags {
@@ -355,23 +429,30 @@ fn root_flags(cli: &Cli, base: &CliParams) -> RootFlags {
 }
 
 pub async fn execute(args: Vec<String>, out: &mut dyn Write) -> anyhow::Result<()> {
-    let cli = parse(args)?;
+    let (cli, old) = parse(args, nr_core::config::is_busbar())?;
     // Env first (Go flag defaults), then flags: Go's `Value: os.Getenv(...) == ...`.
     let mut config = Config::load();
     let flags = root_flags(&cli, &config.cli);
     config.cli = flags.params.clone();
+    let launch = old.apply(&mut config)?;
     let paths = daemon::Paths::new(&config.data_dir);
     let url = cmd::daemon_url(&config);
-    let forward = cmd::forward_args(&flags.params, flags.auto_update_set, flags.guard_set);
+    let mut forward = cmd::forward_args(&flags.params, flags.auto_update_set, flags.guard_set);
+    forward.extend_from_slice(&launch);
+    let _ = LAUNCH_ARGS.set(launch);
     let start = |p: &daemon::Paths, u: &str, a: &[String]| daemon::start(p, u, a);
     match cli.command {
         None => {
-            if flags.background {
+            if let Some(remote) = &cli.app {
+                let remote = Some(remote.as_str()).filter(|url| !url.is_empty());
+                return crate::app::open(out, &paths, &url, &forward, remote);
+            }
+            if flags.background || old.tray {
                 return cmd::start_detached(out, &paths, &url, &forward, &start);
             }
             // On a terminal, bare invocation offers the interface picker; without
             // one (service unit, container, pipe) it boots the server as before.
-            if std::io::stdin().is_terminal() {
+            if std::io::stdin().is_terminal() && !old.log {
                 return menu::run_menu(out, &mut std::io::stdin().lock(), config, &forward).await;
             }
             serve(config).await
@@ -528,7 +609,9 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     let paths = daemon::Paths::new(&config.data_dir);
     nr_api::system::register_restart_hook(Arc::new(RestartAfterDrain));
     let console_log = nr_api::system::install_console_log();
-    let state = AppState::open_with_console_log(config, console_log)?;
+    let mut state = AppState::open_with_console_log(config, console_log)?;
+    state.chat.after_claude_served =
+        Some(nr_api::usage::claude_extra_usage_sync(Default::default()));
     if daemon::is_background_process() {
         // A daemon records its PID so stop/status/restart find it after the
         // launching terminal is gone.
@@ -630,6 +713,7 @@ impl nr_api::system::RestartHook for RestartAfterDrain {
         let executable = crate::proc::self_executable().map_err(|e| e.to_string())?;
         let mut command = std::process::Command::new(executable);
         command
+            .args(LAUNCH_ARGS.get().into_iter().flatten())
             .env(daemon::ENV_BACKGROUND, "1")
             .env_remove(BACKEND_OVERRIDE_ENV)
             .stdin(std::process::Stdio::null())
@@ -645,6 +729,21 @@ impl nr_api::system::RestartHook for RestartAfterDrain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn busbar_takes_the_node_cli_flags_and_rs_router_does_not() {
+        let argv = |a: &str| a.split(' ').map(str::to_owned).collect::<Vec<_>>();
+        let line = "busbar -p 3000 --host 127.0.0.1 --save-port -n -l -t";
+        let (cli, old) = parse(argv(line), true).expect("parse");
+        assert!(cli.command.is_none() && old.log && old.tray);
+        let data = tempfile::tempdir().expect("data dir");
+        let mut config = Config { data_dir: data.path().into(), ..Config::default() };
+        let forward = old.apply(&mut config).expect("apply");
+        assert_eq!((config.port, config.host.as_str()), (3000, "127.0.0.1"));
+        assert_eq!(forward, ["--port=3000", "--host=127.0.0.1"]);
+        assert_eq!(std::fs::read_to_string(data.path().join("port.json")).unwrap(), r#"{"port":3000}"#);
+        assert!(parse(argv("rs-router -p 3000"), false).is_err());
+    }
 
     // go: internal/app/app_test.go::TestNewCLIParams_WithContext
     #[test]

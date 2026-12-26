@@ -28,7 +28,8 @@ const PENDING_CAP: usize = 64;
 /// user may take. The device code lives ~899s and a first GitHub sign-in with 2FA can outlast
 /// it, so an entry normally lives the server's `expires_in` plus a minute of slack.
 const PENDING_TTL: Duration = Duration::from_secs(20 * 60);
-const CLIENT_VERSION_FLOOR: &str = "0.6.28";
+const CLIENT_VERSION_FLOOR: &str = nr_providers::free_pi::CLIENT_VERSION;
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const CONSENT_REQUIRED: &str = "consent_required";
 
 /// Go `freePiAuthBaseURL`: tests point the auth surface at a loopback upstream.
@@ -41,6 +42,10 @@ struct Ctx {
 struct PendingLogin {
     created: Instant,
     expires: Instant,
+    /// Proof the start reply handed out; every poll echoes it.
+    poll_secret: Option<String>,
+    /// Browser "connect" sign-in rather than the GitHub device code.
+    connect: bool,
 }
 static PENDING: LazyLock<Mutex<HashMap<String, PendingLogin>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -73,8 +78,17 @@ fn pending_store(session: &str, expires_in: u64) {
         PendingLogin {
             created: now,
             expires: now + lifetime,
+            poll_secret: None,
+            connect: false,
         },
     );
+}
+
+fn pending_secret(session: &str, poll_secret: String, connect: bool) {
+    if let Some(login) = pending().get_mut(session) {
+        login.poll_secret = Some(poll_secret).filter(|secret| !secret.is_empty());
+        login.connect = connect;
+    }
 }
 
 /// Go `freePiPendingKnown`: whether this gateway started the session and it has not expired.
@@ -140,14 +154,24 @@ async fn initiate(State(ctx): State<Ctx>, body: Bytes) -> axum::response::Respon
             ),
         );
     }
-    let device = match start_device_flow(&ctx).await {
+    // Browser sign-in first (it records consent itself); the GitHub device code when it cannot
+    // start, as free-pi-cli does.
+    let device = match start_connect_flow(&ctx).await {
         Ok(device) => device,
-        Err(message) => return error(StatusCode::BAD_GATEWAY, message),
+        Err(connect_error) => {
+            tracing::debug!(%connect_error, "free-pi browser sign-in unavailable, using the device code");
+            let device = match start_device_flow(&ctx).await {
+                Ok(device) => device,
+                Err(message) => return error(StatusCode::BAD_GATEWAY, message),
+            };
+            if let Err(message) = submit_consent(&ctx, &device.session_id).await {
+                return error(StatusCode::BAD_GATEWAY, message);
+            }
+            device
+        }
     };
-    if let Err(message) = submit_consent(&ctx, &device.session_id).await {
-        return error(StatusCode::BAD_GATEWAY, message);
-    }
     pending_store(&device.session_id, device.expires_in);
+    pending_secret(&device.session_id, device.poll_secret.clone(), device.connect);
     let mut result = json!({
         "sessionId": device.session_id,
         "userCode": device.user_code,
@@ -155,6 +179,7 @@ async fn initiate(State(ctx): State<Ctx>, body: Bytes) -> axum::response::Respon
         "interval": device.interval,
         "expiresIn": device.expires_in,
         "consentVersion": CONSENT_VERSION,
+        "connect": device.connect,
     });
     // verification_uri_complete has the code pre-filled so the user just clicks Authorize.
     if !device.verification_uri_complete.is_empty() {
@@ -180,9 +205,17 @@ async fn poll(State(ctx): State<Ctx>, body: Bytes) -> axum::response::Response {
             "this free-pi sign-in attempt expired or was never started here; start again",
         );
     }
-    let outcome = match poll_token(&ctx, session).await {
-        Ok(outcome) => outcome,
-        Err(message) => return error(StatusCode::BAD_GATEWAY, message),
+    let (secret, connect) = pending()
+        .get(session)
+        .map(|login| (login.poll_secret.clone(), login.connect))
+        .unwrap_or_default();
+    let outcome = if connect {
+        poll_connect(&ctx, session, secret.as_deref()).await
+    } else {
+        match poll_token(&ctx, session, secret.as_deref()).await {
+            Ok(outcome) => outcome,
+            Err(message) => return error(StatusCode::BAD_GATEWAY, message),
+        }
     };
     match outcome.status {
         PollStatus::Granted => {
@@ -197,6 +230,10 @@ async fn poll(State(ctx): State<Ctx>, body: Bytes) -> axum::response::Response {
         }
         PollStatus::Pending => {
             Json(json!({"status":"pending","retryAfter":outcome.retry_after})).into_response()
+        }
+        PollStatus::Failed => {
+            pending().remove(session);
+            Json(json!({"status":"failed","message":outcome.message})).into_response()
         }
     }
 }
@@ -262,6 +299,17 @@ fn truncate_body(raw: &[u8]) -> String {
     }
 }
 
+/// The client of the sign-in calls: they refuse redirects (a credential never follows one).
+fn auth_client() -> Result<reqwest::Client, String> {
+    nr_executor::egress::with_outbound_proxy(
+        reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(REQUEST_TIMEOUT),
+    )
+    .build()
+    .map_err(|error| format!("sign-in client: {error}"))
+}
+
 /// Go `freePiPost`: a JSON POST whose non-2xx answer is reported through the status, because
 /// every caller branches on it (403 consent_required is a normal outcome, not a failure).
 async fn post_upstream(
@@ -270,11 +318,8 @@ async fn post_upstream(
     payload: Option<&Value>,
     bearer: Option<&str>,
 ) -> Result<(u16, Vec<u8>), String> {
-    let mut request = ctx
-        .state
-        .http
+    let mut request = auth_client()?
         .post(format!("{}{path}", ctx.base))
-        .timeout(Duration::from_secs(20))
         .header("Accept", "application/json");
     if let Some(payload) = payload {
         request = request.json(payload);
@@ -303,11 +348,59 @@ struct DeviceFlow {
     verification_uri_complete: String,
     interval: u64,
     expires_in: u64,
+    poll_secret: String,
+    connect: bool,
+}
+
+/// free-pi-cli's "connect this terminal" browser sign-in.
+async fn start_connect_flow(ctx: &Ctx) -> Result<DeviceFlow, String> {
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        other => nr_providers::registry::node_platform_for(other),
+    };
+    let payload = json!({"consent_version":CONSENT_VERSION,"client":{"os":os,"cli_version":CLIENT_VERSION_FLOOR}});
+    let response = auth_client()?
+        .post(format!("{}/auth/connect/start", ctx.base))
+        .header("Accept", "application/json")
+        .header("x-freepi-signin-exp", "1")
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|error| format!("/auth/connect/start: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("/auth/connect/start: HTTP {}", response.status().as_u16()));
+    }
+    let body: Value = response
+        .json()
+        .await
+        .map_err(|error| format!("/auth/connect/start: {error}"))?;
+    let text = |key: &str| body.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let (session_id, poll_secret, url) = (text("session_id"), text("poll_secret"), text("connect_url"));
+    // The link is opened in the user's browser: only a plain https URL is accepted.
+    let https = url.starts_with("https://") && url.len() > 8 && !url.contains(char::is_whitespace);
+    if session_id.is_empty() || poll_secret.is_empty() || !https {
+        return Err("/auth/connect/start returned an unexpected reply".into());
+    }
+    let number = |key: &str| body.get(key).and_then(Value::as_u64).unwrap_or(0);
+    Ok(DeviceFlow {
+        session_id,
+        user_code: text("confirm_code"),
+        verification_uri: url.clone(),
+        verification_uri_complete: url,
+        interval: match number("interval") {
+            0 => 5,
+            seconds => seconds,
+        },
+        expires_in: number("expires_in"),
+        poll_secret,
+        connect: true,
+    })
 }
 
 /// Go `freePiStartDeviceFlow`.
 async fn start_device_flow(ctx: &Ctx) -> Result<DeviceFlow, String> {
-    let (status, raw) = post_upstream(ctx, "/auth/github/device", Some(&json!({})), None).await?;
+    let (status, raw) =
+        post_upstream(ctx, "/auth/github/device", Some(&json!({"poll_secret":true})), None).await?;
     if status != 200 {
         return Err(format!("device flow start failed: HTTP {status}"));
     }
@@ -340,6 +433,8 @@ async fn start_device_flow(ctx: &Ctx) -> Result<DeviceFlow, String> {
             seconds => seconds,
         },
         expires_in: number("expires_in"),
+        poll_secret: text("poll_secret"),
+        connect: false,
     })
 }
 
@@ -362,6 +457,8 @@ enum PollStatus {
     Pending,
     Granted,
     ConsentRequired,
+    /// The attempt can never succeed (denied, expired, used, or an upgrade is demanded).
+    Failed,
 }
 
 #[derive(Debug)]
@@ -369,6 +466,16 @@ struct PollOutcome {
     status: PollStatus,
     token: String,
     retry_after: i64,
+    message: String,
+}
+
+fn outcome(status: PollStatus, retry_after: i64, message: impl Into<String>) -> PollOutcome {
+    PollOutcome {
+        status,
+        token: String::new(),
+        retry_after,
+        message: message.into(),
+    }
 }
 
 #[derive(serde::Deserialize, Default)]
@@ -377,14 +484,63 @@ struct PollBody {
     code: Option<String>,
     status: Option<String>,
     retry_after: Option<i64>,
+    message: Option<String>,
+}
+
+fn session_payload(session: &str, secret: Option<&str>) -> Value {
+    let mut payload = json!({"session_id":session});
+    if let Some(secret) = secret {
+        payload["poll_secret"] = json!(secret);
+    }
+    payload
+}
+
+/// One poll of the browser sign-in, classified as free-pi-cli does: a busy server or a dropped
+/// connection keeps the attempt alive, an unknown 4xx ends it.
+async fn poll_connect(ctx: &Ctx, session: &str, secret: Option<&str>) -> PollOutcome {
+    let payload = session_payload(session, secret);
+    let Ok((status, raw)) = post_upstream(ctx, "/auth/connect/poll", Some(&payload), None).await
+    else {
+        return outcome(PollStatus::Pending, 0, "");
+    };
+    let body: PollBody = serde_json::from_slice(&raw).unwrap_or_default();
+    let code = body.code.as_deref().unwrap_or_default();
+    let message = body.message.unwrap_or_default();
+    if (200..300).contains(&status) {
+        if let Some(token) = body.token.filter(|token| !token.is_empty()) {
+            return PollOutcome {
+                token,
+                ..outcome(PollStatus::Granted, 0, "")
+            };
+        }
+        if code == CONSENT_REQUIRED {
+            return outcome(PollStatus::ConsentRequired, 0, message);
+        }
+        return outcome(PollStatus::Pending, body.retry_after.unwrap_or(0).max(0), message);
+    }
+    if status == 403 && code == CONSENT_REQUIRED {
+        return outcome(PollStatus::ConsentRequired, 0, message);
+    }
+    let known = status == 410
+        || matches!(code, "denied" | "access_denied" | "expired" | "upgrade_required" | "already_used")
+        || message == "expired_token";
+    if !known && (status >= 500 || status == 429) {
+        return outcome(PollStatus::Pending, 0, "");
+    }
+    let message = if message.is_empty() {
+        format!("free-pi sign-in failed: {}", if code.is_empty() { format!("HTTP {status}") } else { code.to_owned() })
+    } else {
+        message
+    };
+    outcome(PollStatus::Failed, 0, message)
 }
 
 /// Go `freePiPollToken`: one poll of POST /auth/token. Shapes observed against api.freepi.ai:
 /// not authorised yet -> 200 `{"status":"pending"}`; no consent recorded -> 403
 /// `{"code":"consent_required"}`; authorised -> 200 carrying a `token`. A body that will not
 /// parse is an error, never "pending": the silent version of that mistake is an endless spinner.
-async fn poll_token(ctx: &Ctx, session: &str) -> Result<PollOutcome, String> {
-    let payload = json!({"session_id":session});
+async fn poll_token(ctx: &Ctx, session: &str, secret: Option<&str>) -> Result<PollOutcome, String> {
+    let payload = session_payload(session, secret);
     let (status, raw) = post_upstream(ctx, "/auth/token", Some(&payload), None).await?;
     let body: PollBody = serde_json::from_slice(&raw).map_err(|_| {
         format!(
@@ -395,20 +551,15 @@ async fn poll_token(ctx: &Ctx, session: &str) -> Result<PollOutcome, String> {
     // A token wins over any status wording, as free-pi-cli itself decides on the field's presence.
     if let Some(token) = body.token.filter(|token| !token.is_empty()) {
         return Ok(PollOutcome {
-            status: PollStatus::Granted,
             token,
-            retry_after: 0,
+            ..outcome(PollStatus::Granted, 0, "")
         });
     }
     if body.code.as_deref() == Some(CONSENT_REQUIRED)
         || body.status.as_deref() == Some(CONSENT_REQUIRED)
         || status == 403
     {
-        return Ok(PollOutcome {
-            status: PollStatus::ConsentRequired,
-            token: String::new(),
-            retry_after: 0,
-        });
+        return Ok(outcome(PollStatus::ConsentRequired, 0, ""));
     }
     if status != 200 {
         return Err(format!(
@@ -416,11 +567,7 @@ async fn poll_token(ctx: &Ctx, session: &str) -> Result<PollOutcome, String> {
             truncate_body(&raw)
         ));
     }
-    Ok(PollOutcome {
-        status: PollStatus::Pending,
-        token: String::new(),
-        retry_after: body.retry_after.unwrap_or(0),
-    })
+    Ok(outcome(PollStatus::Pending, body.retry_after.unwrap_or(0), ""))
 }
 
 /// Go `freePiFetchClientVersion`: the server's catalogue, best-effort (unauthenticated).

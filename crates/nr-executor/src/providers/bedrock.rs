@@ -22,7 +22,7 @@ use nr_providers::{
 use nr_translator::{StreamTranslator, claude, responses};
 use serde_json::{Map, Value, json};
 
-use crate::aws::{Credentials, ProfileInput, Resolver, SignOptions, sign_request};
+use crate::aws::{Credentials, ProfileInput, Resolver, SignOptions, sign_query_request};
 use crate::{
     ByteStream, ExecBody, ExecMetrics, ExecRequest, ExecResponse, Executor, shared_http_pool,
 };
@@ -46,18 +46,21 @@ pub(crate) fn provider_id(format: ProviderFormat) -> &'static str {
 }
 
 /// Whether a model id belongs to the family the entry serves, plus a hint for the refusal.
-/// Inference-profile ids look like `us.anthropic.claude-…`; the family follows the region
-/// prefix, or is the whole id when bare.
+/// Inference-profile ids look like `us.anthropic.claude-…`; the vendor follows the region
+/// prefix, or opens the id when bare (Busbar `modelFamilyPatterns`).
 fn model_family(provider: &str, model: &str) -> std::result::Result<(), &'static str> {
-    let family = model
-        .find(['.', '/'])
-        .map_or(model, |index| &model[index + 1..]);
+    let has = |vendors: &[&str]| {
+        model.match_indices('.').any(|(dot, _)| {
+            let segment = model[..dot].rsplit(['.', '/']).next().unwrap_or_default();
+            vendors.contains(&segment)
+        })
+    };
     match provider {
-        "bedrock" if !family.starts_with("anthropic.") => {
+        "bedrock" if !has(&["anthropic"]) => {
             Err(r#"an Anthropic model, e.g. "us.anthropic.claude-sonnet-5""#)
         }
-        "bedrock-xai" if !family.starts_with("xai.") => {
-            Err(r#"an xAI model, e.g. "us.xai.grok-4.6""#)
+        "bedrock-xai" if !has(&["xai", "moonshotai", "openai", "zai"]) => {
+            Err(r#"an OpenAI-compatible Bedrock model, e.g. "us.xai.grok-4.6""#)
         }
         _ => Ok(()),
     }
@@ -80,6 +83,175 @@ fn credential_input(api_key: &str, data: &Map<String, Value>) -> ProfileInput {
         profile: text("profile"),
         region: text("region"),
     }
+}
+
+/// How one connection authenticates to AWS, and the region it calls.
+pub struct BedrockAccess {
+    pub region: String,
+    auth: Auth,
+}
+
+enum Auth {
+    Bearer(String),
+    SigV4(Credentials),
+}
+
+/// A Bedrock API key is sent as a bearer token instead of signing (Busbar
+/// `detectCredentialMode`); a named profile wins over it.
+fn bearer_token(api_key: &str, data: &Map<String, Value>) -> Option<String> {
+    let text = |key: &str| {
+        data.get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or_default()
+    };
+    if !text("profile").is_empty() {
+        return None;
+    }
+    let api_key = api_key.trim();
+    let explicit = text("bearerToken");
+    if !explicit.is_empty() {
+        Some(explicit.to_owned())
+    } else if api_key.starts_with("ABSK") {
+        Some(api_key.to_owned())
+    } else if api_key.is_empty() && text("accessKeyId").is_empty() {
+        std::env::var("AWS_BEARER_TOKEN_BEDROCK")
+            .ok()
+            .map(|token| token.trim().to_owned())
+            .filter(|token| !token.is_empty())
+    } else {
+        None
+    }
+}
+
+/// Resolves a connection's AWS access from its API key and provider data.
+pub async fn bedrock_access(api_key: &str, data: &Map<String, Value>) -> Result<BedrockAccess> {
+    let input = credential_input(api_key, data);
+    let resolver = Resolver::new();
+    if let Some(token) = bearer_token(api_key, data) {
+        return Ok(BedrockAccess {
+            region: resolver.resolve_region(&input)?,
+            auth: Auth::Bearer(token),
+        });
+    }
+    let resolved = resolver.resolve(&input).await?;
+    Ok(BedrockAccess {
+        region: resolved.region,
+        auth: Auth::SigV4(resolved.credentials),
+    })
+}
+
+impl BedrockAccess {
+    /// The headers to send for one call, `headers` included.
+    pub fn headers(
+        &self,
+        method: &str,
+        url: &str,
+        mut headers: BTreeMap<String, String>,
+        body: &[u8],
+    ) -> Result<BTreeMap<String, String>> {
+        let credentials = match &self.auth {
+            Auth::Bearer(token) => {
+                headers.insert("Authorization".into(), format!("Bearer {token}"));
+                return Ok(headers);
+            }
+            Auth::SigV4(credentials) => credentials.clone(),
+        };
+        sign_query_request(&SignOptions {
+            method: method.into(),
+            url: url.into(),
+            headers,
+            body: body.to_vec(),
+            region: self.region.clone(),
+            service: SERVICE.into(),
+            credentials,
+            single_encode_path: false,
+        })
+        .map_err(|error| Error::bad_request(format!("sign bedrock request: {error}")))
+    }
+}
+
+const MAX_PROFILE_PAGES: usize = 10;
+
+/// The account's active inference profiles of the entry's model family, as `(id, name)`
+/// (Busbar `listBedrockInferenceProfiles`). `endpoint` replaces the regional control-plane host
+/// when not empty. The error is the status and message to answer with.
+pub async fn list_inference_profiles(
+    provider: &str,
+    api_key: &str,
+    data: &Map<String, Value>,
+    endpoint: &str,
+) -> std::result::Result<Vec<(String, String)>, (u16, String)> {
+    let access = bedrock_access(api_key, data)
+        .await
+        .map_err(|error| (400, error.to_string()))?;
+    let base = match endpoint {
+        "" => format!("https://bedrock.{}.amazonaws.com", access.region),
+        endpoint => endpoint.trim_end_matches('/').to_owned(),
+    };
+    let failed = |error: &dyn std::fmt::Display| {
+        (502, format!("Failed to fetch Bedrock inference profiles: {error}"))
+    };
+    let mut models: Vec<(String, String)> = Vec::new();
+    let mut next = String::new();
+    for _ in 0..MAX_PROFILE_PAGES {
+        let mut url = format!("{base}/inference-profiles?maxResults=100");
+        if !next.is_empty() {
+            url.push_str("&nextToken=");
+            url.push_str(&urlencoding::encode(&next));
+        }
+        let headers = access
+            .headers(
+                "GET",
+                &url,
+                BTreeMap::from([("Accept".to_owned(), "application/json".to_owned())]),
+                &[],
+            )
+            .map_err(|error| (400, error.to_string()))?;
+        let client = shared_http_pool()
+            .egress_client(None, "rustls", &url, data)
+            .await
+            .map_err(|error| failed(&error))?;
+        let mut request = client.get(&url).timeout(Duration::from_secs(30));
+        for (name, value) in headers {
+            if !name.eq_ignore_ascii_case("host") {
+                request = request.header(name, value);
+            }
+        }
+        let response = request.send().await.map_err(|error| failed(&error))?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err((
+                status.as_u16(),
+                format!("Failed to fetch Bedrock inference profiles: {}", status.as_u16()),
+            ));
+        }
+        let page: Value = serde_json::from_slice(&response.bytes().await.map_err(|e| failed(&e))?)
+            .map_err(|error| failed(&error))?;
+        for item in page["inferenceProfileSummaries"].as_array().into_iter().flatten() {
+            let id = item["inferenceProfileId"].as_str().unwrap_or_default().trim();
+            if id.is_empty()
+                || !item["status"]
+                    .as_str()
+                    .unwrap_or("ACTIVE")
+                    .eq_ignore_ascii_case("ACTIVE")
+                || model_family(provider, id).is_err()
+                || models.iter().any(|(seen, _)| seen == id)
+            {
+                continue;
+            }
+            let name = item["inferenceProfileName"]
+                .as_str()
+                .filter(|name| !name.is_empty())
+                .unwrap_or(id);
+            models.push((id.to_owned(), name.to_owned()));
+        }
+        next = page["nextToken"].as_str().unwrap_or_default().to_owned();
+        if next.is_empty() {
+            break;
+        }
+    }
+    Ok(models)
 }
 
 /// The host is regionalised from the validated region unless the connection or a custom
@@ -378,7 +550,31 @@ fn client_body(req: &ExecRequest, upstream_claude: bool) -> Result<Value> {
     } else if req.client_format == ClientFormat::Claude {
         body = claude::translate_claude_to_openai_request_for(&body, &req.provider, &req.model);
     }
+    if upstream_claude && req.client_format == ClientFormat::Claude {
+        body = normalize_claude_client_body(body, &req.model);
+    }
     Ok(body)
+}
+
+/// Busbar `normalizeClaudePassthrough`: a Claude client's own body still has to be one Anthropic
+/// accepts. A thinking block with no text is a 400 ("each thinking block must contain
+/// non-whitespace thinking") even when signed, and it rides along in replayed history.
+fn normalize_claude_client_body(mut body: Value, model: &str) -> Value {
+    if let Some(messages) = body.get_mut("messages").and_then(Value::as_array_mut) {
+        for message in messages {
+            if let Some(blocks) = message.get_mut("content").and_then(Value::as_array_mut) {
+                blocks.retain(|block| {
+                    block["type"] != "thinking"
+                        || !block["thinking"].as_str().unwrap_or_default().trim().is_empty()
+                });
+            }
+        }
+    }
+    if let Some(object) = body.as_object_mut() {
+        crate::claude_messages::sanitize_claude_thinking(object);
+    }
+    // Drops the messages the strip left empty, along with what else the API rejects.
+    crate::claude_wire::normalize_messages(body, model)
 }
 
 fn nonstream_body(
@@ -426,9 +622,7 @@ impl Executor for BedrockExecutor {
             .and_then(Value::as_str)
             .unwrap_or(&req.upstream.url);
 
-        let resolved = Resolver::new()
-            .resolve(&credential_input(&req.credential, data))
-            .await?;
+        let access = bedrock_access(&req.credential, data).await?;
 
         let model = req
             .model
@@ -451,7 +645,7 @@ impl Executor for BedrockExecutor {
             });
         }
 
-        let endpoint = runtime_url(base_override, &resolved.region, model, req.stream);
+        let endpoint = runtime_url(base_override, &access.region, model, req.stream);
         let payload = request_body(client_body(&req, claude_wire)?, claude_wire)?;
         let accept = if req.stream {
             "application/vnd.amazon.eventstream"
@@ -467,21 +661,7 @@ impl Executor for BedrockExecutor {
         for (name, value) in &req.upstream.headers {
             headers.insert(name.clone(), value.clone());
         }
-        let signed = sign_request(&SignOptions {
-            method: "POST".into(),
-            url: endpoint.clone(),
-            headers,
-            body: payload.clone(),
-            region: resolved.region.clone(),
-            service: SERVICE.into(),
-            credentials: Credentials {
-                access_key_id: resolved.credentials.access_key_id.clone(),
-                secret_access_key: resolved.credentials.secret_access_key.clone(),
-                session_token: resolved.credentials.session_token.clone(),
-            },
-            single_encode_path: false,
-        })
-        .map_err(|error| Error::bad_request(format!("sign bedrock request: {error}")))?;
+        let signed = access.headers("POST", &endpoint, headers, &payload)?;
 
         let client = shared_http_pool()
             .egress_client(req.proxy_url.as_deref(), "rustls", &endpoint, &req.conn_data)
@@ -934,6 +1114,92 @@ pub(crate) mod tests {
             assert!(wire.lock().path.is_empty(), "upstream was called");
             server.abort();
         }
+    }
+
+    #[tokio::test]
+    async fn claude_client_history_loses_empty_thinking_blocks() {
+        let body = chunks(&[r#"{"type":"message_stop"}"#]);
+        let (base, wire, server) = upstream(stream_reply(body)).await;
+        let req = request(RequestOptions {
+            base: &base,
+            format: ProviderFormat::Claude,
+            model: "br/us.anthropic.claude-sonnet-5",
+            body: json!({"model":"br/us.anthropic.claude-sonnet-5","messages":[
+                {"role":"user","content":"hi"},
+                {"role":"assistant","content":[
+                    {"type":"thinking","thinking":"  ","signature":"EqQBCkYIBxgCKkBmockmockmockmockmockmockmockmockmock"},
+                    {"type":"text","text":"hello"}]},
+                {"role":"user","content":"again"}]}),
+            stream: true,
+            client: ClientFormat::Claude,
+            conn: json!({}),
+            secret: "secret",
+        });
+        let response = BedrockExecutor.execute(req).await.unwrap();
+        collect(response).await;
+        let sent: Value = serde_json::from_str(&wire.lock().body).unwrap();
+        assert!(!sent.to_string().contains("thinking"), "{sent}");
+        assert!(sent.to_string().contains("hello"), "{sent}");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn inference_profiles_are_paged_filtered_and_authenticated() {
+        let seen = Arc::new(Mutex::new(Vec::<(String, String)>::new()));
+        let record = seen.clone();
+        let app = Router::new().route(
+            "/inference-profiles",
+            axum::routing::get(move |uri: axum::http::Uri, headers: HeaderMap| {
+                let query = uri.query().unwrap_or_default().to_owned();
+                let authz = headers
+                    .get("authorization")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or_default()
+                    .to_owned();
+                record.lock().push((query.clone(), authz));
+                async move {
+                    let page = if query.contains("nextToken") {
+                        json!({"inferenceProfileSummaries":[
+                            {"inferenceProfileId":"eu.anthropic.claude-b"},
+                            {"inferenceProfileId":"us.anthropic.claude-a"},
+                            {"inferenceProfileId":"us.anthropic.claude-gone","status":"DELETED"}]})
+                    } else {
+                        json!({"nextToken":"p/2=","inferenceProfileSummaries":[
+                            {"inferenceProfileId":"us.anthropic.claude-a","inferenceProfileName":"A","status":"ACTIVE"},
+                            {"inferenceProfileId":"us.xai.grok-4.6"}]})
+                    };
+                    page.to_string()
+                }
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await });
+        let data = |key: &str| {
+            json!({"accessKeyId": key, "region": "us-east-1", "allowPrivateNetworking": true})
+                .as_object()
+                .cloned()
+                .unwrap()
+        };
+        let models = list_inference_profiles("bedrock", "secret", &data("AKIAIOSFODNN7EXAMPLE"), &base)
+            .await
+            .unwrap();
+        assert_eq!(
+            models,
+            [
+                ("us.anthropic.claude-a".to_owned(), "A".to_owned()),
+                ("eu.anthropic.claude-b".to_owned(), "eu.anthropic.claude-b".to_owned()),
+            ]
+        );
+        assert!(seen.lock().iter().all(|(_, authz)| authz.starts_with("AWS4-HMAC-SHA256 ")));
+        assert_eq!(seen.lock()[1].0, "maxResults=100&nextToken=p%2F2%3D");
+        seen.lock().clear();
+        let grok = list_inference_profiles("bedrock-xai", "ABSKkey", &data(""), &base)
+            .await
+            .unwrap();
+        assert_eq!(grok, [("us.xai.grok-4.6".to_owned(), "us.xai.grok-4.6".to_owned())]);
+        assert!(seen.lock().iter().all(|(_, authz)| authz == "Bearer ABSKkey"));
+        server.abort();
     }
 
     // go: internal/proxy/executor/bedrock_test.go::TestForwardBedrock_InBandExceptionBecomesAStreamError

@@ -1283,35 +1283,22 @@ async fn bedrock_probe(
     api_key: &str,
     psd: &Map<String, Value>,
 ) -> (bool, String) {
-    use nr_executor::aws;
-
-    let input = aws::ProfileInput {
-        access_key_id: psd_str(psd, &["accessKeyId"]),
-        secret_access_key: api_key.to_owned(),
-        session_token: psd_str(psd, &["sessionToken"]),
-        profile: psd_str(psd, &["profile"]),
-        region: psd_str(psd, &["region"]),
-    };
-    let resolved = match aws::Resolver::new().resolve(&input).await {
-        Ok(resolved) => resolved,
+    let access = match nr_executor::bedrock_access(api_key, psd).await {
+        Ok(access) => access,
         Err(error) => return (false, error.to_string()),
     };
     let endpoint = format!(
         "https://bedrock.{}.amazonaws.com/foundation-models",
-        resolved.region
+        access.region
     );
-    let signed = match aws::sign_request(&aws::SignOptions {
-        method: "GET".into(),
-        url: endpoint.clone(),
-        headers: [("Accept".to_owned(), "application/json".to_owned())].into(),
-        body: Vec::new(),
-        region: resolved.region.clone(),
-        service: "bedrock".into(),
-        credentials: resolved.credentials.clone(),
-        single_encode_path: false,
-    }) {
+    let signed = match access.headers(
+        "GET",
+        &endpoint,
+        [("Accept".to_owned(), "application/json".to_owned())].into(),
+        &[],
+    ) {
         Ok(signed) => signed,
-        Err(error) => return (false, format!("sign bedrock credential probe: {error}")),
+        Err(error) => return (false, error.to_string()),
     };
     let mut request = client
         .get(&endpoint)

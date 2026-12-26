@@ -967,6 +967,55 @@ mod tests {
         assert_eq!(first_ids(&state, "openai", "dall-e-3").len(), 2);
     }
 
+    #[tokio::test]
+    async fn systemone_custom_model_is_sent_under_its_upstream_id() {
+        use crate::media::test_support::{post, seed_connection, serve, state};
+        use nr_db::SqlExt;
+        use serde_json::json;
+
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let record = seen.clone();
+        let upstream = serve(axum::Router::new().fallback(move |body: String| {
+            *record.lock().unwrap() = body;
+            async { axum::Json(json!({"ok": true})) }
+        }))
+        .await;
+        let (_dir, state) = state();
+        seed_connection(
+            &state,
+            "conn-a",
+            "nano-gpt",
+            "apikey",
+            1,
+            json!({"apiKey":"sk-a","allowPrivateNetworking":true,"baseUrl":format!("http://{upstream}")}),
+        );
+        state
+            .repo
+            .db()
+            .with(|c| {
+                c.execute(
+                    "INSERT INTO kv(scope,key,value) VALUES('customModels','nano-gpt|judge|systemone',?)",
+                    [r#"{"providerAlias":"nano-gpt","id":"judge","type":"systemone","upstreamModelId":"vendor/judge-v2"}"#],
+                )
+                .db()
+                .map(drop)
+            })
+            .unwrap();
+        let body = json!({"model":"nano-gpt/judge","state":"x","questions":{}}).to_string();
+        let (status, _, reply) = post(
+            super::routes(),
+            &state,
+            "/v1/systemone",
+            "application/json",
+            body.into_bytes(),
+            &[],
+        )
+        .await;
+        assert_eq!(status, 200, "{}", String::from_utf8_lossy(&reply));
+        let sent: serde_json::Value = serde_json::from_str(&seen.lock().unwrap()).unwrap();
+        assert_eq!(sent["model"], "vendor/judge-v2");
+    }
+
     // A parked account is not a candidate: not first, and not a retry either.
     #[tokio::test]
     async fn media_connections_skip_an_account_in_cooldown() {

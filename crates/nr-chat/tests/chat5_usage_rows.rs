@@ -132,9 +132,11 @@ async fn non_stream_writes_history_detail_and_daily() {
     assert_eq!(tokens["total_tokens"], 15);
     assert_eq!(tokens["usage_evidence"]["input"]["source"], "reported");
     assert_eq!(tokens["estimated"], false);
-    assert_eq!(
-        row["meta"],
-        r#"{"provider":"openai","model":"gpt-4o","connectionId":"conn-a"}"#
+    // Go's three members, then Busbar's timing.
+    assert!(
+        row["meta"].as_str().unwrap().starts_with(r#"{"provider":"openai","model":"gpt-4o","connectionId":"conn-a""#),
+        "{}",
+        row["meta"]
     );
 
     let details = f.details();

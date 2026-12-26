@@ -1,6 +1,7 @@
 //! Provider catalog: provider configs, known-provider metadata, model
 //! registry and capability tables. Port of `internal/providers` (9router-go).
 
+pub mod agentastic;
 pub mod aliases;
 pub mod antigravity_ban;
 pub mod antigravity_profile;

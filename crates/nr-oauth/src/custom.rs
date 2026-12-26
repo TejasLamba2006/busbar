@@ -101,6 +101,42 @@ fn md5_hex(input: &str) -> String {
     format!("{:x}", md5::Md5::digest(input.as_bytes()))
 }
 
+// ---- Agentastic (Busbar tokenRefresh/providers.js) ----
+
+/// Supabase refresh: JSON body plus the public `apikey` header; the refresh token rotates on use.
+pub(crate) async fn agentastic(
+    http: &reqwest::Client,
+    url: &str,
+    refresh_token: &str,
+) -> Result<RefreshedToken, Error> {
+    let request = http
+        .post(url)
+        .header("Accept", "application/json")
+        .header("apikey", nr_providers::agentastic::SUPABASE_ANON_KEY)
+        .json(&json!({"refresh_token": refresh_token}));
+    let (status, bytes) = send(request, "agentastic refresh").await?;
+    if !(200..300).contains(&status) {
+        let body = String::from_utf8_lossy(&bytes).to_ascii_lowercase();
+        // Only a re-login helps once the single-use grant is spent: report it as dead (401).
+        let dead = ["refresh_token_already_used", "invalid_grant", "refresh_token_not_found"]
+            .iter()
+            .any(|code| body.contains(code));
+        return Err(rejected(if dead { 401 } else { status }, &bytes, refresh_token));
+    }
+    let wire = parse(&bytes, "agentastic refresh")?;
+    let access = text(&wire, "access_token");
+    if access.is_empty() {
+        return Err(bad_answer("agentastic refresh", "empty access token"));
+    }
+    let rotated = Some(text(&wire, "refresh_token")).filter(|token| !token.is_empty());
+    Ok(RefreshedToken {
+        access_token: access.to_owned(),
+        refresh_token: Some(rotated.unwrap_or(refresh_token).to_owned()),
+        expires_at: expires_in(number(&wire, "expires_in")),
+        extra: Map::new(),
+    })
+}
+
 // ---- AutoClaw (Go autoclaw.go) ----
 
 const AUTOCLAW_APP_ID: &str = "100003";

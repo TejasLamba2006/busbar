@@ -33,6 +33,8 @@
   let error = $state('')
 
   let userCode = $state('')
+  // Browser sign-in: `userCode` is a confirmation code to compare, not one to type.
+  let connect = $state(false)
   let verificationUri = $state('')
   // verification_uri_complete has the code pre-filled, so the user just clicks
   // Authorize instead of having to copy the code from one window to another.
@@ -138,6 +140,7 @@
       const res = await api.freePiInitiate(consentVersion)
       sessionId = res.sessionId
       userCode = res.userCode
+      connect = res.connect === true
       verificationUri = res.verificationUri
       verificationUriComplete = res.verificationUriComplete ?? ''
       phase = 'code'
@@ -192,6 +195,14 @@
       if (res.status === 'consent_required') {
         stopPolling()
         error = res.message || 'free-pi did not record consent for this login. Start again.'
+        phase = 'consent'
+        accepted = false
+        return
+      }
+      // Denied, expired or already used: this attempt cannot succeed.
+      if (res.status === 'failed') {
+        stopPolling()
+        error = res.message || 'free-pi refused this sign-in. Start again.'
         phase = 'consent'
         accepted = false
         return
@@ -328,7 +339,9 @@
       {:else if phase === 'code'}
         <div class="space-y-3">
           <p class="text-xs text-text-muted">
-            Open GitHub and approve the request. This window updates by itself once you do.
+            {connect
+              ? 'Open the link and approve the sign-in; the page must show the same code.'
+              : 'Open GitHub and approve the request.'} This window updates by itself once you do.
           </p>
           <div class="flex flex-wrap items-center gap-3 rounded-lg border border-border-subtle bg-surface-2 px-3 py-3">
             <span class="text-[10px] font-medium uppercase tracking-wide text-text-subtle">Code</span>
@@ -352,7 +365,7 @@
             class="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-white hover:bg-primary-hover"
           >
             <span class="material-symbols-outlined text-[16px]" aria-hidden="true">open_in_new</span>
-            Open GitHub and approve
+            {connect ? 'Open free-pi and approve' : 'Open GitHub and approve'}
           </a>
           <p class="flex items-center gap-2 text-xs text-text-muted">
             <span class="material-symbols-outlined animate-spin text-[16px]" aria-hidden="true">progress_activity</span>

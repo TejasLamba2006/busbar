@@ -553,11 +553,12 @@ async fn a_custom_chat_node_never_receives_both_token_budget_fields() {
     type Row<'a> = (&'a str, &'a str, Value, Option<(&'a str, i64)>, &'a [&'a str]);
     let rows: [Row; 5] = [
         (
+            // Busbar renames it for gpt-5 and newer, which reject `max_tokens`; Go passed it on.
             "client sent max_tokens only",
             "/chat/completions",
             json!({"max_tokens":4096}),
-            Some(("max_tokens", 4096)),
-            &["max_completion_tokens"],
+            Some(("max_completion_tokens", 4096)),
+            &["max_tokens"],
         ),
         (
             "client sent max_completion_tokens only",

@@ -5,7 +5,11 @@ import { getModelsByProviderId } from '../../lib/models'
 
 export function parseQuotaData(provider: string, data: unknown): NormalizedQuota[] {
   if (!data || typeof data !== 'object') return []
-  const d = data as { quotas?: Record<string, Record<string, unknown>>; message?: string }
+  const d = data as {
+    quotas?: Record<string, Record<string, unknown>>
+    message?: string
+    extraUsage?: Record<string, unknown> | null
+  }
   const normalizedQuotas: NormalizedQuota[] = []
 
   try {
@@ -334,6 +338,21 @@ export function parseQuotaData(provider: string, data: unknown): NormalizedQuota
               resetAt: (quota.resetAt as string) || null,
             })
           })
+          const extra = d.extraUsage
+          const outOfCredits = extra?.is_enabled === false && extra.disabled_reason === 'out_of_credits'
+          if (extra && (extra.is_enabled || (extra.credits_ever_enabled && outOfCredits))) {
+            const scale = 10 ** Math.max(0, Number(extra.decimal_places) || 0)
+            const utilization = Number(extra.utilization) || 0
+            normalizedQuotas.push({
+              name: 'extra usage',
+              used: (Number(extra.used_credits) || 0) / scale,
+              total: (Number(extra.monthly_limit) || 0) / scale,
+              remainingPercentage: outOfCredits ? 0 : Math.max(0, 100 - utilization),
+              resetAt: null,
+              isCreditBalance: true,
+              currency: (extra.currency as string) || 'USD',
+            })
+          }
         }
         break
 

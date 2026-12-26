@@ -32,10 +32,33 @@ pub(crate) struct SamlSettings {
     pub entry_point: String,
     pub issuer: String,
     pub cert: String,
-    /// Assertion attributes carrying the identity; defaults to the common OIDC-style names.
+    /// Assertion attributes read first for the identity; the common claim names follow.
     pub email_attribute: String,
     pub name_attribute: String,
 }
+
+/// Busbar `pickSamlEmail` / `pickSamlDisplayName` claim names, in its order, then the OIDs Go
+/// knew. `nameid` stands for the subject's `NameID`.
+const EMAIL_CLAIMS: &[&str] = &[
+    "email",
+    "emailaddress",
+    "mail",
+    "nameid",
+    "upn",
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress",
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier",
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn",
+    "urn:oid:0.9.2342.19200300.100.1.3",
+];
+const NAME_CLAIMS: &[&str] = &[
+    "displayname",
+    "name",
+    "cn",
+    "commonname",
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name",
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname",
+    "urn:oid:2.16.840.1.113730.3.1.241",
+];
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct SamlProfile {
@@ -59,20 +82,31 @@ pub(crate) fn read_saml_settings(settings: &Map<String, Value>) -> Option<SamlSe
     if entry_point.is_empty() || cert.is_empty() {
         return None;
     }
-    let or_default = |value: String, default: &str| {
-        if value.is_empty() {
-            default.to_owned()
-        } else {
-            value
-        }
+    // Go's key, else Busbar's.
+    let attribute = |go: &str, busbar: &str, default: &str| {
+        [trimmed(go), trimmed(busbar)]
+            .into_iter()
+            .find(|value| !value.is_empty())
+            .unwrap_or_else(|| default.to_owned())
     };
     Some(SamlSettings {
         entry_point,
         issuer: trimmed("samlIssuer"),
         cert,
-        email_attribute: or_default(trimmed("samlEmailAttribute"), "email"),
-        name_attribute: or_default(trimmed("samlNameAttribute"), "name"),
+        email_attribute: attribute("samlEmailAttribute", "samlAttributeEmail", "email"),
+        name_attribute: attribute("samlNameAttribute", "samlAttributeName", "name"),
     })
+}
+
+/// Busbar's `settings.baseUrl`, else `BASE_URL`: the two origins an operator pins. `None` leaves
+/// only the request's own `Host`, which a caller can forge.
+fn pinned_origin(settings: &Map<String, Value>, headers: &HeaderMap) -> Option<String> {
+    let configured = setting_str(settings, "baseUrl");
+    let configured = configured.trim().trim_end_matches('/');
+    if !configured.is_empty() {
+        return Some(configured.to_owned());
+    }
+    origin_is_trustworthy().then(|| public_origin(headers))
 }
 
 // ---------- certificates ----------
@@ -188,7 +222,7 @@ pub(super) async fn handle_test(
             "Failed to record the SSO test result",
         );
     }
-    let origin = public_origin(&headers);
+    let origin = pinned_origin(&settings, &headers).unwrap_or_else(|| public_origin(&headers));
     Json(json!({
         "ok": true,
         "samlEntryPoint": entry_point,
@@ -224,7 +258,8 @@ pub(super) async fn handle_metadata(State(state): State<SsoState>, headers: Head
         issuer if issuer.is_empty() => DEFAULT_SAML_ISSUER.to_owned(),
         issuer => issuer,
     };
-    let acs_url = format!("{}{SAML_ACS_PATH}", public_origin(&headers));
+    let origin = pinned_origin(&settings, &headers).unwrap_or_else(|| public_origin(&headers));
+    let acs_url = format!("{origin}{SAML_ACS_PATH}");
     (
         StatusCode::OK,
         [
@@ -255,24 +290,19 @@ pub(super) async fn handle_start(State(state): State<SsoState>, headers: HeaderM
     };
     // The AssertionConsumerServiceURL is what the IdP puts in the assertion's Audience: deriving
     // it from a request header lets a forged Host move the audience to an attacker's host.
-    if !origin_is_trustworthy() {
+    let Some(origin) = pinned_origin(&settings, &headers) else {
         return redirect_to_login_error("saml_base_url_required");
-    }
-    let origin = public_origin(&headers);
+    };
     let acs_url = format!("{origin}{SAML_ACS_PATH}");
     let request_id = format!("_{}", random_url_token(24));
     let issue_instant = Utc::now().format("%Y-%m-%dT%H:%M:%SZ");
-    let issuer = if cfg.issuer.is_empty() {
-        origin
-    } else {
-        cfg.issuer.clone()
-    };
+    let issuer = entity_id(&cfg);
     let authn_request = format!(
         "<samlp:AuthnRequest xmlns:samlp=\"urn:oasis:names:tc:SAML:2.0:protocol\" xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\" ID=\"{}\" Version=\"2.0\" IssueInstant=\"{issue_instant}\" Destination=\"{}\" ProtocolBinding=\"urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST\" AssertionConsumerServiceURL=\"{}\"><saml:Issuer>{}</saml:Issuer><samlp:NameIDPolicy Format=\"urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress\" AllowCreate=\"true\"/></samlp:AuthnRequest>",
         xml_escape(&request_id),
         xml_escape(&cfg.entry_point),
         xml_escape(&acs_url),
-        xml_escape(&issuer),
+        xml_escape(issuer),
     );
     let Some(encoded) = deflate_base64(authn_request.as_bytes()) else {
         return redirect_to_login_error("saml_request_build_failed");
@@ -333,11 +363,11 @@ async fn acs(state: &SsoState, headers: &HeaderMap, body: &[u8]) -> Response {
     let Some(cfg) = read_saml_settings(&settings) else {
         return redirect_to_login_error("saml_not_configured");
     };
-    if !origin_is_trustworthy() {
+    let Some(origin) = pinned_origin(&settings, headers) else {
         tracing::warn!("saml acs refused: BASE_URL is unset");
         return redirect_to_login_error("saml_base_url_required");
-    }
-    let acs_url = format!("{}{SAML_ACS_PATH}", public_origin(headers));
+    };
+    let acs_url = format!("{origin}{SAML_ACS_PATH}");
     let profile = match verify_saml_assertion(&raw, &cfg, &acs_url, &stored_request_id) {
         Ok(profile) => profile,
         Err(error) => {
@@ -469,17 +499,31 @@ fn check_conditions(assertion: &ParsedAssertion) -> Result<(), String> {
     Ok(())
 }
 
+/// Our SP entity ID, which an IdP names as issuer of the request and audience of the answer.
+fn entity_id(cfg: &SamlSettings) -> &str {
+    if cfg.issuer.is_empty() {
+        DEFAULT_SAML_ISSUER
+    } else {
+        &cfg.issuer
+    }
+}
+
 /// Fail-closed on a missing restriction: an assertion with no `<Audience>` is the shape an
 /// attacker controls most cheaply, and accepting it would let the signature alone authorise a
 /// session at every SP that shares the IdP's signing key (SAML Core §2.5.1.4).
-fn check_audience(assertion: &ParsedAssertion, acs_url: &str) -> Result<(), String> {
+fn check_audience(
+    assertion: &ParsedAssertion,
+    acs_url: &str,
+    entity_id: &str,
+) -> Result<(), String> {
     if assertion.audiences.is_empty() {
         return Err("saml: assertion carries no AudienceRestriction".into());
     }
+    // Go names the ACS URL, Busbar (node-saml) the entity ID.
     if assertion
         .audiences
         .iter()
-        .any(|audience| audience.trim() == acs_url)
+        .any(|audience| [acs_url, entity_id].contains(&audience.trim()))
     {
         Ok(())
     } else {
@@ -531,47 +575,38 @@ pub(crate) fn verify_saml_assertion(
         }
     }
     check_conditions(&assertion)?;
-    check_audience(&assertion, acs_url)?;
+    check_audience(&assertion, acs_url, entity_id(cfg))?;
 
-    let mut profile = SamlProfile {
-        name_id: assertion.name_id.clone(),
-        ..SamlProfile::default()
+    // The first non-empty value of the first of `names` the assertion carries.
+    let claim = |configured: &str, names: &[&str]| {
+        std::iter::once(configured)
+            .chain(names.iter().copied())
+            .find_map(|wanted| {
+                if wanted.eq_ignore_ascii_case("nameid") {
+                    return Some(assertion.name_id.clone()).filter(|id| !id.is_empty());
+                }
+                assertion
+                    .attributes
+                    .iter()
+                    .filter(|(name, _)| name.trim().eq_ignore_ascii_case(wanted))
+                    .find_map(|(_, values)| values.first().map(|value| value.trim()))
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_owned)
+            })
     };
-    let email_attribute = cfg.email_attribute.to_ascii_lowercase();
-    let name_attribute = cfg.name_attribute.to_ascii_lowercase();
-    for (attribute, values) in &assertion.attributes {
-        // IdPs publish the same fact under several spellings: the configured name wins, then the
-        // usual aliases.
-        let name = attribute.trim().to_ascii_lowercase();
-        let first = values.first().map(|value| value.trim().to_owned());
-        let email_alias = matches!(
-            name.as_str(),
-            "email" | "mail" | "emailaddress" | "urn:oid:0.9.2342.19200300.100.1.3"
-        );
-        let name_alias = matches!(
-            name.as_str(),
-            "name" | "displayname" | "cn" | "urn:oid:2.16.840.1.113730.3.1.241"
-        );
-        if name == email_attribute || (profile.email.is_empty() && email_alias) {
-            if profile.email.is_empty()
-                && let Some(value) = first
-            {
-                profile.email = value;
-            }
-        } else if (name == name_attribute || (profile.name.is_empty() && name_alias))
-            && profile.name.is_empty()
-            && let Some(value) = first
-        {
-            profile.name = value;
-        }
-    }
-    // A NameID in email format is the fallback identity.
-    if profile.email.is_empty() && profile.name_id.contains('@') {
-        profile.email = profile.name_id.clone();
-    }
-    if profile.name.is_empty() {
-        profile.name = profile.email.clone();
-    }
+    let email = claim(&cfg.email_attribute, EMAIL_CLAIMS).unwrap_or_default();
+    let name = claim(&cfg.name_attribute, NAME_CLAIMS)
+        .or_else(|| {
+            let part = |names: &[&str]| claim(names[0], &names[1..]).unwrap_or_default();
+            let full = format!("{} {}", part(&["givenName"]), part(&["sn", "surname"]));
+            Some(full.trim().to_owned()).filter(|full| !full.is_empty())
+        })
+        .unwrap_or_else(|| email.clone());
+    let profile = SamlProfile {
+        name_id: assertion.name_id.clone(),
+        email,
+        name,
+    };
     if profile.email.is_empty() && profile.name_id.is_empty() {
         return Err("saml: assertion carries no identity".into());
     }

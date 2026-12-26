@@ -41,7 +41,10 @@ fn declared_caps(
         search: on("search"),
         tools: on("tools"),
         image_output: on("image") || on("imageOutput"),
-        audio_input: on("audio"),
+        audio_input: on("audio") || on("audioInput"),
+        video_input: on("videoInput"),
+        audio_output: on("audioOutput"),
+        video_output: on("videoOutput"),
         context_window: u32::try_from(context_window).unwrap_or(0),
         max_output: u32::try_from(max_output).unwrap_or(0),
         ..Capabilities::default()
@@ -120,4 +123,19 @@ pub fn clear_custom_model_caps() {
 pub fn get_capabilities_for_model(provider: &str, model: &str) -> Capabilities {
     get_custom_model_caps(provider, model)
         .unwrap_or_else(|| caps::get_capabilities_for_model(provider, model))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn declared_audio_and_video_flags_reach_the_capabilities() {
+        let flags = ["audioInput", "videoInput", "audioOutput", "videoOutput"]
+            .map(|name| (name.to_owned(), true))
+            .into();
+        register_custom_model_caps("media-flags", "media-flags", "m1", Some(&flags), 0, 0);
+        let caps = get_custom_model_caps("media-flags", "m1").expect("stored");
+        assert!(caps.audio_input && caps.video_input && caps.audio_output && caps.video_output);
+    }
 }

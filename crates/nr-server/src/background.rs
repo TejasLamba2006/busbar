@@ -96,7 +96,7 @@ pub(crate) fn retention_pass(repo: &nr_db::repo::Repo, db: &nr_db::Db) -> usize 
     let max_rows = usize::try_from(settings.max_request_records)
         .ok()
         .filter(|rows| *rows > 0)
-        .unwrap_or(DEFAULT_MAX_REQUEST_RECORDS);
+        .unwrap_or_else(|| repo.request_detail_row_cap(DEFAULT_MAX_REQUEST_RECORDS));
     let mut pruned = 0;
     match repo.prune_request_details(retention, max_rows) {
         Ok(result) if result.total() > 0 => {

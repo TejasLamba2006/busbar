@@ -158,6 +158,7 @@ pub(super) async fn usage_response(state: &ApiState, runtime: &UsageRuntime, id:
                 quota_hooks::recover_claude_locks(state, &conn, &retried);
                 quota_hooks::release_rate_limit_locks(state, id, &retried, read_started);
                 quota_hooks::release_billing_holdout(state, id, &retried, read_started);
+                quota_hooks::sync_claude_extra_usage(&state.repo, id, &retried);
                 return write_usage(id, retried.to_response());
             }
         }
@@ -167,6 +168,7 @@ pub(super) async fn usage_response(state: &ApiState, runtime: &UsageRuntime, id:
         quota_hooks::recover_claude_locks(state, &conn, &res);
         quota_hooks::release_rate_limit_locks(state, id, &res, read_started);
         quota_hooks::release_billing_holdout(state, id, &res, read_started);
+        quota_hooks::sync_claude_extra_usage(&state.repo, id, &res);
         return write_usage(id, res.to_response());
     }
 

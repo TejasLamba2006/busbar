@@ -201,6 +201,42 @@ impl<'a> Egress<'a> {
         }
     }
 
+    /// The proxy `request` will leave through, as the proxy log names it.
+    fn proxy_route(&self, request: &reqwest::Request) -> Option<(&'static str, String, String)> {
+        if let Some(target) = request.headers().get("x-relay-target").and_then(|value| value.to_str().ok()) {
+            return Some(("relay", request.url().to_string(), target.to_owned()));
+        }
+        let (via, proxy) = if proxies_via_assignment(self.proxy_url) {
+            ("connection", self.proxy_url?.trim().to_owned())
+        } else {
+            let proxy = crate::pool::global_proxy(self.target_url, self.env)
+                .ok()
+                .flatten()
+                .or_else(|| crate::pool::ambient_proxy(self.target_url, self.env))?;
+            ("env", proxy)
+        };
+        Some((via, proxy, self.target_url.to_owned()))
+    }
+
+    /// [`Self::send`], noted in the proxy log when the request is proxied.
+    async fn send_logged(
+        &self,
+        client: &reqwest::Client,
+        request: reqwest::Request,
+    ) -> Result<reqwest::Response, SendError> {
+        let Some((via, proxy, target)) = self.proxy_route(&request) else {
+            return self.send(client, request).await;
+        };
+        let started = std::time::Instant::now();
+        let result = self.send(client, request).await;
+        let latency = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        match &result {
+            Ok(response) => crate::proxy_log::record(via, &proxy, &target, Some(response.status().as_u16()), None, latency),
+            Err(error) => crate::proxy_log::record(via, &proxy, &target, None, Some(&error.text()), latency),
+        }
+        result
+    }
+
     /// The global outbound proxy setting routes this request. Like an assigned proxy it is never
     /// routed around: the operator switched it on so no request leaves from the host's address.
     fn via_setting(&self) -> bool {
@@ -225,7 +261,7 @@ impl<'a> Egress<'a> {
             .await?;
         let url = request.url().clone();
         let mut spare = request.try_clone();
-        let result = self.send(&client, request).await;
+        let result = self.send_logged(&client, request).await;
         if let Err(SendError::Transport(error)) = &result
             && is_certificate_failure(error)
             && !strict_tls_requested(self.env)
@@ -236,7 +272,7 @@ impl<'a> Egress<'a> {
                 .pool
                 .client_with(&self.spec(true, true), self.env)
                 .await?;
-            return self.send(&insecure, retry).await.map_err(|error| {
+            return self.send_logged(&insecure, retry).await.map_err(|error| {
                 Error::Transport(format!(
                     "upstream request after insecure TLS retry: {}",
                     error.text()
@@ -313,16 +349,27 @@ impl<'a> Egress<'a> {
             .pool
             .client_with(&self.spec(true, false), self.env)
             .await?;
-        match crate::connect_budget::until_headers(
+        let route = self.proxy_route(&request);
+        let started = std::time::Instant::now();
+        let result = crate::connect_budget::until_headers(
             self.header_timeout,
             client.execute(request),
         )
-        .await
-        {
-            Err(_) => Err(Error::Transport("upstream request: timeout awaiting response headers".into())),
-            Ok(Err(error)) => Err(Error::Transport(format!("upstream request: {}", error_chain_text(&error)))),
+        .await;
+        let result = match result {
+            Err(_) => Err("timeout awaiting response headers".to_owned()),
+            Ok(Err(error)) => Err(error_chain_text(&error)),
             Ok(Ok(response)) => Ok(response),
+        };
+        if let Some((via, proxy, target)) = route {
+            let latency = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            let (status, error) = match &result {
+                Ok(response) => (Some(response.status().as_u16()), None),
+                Err(error) => (None, Some(error.as_str())),
+            };
+            crate::proxy_log::record(via, &proxy, &target, status, error, latency);
         }
+        result.map_err(|error| Error::Transport(format!("upstream request: {error}")))
     }
 }
 

@@ -1,6 +1,7 @@
 //! AWS primitives Bedrock needs: SigV4 request signing and credential resolution.
 //! Port of `internal/proxy/aws` (sigv4.go, credentials.go). SigV4 is hand-rolled because
-//! every signed request is a single query-less POST; the profile loader lives in
+//! runtime calls are query-less POSTs, the one paginated GET signs through
+//! [`sign_query_request`]; the profile loader lives in
 //! `aws_profile.rs` and is injectable so tests need no AWS account.
 
 use std::collections::{BTreeMap, HashMap};
@@ -143,6 +144,25 @@ pub fn sign_request(opts: &SignOptions) -> Result<BTreeMap<String, String>> {
 }
 
 pub fn sign_request_at(opts: &SignOptions, now: DateTime<Utc>) -> Result<BTreeMap<String, String>> {
+    // Refused so a runtime call cannot silently sign parameters it does not mean to send.
+    if let Some(query) = url::Url::parse(&opts.url)
+        .ok()
+        .and_then(|url| url.query().map(str::to_owned))
+    {
+        return err(format!(
+            "aws: SigV4 signing does not support query strings (got {query:?}); move the \
+             parameters into the request body, or use sign_query_request"
+        ));
+    }
+    sign(opts, now)
+}
+
+/// [`sign_request`] for a URL with a query string, which is signed in canonical form.
+pub fn sign_query_request(opts: &SignOptions) -> Result<BTreeMap<String, String>> {
+    sign(opts, Utc::now())
+}
+
+fn sign(opts: &SignOptions, now: DateTime<Utc>) -> Result<BTreeMap<String, String>> {
     if opts.credentials.access_key_id.is_empty() || opts.credentials.secret_access_key.is_empty() {
         return err("aws: SigV4 signing requires both AccessKeyID and SecretAccessKey");
     }
@@ -161,13 +181,16 @@ pub fn sign_request_at(opts: &SignOptions, now: DateTime<Utc>) -> Result<BTreeMa
     let Some(host) = parsed.host_str() else {
         return err(format!("aws: request URL {:?} must be absolute", opts.url));
     };
-    // shortcut: query canonicalisation is refused, every caller signs a query-less POST.
-    if let Some(query) = parsed.query() {
-        return err(format!(
-            "aws: SigV4 signing does not support query strings (got {query:?}); move the \
-             parameters into the request body, or add proper query canonicalisation first"
-        ));
-    }
+    let mut pairs: Vec<(String, String)> = parsed
+        .query_pairs()
+        .map(|(name, value)| (escape_uri(&name), escape_uri(&value)))
+        .collect();
+    pairs.sort();
+    let query = pairs
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect::<Vec<_>>()
+        .join("&");
     let host = parsed
         .port()
         .map_or_else(|| host.to_owned(), |port| format!("{host}:{port}"));
@@ -189,7 +212,7 @@ pub fn sign_request_at(opts: &SignOptions, now: DateTime<Utc>) -> Result<BTreeMa
     let canonical_request = [
         opts.method.to_uppercase(),
         canonical_path(parsed.path(), opts.single_encode_path),
-        String::new(),
+        query,
         canonical,
         signed.clone(),
         payload_hash,
@@ -694,6 +717,34 @@ mod tests {
             let error = sign_request_at(&opts, pinned_time()).expect_err(name);
             assert!(error.0.contains(want), "{name}: {error}");
         }
+    }
+
+    // The AWS SigV4 test suite's `get-vanilla-query-order-key-case`.
+    #[test]
+    fn query_string_is_signed_in_canonical_order() {
+        let opts = SignOptions {
+            method: "GET".into(),
+            url: "http://example.amazonaws.com/?Param2=value2&Param1=value1".into(),
+            headers: BTreeMap::new(),
+            body: Vec::new(),
+            region: "us-east-1".into(),
+            service: "service".into(),
+            credentials: Credentials {
+                access_key_id: "AKIDEXAMPLE".into(),
+                secret_access_key: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY".into(),
+                session_token: String::new(),
+            },
+            single_encode_path: false,
+        };
+        let now = DateTime::parse_from_rfc3339("2015-08-30T12:36:00Z").unwrap().with_timezone(&Utc);
+        let signed = sign(&opts, now).unwrap();
+        assert!(
+            signed["Authorization"].ends_with(
+                "Signature=b97d918cfa904a5beff61c982a1b6f458b799221646efd99d3219ec94cdf2500"
+            ),
+            "{}",
+            signed["Authorization"]
+        );
     }
 
     // go: internal/proxy/aws/sigv4_test.go::TestEscapeURI

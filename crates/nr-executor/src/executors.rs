@@ -234,9 +234,9 @@ fn responses_stream(model: &str, custom_tools: &[String]) -> responses::Response
     stream
 }
 
-/// Go `handleCodexStream` is the Responses-to-Chat handler of Codex and of the OpenCode lanes.
+/// Go `handleCodexStream` is the Responses-to-Chat handler of Codex and of the OpenCode lanes; Agentastic uses it too.
 fn codex_stream_provider(provider: &str) -> bool {
-    provider == "codex" || matches!(provider, "opencode" | "opencode-go" | "opencode-zen")
+    matches!(provider, "codex" | "agentastic" | "opencode" | "opencode-go" | "opencode-zen")
 }
 
 async fn execute_inner(
@@ -379,7 +379,11 @@ async fn execute_inner(
             {
                 body = responses_to_chat_body(&body, &mut custom_tools)?;
             }
-            if req.client_format == ClientFormat::Claude {
+            // A body already in the Responses dialect (Agentastic's) is not a Messages body.
+            if req.client_format == ClientFormat::Claude
+                && !(req.upstream.format == ProviderFormat::OpenAiResponses
+                    && body.get("input").is_some())
+            {
                 body = claude::translate_claude_to_openai_request_for(
                     &body,
                     &req.provider,
@@ -1369,8 +1373,14 @@ async fn respond(
     {
         // Responses events become Chat chunks, which the Messages writer then reads.
         translator.take().map(|messages| {
+            // Agentastic answers with tool calls and usage, which only the full reader carries over.
+            let chat: Box<dyn StreamTranslator> = if req.provider == "agentastic" {
+                Box::new(crate::providers::codex_stream::CodexStream::default())
+            } else {
+                Box::new(crate::ResponsesToChatStream::default())
+            };
             Box::new(crate::claude_wire::Chain(vec![
-                Box::new(crate::ResponsesToChatStream::default()),
+                chat,
                 messages,
             ])) as Box<dyn StreamTranslator>
         })

@@ -97,10 +97,8 @@ pub mod env {
                 .as_ref()
                 .map(|vars| vars.get(name).map(OsString::from))
         });
-        match forced {
-            Some(value) => value.filter(|value| !value.is_empty()),
-            None => std::env::var_os(name),
-        }
+        // An empty variable counts as unset (XDG base directory specification).
+        forced.unwrap_or_else(|| std::env::var_os(name)).filter(|value| !value.is_empty())
     }
 
     /// Replaces the environment for the current thread until dropped.

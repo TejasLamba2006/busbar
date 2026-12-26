@@ -1,7 +1,9 @@
 //! Usage history, request details, quota accounting, retention, and analytics.
 
+mod activity;
 mod by_run;
 mod cache;
+mod details;
 mod compression;
 mod evals;
 mod group;
@@ -171,6 +173,11 @@ pub(crate) fn merge_daily(
     add(m, "requests", 1);
 }
 
+pub use activity::{
+    ActivityEvent, NewActivity, RecentUsageRow, RequestError, RequestLogFilter, RequestLogRow,
+    TimelineRow, first_in_window, push_request_error, request_errors_since,
+};
+pub use details::DetailRow;
 pub use by_run::UsageByRunRow;
 pub use cache::{CacheTrendPoint, PromptCacheMetrics, PromptCacheStats};
 pub use compression::{

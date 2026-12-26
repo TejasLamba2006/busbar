@@ -57,6 +57,7 @@ mod peek;
 mod pool;
 mod providers;
 mod proxy;
+pub mod proxy_log;
 mod recovery;
 mod registry;
 pub mod relay;
@@ -96,7 +97,7 @@ pub use outbound_filter::{filter_chat_body, flatten_tool_history, strip_tools_fo
 pub use executors::{ClaudeExecutor, GeminiExecutor, OpenAiExecutor, ResponsesExecutor, Unported};
 pub use providers::qoder_catalog::refresh_qoder_catalog;
 pub use providers::opencode::identity::stable_session_id as stable_opencode_session_id;
-pub use providers::opencode_hosted_web::{WebTools, set_web_tools};
+pub use providers::opencode_hosted_web::{WebTools, set_web_tools, web_tools};
 pub use providers::deepseek::downgrade_forced_tool_choice;
 pub use transform_reasoning::inject_reasoning_content_into;
 pub use zero_content::is_zero_content_response;
@@ -212,6 +213,7 @@ pub use providers::{
     nvidia::NvidiaExecutor, opendesign::OpenDesignExecutor, perplexity_web::PerplexityWebExecutor,
     zai::ZaiExecutor, zcode::ZcodeExecutor,
 };
+pub use providers::bedrock::{BedrockAccess, bedrock_access, list_inference_profiles};
 pub use providers::grok_web::{GrokMediaResult, MediaJob};
 pub use providers::{qoder_cosy, qoder_endpoints};
 pub use providers::kiro::{kiro_identity_headers, kiro_machine_id};

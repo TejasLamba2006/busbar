@@ -28,7 +28,7 @@ const OWNERSHIP_REFUSAL_SSE: &str = "data: {\"id\":\"chatcmpl-freepi-stream\",\"
 
 /// The cooldown map, version snapshot and feed endpoint are process-global, as in Go where
 /// these tests run sequentially; every test holds this lock and starts from a clean slate.
-static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+use super::version::TEST_SERIAL as SERIAL;
 
 async fn serial() -> tokio::sync::MutexGuard<'static, ()> {
     let guard = SERIAL.lock().await;
@@ -134,7 +134,7 @@ fn is_reset(req: &MockReq) -> bool {
     req.path.ends_with("/session/reset")
 }
 
-/// Upstream that answers 409 on the first chat call, `reset_status` on `/session/reset`, 200 after.
+/// Upstream that answers a conversation lock on the first chat call, `reset_status` on `/session/reset`, 200 after.
 struct RecoveryEnv {
     base: String,
     chat: Arc<AtomicUsize>,
@@ -151,7 +151,7 @@ async fn recovery_env(reset_status: u16, reset_body: &'static str) -> RecoveryEn
             return MockResp::json(reset_status, reset_body);
         }
         if chat_hits.fetch_add(1, Ordering::SeqCst) == 0 {
-            return MockResp::json(409, CONFLICT_BODY);
+            return MockResp::json(403, CONVERSATION_LOCK_BODY);
         }
         MockResp::json(200, JSON_COMPLETION)
     })
@@ -281,6 +281,29 @@ fn go_free_pi_session_ids_never_cross_accounts() {
 
 // --- free_pi_session_test.go: 409 recovery ---------------------------------
 
+// Busbar 1.0.80: a 409 is returned as is and no other session is reset.
+#[tokio::test]
+async fn free_pi_409_is_returned_without_a_reset() {
+    let _serial = serial().await;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let resets = Arc::new(AtomicUsize::new(0));
+    let (hits, reset_hits) = (calls.clone(), resets.clone());
+    let base = spawn_mock(move |req| {
+        if is_reset(&req) {
+            reset_hits.fetch_add(1, Ordering::SeqCst);
+        } else {
+            hits.fetch_add(1, Ordering::SeqCst);
+        }
+        MockResp::json(409, CONFLICT_BODY)
+    })
+    .await;
+    let req = request(&base, &token_for("user_conflict"), json!({}), false);
+    let out = run(&executor(Some(Arc::default())), req).await;
+    assert_eq!(out.status, 409);
+    assert!(out.body.contains(CODE_CONCURRENT_SESSION));
+    assert_eq!((calls.load(Ordering::SeqCst), resets.load(Ordering::SeqCst)), (1, 0));
+}
+
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiForward_ResetOnceThenRetry
 #[tokio::test]
 async fn go_free_pi_forward_reset_once_then_retry() {
@@ -312,7 +335,7 @@ async fn go_free_pi_forward_sibling_hold_blocks_reset() {
     let store = Arc::new(FakeLeaseStore::with_holder("a-different-process-epoch"));
     let req = request(&env.base, &token_for("user_sibling"), json!({}), false);
     let out = run(&executor(Some(store)), req).await;
-    assert_eq!(out.status, 409);
+    assert_eq!(out.status, 403);
     assert_eq!(
         env.counts(),
         (1, 0),
@@ -350,7 +373,7 @@ async fn go_free_pi_forward_reset_cooldown_stops_the_loop() {
         request(&second.base, &token, json!({}), false),
     )
     .await;
-    assert_eq!(out.status, 409);
+    assert_eq!(out.status, 403);
     assert_eq!(second.counts().1, 0, "no second reset inside the cooldown");
 }
 
@@ -366,7 +389,7 @@ async fn go_free_pi_forward_auto_reset_opt_out() {
         false,
     );
     let out = run(&executor(Some(Arc::default())), req).await;
-    assert_eq!(out.status, 409);
+    assert_eq!(out.status, 403);
     assert_eq!(env.counts().1, 0);
 }
 
@@ -378,10 +401,10 @@ async fn go_free_pi_forward_failed_reset_does_not_poison_the_connection() {
     let req = request(&env.base, &token_for("user_failreset"), json!({}), false);
     let out = run(&executor(Some(Arc::default())), req).await;
     assert_eq!(
-        out.status, 409,
+        out.status, 403,
         "the original conflict, not a synthetic failure"
     );
-    assert!(out.body.contains(CODE_CONCURRENT_SESSION));
+    assert!(out.body.contains("conversation"), "{}", out.body);
 }
 
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiForward_LeaseIsAcquiredAndReleased
@@ -960,7 +983,7 @@ fn go_free_pi_ownership_refusal_requires_zero_usage() {
 #[tokio::test]
 async fn go_free_pi_forward_sends_session_headers_and_leaves_body_alone() {
     let _serial = serial().await;
-    version_stub(&[r#"{"min":"0.6.28","latest":"0.6.28"}"#]).await;
+    version_stub(&[r#"{"min":"0.6.28","latest":"0.6.46"}"#]).await;
     let captured = Arc::new(Mutex::new(None::<(HeaderMap, Bytes)>));
     let slot = captured.clone();
     let base = spawn_mock(move |req| {
@@ -1237,4 +1260,47 @@ async fn go_free_pi_forward_manual_override_426_is_not_retried() {
         1,
         "a manual override must not be overridden by a retry"
     );
+}
+
+// Busbar 1.0.80: fresh turn id per request, no ad context, and one account's cost arm never
+// reaches another.
+#[tokio::test]
+async fn free_pi_turn_headers_and_per_account_cost_arm() {
+    let _serial = serial().await;
+    version_stub(&[r#"{"min":"0.6.28","latest":"0.6.46","cost_experiment":{"arm":"arm-a"}}"#]).await;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    let base = spawn_mock(move |req| {
+        log.lock().push(
+            ["x-turn-id", "x-ad-context", "x-freepi-tool-errors", "x-freepi-cost-exp", "x-client-version"]
+                .map(|name| header(&req.headers, name)),
+        );
+        MockResp::json(200, JSON_COMPLETION)
+    })
+    .await;
+    for account in ["user_arm_a", "user_arm_a", "user_arm_b"] {
+        run(&executor(None), request(&base, &token_for(account), json!({}), false)).await;
+    }
+    let seen = seen.lock();
+    assert!(seen.iter().all(|h| h[1] == "none" && h[2] == "v1:" && h[4] == "0.6.46"), "{seen:?}");
+    assert_ne!(seen[0][0], seen[1][0]);
+    assert_eq!((seen[0][3].as_str(), seen[1][3].as_str(), seen[2][3].as_str()), ("arm-a", "arm-a", ""));
+}
+
+#[tokio::test]
+async fn free_pi_version_400_is_retried_once_and_a_session_400_is_not() {
+    let _serial = serial().await;
+    version_stub(&[r#"{"min":"0.6.28","latest":"0.6.46"}"#, r#"{"min":"0.6.47","latest":"0.6.47"}"#]).await;
+    let (base, versions) = version_recorder(|call| {
+        if call == 1 {
+            MockResp::json(400, r#"{"message":"this client version is outdated"}"#)
+        } else {
+            MockResp::json(200, JSON_COMPLETION)
+        }
+    })
+    .await;
+    let out = run(&executor(None), request(&base, &token_for("user_v400"), json!({}), false)).await;
+    assert_eq!(out.status, 200);
+    assert_eq!(*versions.lock(), ["0.6.46", "0.6.47"]);
+    assert!(!names_version(br#"{"message":"session version conflict"}"#));
 }

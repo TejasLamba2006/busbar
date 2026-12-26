@@ -42,6 +42,10 @@ const MAX_ROUND_BODY: usize = 10 * 1024 * 1024;
 pub trait WebTools: Send + Sync {
     async fn search(&self, query: &str) -> Result<String, String>;
     async fn fetch(&self, url: &str) -> Result<String, String>;
+    /// `/v1/search` or `/v1/web/fetch` with the caller's own payload and model.
+    async fn call(&self, _endpoint: &'static str, _payload: Value) -> Result<String, String> {
+        Err("web tools are not configured on this gateway".into())
+    }
 }
 
 static WEB_TOOLS: LazyLock<RwLock<Option<Arc<dyn WebTools>>>> = LazyLock::new(|| RwLock::new(None));
@@ -52,7 +56,8 @@ pub fn set_web_tools(tools: Option<Arc<dyn WebTools>>) {
     *WEB_TOOLS.write().expect("web tools lock poisoned") = tools;
 }
 
-pub(crate) fn web_tools() -> Option<Arc<dyn WebTools>> {
+/// The installed lanes, for the chat layer's own interception.
+pub fn web_tools() -> Option<Arc<dyn WebTools>> {
     WEB_TOOLS.read().expect("web tools lock poisoned").clone()
 }
 

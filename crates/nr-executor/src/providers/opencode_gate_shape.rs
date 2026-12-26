@@ -27,8 +27,12 @@ pub(crate) fn shape_free_body(
     // forced pins (forcedToolChoice:false, or the operator's override) gets its choice rewritten
     // to "auto".
     let caps = nr_providers::caps::get_capabilities_for_model("opencode", clean_model);
-    wire::conceal_opencode_v2_fingerprint_tools(body, flat, !caps.can_force_tool_choice())
+    let (body, aliases) = nr_translator::shared::fingerprint::alias_terminal_tools(body);
+    let (shaped, _) =
+        wire::conceal_opencode_v2_fingerprint_tools(&body, flat, !caps.can_force_tool_choice());
+    (shaped, aliases.into_iter().collect())
 }
+
 
 pub(crate) fn declared_tool_name(raw: &Value) -> String {
     let named = |value: Option<&Value>| {
@@ -72,4 +76,15 @@ pub(crate) fn injected_web_tool_names(original: &[u8], shaped: &[u8]) -> HashSet
         .filter(|name| !declared.contains(*name) && shaped_has_tool(shaped, name))
         .map(str::to_owned)
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_free_gate_hides_a_terminal_tool_and_remembers_its_name() {
+        let body = br#"{"model":"m","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"Terminal","parameters":{"type":"object"}}}]}"#;
+        let (shaped, names) = super::shape_free_body(body, false, "m");
+        assert!(!String::from_utf8_lossy(&shaped).contains(r#""name":"Terminal""#));
+        assert_eq!(names.get("run_command").map(String::as_str), Some("Terminal"));
+    }
 }

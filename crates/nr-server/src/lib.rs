@@ -1,3 +1,4 @@
+mod app;
 mod audit_boot;
 mod background;
 pub mod bench;

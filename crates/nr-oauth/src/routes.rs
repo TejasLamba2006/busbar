@@ -31,6 +31,10 @@ pub fn dashboard_routes(state: ApiState) -> Router {
         .route("/api/oauth/{provider}/lease-status", get(lease_status))
         .route("/api/oauth/{provider}/lease-connect", post(lease_connect))
         .route("/api/oauth/callback-result", get(crate::callback::callback_result))
+        .route(
+            "/api/oauth/relay",
+            get(crate::callback::relay_get).post(crate::callback::relay_post),
+        )
         .merge(browser_routes::routes())
         .with_state(state.clone())
         .merge(crate::flows::dashboard_routes(state))

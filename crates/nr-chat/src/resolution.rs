@@ -230,6 +230,14 @@ fn resolve_model_inner(
             ..ModelTarget::default()
         });
     }
+    // Agentastic model ids carry their own namespace ("agentastic:particle").
+    if model.starts_with("agentastic:") {
+        return Ok(ModelTarget {
+            provider: "agentastic".into(),
+            model: model.to_owned(),
+            ..ModelTarget::default()
+        });
+    }
     if model.starts_with("claude-") {
         let anthropic = request_connections(state, request_memo, "anthropic")?;
         let provider = if anthropic.is_empty()
@@ -277,6 +285,124 @@ fn resolve_model_inner(
     Err(Error::bad_request(format!(
         "could not resolve model: {model}"
     )))
+}
+
+/// Busbar `getBareModelFailoverTargets`: the `provider/model` pairs that can serve a model id
+/// written without a provider, the inferred primary first. Empty for a qualified id, a combo or
+/// an alias: those keep their own rules.
+fn bare_model_targets(
+    state: &ChatState,
+    requested: &str,
+    memo: &nr_db::repo::RequestMemo,
+    primary: Option<&str>,
+) -> Result<Vec<String>> {
+    let model = strip_context_suffix(requested.trim());
+    if model.is_empty() || model.contains('/') {
+        return Ok(Vec::new());
+    }
+    let stripped = nr_translator::thinking::strip_suffix(model);
+    let model = stripped.as_str();
+    if state.repo.get_combo_by_name_for_request(memo, model)?.is_some() {
+        return Ok(Vec::new());
+    }
+    let alias = state.repo.get_model_alias(model)?;
+    if !alias.is_empty() && alias != model {
+        return Ok(Vec::new());
+    }
+    let client = memo.client().or_else(|| state.client.clone());
+    // One aggregate query: a bare id must not cost a connection list per provider that lists it.
+    let mut active: HashSet<String> = state
+        .repo
+        .provider_active_status_in_scope(client.as_ref().map(|client| client.key_id.as_str()))?
+        .into_iter()
+        .filter_map(|(provider, active)| active.then_some(provider))
+        .collect();
+    active.extend(
+        nr_providers::registry::iter()
+            .filter(|(id, config)| {
+                config.no_auth && crate::connections::scope_allows_no_auth(client.as_ref(), id)
+            })
+            .map(|(id, _)| id.to_owned()),
+    );
+    let mut targets: Vec<String> = Vec::new();
+    for provider in primary
+        .into_iter()
+        .chain(nr_providers::registry::iter().map(|(id, _)| id))
+    {
+        if !active.contains(provider) {
+            continue;
+        }
+        let listed = nr_providers::models::provider_models_for(provider)
+            .and_then(|models| models.iter().find(|id| id.eq_ignore_ascii_case(model)));
+        if let Some(listed) = listed {
+            let target = format!("{provider}/{listed}");
+            if !targets.contains(&target) {
+                targets.push(target);
+            }
+        }
+    }
+    Ok(targets)
+}
+
+/// Where a bare model id goes when more (or other) providers than the inferred one list it:
+/// several become a one-off fallback chain, a single different one takes the request over.
+/// Entries the key may not call, or that are switched off, never enter the chain. `None` keeps
+/// the ordinary resolution.
+pub(crate) fn bare_failover(
+    state: &ChatState,
+    memo: &nr_db::repo::RequestMemo,
+    key: Option<&nr_db::repo::ApiKey>,
+    key_id: &str,
+    requested: &str,
+    primary: Option<&ModelTarget>,
+) -> Option<ModelTarget> {
+    if requested.contains('/') || primary.is_some_and(|target| !target.combo_models.is_empty()) {
+        return None;
+    }
+    let primary_provider = primary.map(|target| target.provider.as_str());
+    let mut targets = bare_model_targets(state, requested, memo, primary_provider).ok()?;
+    if targets.is_empty() {
+        return None;
+    }
+    let patterns = if key_id.is_empty() {
+        Vec::new()
+    } else {
+        crate::access_policy::allowed_model_patterns(&state.repo, key_id)
+    };
+    let access = match key {
+        Some(key) => crate::key_access::Access::open(state, memo, key).ok()?,
+        None => None,
+    };
+    let client = memo.client().or_else(|| state.client.clone());
+    let availability = crate::combo::availability::ComboAvailability::load(&state.repo, client.as_ref());
+    targets.retain(|entry| {
+        availability.is_entry_available(entry)
+            && (patterns.is_empty()
+                || crate::lanes::access::model_allowed(
+                    &patterns,
+                    &access_candidates_for_request(state, entry, memo),
+                ))
+            && access.as_ref().is_none_or(|access| access.allows_entry(entry))
+    });
+    let (provider, model) = targets.first()?.split_once('/')?;
+    let (provider, model) = (provider.to_owned(), model.to_owned());
+    if targets.len() == 1 {
+        let same = primary.is_some_and(|target| target.provider == provider && target.model == model);
+        return (!same).then(|| ModelTarget {
+            provider,
+            model,
+            ..ModelTarget::default()
+        });
+    }
+    Some(ModelTarget {
+        provider,
+        model,
+        combo_name: nr_translator::thinking::strip_suffix(strip_context_suffix(requested.trim())),
+        combo_models: targets,
+        strategy: "fallback".into(),
+        sticky_limit: 1,
+        ..ModelTarget::default()
+    })
 }
 
 /// Go `GetProviderNodeByPrefix`; within a request the node list is read and parsed once.

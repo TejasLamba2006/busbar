@@ -92,6 +92,9 @@ pub fn record_auth(
     session_token: Option<&str>,
     route: &str,
 ) {
+    if action == "auth.login" {
+        record_login_activity(state, status);
+    }
     let Some(recorder) = state.repo.audit_writer() else {
         return;
     };
@@ -100,6 +103,23 @@ pub fn record_auth(
         event.actor_id = session_token.map(session_actor).unwrap_or_default();
     }
     recorder.record(event);
+}
+
+/// The login rows Busbar's activity log shows.
+fn record_login_activity(state: &ApiState, status: u16) {
+    let ok = status < 300;
+    let event = nr_db::usage::NewActivity {
+        kind: if ok { "auth.login" } else { "auth.login_failed" },
+        actor: if ok { "master" } else { "unknown" },
+        target: None,
+        summary: if ok { "Master signed in" } else { "Failed dashboard login attempt" }.into(),
+        meta: ok.then(|| serde_json::json!({"role": "master"})),
+    };
+    state.chat.usage_writer.defer(move |repo| {
+        if let Err(error) = repo.insert_activity(&event) {
+            tracing::warn!(%error, "activity write failed");
+        }
+    });
 }
 
 fn record_with(
