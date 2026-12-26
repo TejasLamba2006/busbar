@@ -1,0 +1,59 @@
+name: app
+
+# Builds the desktop window on each system and opens it there: only a real desktop shows that it works.
+on:
+  workflow_dispatch:
+  push:
+    paths: &paths
+      - crates/busbar-app/**
+      - .github/workflows/app.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  window:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-0 xvfb
+      - run: cargo clippy -p busbar-app --all-targets -- -D warnings
+      - run: cargo test -p busbar-app
+      - run: cargo build --release -p busbar-app
+      - run: pip install pillow
+      - name: Open the window
+        run: |
+          app=target/release/busbar-app
+          if [ "$RUNNER_OS" = Windows ]; then app=$app.exe; fi
+          ls -l "$app"
+          if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a -s '-screen 0 1400x900x24'"; fi
+          eval "${run:-} python crates/busbar-app/smoke.py $app shots"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: busbar-app-${{ matrix.os }}
+          path: |
+            target/release/busbar-app
+            target/release/busbar-app.exe

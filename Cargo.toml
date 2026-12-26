@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/busbar-app",
     "crates/nr-api",
     "crates/nr-auth",
     "crates/nr-chat",
@@ -17,7 +18,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "2.0.0-beta.1"
 edition = "2024"
 license = "MIT"
 
