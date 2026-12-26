@@ -1,0 +1,3 @@
+{
+  "internal/handlers/oauth/lease_test.go::TestReadAll": "tests Go's hand-rolled readAll(*http.Request) body drain; Rust handlers receive the body through axum's Bytes/Body extractors, so there is no equivalent helper to call"
+}

@@ -1,0 +1,27 @@
+[package]
+name = "nr-resilience"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+once_cell.workspace = true
+parking_lot.workspace = true
+tracing.workspace = true
+prometheus = { version = "0.14", default-features = false }
+url = { workspace = true }
+tokio.workspace = true
+http.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+async-trait.workspace = true
+urlencoding.workspace = true
+chrono.workspace = true
+futures.workspace = true
+sha2.workspace = true
+hex.workspace = true
+axum.workspace = true
+nr-translator = { path = "../nr-translator" }

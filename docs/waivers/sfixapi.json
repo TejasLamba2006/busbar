@@ -1,0 +1,4 @@
+{
+  "internal/handlers/media/e2e_media_test.go::TestE2E_EdgeTTS_LiveEndpoint": "Dials the live Microsoft Edge TTS service; the Go test itself skips unless ROUTER_LIVE_E2E is set.",
+  "internal/handlers/media/e2e_media_test.go::TestE2E_AudioVoices_EdgeTTS": "Dials the live Microsoft Edge TTS voice list; the Go test itself skips unless ROUTER_LIVE_E2E is set."
+}

@@ -1,0 +1,3 @@
+{
+  "internal/handlers/dashboard/playground_test.go::TestHandlePlaygroundChat_NilRepoWithKeyIDReturns503": "ApiState owns an Arc<Repo>, so the nil-Repo state this Go handler test constructs is unrepresentable in Rust."
+}

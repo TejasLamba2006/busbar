@@ -1,0 +1,3 @@
+{
+  "internal/resilience/stream_recovery_test.go": "Rust port exposes recovery behavior in nr-executor but no live settings module; Go-only process environment setter has no matching Rust owner in assigned crates."
+}

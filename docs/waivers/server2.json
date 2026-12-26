@@ -1,0 +1,11 @@
+{
+  "internal/integration/bootfx/main_test.go::TestMain": "Go test-harness setup; Rust integration tests use Cargo's harness and port actual server startup/shutdown through boot_test.go",
+  "internal/integration/live_nvidia_test.go": "requires live NVIDIA provider account and external network",
+  "internal/integration/live_sakoo_test.go": "requires live Sakoo provider account and external network",
+  "internal/integration/nous_live_feed_test.go": "requires live Nous provider account and external network",
+  "internal/integration/nous_qwen_window_test.go": "requires live provider account and external network",
+  "internal/integration/opencode_go_live_feed_test.go": "requires live OpenCode provider account and external network",
+  "internal/integration/opencode_live_keyless_test.go": "requires live OpenCode provider account and external network",
+  "internal/integration/opencode_tool_cloaking_probe_test.go": "requires live OpenCode provider account and external network",
+  "internal/tray/quit_test.go::TestTray_QuitDecoupling": "The Rust workspace has no tray GUI binary or quit handler to execute or inspect; crates/nr-server only launches an external tray companion when present, so this C4 wiring test has no Rust implementation to port against."
+}

@@ -1,0 +1,3 @@
+{
+  "internal/handlers/media/hf_image_test.go::TestHandleImages_HuggingFace_FetchesProviderImageURL": "Go test fetches an image from a loopback mock, which Rust's image SSRF guard correctly refuses; using a public live host would violate the loopback-only port test contract."
+}

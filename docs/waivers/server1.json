@@ -1,0 +1,5 @@
+{
+  "cmd/9router-tray/actions_test.go": "The Rust workspace has no tray binary or tray action module; actions delegated to that OS UI cannot be exercised in Rust until tray implementation exists.",
+  "cmd/9router-tray/actions_windows_test.go": "The Rust workspace has no tray binary or Windows tray implementation; this OS-specific UI feature is absent.",
+  "internal/app/app_test.go::TestDefaultFxLogger_Env": "Go Fx-only configuration test: Rust does not use Fx or expose an Fx logger option; its tracing subscriber setup has no FX_LOGGING option whose non-nil value can be asserted."
+}

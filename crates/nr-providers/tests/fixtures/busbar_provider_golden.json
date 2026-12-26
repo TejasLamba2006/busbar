@@ -1,0 +1,1650 @@
+{
+  "probeKey": "sk-probe-0000",
+  "providers": [
+    {
+      "id": "0w0",
+      "url": "https://0w0.hk/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "agentrouter",
+      "url": "https://agentrouter.org/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [
+        [
+          "Anthropic-Version",
+          "2023-06-01"
+        ],
+        [
+          "Anthropic-Beta",
+          "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,prompt-caching-scope-2026-01-05,advanced-tool-use-2025-11-20,effort-2025-11-24,structured-outputs-2025-12-15,fast-mode-2026-02-01,redact-thinking-2026-02-12,token-efficient-tools-2026-03-28"
+        ],
+        [
+          "Anthropic-Dangerous-Direct-Browser-Access",
+          "true"
+        ],
+        [
+          "User-Agent",
+          "claude-cli/2.1.322 (external, sdk-cli)"
+        ],
+        [
+          "X-App",
+          "cli"
+        ],
+        [
+          "X-Stainless-Helper-Method",
+          "stream"
+        ],
+        [
+          "X-Stainless-Retry-Count",
+          "0"
+        ],
+        [
+          "X-Stainless-Runtime-Version",
+          "v24.14.0"
+        ],
+        [
+          "X-Stainless-Package-Version",
+          "0.80.0"
+        ],
+        [
+          "X-Stainless-Runtime",
+          "node"
+        ],
+        [
+          "X-Stainless-Lang",
+          "js"
+        ],
+        [
+          "X-Stainless-Arch",
+          "x64"
+        ],
+        [
+          "X-Stainless-Os",
+          "Linux"
+        ],
+        [
+          "X-Stainless-Timeout",
+          "600"
+        ]
+      ],
+      "dedicated": false,
+      "claude": {
+        "url": "https://agentrouter.org/v1/messages",
+        "authHeader": "x-api-key",
+        "authValue": "sk-probe-0000"
+      },
+      "responses": {
+        "url": "https://agentrouter.org/v1/responses",
+        "authHeader": "Authorization",
+        "authValue": "Bearer sk-probe-0000"
+      },
+      "systemone": null
+    },
+    {
+      "id": "agnes-cn",
+      "url": "https://api.agnes-ai.cn/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "ai21",
+      "url": "https://api.ai21.com/studio/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "aihubmix",
+      "url": "https://aihubmix.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "aimlapi",
+      "url": "https://api.aimlapi.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "ainative",
+      "url": "https://api.ainative.studio/api/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "aion",
+      "url": "https://api.aionlabs.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "alibaba",
+      "url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "alibaba-cn",
+      "url": "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "ant-ling",
+      "url": "https://api.ant-ling.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "anyapi",
+      "url": "https://api.anyapi.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "apinex",
+      "url": "https://api.apinex.bond/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "arcee-ai",
+      "url": "https://api.arcee.ai/api/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "auriko",
+      "url": "https://api.auriko.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "baichuan",
+      "url": "https://api.baichuan-ai.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "baseten",
+      "url": "https://inference.baseten.co/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "bytez",
+      "url": "https://api.bytez.com/models/v2/openai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "cavoti",
+      "url": "https://cavoti.com/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "charm-hyper",
+      "url": "https://hyper.charm.land/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "chat-oripe",
+      "url": "https://api.oriper.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "chatanywhere",
+      "url": "https://api.chatanywhere.org/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "chenzk",
+      "url": "https://chenzk.top/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "cloudcode-one",
+      "url": "https://api.cloudcode.one/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "codestral",
+      "url": "https://codestral.mistral.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "coze",
+      "url": "https://api.coze.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "crof",
+      "url": "https://crof.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "crowllm",
+      "url": "https://crowllm.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "deepinfra",
+      "url": "https://api.deepinfra.com/v1/openai/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "dgrid",
+      "url": "https://api.dgrid.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "digitalocean",
+      "url": "https://inference.do-ai.run/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "dit",
+      "url": "https://api.dit.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "doubao",
+      "url": "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "dxnt",
+      "url": "https://www.dxnt.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "electronhub",
+      "url": "https://api.electronhub.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "eurouter",
+      "url": "https://api.eurouter.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "evomap",
+      "url": "https://api.evomap.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "experientiallabs",
+      "url": "https://api.experientiallabs.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "factory",
+      "url": "https://api.factory.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "fastrouter",
+      "url": "https://api.fastrouter.ai/api/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "freeaiapikey",
+      "url": "https://api.freeaiapikey.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "freeinference",
+      "url": "https://freeinference.org/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "freemodel-dev",
+      "url": "https://api.freemodel.dev/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "freetheai",
+      "url": "https://api.freetheai.xyz/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "friendliai",
+      "url": "https://api.friendli.ai/serverless/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "galadriel",
+      "url": "https://api.galadriel.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "getgoapi",
+      "url": "https://api.getgoapi.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "gorouter",
+      "url": "https://gorouter.app/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "greenpt",
+      "url": "https://api.greenpt.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "helixmind",
+      "url": "https://helixmind.online/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "helyxai",
+      "url": "https://helyxai.space/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "heroku",
+      "url": "https://us.inference.heroku.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "iflytek",
+      "url": "https://spark-api-open.xf-yun.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "inceptionlabs",
+      "url": "https://api.inceptionlabs.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": {
+        "url": "https://api.inceptionlabs.ai/v1/decisions",
+        "path": null
+      }
+    },
+    {
+      "id": "inference-net",
+      "url": "https://api.inference.net/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "inferx",
+      "url": "https://model.inferx.net/endpoints/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "infron",
+      "url": "https://llm.onerouter.pro/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "internlm",
+      "url": "https://chat.intern-ai.org.cn/api/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "kimi-coding-apikey",
+      "url": "https://api.kimi.com/coding/v1/messages?beta=true",
+      "authHeader": "x-api-key",
+      "authValue": "sk-probe-0000",
+      "headers": [
+        [
+          "Anthropic-Beta",
+          "claude-code-20250219,interleaved-thinking-2025-05-14"
+        ]
+      ],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "lambda-ai",
+      "url": "https://api.lambda.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "liquid",
+      "url": "https://inference.liquid.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "literouter",
+      "url": "https://api.literouter.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "llamagate",
+      "url": "https://llamagate.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "llm-kiwi",
+      "url": "https://api.llm.kiwi/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "llmgateway",
+      "url": "https://api.llmgateway.io/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "logfare",
+      "url": "https://logfare.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "longcat",
+      "url": "https://api.longcat.chat/openai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "lumosel",
+      "url": "https://api.lumosel.vip/v1/messages",
+      "authHeader": "x-api-key",
+      "authValue": "sk-probe-0000",
+      "headers": [
+        [
+          "Anthropic-Beta",
+          "claude-code-20250219,interleaved-thinking-2025-05-14"
+        ]
+      ],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "lyceum",
+      "url": "https://api.lyceum.technology/openai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "meganova-ai",
+      "url": "https://api.meganova.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "meta-llama",
+      "url": "https://api.llama.com/compat/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "mixlayer",
+      "url": "https://models.mixlayer.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "mnn-ai",
+      "url": "https://api.mnnai.ru/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "modal",
+      "url": "https://api.modal.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "modelscope",
+      "url": "https://api-inference.modelscope.cn/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "naga-ai",
+      "url": "https://api.naga.ac/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "nano-gpt",
+      "url": "https://nano-gpt.com/api/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": {
+        "url": "https://nano-gpt.com/api/v1/systemone",
+        "path": "/api/v1/systemone"
+      }
+    },
+    {
+      "id": "nara",
+      "url": "https://router.bynara.id/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": {
+        "url": "https://router.bynara.id/v1/systemone",
+        "path": "/v1/systemone"
+      }
+    },
+    {
+      "id": "navy",
+      "url": "https://api.navy/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "novita",
+      "url": "https://api.novita.ai/openai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "nscale",
+      "url": "https://inference.api.nscale.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "nube",
+      "url": "https://ai.nube.sh/api/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "numes",
+      "url": "https://api.numes.ai/api/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "ofoxai",
+      "url": "https://api.ofox.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "ollama-cloud",
+      "url": "https://ollama.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "opendesign-go",
+      "url": "https://amr-link.open-design.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": {
+        "url": "https://amr-link.open-design.ai/v1/messages",
+        "authHeader": "Authorization",
+        "authValue": "Bearer sk-probe-0000"
+      },
+      "responses": {
+        "url": "https://amr-link.open-design.ai/v1/responses",
+        "authHeader": "Authorization",
+        "authValue": "Bearer sk-probe-0000"
+      },
+      "systemone": null
+    },
+    {
+      "id": "openference",
+      "url": "https://api.openference.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "openference-api",
+      "url": "https://api.openference.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "openvecta",
+      "url": "https://api.openvecta.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "opper",
+      "url": "https://api.opper.ai/v3/compat/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "perch",
+      "url": "https://app.perchai.app/api/perch-terminal/model-call",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": true,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "pioneer",
+      "url": "https://api.pioneer.ai/v1/chat/completions",
+      "authHeader": "x-api-key",
+      "authValue": "sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "pixrouter",
+      "url": "https://pixrouter.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "plamo",
+      "url": "https://api.platform.preferredai.jp/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "poe",
+      "url": "https://api.poe.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "poixe-ai",
+      "url": "https://api.poixe.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "pollinations",
+      "url": "https://gen.pollinations.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "predibase",
+      "url": "https://serving.app.predibase.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "publicai",
+      "url": "https://api.publicai.co/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "qiniu",
+      "url": "https://api.qnaigc.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "qwen-cloud-token-plan",
+      "url": "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "regolo",
+      "url": "https://api.regolo.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "reka",
+      "url": "https://api.reka.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "requesty",
+      "url": "https://router.requesty.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "routesme",
+      "url": "https://routesme.online/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "routeway",
+      "url": "https://api.routeway.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "sarvam",
+      "url": "https://api.sarvam.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "scaleway",
+      "url": "https://api.scaleway.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "sealion",
+      "url": "https://api.sea-lion.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "seekai",
+      "url": "https://seekai.cc/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "sparkdesk",
+      "url": "https://spark-api-open.xf-yun.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "speka",
+      "url": "https://speka.me/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "stepfun",
+      "url": "https://api.stepfun.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "tabitoken",
+      "url": "https://tabitoken.com/v1/messages",
+      "authHeader": "x-api-key",
+      "authValue": "sk-probe-0000",
+      "headers": [
+        [
+          "Anthropic-Beta",
+          "claude-code-20250219,interleaved-thinking-2025-05-14"
+        ]
+      ],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "token-kiosk",
+      "url": "https://agent-router.gaib.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "tokenlayer",
+      "url": "https://api.tokenlayer.net/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "tokenreply",
+      "url": "https://api.tokenreply.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "tukenku",
+      "url": "https://tukenku.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "typesafe",
+      "url": null,
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": {
+        "url": "https://api.typesafe.ai/v1/systemone",
+        "path": "/v1/systemone"
+      }
+    },
+    {
+      "id": "typhoon",
+      "url": "https://api.opentyphoon.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "unorouter",
+      "url": "https://api.unorouter.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "upstage",
+      "url": "https://api.upstage.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "utim",
+      "url": "https://api.utim.dev/api/playground/chat",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": true,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "v0-vercel",
+      "url": "https://api.v0.dev/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "void-ai",
+      "url": "https://api.voidai.app/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "volcengine",
+      "url": "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "volcengine-agent-plan",
+      "url": "https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "volcengine-coding-plan",
+      "url": "https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "vsllm",
+      "url": "https://vsllm.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "wafer",
+      "url": "https://wafer.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "wandb",
+      "url": "https://api.inference.wandb.ai/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "writer",
+      "url": "https://api.writer.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "x5lab",
+      "url": "https://api.x5lab.dev/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "xkiro",
+      "url": "https://api.xkiro.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "yi",
+      "url": "https://api.lingyiwanwu.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "yolo-auto",
+      "url": "https://yolo-auto.com/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "zai",
+      "url": "https://api.z.ai/api/anthropic/v1/messages?beta=true",
+      "authHeader": "x-api-key",
+      "authValue": "sk-probe-0000",
+      "headers": [
+        [
+          "Anthropic-Beta",
+          "claude-code-20250219,interleaved-thinking-2025-05-14"
+        ]
+      ],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "zenmux",
+      "url": "https://zenmux.ai/api/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "zerolimitai",
+      "url": "https://www.zerolimitai.com/api/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "zylo-api",
+      "url": "https://api.zyloai.net/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    }
+  ]
+}

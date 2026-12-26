@@ -1,0 +1,88 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/nr-api",
+    "crates/nr-auth",
+    "crates/nr-chat",
+    "crates/nr-core",
+    "crates/nr-db",
+    "crates/nr-executor",
+    "crates/nr-oauth",
+    "crates/nr-policy",
+    "crates/nr-providers",
+    "crates/nr-resilience",
+    "crates/nr-server",
+    "crates/nr-tokensaver",
+    "crates/nr-translator",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+# internal
+nr-core = { path = "crates/nr-core" }
+
+# async / http
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io", "codec"] }
+futures = "0.3"
+futures-util = "0.3"
+async-stream = "0.3"
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
+async-trait = "0.1"
+axum = { version = "0.8", features = ["macros", "ws", "multipart"] }
+tower = { version = "0.5", features = ["util", "limit", "timeout"] }
+tower-http = { version = "0.7", features = ["cors", "trace", "request-id", "limit", "compression-full", "catch-panic"] }
+http = "1"
+hyper = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "json", "form", "gzip", "brotli", "socks", "cookies", "query", "multipart"] }
+bytes = "1"
+
+# data
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+rusqlite = { version = "0.44", features = ["bundled", "serde_json"] }
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+
+# util
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+regex = "1"
+once_cell = "1"
+parking_lot = "0.12"
+rand = "0.9"
+aes = "0.8"
+ring = "0.17"
+rsa = "0.9"
+aes-gcm = "0.10"
+base64 = "0.22"
+sha2 = "0.10"
+hmac = "0.12"
+hex = "0.4"
+bcrypt = "0.19"
+clap = { version = "4", features = ["derive", "env"] }
+mime_guess = "2"
+url = "2"
+urlencoding = "2"
+jsonschema = { version = "0.61", default-features = false }
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+# Keep unwinding: CatchPanicLayer and the job registry turn a panic into one failed request/job.
+# With "abort" a single handler panic would kill the server and every in-flight stream.
+panic = "unwind"
+
+# Dev builds: line tables only keeps backtraces but cuts test-binary size ~4x.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.test]
+debug = "line-tables-only"

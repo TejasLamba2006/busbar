@@ -1,0 +1,8 @@
+{
+  "internal/proxy/executor/freebuff_relay_test.go::TestFreebuffRelay_SessionRequestLandsOnAdmissionEndpoint": "tests the Go http.RoundTripper relay wrapper (proxy.RelayTransport) on a Go client; Rust has no RoundTripper analogue (edge relay is header-based in transport.rs)",
+  "internal/proxy/executor/freebuff_relay_test.go::TestFreebuffRelay_RunStartLandsOnRunEndpoint": "tests the Go http.RoundTripper relay wrapper (proxy.RelayTransport) on a Go client; Rust has no RoundTripper analogue",
+  "internal/proxy/executor/freebuff_relay_test.go::TestFreebuffRelay_RunFinishLandsOnRunEndpoint": "tests the Go http.RoundTripper relay wrapper (proxy.RelayTransport) on a Go client; Rust has no RoundTripper analogue",
+  "internal/proxy/executor/freebuff_relay_test.go::TestFreebuffRelay_SessionReleaseLandsOnSessionEndpoint": "tests the Go http.RoundTripper relay wrapper (proxy.RelayTransport) on a Go client; Rust has no RoundTripper analogue",
+  "internal/proxy/executor/mcodelease/mcodelease_test.go::TestResolveEndpointWindowsDigest": "Windows-only behaviour (named-pipe endpoint is only chosen on Windows)",
+  "internal/proxy/executor/zcode_stealth_test.go::TestGetZcodeStealthClientBuilds": "tests construction of the Go bogdanfinn/tls-client (uTLS BoringSSL ClientHello) client object; a library internal with no Rust analogue (rustls cannot reproduce the captured ClientHello)"
+}

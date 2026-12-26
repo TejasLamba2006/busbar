@@ -1,0 +1,99 @@
+use url::Url;
+
+/// Whether reqwest's configured proxy client supports this proxy URL scheme.
+pub fn proxy_url_dialable(raw: &str) -> bool {
+    let Ok(proxy) = Url::parse(raw.trim()) else {
+        return false;
+    };
+    // The url crate skips extra slashes (`http:///x` -> host `x`); Go leaves the host empty.
+    let empty_authority = raw
+        .trim()
+        .split_once("://")
+        .is_some_and(|(_, rest)| rest.starts_with(['/', '?', '#']) || rest.is_empty());
+    matches!(proxy.scheme(), "http" | "https" | "socks5" | "socks5h")
+        && !empty_authority
+        && proxy.host_str().is_some()
+}
+
+/// Host that never resolves (RFC 6761): where a request goes when the outbound proxy setting is
+/// unusable and the client has no other way to fail it, so it errors instead of dialing direct.
+const UNUSABLE_PROXY: &str = "http://outbound-proxy-unusable.invalid:1";
+
+/// Puts a long-lived client behind Busbar's global outbound proxy setting. The setting is read
+/// per request, so a switch needs no new client, at the price of one connection per request.
+/// A connection's own proxy must be added to the builder first, so it wins.
+pub fn with_outbound_proxy(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    // The connection pool is keyed by the target alone, so an idle connection opened before the
+    // setting changed would carry the next request by the old route (direct, or the old proxy).
+    builder.pool_max_idle_per_host(0).proxy(reqwest::Proxy::custom(|target| {
+        match crate::pool::global_proxy(target.as_str(), &crate::pool::process_env) {
+            Ok(Some(url)) => Some(url),
+            Ok(None) => crate::pool::system_proxy(target.as_str(), &crate::pool::process_env),
+            Err(_) => Some(UNUSABLE_PROXY.to_owned()),
+        }
+    }))
+}
+
+/// Whether the outbound proxy setting routes `target_url` (or refuses it): no direct replay may
+/// follow a failure there.
+pub fn outbound_proxy_claims(target_url: &str) -> bool {
+    !matches!(
+        crate::pool::global_proxy(target_url, &crate::pool::process_env),
+        Ok(None)
+    )
+}
+
+/// A default client that honours the outbound proxy setting.
+pub fn client() -> reqwest::Client {
+    with_outbound_proxy(reqwest::Client::builder())
+        .build()
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A client with the setting's proxy rule reads no environment by itself, so the rule must.
+    #[test]
+    fn the_environments_proxy_still_applies_when_the_setting_is_off() {
+        let proxy = |variables: Vec<(&'static str, &'static str)>, target: &str| {
+            crate::pool::system_proxy(target, &move |name: &str| {
+                variables
+                    .iter()
+                    .find(|(known, _)| *known == name)
+                    .map(|(_, value)| (*value).to_owned())
+            })
+        };
+        let target = "https://api.example.com/v1";
+        assert_eq!(proxy(vec![], target), None);
+        for name in ["HTTPS_PROXY", "ALL_PROXY", "all_proxy"] {
+            let found = proxy(vec![(name, "http://proxy.test:1")], target);
+            assert_eq!(found.as_deref(), Some("http://proxy.test:1"), "{name}");
+        }
+        assert_eq!(
+            proxy(vec![("ALL_PROXY", "http://proxy.test:1"), ("NO_PROXY", "localhost")], "https://localhost/"),
+            None
+        );
+    }
+
+    #[test]
+    fn supports_http_https_and_socks_proxy_schemes() {
+        for url in [
+            "http://proxy.example:8080",
+            "https://proxy.example",
+            "socks5://proxy.example:1080",
+            "socks5h://proxy.example:1080",
+        ] {
+            assert!(proxy_url_dialable(url), "{url}");
+        }
+        for url in [
+            "ftp://proxy.example",
+            "unix:///tmp/proxy",
+            "not a URL",
+            "http:///missing-host",
+        ] {
+            assert!(!proxy_url_dialable(url), "{url}");
+        }
+    }
+}

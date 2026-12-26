@@ -1,0 +1,3 @@
+{
+  "internal/app/tunnel_watchdog_test.go::TestStartTunnelWatchdogWithoutRepoIsNoop": "Go guards a nil *db.Repo; AppState.repo is an Arc<Repo> in Rust, so the nil state cannot be constructed and jobs::tunnel::start has no such branch"
+}

@@ -1,0 +1,154 @@
+use super::*;
+use crate::SqlExt;
+use crate::repo::Repo;
+use chrono::{SecondsFormat, Utc};
+use nr_core::{Error, Result};
+use rusqlite::{OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, HashMap};
+use std::time::Duration;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PruneResult {
+    pub by_age: usize,
+    pub by_size: usize,
+}
+impl PruneResult {
+    pub fn total(self) -> usize {
+        self.by_age + self.by_size
+    }
+}
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LedgerPruneResult {
+    pub rows: usize,
+    pub carried_tokens: i64,
+    pub cutoff: String,
+}
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseStats {
+    pub database_size_bytes: i64,
+    pub reclaimable_bytes: i64,
+    pub request_details_count: i64,
+    pub usage_history_count: i64,
+    pub usage_history_oldest_timestamp: String,
+    pub usage_history_newest_timestamp: String,
+}
+
+impl Repo {
+    pub fn rollup_usage_history_before(&self, cutoff: &str) -> Result<usize> {
+        self.db().with(|c| {
+            let mut stmt=c.prepare("SELECT timestamp,COALESCE(provider,''),COALESCE(model,''),COALESCE(connectionId,''),COALESCE(apiKey,''),COALESCE(endpoint,''),COALESCE(promptTokens,0),COALESCE(completionTokens,0),COALESCE(cost,0),COALESCE(tokens,'{}') FROM usageHistory WHERE timestamp < ? ORDER BY timestamp ASC").db()?;
+            let rows=stmt.query_map([cutoff], |r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?,r.get::<_,String>(5)?,r.get::<_,i64>(6)?,r.get::<_,i64>(7)?,r.get::<_,f64>(8)?,r.get::<_,String>(9)?))).db()?;
+            let mut by_day:BTreeMap<String,Value>=BTreeMap::new();
+            for row in rows { let (ts,p,m,conn,key,ep,pt,ct,cost,tokens)=row.db()?; let Some(day)=ts.get(..10) else {continue}; if c.query_row("SELECT 1 FROM usageDaily WHERE dateKey=?", [day], |_|Ok(())).optional().db()?.is_some(){continue;} let data=by_day.entry(day.to_owned()).or_insert_with(||json!({})); merge_daily(data,&p,&m,&ep,&conn,&key,pt,ct,extract_cached_tokens(&tokens),cost); }
+            for (day,data) in &by_day { c.execute("INSERT INTO usageDaily(dateKey,data) VALUES(?,?) ON CONFLICT(dateKey) DO NOTHING", params![day,data.to_string()]).db()?; }
+            Ok(by_day.len())
+        })
+    }
+
+    /// Prune old request details and enforce newest-row ceiling.
+    pub fn prune_request_details(
+        &self,
+        retention: Duration,
+        max_rows: usize,
+    ) -> Result<PruneResult> {
+        self.prune_request_details_with_context(&std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)), retention, max_rows)
+    }
+
+    pub fn prune_request_details_with_context(
+        &self,
+        cancelled: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+        retention: Duration,
+        max_rows: usize,
+    ) -> Result<PruneResult> {
+        if retention.is_zero() {
+            return Err(Error::BadRequest("retention must be positive".into()));
+        }
+        let cutoff = (Utc::now()
+            - chrono::Duration::from_std(retention)
+                .map_err(|e| Error::BadRequest(e.to_string()))?)
+        .to_rfc3339_opts(SecondsFormat::Millis, true);
+        if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(Error::BadRequest("request details prune cancelled".into()));
+        }
+        self.db().with(|c| {
+            let tx = c.unchecked_transaction().db()?;
+            let age = tx.execute("DELETE FROM requestDetails WHERE timestamp < ?", [&cutoff]).db()?;
+            if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(Error::BadRequest("request details prune cancelled".into()));
+            }
+            let extra: i64 = tx.query_row("SELECT MAX((SELECT COUNT(*) FROM requestDetails) - ?, 0)", [max_rows as i64], |r| r.get(0)).db()?;
+            let size = if extra > 0 { tx.execute("DELETE FROM requestDetails WHERE id IN (SELECT id FROM requestDetails ORDER BY timestamp ASC LIMIT ?)", [extra]).db()? } else { 0 };
+            tx.commit().db()?;
+            Ok(PruneResult { by_age: age, by_size: size })
+        })
+    }
+
+    /// Count history rows older than retention and return exact RFC3339 cutoff.
+    pub fn count_expired_usage_history(&self, retention: Duration) -> Result<(i64, String)> {
+        if retention.is_zero() {
+            return Err(Error::BadRequest("retention must be positive".into()));
+        }
+        let cutoff = ledger_cutoff(retention);
+        self.db().with(|c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM usageHistory WHERE timestamp < ?",
+                [&cutoff],
+                |r| r.get(0),
+            )
+            .db()
+            .map(|n| (n, cutoff))
+        })
+    }
+
+    /// Prune history in chunks while carrying quota spend forward.
+    pub fn prune_usage_history(&self, retention: Duration) -> Result<LedgerPruneResult> {
+        if retention.is_zero() {
+            return Err(Error::BadRequest("retention must be positive".into()));
+        }
+        let cutoff = ledger_cutoff(retention);
+        self.rollup_usage_history_before(&cutoff)?;
+        self.db().with(|c| {
+            let mut watched=Vec::<(String,String,String,i64)>::new();
+            {let mut s=c.prepare("SELECT id,COALESCE(key,''),COALESCE(quotaResetId,0) FROM apiKeys").db()?; let rows=s.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,i64>(2)?))).db()?; for row in rows {let(id,key,mark)=row.db()?;if !id.is_empty()&&!key.is_empty(){watched.push((id,key.clone(),mask_api_key(&key),mark));}}}
+            let mut nodes=HashMap::<String,i64>::new(); if table_exists(c,"providerNodes")? {let mut s=c.prepare("SELECT id,COALESCE(quotaResetId,0) FROM providerNodes").db()?;for row in s.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?))).db()?{let(id,mark)=row.db()?;nodes.insert(id,mark);}}
+            c.execute("DELETE FROM usageLedgerCarryover WHERE keyId NOT IN (SELECT id FROM apiKeys)",[]).db()?;
+            let mut out=LedgerPruneResult{cutoff:cutoff.clone(),..Default::default()}; let mut cursor=0_i64;
+            loop {
+                let mut s=c.prepare("SELECT id,COALESCE(clientKey,''),COALESCE(apiKey,''),COALESCE(provider,''),CAST(COALESCE(promptTokens,0) AS INTEGER)+CAST(COALESCE(completionTokens,0) AS INTEGER) FROM usageHistory WHERE id>? AND timestamp<? ORDER BY id LIMIT ?").db()?;
+                let chunk=s.query_map(params![cursor,cutoff,RETENTION_CHUNK_SIZE as i64],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,i64>(4)?))).db()?.collect::<rusqlite::Result<Vec<_>>>().db()?;
+                if chunk.is_empty(){break;} cursor=chunk.last().map(|r|r.0).unwrap_or(cursor);
+                let tx=c.unchecked_transaction().db()?;
+                let mut carries=HashMap::<String,i64>::new(); let mut pcarries=HashMap::<String,i64>::new();
+                for (id,_,_,mark) in &mut watched { *mark=tx.query_row("SELECT COALESCE(quotaResetId,0) FROM apiKeys WHERE id=?", [&**id], |r|r.get(0)).optional().db()?.unwrap_or(*mark); }
+                for (id,mark) in &mut nodes { *mark=tx.query_row("SELECT COALESCE(quotaResetId,0) FROM providerNodes WHERE id=?", [&**id], |r|r.get(0)).optional().db()?.unwrap_or(*mark); }
+                let mut ids=Vec::with_capacity(chunk.len());
+                for (id,client,api,provider,tokens) in &chunk { ids.push(*id); for (key_id,raw,mask,mark) in &watched { if id>mark && (client==mask || api==raw || api==mask) { *carries.entry(key_id.clone()).or_default()+=tokens; } } if let Some(mark)=nodes.get(provider) && id>mark {*pcarries.entry(provider.clone()).or_default()+=tokens;} }
+                let now=now_rfc3339();
+                for (id,tokens) in &carries {tx.execute("INSERT INTO usageLedgerCarryover(keyId,tokens,updatedAt) VALUES(?,?,?) ON CONFLICT(keyId) DO UPDATE SET tokens=usageLedgerCarryover.tokens+excluded.tokens,updatedAt=excluded.updatedAt",params![id,tokens,now]).db()?;out.carried_tokens+=tokens;}
+                for (id,tokens) in &pcarries {tx.execute("INSERT INTO providerLedgerCarryover(providerId,tokens,updatedAt) VALUES(?,?,?) ON CONFLICT(providerId) DO UPDATE SET tokens=providerLedgerCarryover.tokens+excluded.tokens,updatedAt=excluded.updatedAt",params![id,tokens,now]).db()?;out.carried_tokens+=tokens;}
+                let id_json=serde_json::to_string(&ids)?; let deleted=tx.execute("DELETE FROM usageHistory WHERE id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))",[id_json]).db()?; out.rows+=deleted; tx.commit().db()?;
+            }
+            Ok(out)
+        })
+    }
+
+    /// Read SQLite page and table statistics.
+    pub fn get_database_stats(&self) -> Result<DatabaseStats> {
+        self.db().with(|c| {
+            let pages:i64=c.query_row("PRAGMA page_count",[],|r|r.get(0)).db()?; let page_size:i64=c.query_row("PRAGMA page_size",[],|r|r.get(0)).db()?; let free:i64=c.query_row("PRAGMA freelist_count",[],|r|r.get(0)).db()?;
+            let detail=c.query_row("SELECT COUNT(*) FROM requestDetails",[],|r|r.get(0)).db()?; let usage=c.query_row("SELECT COUNT(*) FROM usageHistory",[],|r|r.get(0)).db()?;
+            let (old,new):(String,String)=c.query_row("SELECT COALESCE(MIN(timestamp),''),COALESCE(MAX(timestamp),'') FROM usageHistory",[],|r|Ok((r.get(0)?,r.get(1)?))).db()?;
+            Ok(DatabaseStats{database_size_bytes:pages*page_size,reclaimable_bytes:free*page_size,request_details_count:detail,usage_history_count:usage,usage_history_oldest_timestamp:old,usage_history_newest_timestamp:new})
+        })
+    }
+
+    /// Reclaim free SQLite pages.
+    pub fn vacuum_database(&self) -> Result<()> {
+        self.db().with(|c| c.execute_batch("VACUUM").db())
+    }
+}

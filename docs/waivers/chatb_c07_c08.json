@@ -1,0 +1,4 @@
+{
+  "internal/handlers/chat/oauth_probe_test.go::TestProbeOAuthConnectionTellsAbsentAPIKeyFromEmpty": "probeOAuthConnection is a Go-only fast decoder of the stored blob whose apiKey *string distinguishes absent from empty for the Go waiter-adoption path; Rust has no such decoder (the caller's own row is returned), and the iFlow rule it protects is covered by the ported TestOAuthRefresh_* tests in nr-chat service_oauth_go_tests.rs.",
+  "internal/handlers/chat/request_reads_test.go::TestProviderConnectionsForRequestWithoutHolderFallsBack": "Go context-value plumbing: a context without a holder falls back to a plain read. In Rust the request memo is an explicit argument, so there is no holder-less memoized call to exercise; plain get_provider_connections is one read per call by construction."
+}

@@ -1,0 +1,16 @@
+{
+  "benchmark/mock_upstream_test.go": "dev benchmark harness, not router behavior; Rust harness is bench/ (separate design)",
+  "benchmark/runner_test.go": "dev benchmark harness, not router behavior; Rust harness is bench/ (separate design)",
+  "internal/log/writer_windows_test.go": "Windows-only filesystem path behavior",
+  "internal/schedule/timezone_windows_test.go": "Windows-only registry behavior",
+  "internal/headroom/live_probe_test.go": "requires a real Headroom proxy and upstream network",
+  "internal/log/console_test.go::TestSubscribeConsole_DeliversLinesAndClear": "subscriber channel event type is private and owned by HTTP SSE route; no public event API exists",
+  "internal/headroom/process_pid_owner_test.go::TestHeadroomPIDClaimHelper": "test-only subprocess helper, not production behavior; process ownership tests are outside supported Rust implementation",
+  "internal/headroom/detect_test.go::TestGetInstalledHeadroomExtras": "requires discovering and invoking local Python runtime and optional package installation; pip JSON parsing is ported",
+  "internal/headroom/phantom_test.go::TestCompress_ByteFloorCases": "specific deterministic body-length calibration couples encoder size and proxy response; threshold acceptance/rejection behavior has independent coverage",
+  "internal/headroom/phantom_test.go::TestCompress_RejectsBarelySmallerMessages": "requires logging warning through global logger; body rejection behavior has independent HTTP tests",
+  "internal/dbmigrate/migrate_test.go::TestImportRoundTripToSQLite": "Go importer targets PostgreSQL; assigned nr-db importer is SQLite-only",
+  "internal/dbmigrate/import_pg_integration_test.go::TestImportPreservesSeededValues": "requires live PostgreSQL via TEST_PG_DSN; assigned Rust crate has no PostgreSQL importer",
+  "internal/dbmigrate/import_pg_integration_test.go::TestResetSequencesSkipsTextPrimaryKey": "requires live PostgreSQL via TEST_PG_DSN; assigned Rust crate has no PostgreSQL importer",
+  "internal/translator/session_key_test.go": "Go-only AST/source and process-wide map tests; Rust stream state has no shared session-key registry"
+}

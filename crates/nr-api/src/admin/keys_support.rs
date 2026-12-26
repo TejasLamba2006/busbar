@@ -1,0 +1,246 @@
+//! Pure validation and access helpers for the API-key handlers.
+
+use serde_json::{Map, Value};
+
+pub(super) const MAX_NAME_LEN: usize = 100;
+pub(super) const MAX_NOTE_LEN: usize = 500;
+const MAX_METADATA_BYTES: usize = 2048;
+const MAX_ALLOWLIST_ENTRIES: usize = 200;
+const MAX_ALLOWLIST_ENTRY_LEN: usize = 256;
+const DENY_ALL: &str = "!*";
+const MAX_PRICE_CENTS: f64 = 100_000_000_000.0;
+const BILLING_CYCLES: [&str; 4] = ["one-off", "monthly", "quarterly", "yearly"];
+const METADATA_KEYS: [&str; 7] = [
+    "allowedConnections",
+    "billingCycle",
+    "contact",
+    "customerId",
+    "notes",
+    "priceCents",
+    "scopes",
+];
+
+pub(super) fn validate_expiry(expires_at: &str) -> Result<(), String> {
+    if expires_at.is_empty() || chrono::DateTime::parse_from_rfc3339(expires_at).is_ok() {
+        return Ok(());
+    }
+    Err("expiresAt must be an RFC3339 timestamp such as 2026-12-31T23:59:59Z, or empty for no expiry".into())
+}
+
+fn metadata_string(value: &Value, max: usize) -> Result<(), String> {
+    let Some(text) = value.as_str() else {
+        return Err("must be a string".into());
+    };
+    if text.trim().is_empty() {
+        return Err("must not be empty".into());
+    }
+    if text.len() > max {
+        return Err(format!("must be at most {max} characters"));
+    }
+    Ok(())
+}
+
+fn metadata_rule(key: &str, value: &Value) -> Result<(), String> {
+    match key {
+        "customerId" => metadata_string(value, 128),
+        "contact" | "notes" => metadata_string(value, 500),
+        "priceCents" => {
+            let cents = value
+                .as_f64()
+                .filter(|c| c.is_finite() && c.trunc() == *c)
+                .ok_or("must be a whole number of cents")?;
+            if !(0.0..=MAX_PRICE_CENTS).contains(&cents) {
+                return Err(format!("must be between 0 and {MAX_PRICE_CENTS:.0}"));
+            }
+            Ok(())
+        }
+        "billingCycle" => {
+            let text = value.as_str().ok_or("must be a string")?;
+            if BILLING_CYCLES.contains(&text) {
+                Ok(())
+            } else {
+                Err(format!("must be one of {}", BILLING_CYCLES.join(", ")))
+            }
+        }
+        "scopes" => {
+            let list = value
+                .as_array()
+                .filter(|l| !l.is_empty())
+                .ok_or("must be a non-empty array")?;
+            if list.iter().all(|v| v.as_str() == Some("lease:exclusive")) {
+                Ok(())
+            } else {
+                Err("scopes must be one of lease:exclusive".into())
+            }
+        }
+        _ => {
+            let list = value
+                .as_array()
+                .filter(|l| !l.is_empty())
+                .ok_or("must be a non-empty array")?;
+            if list.len() > 64 {
+                return Err("must list at most 64 connections".into());
+            }
+            if list
+                .iter()
+                .all(|v| v.as_str().is_some_and(|s| !s.trim().is_empty()))
+            {
+                Ok(())
+            } else {
+                Err("every entry must be a connection id".into())
+            }
+        }
+    }
+}
+
+/// Resale metadata is a small closed-vocabulary JSON object.
+pub(super) fn validate_metadata(meta: &str) -> Result<(), String> {
+    if meta.is_empty() {
+        return Ok(());
+    }
+    if meta.len() > MAX_METADATA_BYTES {
+        return Err(format!(
+            "metadata must be at most {MAX_METADATA_BYTES} bytes"
+        ));
+    }
+    let parsed: Map<String, Value> =
+        serde_json::from_str(meta).map_err(|_| "metadata must be a JSON object".to_owned())?;
+    let mut keys: Vec<&String> = parsed.keys().collect();
+    keys.sort();
+    for key in keys {
+        if !METADATA_KEYS.contains(&key.as_str()) {
+            return Err(format!(
+                "metadata has unknown key {key:?} (accepted: {})",
+                METADATA_KEYS.join(", ")
+            ));
+        }
+        metadata_rule(key, &parsed[key]).map_err(|why| format!("metadata.{key} {why}"))?;
+    }
+    Ok(())
+}
+
+pub(super) fn is_deny_entry(entry: &str) -> bool {
+    nr_providers::caps::deny_entry(entry).is_some()
+}
+
+/// Entries the Node dashboard can express: exact ids only.
+fn exact_ids(patterns: &[String]) -> Vec<String> {
+    patterns
+        .iter()
+        .map(|p| p.trim())
+        .filter(|p| !p.is_empty() && !p.contains('*') && !is_deny_entry(p))
+        .map(str::to_owned)
+        .collect()
+}
+
+pub(super) fn access_from_patterns(patterns: &[String]) -> Value {
+    if patterns.is_empty() {
+        return serde_json::json!({"restricted": false, "allow": []});
+    }
+    let allow = exact_ids(patterns);
+    if allow.len() != patterns.len() {
+        return serde_json::json!({"restricted": true, "allow": []});
+    }
+    serde_json::json!({"restricted": true, "allow": allow})
+}
+
+pub(super) fn union_patterns(a: &[String], b: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for pattern in a.iter().chain(b) {
+        let pattern = pattern.trim();
+        if !pattern.is_empty() && !out.iter().any(|seen| seen == pattern) {
+            out.push(pattern.to_owned());
+        }
+    }
+    out
+}
+
+pub(super) fn clean_patterns(input: &[String]) -> Vec<String> {
+    input
+        .iter()
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+pub(super) fn validate_allowlist(models: Vec<String>) -> Result<Vec<String>, String> {
+    if models.len() > MAX_ALLOWLIST_ENTRIES {
+        return Err(format!(
+            "too many model patterns: {}, maximum is {MAX_ALLOWLIST_ENTRIES}",
+            models.len()
+        ));
+    }
+    if let Some(long) = models.iter().find(|m| m.len() > MAX_ALLOWLIST_ENTRY_LEN) {
+        let head: String = long.chars().take(32).collect();
+        return Err(format!(
+            "model pattern exceeds {MAX_ALLOWLIST_ENTRY_LEN} characters: {:?}",
+            if long.len() <= 32 {
+                head
+            } else {
+                format!("{head}…")
+            }
+        ));
+    }
+    Ok(models)
+}
+
+/// Parses the `access` object of a key update into the rows to store.
+pub(super) fn validate_key_access(access: &Value) -> Result<Vec<String>, String> {
+    let Some(object) = access.as_object() else {
+        return Err("access must be an object { restricted, allow }".into());
+    };
+    let Some(restricted) = object.get("restricted").and_then(Value::as_bool) else {
+        return Err("access.restricted must be a boolean".into());
+    };
+    let mut allow = Vec::new();
+    match object.get("allow") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(items)) => {
+            for item in items {
+                let Some(text) = item.as_str() else {
+                    return Err("access.allow must be an array of strings".into());
+                };
+                allow.push(text.to_owned());
+            }
+        }
+        Some(_) => return Err("access.allow must be an array of strings".into()),
+    }
+    let mut cleaned: Vec<String> = Vec::new();
+    for pattern in clean_patterns(&allow) {
+        if !cleaned.iter().any(|c| c.eq_ignore_ascii_case(&pattern)) {
+            cleaned.push(pattern);
+        }
+    }
+    let cleaned = validate_allowlist(cleaned)?;
+    if exact_ids(&cleaned).len() != cleaned.len() {
+        return Err("access.allow carries only exact model ids; wildcards and deny entries belong to the models endpoint".into());
+    }
+    if !restricted {
+        return Ok(Vec::new());
+    }
+    if cleaned.is_empty() {
+        return Ok(vec![DENY_ALL.to_owned()]);
+    }
+    Ok(cleaned)
+}
+
+/// Body of PUT /api/keys/{id}/models: `{"models": [...]}` or a bare array.
+pub(super) fn parse_model_allowlist(body: &[u8]) -> Result<Vec<String>, String> {
+    if body.is_empty() {
+        return Ok(Vec::new());
+    }
+    #[derive(serde::Deserialize)]
+    struct Wrapped {
+        models: Option<Vec<String>>,
+    }
+    if let Ok(Wrapped {
+        models: Some(models),
+    }) = serde_json::from_slice(body)
+    {
+        return validate_allowlist(clean_patterns(&models));
+    }
+    let bare: Vec<String> =
+        serde_json::from_slice(body).map_err(|_| "models must be a string array".to_owned())?;
+    validate_allowlist(clean_patterns(&bare))
+}

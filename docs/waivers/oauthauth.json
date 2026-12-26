@@ -1,0 +1,4 @@
+{
+  "internal/middleware/request_id_test.go::TestGetRequestID_EdgeCases": "Go nil *http.Request / nil context.Context: a Rust request and extension map cannot be absent",
+  "internal/middleware/logging_test.go::TestStatusWriter_FlushAndHeaderCases": "tests Go's http.ResponseWriter wrapper (Flusher assertion, WriteHeader-once); axum responses have no writer to wrap"
+}

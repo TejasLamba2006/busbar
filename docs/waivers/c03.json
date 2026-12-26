@@ -1,0 +1,5 @@
+{
+  "internal/handlers/router_test.go::TestSetupServerRouter_PprofUnauthenticated": "Go net/http/pprof exposes Go runtime profiles; Rust has no equivalent Go profiler/runtime endpoints to authenticate or inspect.",
+  "internal/handlers/router_test.go::TestSetupServerRouter_PprofAuthenticated": "Go net/http/pprof exposes Go runtime profiles; Rust has no equivalent Go profiler/runtime endpoints to serve after authentication.",
+  "internal/handlers/router_test.go::TestSetupServerRouter_PprofDisabledByDefault": "The test targets Go runtime profiling routes, which Rust does not implement or expose."
+}

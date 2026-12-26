@@ -1,0 +1,4 @@
+{
+  "internal/handlers/chat/request_settings_test.go::TestSettingsForRequestSurvivesANilRepo": "Rust ChatState requires an owned Repo and has no nil-handler or nil-repository state, so neither nil-input assertion is expressible.",
+  "internal/handlers/chat/request_reads_test.go::TestProviderConnectionsForRequestNilCtx": "Rust request-scoped repository methods take RequestMemo directly, not a nullable context; Go's nil-context fallback has no nullable Rust input to exercise."
+}

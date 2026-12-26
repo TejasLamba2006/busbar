@@ -1,9 +1,0 @@
-<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <!-- Busbar mark. Drawn on a 32-unit grid, scaled x16. -->
-  <g transform="scale(16)">
-    <rect width="32" height="32" rx="6" fill="#0C0D0E"/>
-    <path d="M4 8H9V10H4ZM4 15H9V17H4ZM4 22H9V24H4Z" fill="#EDEDEA"/>
-    <path fill-rule="evenodd" d="M9 5H22L25 8V12L24 14L27 17V24L24 27H9ZM14 8V12H21V8ZM14 16V24H23V16Z" fill="#FF5A1F"/>
-    <path d="M10.5 8H12.5V10H10.5ZM10.5 15H12.5V17H10.5ZM10.5 22H12.5V24H10.5Z" fill="#0C0D0E"/>
-  </g>
-</svg>

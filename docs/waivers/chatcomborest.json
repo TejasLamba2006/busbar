@@ -1,0 +1,4 @@
+{
+  "internal/handlers/chat/combo_test.go::TestResponseBuffer": "Go net/http ResponseWriter plumbing (httptest-style buffer); Rust returns Response values, no analogue",
+  "internal/handlers/chat/combo_test.go::TestResponseBufferImplementsResponseWriter": "Go http.ResponseWriter interface assertion; no Rust analogue"
+}

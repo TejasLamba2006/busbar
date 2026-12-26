@@ -1,0 +1,15 @@
+{
+  "internal/acp/opencode/opencode_live_test.go::TestOpenCodeACPToolCallLive": "live test invokes installed OpenCode CLI and requires upstream tool-call interaction; no loopback equivalence for installed CLI execution",
+  "internal/proxy/stream_writer_test.go::TestNewStreamWriter_NonFlusher": "Go-only optional http.Flusher capability check; Rust writer trait has no runtime-optional flusher capability",
+  "internal/proxy/stream_writer_test.go::TestNewStreamWriter_Flusher": "Go-only assertion that http.ResponseRecorder implements http.Flusher; Rust writer trait has no optional flusher interface",
+  "internal/proxy/stream_writer_test.go::TestStreamWriter_WriteChunk_FlusherDoesNotPanic": "Go-only optional http.Flusher dispatch; Rust writer trait has no optional flusher interface",
+  "internal/proxy/stream_writer_test.go::TestWriteChunk_StandaloneWithFlusher": "Go-only optional http.Flusher dispatch; Rust writer trait has no optional flusher interface",
+  "internal/proxy/sse_scanner_buffer_test.go::TestScanStreamDoesNotAllocateScannerBufferPerCall": "Go runtime MemStats allocation measurement; Rust allocator/runtime does not expose equivalent per-test allocation accounting",
+  "internal/proxy/stream_test.go::TestStreamClientContextCancelTerminatesUpstream": "Go-only goroutine count assertion for a synchronous blocking io.Pipe reader; Rust async stream cancellation behavior is covered by cancellation-aware executor tests",
+  "internal/proxy/gemini_transient_test.go::TestForwardGemini_ClientCancelled_StaysTerminal": "Go-specific context cancellation behavior of ForwardGemini; Rust continuation path uses dropped futures and has no equivalent context-based adapter",
+  "internal/proxy/sse_scanner_deadline_test.go::TestScanStreamWithDeadlineReleasesAStalledUpstream": "Go-specific ScanStreamWithDeadline helper; Rust stream watchdog is exercised on the actual Responses stream bridge rather than a Go scanner adapter",
+  "internal/proxy/sse_scanner_deadline_test.go::TestScanStreamWithDeadlineWaitsWhileNothingIsOwed": "Go-specific ScanStreamWithDeadline helper; Rust stream watchdog is exercised on the actual Responses stream bridge rather than a Go scanner adapter",
+  "internal/proxy/sse_scanner_deadline_test.go::TestScanStreamWithDeadlineResumesAfterEvents": "Go-specific ScanStreamWithDeadline helper; Rust stream watchdog is exercised on the actual Responses stream bridge rather than a Go scanner adapter",
+  "internal/proxy/sse_scanner_deadline_test.go::TestScanStreamWithDeadlineZeroDisablesTheBound": "Go-specific ScanStreamWithDeadline helper; Rust stream watchdog is exercised on the actual Responses stream bridge rather than a Go scanner adapter",
+  "internal/proxy/sse_scanner_deadline_test.go::TestScanStreamWithDeadlineStopsOnContextCancel": "Go-specific ScanStreamWithDeadline helper; Rust stream watchdog is exercised on the actual Responses stream bridge rather than a Go scanner adapter"
+}

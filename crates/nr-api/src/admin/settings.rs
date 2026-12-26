@@ -1,0 +1,405 @@
+use crate::ApiState;
+use axum::{
+    Json, Router,
+    body::to_bytes,
+    extract::State,
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::{get, put},
+};
+use serde_json::{Map, Value, json};
+use std::time::SystemTime;
+
+use super::currency::{apply_display_currency_update, sanitize_display_currency};
+use super::normalization::{apply_whitelabel_update, normalize_nav, sanitize_whitelabel};
+use super::settings_validate::{
+    apply_codex_plan_order_update, normalize_provider_thinking, validate_hook_settings,
+    validate_numeric_settings, validate_provider_thinking,
+};
+
+const PROTECTED_KEYS: [&str; 5] = [
+    "password",
+    "tokenVersion",
+    "mitmSudoEncrypted",
+    "ssoLastTestOk",
+    "hasPassword",
+];
+const SECRET_KEYS: [&str; 3] = ["password", "oidcClientSecret", "webhookSecret"];
+const WEBHOOK_FLAGS: [&str; 4] = ["usage", "quota", "error", "maskCredentials"];
+
+pub(super) fn routes() -> Router<ApiState> {
+    Router::new()
+        .route("/api/settings", get(read).put(write).patch(write))
+        .route("/settings", put(write).patch(write))
+        .route(
+            "/api/settings/webhook-events",
+            get(webhook_events).post(save_webhook_events),
+        )
+}
+fn error(s: StatusCode, m: impl Into<String>) -> Response {
+    crate::media::error_json::json_error(s, m)
+}
+
+/// Go `pricing.SetUserPricingOverrides(settings.UserModelPricing)`: replaces the operator price
+/// overlay the cost calculator reads. Boot and every settings write call it.
+pub fn push_user_pricing(settings: &nr_db::settings::SettingsData) {
+    use nr_policy::pricing::{ModelPricing, UserPricingOverrides, set_user_pricing_overrides};
+    let overrides: UserPricingOverrides = settings
+        .user_model_pricing
+        .iter()
+        .map(|(provider, models)| {
+            let models = models
+                .iter()
+                .map(|(model, rates)| {
+                    (
+                        model.clone(),
+                        ModelPricing {
+                            input_per_1m: rates.input,
+                            output_per_1m: rates.output,
+                            cached_per_1m: rates.cached,
+                            reasoning_per_1m: rates.reasoning,
+                            cache_creation_per_1m: rates.cache_creation,
+                            long_context: None,
+                        },
+                    )
+                })
+                .collect();
+            (provider.clone(), models)
+        })
+        .collect();
+    set_user_pricing_overrides(overrides);
+}
+
+/// Load all persisted model capability overrides, failing open to detected capabilities.
+pub fn load_model_caps_overrides(repo: &nr_db::repo::Repo) {
+    let rows = repo.all_model_cap_overrides().unwrap_or_default();
+    let rows = rows.into_iter().filter_map(|(key, raw)| {
+        let (provider, model) = key.split_once('|')?;
+        let value = nr_providers::caps::decode_caps_override(raw.as_bytes()).ok()?;
+        Some(((provider.to_owned(), model.to_owned()), value))
+    }).collect();
+    nr_providers::caps::set_model_caps_overrides(rows);
+}
+
+/// Copies settings minus secrets and adds the derived `hasPassword`.
+pub(super) fn sanitize_settings(raw: &Map<String, Value>) -> Map<String, Value> {
+    let mut out = raw.clone();
+    let has_password = raw
+        .get("password")
+        .and_then(Value::as_str)
+        .is_some_and(|v| !v.is_empty());
+    for key in SECRET_KEYS {
+        out.remove(key);
+    }
+    out.remove("ssoLastTestOk");
+    if let Some(value) = out.get("navVisibility") {
+        match normalize_nav(value) {
+            Some(value) => out.insert("navVisibility".into(), value),
+            None => out.remove("navVisibility"),
+        };
+    }
+    sanitize_display_currency(&mut out);
+    sanitize_whitelabel(&mut out);
+    out.insert("hasPassword".into(), Value::Bool(has_password));
+    out
+}
+
+async fn read(State(s): State<ApiState>) -> Response {
+    match s.repo.get_settings_raw() {
+        Ok(raw) => (StatusCode::OK, Json(sanitize_settings(&raw))).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+/// Verifies the current password and stores the new one (bumping the session epoch).
+async fn change_password(state: &ApiState, current: &str, new: &str) -> Result<(), String> {
+    let settings = nr_auth::current_settings(&state.auth).await;
+    let has_hash = settings
+        .get("password")
+        .and_then(Value::as_str)
+        .is_some_and(|hash| !hash.is_empty());
+    let valid = if has_hash {
+        nr_auth::verify_password(&state.auth, current).await?
+    } else {
+        let initial = state.auth.initial_password.as_deref().unwrap_or("123456");
+        current.is_empty() || current == initial || current == "123456"
+    };
+    if !valid {
+        return Err("Invalid current password".into());
+    }
+    nr_auth::write_password(&state.auth, new.to_owned()).await
+}
+
+fn forwarded_https(headers: &HeaderMap) -> bool {
+    let header_has = |name: &str, needle: &str| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.to_ascii_lowercase().contains(needle))
+    };
+    header_has("x-forwarded-proto", "https") || header_has("forwarded", "proto=https")
+}
+
+/// Signs a fresh session for the caller, carrying SSO identity claims over.
+async fn session_cookie_for(
+    state: &ApiState,
+    headers: &HeaderMap,
+    claims: Option<&nr_auth::SessionClaims>,
+    timeout_override: Option<&str>,
+) -> Option<HeaderValue> {
+    let settings = nr_auth::current_settings(&state.auth).await;
+    let ttl = match timeout_override.and_then(nr_auth::session_ttl_value) {
+        Some(ttl) => ttl,
+        None => nr_auth::session_ttl_from_settings(&settings),
+    };
+    let version = settings
+        .get("tokenVersion")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let password = settings
+        .get("password")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let secret = &state.auth.jwt_secret;
+    let token = match claims.filter(|c| c.oidc_login || c.saml_login) {
+        Some(c) => nr_auth::sign_sso_session(
+            secret,
+            SystemTime::now(),
+            ttl,
+            version,
+            password,
+            c.oidc_login,
+            c.email.clone().unwrap_or_default(),
+            c.display_name.clone().unwrap_or_default(),
+        ),
+        None => nr_auth::sign_session(secret, SystemTime::now(), ttl, version, password),
+    }
+    .ok()?;
+    HeaderValue::from_str(&nr_auth::session_cookie(
+        &token,
+        ttl,
+        forwarded_https(headers),
+    ))
+    .ok()
+}
+
+async fn write(State(s): State<ApiState>, request: axum::extract::Request) -> Response {
+    let audit_context = super::audit_record::context(&request);
+    let (parts, body) = request.into_parts();
+    let bytes = match to_bytes(body, 2 * 1024 * 1024).await {
+        Ok(v) => v,
+        Err(_) => return error(StatusCode::BAD_REQUEST, "failed to read body"),
+    };
+    let audit_fields = super::audit_record::field_names(&bytes);
+    let mut updates: Map<String, Value> = match serde_json::from_slice(&bytes) {
+        Ok(v) => v,
+        Err(_) => return error(StatusCode::BAD_REQUEST, "invalid JSON"),
+    };
+    for k in PROTECTED_KEYS {
+        if updates.contains_key(k) {
+            return error(StatusCode::BAD_REQUEST, format!("setting {k} is read-only"));
+        }
+    }
+    if let Some(v) = updates.get("sessionTimeout")
+        && v.as_str().and_then(nr_auth::session_ttl_value).is_none()
+    {
+        return error(
+            StatusCode::BAD_REQUEST,
+            "sessionTimeout must be one of 15m, 1h, 24h, 7d, never",
+        );
+    }
+    let session_timeout_changed = updates.contains_key("sessionTimeout");
+    let timeout_override = updates
+        .get("sessionTimeout")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+
+    let mut cookie = None;
+    let wants_password_change = updates.contains_key("newPassword");
+    let new_password = updates.remove("newPassword");
+    let current_password = updates.remove("currentPassword");
+    if wants_password_change {
+        let new = new_password
+            .as_ref()
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let current = current_password
+            .as_ref()
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if new.is_empty() {
+            return error(StatusCode::BAD_REQUEST, "newPassword is required");
+        }
+        // Read before the change: it bumps the epoch and invalidates this token.
+        let claims = nr_auth::session_claims(&parts.headers, &s.auth);
+        if let Err(message) = change_password(&s, current, new).await {
+            return error(StatusCode::UNAUTHORIZED, message);
+        }
+        cookie = session_cookie_for(
+            &s,
+            &parts.headers,
+            claims.as_ref(),
+            timeout_override.as_deref(),
+        )
+        .await;
+    }
+
+    if let Err(message) = validate_provider_thinking(updates.get("providerThinking")) {
+        return error(StatusCode::BAD_REQUEST, message);
+    }
+    normalize_provider_thinking(&mut updates);
+    if let Err(message) = validate_hook_settings(&updates) {
+        return error(StatusCode::BAD_REQUEST, message);
+    }
+    if let Err(message) = validate_numeric_settings(&updates) {
+        return error(StatusCode::BAD_REQUEST, message);
+    }
+    if let Some(value) = updates.get("navVisibility").cloned() {
+        updates.insert(
+            "navVisibility".into(),
+            normalize_nav(&value).unwrap_or(Value::Null),
+        );
+    }
+    apply_display_currency_update(&mut updates);
+    apply_codex_plan_order_update(&mut updates);
+    // Auto-ping payloads merge into the stored value, so a write that knows only `connections`
+    // cannot delete the schedules (or the reverse); a bad payload is refused before the write.
+    let mut stored_settings = None;
+    for provider in nr_policy::schedule::PROVIDERS {
+        let key = nr_policy::schedule::settings_key(provider);
+        let Some(payload) = updates.get(&key) else {
+            continue;
+        };
+        let stored = stored_settings.get_or_insert_with(|| s.repo.get_settings_raw().unwrap_or_default());
+        let merged = nr_policy::schedule::merge_config(stored.get(&key).unwrap_or(&Value::Null), payload);
+        match merged {
+            Ok(merged) => {
+                updates.insert(key, merged);
+            }
+            Err(message) => return error(StatusCode::BAD_REQUEST, format!("{key}: {message}")),
+        }
+    }
+    apply_whitelabel_update(&mut updates);
+    // A blank secret means "not present here", not "clear it" (issue #1749).
+    for key in SECRET_KEYS {
+        if updates
+            .get(key)
+            .and_then(Value::as_str)
+            .is_some_and(|v| v.trim().is_empty())
+        {
+            updates.remove(key);
+        }
+    }
+    if nr_auth::sso::needs_sso_gate(&updates) {
+        let mut merged = match s.repo.get_settings_raw() {
+            Ok(current) => current,
+            Err(error_) => return error(StatusCode::INTERNAL_SERVER_ERROR, error_.to_string()),
+        };
+        merged.extend(updates.clone());
+        if let Err(message) = nr_auth::sso::check_sso_only_gate(&merged) {
+            return error(StatusCode::BAD_REQUEST, message);
+        }
+    }
+    let cleared_logo = super::logo::cleared_by_update(&s, &updates);
+    if let Err(e) = s.repo.update_settings_raw(&updates) {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+    }
+    if let Ok(saved) = nr_db::settings::get_settings(&s.db) {
+        push_user_pricing(&saved);
+    }
+    // Go `TokenSaver.UpdateFromSettings`: a settings write replaces the CLI/env pins.
+    s.chat.saver_flags.write().superseded_by_settings_write();
+    super::audit_record::record(
+        &s,
+        audit_context,
+        "/api/settings",
+        "",
+        200,
+        &audit_fields,
+    );
+    if let Some(previous) = cleared_logo {
+        super::logo::remove_uploaded(&s, &previous).await;
+    }
+    // A password change re-issued the cookie already; its epoch bump nulls old claims.
+    if session_timeout_changed
+        && cookie.is_none()
+        && let Some(claims) = nr_auth::session_claims(&parts.headers, &s.auth)
+    {
+        cookie = session_cookie_for(&s, &parts.headers, Some(&claims), None).await;
+    }
+    let mut response = read(State(s)).await;
+    if let Some(cookie) = cookie {
+        response.headers_mut().append(header::SET_COOKIE, cookie);
+    }
+    response
+}
+
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct EventsPayload {
+    events: std::collections::BTreeMap<String, bool>,
+}
+
+fn webhook_view(settings: &nr_db::settings::SettingsData) -> Value {
+    let events = &settings.webhook_events;
+    json!({
+        "webhookEnabled": settings.webhook_enabled,
+        "webhookConfigured": !settings.webhook_url.is_empty(),
+        "events": {
+            "usage": events.usage,
+            "quota": events.quota,
+            "error": events.error,
+            "maskCredentials": events.masking_enabled(),
+        },
+    })
+}
+
+fn webhook_settings(state: &ApiState) -> nr_db::settings::SettingsData {
+    nr_db::settings::get_settings(&state.db).unwrap_or_default()
+}
+
+async fn webhook_events(State(s): State<ApiState>) -> Response {
+    (StatusCode::OK, Json(webhook_view(&webhook_settings(&s)))).into_response()
+}
+
+async fn save_webhook_events(
+    State(s): State<ApiState>,
+    request: axum::extract::Request,
+) -> Response {
+    let bytes = match to_bytes(request.into_body(), 128 * 1024).await {
+        Ok(v) => v,
+        Err(_) => return error(StatusCode::BAD_REQUEST, "failed to read body"),
+    };
+    let Ok(payload) = serde_json::from_slice::<EventsPayload>(&bytes) else {
+        return error(StatusCode::BAD_REQUEST, "invalid JSON");
+    };
+    if let Some(unknown) = payload
+        .events
+        .keys()
+        .find(|key| !WEBHOOK_FLAGS.contains(&key.as_str()))
+    {
+        return error(
+            StatusCode::BAD_REQUEST,
+            format!("unknown event flag {unknown}"),
+        );
+    }
+    let mut settings = webhook_settings(&s);
+    let events = &mut settings.webhook_events;
+    for (flag, value) in payload.events {
+        match flag.as_str() {
+            "usage" => events.usage = value,
+            "quota" => events.quota = value,
+            "error" => events.error = value,
+            _ => events.mask_credentials = Some(value),
+        }
+    }
+    let mut update = Map::new();
+    update.insert(
+        "webhookEvents".into(),
+        serde_json::to_value(&settings.webhook_events).unwrap_or_default(),
+    );
+    if let Err(e) = s.repo.update_settings_raw(&update) {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+    }
+    (StatusCode::OK, Json(webhook_view(&settings))).into_response()
+}

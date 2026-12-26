@@ -1,0 +1,3 @@
+{
+  "internal/handlers/chat/main_test.go::TestMain": "Go package-wide harness setup, not a request behavior: it seals networking, enables synchronous usage writes, and resets global breakers before every package test. Rust integration tests use isolated fixtures and per-connection loopback opt-in; no standalone Rust test can represent this suite lifecycle hook."
+}

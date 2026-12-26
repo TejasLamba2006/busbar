@@ -1,0 +1,7 @@
+{
+  "internal/handlers/chat/gemini38_flash_high_timing_live_test.go::TestLiveE2E_Gemini38_FlashHigh_Timing": "Requires an active Antigravity account and live upstream; this latency observation cannot be deterministic in an isolated Rust test",
+  "internal/handlers/chat/gemini38_live_test.go::TestLiveE2E_Antigravity_Gemini38FlashMedium_RealChat": "Requires a configured live Antigravity account and upstream credentials unavailable to isolated tests",
+  "internal/handlers/chat/gemini38_live_test.go::TestLiveE2E_Antigravity_Gemini38FlashMedium_RealStream": "Requires a configured live Antigravity account and upstream credentials unavailable to isolated tests",
+  "internal/handlers/chat/gemini_v1beta_test.go::TestGeminiStreamWriter_PassThrough": "Tests the standalone net/http ResponseWriter SSE copier; Rust emits Axum streaming bodies and has no writer helper of that type",
+  "internal/handlers/chat/gemini_v1beta_test.go::TestGeminiStreamWriter_ErrorBuffering": "Tests the standalone net/http ResponseWriter status and error-body buffering helper; Rust has no writer implementation to exercise"
+}

@@ -1,0 +1,62 @@
+// Writes the npm packages: busbar-ai (launcher) and one busbar-ai-native-<platform> per binary.
+//   node npm/build.mjs <out-dir> linux-x64=<binary> linux-arm64=<binary> darwin-x64=<binary> darwin-arm64=<binary>
+// Version and metadata come from npm/launcher/package.json. Nothing is published here.
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+const root = resolve(import.meta.dirname, "..");
+const PLATFORMS = {
+  "linux-x64": { os: "linux", cpu: "x64" },
+  "linux-arm64": { os: "linux", cpu: "arm64" },
+  "darwin-x64": { os: "darwin", cpu: "x64" },
+  "darwin-arm64": { os: "darwin", cpu: "arm64" },
+};
+
+const [outArg, ...pairs] = process.argv.slice(2);
+const binaries = Object.fromEntries(pairs.map((pair) => pair.split(/=(.*)/s, 2)));
+const missing = Object.keys(PLATFORMS).filter((key) => !binaries[key]);
+const unknown = Object.keys(binaries).filter((key) => !PLATFORMS[key]);
+if (!outArg || missing.length || unknown.length) {
+  console.error(`usage: node npm/build.mjs <out-dir> ${Object.keys(PLATFORMS).map((k) => `${k}=<binary>`).join(" ")}`);
+  if (missing.length) console.error(`missing: ${missing.join(", ")}`);
+  if (unknown.length) console.error(`unknown: ${unknown.join(", ")}`);
+  process.exit(2);
+}
+const out = resolve(outArg);
+
+const launcher = JSON.parse(readFileSync(join(root, "npm/launcher/package.json"), "utf8"));
+const license = join(root, "LICENSE");
+
+function writePackage(dir, manifest) {
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  copyFileSync(license, join(dir, "LICENSE"));
+}
+
+const optionalDependencies = {};
+for (const [key, { os, cpu }] of Object.entries(PLATFORMS)) {
+  const name = `busbar-ai-native-${key}`;
+  const dir = join(out, name);
+  optionalDependencies[name] = launcher.version;
+  writePackage(dir, {
+    name,
+    version: launcher.version,
+    description: `Busbar gateway binary for ${os} ${cpu}; install busbar-ai instead`,
+    license: launcher.license,
+    repository: launcher.repository,
+    os: [os],
+    cpu: [cpu],
+    files: ["native", "LICENSE"],
+    publishConfig: launcher.publishConfig,
+  });
+  mkdirSync(join(dir, "native"));
+  copyFileSync(binaries[key], join(dir, "native/rs-router"));
+  chmodSync(join(dir, "native/rs-router"), 0o755);
+}
+
+const dir = join(out, "busbar-ai");
+writePackage(dir, { ...launcher, optionalDependencies });
+copyFileSync(join(root, "npm/launcher/cli.js"), join(dir, "cli.js"));
+chmodSync(join(dir, "cli.js"), 0o755);
+console.log(`wrote ${Object.keys(optionalDependencies).length + 1} packages for ${launcher.version} in ${out}`);

@@ -1,0 +1,7 @@
+{
+  "internal/audit/audit_test.go::TestNilRecorderIsSafe": "Go runtime semantics with no Rust analogue: methods on a nil *Recorder; a Rust caller holds Option<Recorder> and the type system forbids the call.",
+  "internal/schedule/jobregistry_test.go::TestJobRegisterRequiresHandler": "Go runtime semantics with no Rust analogue: a nil func value; JobDef.handler is a non-optional Arc<dyn Fn>, so the missing-handler state cannot be built.",
+  "internal/schedule/timezone_windows_test.go": "Windows-only behaviour: reads the Windows registry zone key (build tag windows); the translation table itself is covered on every OS by windowszones tests.",
+  "internal/guardrails/mask_allow_test.go::TestMaskAllowContext": "Go runtime/library internals: tests context.WithValue plumbing of the restore set; Rust carries it explicitly as Policy.mask_allow (covered by TestMaskAllowRoundTrip).",
+  "internal/guardrails/middleware_test.go::TestInboundRestoresReadableBody": "Go runtime/library internals: asserts the http.Request.Body stream is re-readable after scanning; the Rust inbound tap works on a buffered byte slice and returns the body to forward."
+}

@@ -1,0 +1,50 @@
+[package]
+name = "nr-oauth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nr-api = { path = "../nr-api" }
+nr-chat = { path = "../nr-chat" }
+nr-auth = { path = "../nr-auth" }
+nr-core.workspace = true
+nr-db = { path = "../nr-db" }
+nr-executor = { path = "../nr-executor" }
+nr-providers = { path = "../nr-providers" }
+axum.workspace = true
+async-trait.workspace = true
+futures-util.workspace = true
+aes-gcm.workspace = true
+aes.workspace = true
+base64.workspace = true
+chrono.workspace = true
+hex.workspace = true
+http.workspace = true
+md-5 = "0.10"
+reqwest.workspace = true
+ring.workspace = true
+rsa.workspace = true
+rand.workspace = true
+rusqlite.workspace = true
+tempfile = "3"
+thiserror.workspace = true
+tokio-tungstenite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+urlencoding.workspace = true
+uuid.workspace = true
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+zbus = "6"
+
+[dev-dependencies]
+tower.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber.workspace = true

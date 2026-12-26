@@ -1,0 +1,4 @@
+{
+  "internal/translator/client_format_test.go::TestClientFormatFlags": "Go context.Context plumbing; Rust passes nr_core::ClientFormat explicitly, no context value exists",
+  "internal/translator/client_format_test.go::TestCustomToolNamesRoundTrip": "Go context.Context plumbing; Rust passes nr_core::ClientFormat explicitly, no context value exists"
+}

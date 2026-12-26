@@ -1,0 +1,10 @@
+{
+  "internal/proxy/sse_test.go::TestStreamWriterAndWriteChunk": "Go StreamWriter/WriteChunk (internal/proxy/stream_writer.go) are helpers no production code calls (grep NewStreamWriter/WriteChunk finds only the definition and its tests); the Rust port has no such helper and no code path that would need one.",
+  "internal/proxy/sse_test.go::TestStreamWriterErrors": "Go StreamWriter/WriteChunk helpers are never called by production code; nothing in the Rust port writes SSE chunks through an equivalent wrapper.",
+  "internal/proxy/stream_writer_test.go::TestStreamWriter_WriteChunk": "Go StreamWriter is a helper never called by production code; Rust streams are axum bodies, not a writer wrapper.",
+  "internal/proxy/stream_writer_test.go::TestStreamWriter_WriteChunk_Multiple": "Go StreamWriter is a helper never called by production code; Rust streams are axum bodies, not a writer wrapper.",
+  "internal/proxy/stream_writer_test.go::TestWriteChunk_Standalone": "Go WriteChunk is a helper never called by production code; Rust has no counterpart.",
+  "internal/proxy/stream_writer_test.go::TestWriteChunk_PropagatesWriteError": "Go WriteChunk is a helper never called by production code; Rust has no counterpart.",
+  "internal/proxy/ssrf_proxy_allowlist_test.go::TestProxyAllowlistIsBounded": "Bounds Go's net.Dialer.Control dial-time proxy allowlist (proxyAllowlist.allow); the Rust pool dials the operator's configured proxy as a trusted endpoint and checks targets by resolved address, so no growing allowlist exists. The user-visible rules (own proxy reachable, other loopback blocked) are tested elsewhere.",
+  "internal/proxy/ssrf_proxy_allowlist_test.go::TestCancelledLookupDoesNotPoisonTheResolutionCache": "Guards Go's proxy-name resolution cache (resolverCache) fed by the dial-time Control hook; the Rust pool keeps no such cache, a cancelled lookup leaves no state behind."
+}

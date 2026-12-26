@@ -1,0 +1,56 @@
+[package]
+name = "nr-executor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nr-core.workspace = true
+nr-db = { path = "../nr-db" }
+nr-providers = { path = "../nr-providers" }
+nr-translator = { path = "../nr-translator" }
+nr-resilience = { path = "../nr-resilience" }
+nr-policy = { path = "../nr-policy" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+futures.workspace = true
+async-stream.workspace = true
+async-trait.workspace = true
+bytes.workspace = true
+http.workspace = true
+reqwest = { workspace = true, features = ["http2"] }
+ring = "0.17"
+flate2 = "1"
+tracing.workspace = true
+parking_lot.workspace = true
+once_cell.workspace = true
+thiserror.workspace = true
+url.workspace = true
+urlencoding.workspace = true
+regex.workspace = true
+unicode-normalization = "0.1"
+axum.workspace = true
+libc = "0.2"
+base64.workspace = true
+sha1 = "0.10"
+sha2 = { workspace = true, features = ["oid"] }
+hmac.workspace = true
+md-5 = "0.10"
+chrono.workspace = true
+rand.workspace = true
+hex.workspace = true
+uuid.workspace = true
+aes.workspace = true
+cbc = { version = "0.1", features = ["alloc", "block-padding"] }
+rsa = "0.9"
+jsonschema.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["std", "aws_lc_rs"] }
+
+[dev-dependencies]
+axum.workspace = true
+flate2 = "1"
+tempfile = "3"
+rcgen = { version = "0.13", default-features = false, features = ["pem", "ring"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }

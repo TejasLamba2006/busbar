@@ -1,0 +1,183 @@
+use std::sync::Arc;
+
+use nr_auth::token_refresh::{NoRefresher, TokenRefresher};
+use nr_db::{Db, repo::Repo};
+use nr_executor::HttpPool;
+use nr_policy::policy::PlanSource;
+use nr_resilience::{
+    clock::{Clock, SystemClock},
+    resilience::{Controller, Options, SemaphoreOptions},
+};
+use nr_tokensaver::TokenSaverConfig;
+use serde_json::{Map, Value};
+
+use crate::{
+    LiveTracker, balancer::Balancer, combo::strategy::ComboState,
+    session_affinity::SessionAffinityStore, smart_router::SmartSticky,
+};
+
+#[derive(Clone)]
+pub struct ChatState {
+    pub db: Db,
+    pub repo: Arc<Repo>,
+    pub http_pool: Arc<HttpPool>,
+    pub clock: Arc<dyn Clock>,
+    pub resilience: Arc<Controller>,
+    pub policy: Option<Arc<dyn PlanSource>>,
+    pub token_saver: TokenSaverConfig,
+    /// CLI/env pins applied over the settings refresh until a settings write.
+    pub saver_flags: Arc<parking_lot::RwLock<crate::token_saver::BootFlags>>,
+    pub tracker: LiveTracker,
+    pub combo: Arc<ComboState>,
+    pub token_refresher: Arc<dyn TokenRefresher>,
+    pub usage_writer: nr_db::usage::UsageWriter,
+    pub provider_limiter: Arc<nr_auth::middleware::ratelimit::RateLimiter>,
+    pub balancer: Arc<Balancer>,
+    pub smart_sticky: Arc<SmartSticky>,
+    pub session_affinity: Arc<SessionAffinityStore>,
+    pub model_filings: Arc<crate::lanes::deprecation::ModelFilings>,
+    /// Go `ChatHandler.SemanticCache`: shared with the dashboard so stats and invalidation see the
+    /// entries chat serves.
+    pub semantic_cache: Arc<nr_policy::semanticcache::Cache>,
+    /// Go `ChatHandler.PromptCache`: the exact-body layer in front of the semantic one.
+    pub prompt_cache: Arc<parking_lot::Mutex<nr_policy::promptcache::Cache>>,
+    /// Live operator switches the caches read; refreshed from settings on every chat request.
+    pub semantic_cache_enabled: Arc<std::sync::atomic::AtomicBool>,
+    pub prompt_cache_enabled: Arc<std::sync::atomic::AtomicBool>,
+    /// wham endpoints the Codex quota refresh reads; the access token goes to `usage`, so this is
+    /// only ever set by whoever builds the state (tests point it at a local server).
+    pub codex_quota_endpoints: Arc<crate::codexquota::Endpoints>,
+    /// The guardrail policy table, cached so a request without policies reads nothing.
+    pub guardrail_policies: Arc<crate::lanes::guardrails::PolicyCache>,
+    /// Go `liveCatalogStore`: the accounts' own model catalogues `/v1/models` publishes.
+    pub live_catalog: Arc<crate::live_catalog::LiveCatalog>,
+    /// The client account this state serves (see [`Self::scoped`]); `None` serves the operator's
+    /// connections only.
+    pub client: Option<nr_db::repo::ClientScope>,
+    /// Whether the key this state serves has a Busbar model list: a connection it pins that it
+    /// may not use is answered like one that does not exist.
+    pub model_rule: bool,
+}
+
+impl ChatState {
+    /// This state for one request made with `key`. A key with a client account is confined to
+    /// that account's connections everywhere the state resolves, selects or lists them; any
+    /// other key never reaches a client's connection. Call it once, where the key is known.
+    pub fn scoped(&self, key: Option<&nr_db::repo::ApiKey>) -> Self {
+        Self {
+            client: key.and_then(nr_db::repo::ApiKey::client_scope),
+            model_rule: key.is_some_and(|key| key.model_access().is_some()),
+            ..self.clone()
+        }
+    }
+
+    /// A fresh request memo confined like this state.
+    pub fn request_memo(&self) -> nr_db::repo::RequestMemo {
+        nr_db::repo::RequestMemo::scoped(self.client.clone())
+    }
+
+    pub fn new(db: Db, repo: Arc<Repo>) -> Self {
+        crate::quota::install_header_quota_burn_observer();
+        let window = nr_db::settings::get_rate_limit_defaults(&db)
+            .window_seconds
+            .max(0) as u64;
+        let settings = nr_db::settings::get_settings(&db).unwrap_or_default();
+        let cache_ttl =
+            std::time::Duration::from_secs(settings.semantic_cache_ttl.max(1) as u64 * 60);
+        let cache_entries = settings.semantic_cache_max_entries.max(1) as usize;
+        let semantic_enabled = Arc::new(std::sync::atomic::AtomicBool::new(
+            settings.semantic_cache_enabled,
+        ));
+        let prompt_enabled = Arc::new(std::sync::atomic::AtomicBool::new(
+            settings.prompt_cache_enabled,
+        ));
+        let semantic_cache = {
+            let gate = semantic_enabled.clone();
+            let backend: Arc<dyn nr_policy::semanticcache::CacheBackend> =
+                Arc::new(nr_db::repo::SemanticCacheBackend(db.clone()));
+            let store: Arc<dyn nr_policy::semanticcache::Store> =
+                Arc::new(nr_policy::semanticcache::PersistentLruStore::new(
+                    Some(backend),
+                    cache_entries,
+                    cache_ttl,
+                ));
+            Arc::new(nr_policy::semanticcache::Cache::new(
+                nr_policy::semanticcache::Config {
+                    enabled: settings.semantic_cache_enabled,
+                    similarity_threshold: 0.95,
+                    ttl: cache_ttl,
+                    max_entries: cache_entries,
+                },
+                Some(store),
+                Some(Box::new(move || {
+                    gate.load(std::sync::atomic::Ordering::Relaxed)
+                })),
+            ))
+        };
+        let prompt_cache = Arc::new(parking_lot::Mutex::new(nr_policy::promptcache::Cache::new(
+            nr_policy::promptcache::Config {
+                capacity: cache_entries,
+                ttl: cache_ttl,
+                ..Default::default()
+            },
+        )));
+        Self {
+            semantic_cache,
+            prompt_cache,
+            codex_quota_endpoints: Arc::new(crate::codexquota::Endpoints::default()),
+            semantic_cache_enabled: semantic_enabled,
+            prompt_cache_enabled: prompt_enabled,
+            db,
+            usage_writer: nr_db::usage::UsageWriter::new(repo.clone()),
+            provider_limiter: nr_auth::middleware::ratelimit::RateLimiter::new(
+                std::time::Duration::from_secs(window),
+            ),
+            guardrail_policies: Arc::new(crate::lanes::guardrails::PolicyCache::new(repo.clone())),
+            repo,
+            http_pool: Arc::new(HttpPool::new()),
+            clock: Arc::new(SystemClock),
+            // Go runs this gate with zero options, which lets every request through; accounts are
+            // limited by the operator's own settings. A default cap here would turn a busy account
+            // into 503s and park it.
+            resilience: Arc::new(Controller::new(
+                Options::default(),
+                SemaphoreOptions {
+                    max_concurrency: 0,
+                    ..SemaphoreOptions::default()
+                },
+            )),
+            policy: None,
+            token_saver: TokenSaverConfig::default(),
+            saver_flags: Arc::default(),
+            tracker: LiveTracker::new(),
+            combo: Arc::new(ComboState::default()),
+            token_refresher: Arc::new(NoRefresher),
+            balancer: Arc::new(Balancer::default()),
+            smart_sticky: Arc::new(SmartSticky::default()),
+            session_affinity: Arc::new(SessionAffinityStore::default()),
+            model_filings: Arc::default(),
+            live_catalog: Arc::default(),
+            client: None,
+            model_rule: false,
+        }
+    }
+
+    pub fn with_codex_quota_endpoints(mut self, endpoints: crate::codexquota::Endpoints) -> Self {
+        self.codex_quota_endpoints = Arc::new(endpoints);
+        self
+    }
+
+
+    pub fn with_token_refresher(mut self, refresher: Arc<dyn TokenRefresher>) -> Self {
+        self.token_refresher = refresher;
+        self
+    }
+
+    pub fn settings(&self) -> nr_core::Result<nr_db::settings::SettingsData> {
+        nr_db::settings::get_settings(&self.db)
+    }
+
+    pub fn settings_raw(&self) -> nr_core::Result<Map<String, Value>> {
+        nr_db::settings::get_settings_raw(&self.db)
+    }
+}

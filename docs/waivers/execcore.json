@@ -1,0 +1,3 @@
+{
+  "internal/proxy/executor/claude_code_wire_test.go": "Go-library-internal: asserts the uTLS (bogdanfinn/tls-client) ClientHelloSpec, extension permutation and HTTP/1 wire header order of a captured Claude Code client; reqwest/rustls (the only TLS stack in the workspace dependencies) cannot express a custom ClientHello or control wire header order, so there is no Rust analogue. The shared reqwest transport is the Go fail-open fallback and is what runs."
+}

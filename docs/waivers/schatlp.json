@@ -1,0 +1,8 @@
+{
+  "internal/handlers/chat/live_e2e_test.go": "every test dials a real provider (Antigravity, DeepSeek, Cline, Zcode, SpaceBunny, Gemini) with live credentials and is skipped without them; needs the internet and accounts",
+  "internal/handlers/chat/live_e2e_modelsfeed_test.go": "dials a live provider's /models feed with real credentials; needs the internet and an account",
+  "internal/handlers/chat/live_guard_policy_test.go": "tests the Go test-binary guard (RUN_LIVE opt-in helpers in live_guard_test.go) that keeps the live e2e suite off by default; the Rust port has no live suite and no such helper",
+  "internal/handlers/chat/log_gate_test.go": "asserts Go's internal/log level API (SetLevel/InfoEnabled); the Rust gateway logs through tracing, whose enabled-level check is the subscriber's filter and cannot be set per test",
+  "internal/handlers/chat/logged_message_test.go::TestLoggedMessagesStayTypedThroughTheFastPath": "asserts the Go type of the value redactStoredSecrets returns (typed slice vs generic values) for an allocation fast path; Rust rows are serde_json values by construction",
+  "internal/handlers/chat/provider_timeout_test.go::TestWithProviderAttemptDeadline": "asserts the Go context.Context deadline and total-request marker API; the Rust attempt bound is a tokio timeout nested inside the total-request timeout, so a node value can never extend an outer bound (see deadline::within_attempt_bound)"
+}

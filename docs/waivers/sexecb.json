@@ -1,0 +1,7 @@
+{
+  "internal/proxy/executor/deepseek_web_live_test.go": "live test: needs 9ROUTER_LIVE_TESTS=1 and a real DeepSeek account token against chat.deepseek.com; no loopback equivalent, the same wire path is covered by the mock-upstream deepseek-web ports",
+  "internal/proxy/executor/gemini_web_live_test.go": "live test: needs 9ROUTER_LIVE_TESTS=1 and a signed-in Gemini web session against gemini.google.com; internet only, the same wire path is covered by the mock-upstream gemini-web ports",
+  "internal/proxy/executor/gemini_web_import_live_test.go": "live test: needs 9ROUTER_LIVE_TESTS=1 and a browser profile signed in to Google, read from the real browser cookie database and sent to gemini.google.com",
+  "internal/proxy/executor/executor_test.go::TestRequest_Release": "Go-only: executor.Request is a pooled struct whose Release() nils its slices and maps for the GC; the Rust ExecRequest is an owned value dropped by ownership, there is no pool and no Release",
+  "internal/proxy/executor/main_test.go::TestMain": "Go test-harness hook that points the free-pi client-version refresh at a closed port for the whole Go package; the Rust free-pi port has no global refresh endpoint and its tests use per-test loopback stubs"
+}

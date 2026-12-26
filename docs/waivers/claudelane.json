@@ -1,0 +1,3 @@
+{
+  "internal/handlers/chat/claude_cloaking_test.go::TestAdoptRequiredClaudeCodeVersion": "AdoptRequiredClaudeCodeVersion has no production caller in Go (only this test); rs-router deliberately does not carry it, see docs/PARITY.md"
+}

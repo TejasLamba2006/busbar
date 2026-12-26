@@ -1,0 +1,27 @@
+[package]
+name = "nr-policy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+parking_lot.workspace = true
+chrono.workspace = true
+chrono-tz = "0.10"
+sha2.workspace = true
+hex.workspace = true
+tracing.workspace = true
+rand.workspace = true
+hmac.workspace = true
+flate2 = "1"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+url.workspace = true
+tokio = { workspace = true, features = ["sync", "time", "macros", "rt"] }
+jsonschema.workspace = true
+nr-translator = { path = "../nr-translator" }
+
+[dev-dependencies]
+nr-core.workspace = true

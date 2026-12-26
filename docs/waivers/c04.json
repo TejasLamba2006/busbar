@@ -1,0 +1,3 @@
+{
+  "internal/proxy/executor/gemini_web_test.go::TestGeminiWebUsesTheStealthTLSStack": "Go-only dependency implementation and runtime inspection: test asserts tls-client HttpClient construction plus a TLS profile's ClientHello string; Rust uses reqwest/rustls and has no equivalent uTLS stack or Chrome TLS fingerprint to inspect."
+}

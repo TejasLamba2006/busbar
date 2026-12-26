@@ -1,0 +1,8 @@
+{
+  "internal/handlers/chat/conn_identity_test.go::TestConnIdentityKVOr": "Go builds a slog key/value list for its forward log line; Rust logs with tracing fields and writes conn name/email into the usage row straight from the connection, so there is no kv list to test",
+  "internal/handlers/chat/conn_identity_test.go::TestIdentityNames": "Reads the same Go-only slog key/value list; Rust has no such list",
+  "internal/handlers/chat/fallback_body_shape_test.go::TestBodySpeaksOpenAIChat": "Go sniffs the body shape because a combo converts the client body once for its first member; Rust translates from client_format on every attempt, so the probe does not exist",
+  "internal/handlers/chat/fallback_claude_body_test.go::TestBodySpeaksClaudeMessages": "Same Go body-shape probe; Rust has none (the tool round trip is covered through the /messages route in wired_media.rs)",
+  "internal/handlers/chat/fallback_claude_body_test.go::TestClaudeBodyForNonClaudeUpstreamLeavesOtherShapesAlone": "Guards the Go sniffing against rewriting Chat/Responses bodies; Rust never rewrites the body by shape",
+  "internal/handlers/chat/fallback_claude_body_test.go::TestClaudeBodyForNonClaudeUpstreamKeepsStreamFlag": "Guards a Go rewrite step; Rust has none, and the stream flag is an ExecRequest field set once"
+}

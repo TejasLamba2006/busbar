@@ -1,0 +1,24 @@
+[package]
+name = "nr-providers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+chrono.workspace = true
+reqwest.workspace = true
+tokio.workspace = true
+regex.workspace = true
+url.workspace = true
+
+[features]
+# Lets a test point one provider at a loopback server for the current thread (Go tests mutate
+# `providers.KnownProviders` the same way).
+test-overrides = []
+
+[dev-dependencies]
+nr-policy = { path = "../nr-policy" }

@@ -1,0 +1,12 @@
+# 16 GB machine shared by many agents: cap parallel rustc so concurrent builds don't OOM the desktop.
+[build]
+jobs = 2
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+
+# /tmp is often RAM-backed and tests leave SQLite files behind; keep them on disk, in a directory that exists in a fresh clone.
+# DATA_DIR keeps tests and `cargo run` away from the real ~/.9router; a DATA_DIR you set yourself wins.
+[env]
+TMPDIR = { value = ".tmp", relative = true }
+DATA_DIR = { value = ".tmp/data", relative = true }

@@ -1,0 +1,146 @@
+use crate::OauthRefresher;
+use axum::{Router, routing::post};
+use nr_auth::token_refresh::TokenRefresher;
+use serde_json::{Map, json};
+
+// go: internal/proxy/oauth/zz_google_ai_plan_gap_test.go::TestGoogleAiPlanHasARefresher
+#[tokio::test]
+async fn google_ai_plan_refresher_config_is_available() {
+    // Without its own refresher a stored google-ai-plan connection would go through the generic
+    // proof-less refresh, which the plan's endpoint refuses. The DPoP refresher is the one that
+    // answers: a connection without a bound key is refused by it, before any token request.
+    let refresher = OauthRefresher::new(reqwest::Client::new());
+    let connection = Map::from_iter([("refreshToken".into(), json!("rt"))]);
+    let error = refresher.refresh("google-ai-plan", &connection).await.unwrap_err();
+    assert!(error.to_string().contains("no DPoP key"), "not handled by the DPoP-bound refresher: {error}");
+}
+
+// go: internal/proxy/oauth/zz_chatgpt_workbuddy_gap_test.go::TestChatGptWorkBuddyRefreshersRegistered
+#[test]
+fn chatgpt_and_workbuddy_refreshers_are_supported() {
+    let refresher = OauthRefresher::new(reqwest::Client::new());
+    let connection = Map::from_iter([("refreshToken".into(), json!("rt"))]);
+    assert!(refresher.resolve_config("chatgpt", &connection).is_ok());
+    assert!(refresher.resolve_config("workbuddy", &connection).is_ok());
+}
+
+async fn token() -> axum::Json<serde_json::Value> {
+    axum::Json(
+        json!({"access_token":"rotated-access","refresh_token":"rotated-refresh","expires_in":3600,"scope":"chat"}),
+    )
+}
+
+#[tokio::test]
+async fn google_oauth_flow_posts_form_and_returns_rotated_credentials() {
+    let app = Router::new().route("/token", post(token));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    let refresher = OauthRefresher::new(reqwest::Client::new())
+        .with_endpoint("antigravity", format!("http://{address}/token"));
+    let connection = Map::from_iter([("refreshToken".into(), json!("old-refresh"))]);
+    let result = refresher.refresh("antigravity", &connection).await.unwrap();
+    assert_eq!(result.access_token, "rotated-access");
+    assert_eq!(result.refresh_token.as_deref(), Some("rotated-refresh"));
+    assert!(result.expires_at.is_some());
+    assert_eq!(result.extra.get("scope"), Some(&json!("chat")));
+}
+
+#[tokio::test]
+async fn cline_uses_extension_json_contract() {
+    use axum::extract::State;
+    use std::sync::{Arc, Mutex};
+
+    async fn cline(
+        State(seen): State<Arc<Mutex<Option<serde_json::Value>>>>,
+        body: axum::body::Bytes,
+    ) -> axum::Json<serde_json::Value> {
+        *seen.lock().unwrap() = serde_json::from_slice(&body).ok();
+        axum::Json(
+            json!({"success":true,"data":{"accessToken":"cline-access","refreshToken":"cline-rotated","expiresIn":1800}}),
+        )
+    }
+    let seen = Arc::new(Mutex::new(None));
+    let app = Router::new()
+        .route("/refresh", post(cline))
+        .with_state(seen.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    let refresher = OauthRefresher::new(reqwest::Client::new())
+        .with_endpoint("cline", format!("http://{address}/refresh"));
+    let connection = Map::from_iter([("refreshToken".into(), json!("old"))]);
+    let result = refresher.refresh("cline", &connection).await.unwrap();
+    assert_eq!(result.access_token, "cline-access");
+    assert_eq!(
+        *seen.lock().unwrap(),
+        Some(json!({"refreshToken":"old","grantType":"refresh_token","clientType":"extension"}))
+    );
+}
+
+#[tokio::test]
+async fn chatgpt_requires_issued_oauth_client_id_before_network() {
+    let refresher = OauthRefresher::new(reqwest::Client::new());
+    let connection = Map::from_iter([("refreshToken".into(), json!("spent"))]);
+    let error = refresher.refresh("chatgpt", &connection).await.unwrap_err();
+    assert!(matches!(error, nr_core::Error::Unauthorized(_)));
+}
+
+#[tokio::test]
+async fn rejected_refresh_preserves_status_and_redacts_credentials() {
+    use axum::{http::StatusCode, response::IntoResponse};
+    use nr_core::Error;
+
+    async fn reject() -> impl IntoResponse {
+        (StatusCode::BAD_REQUEST, r#"{"error":"invalid_grant","echo":"rotating-secret"}"#)
+    }
+    let app = Router::new().route("/token", post(reject));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap(); });
+    let refresher = OauthRefresher::new(reqwest::Client::new())
+        .with_endpoint("antigravity", format!("http://{address}/token"));
+    let connection = Map::from_iter([("refreshToken".into(), json!("rotating-secret"))]);
+    let error = refresher.refresh("antigravity", &connection).await.unwrap_err();
+    assert!(matches!(error, Error::Upstream { status: 400, ref body } if body.contains("invalid_grant") && !body.contains("rotating-secret")));
+}
+
+#[tokio::test]
+async fn oversized_multibyte_refresh_error_is_truncated_on_character_boundary() {
+    use axum::{http::StatusCode, response::IntoResponse};
+    use nr_core::Error;
+
+    async fn reject() -> impl IntoResponse {
+        (StatusCode::BAD_REQUEST, "é".repeat(400))
+    }
+    let app = Router::new().route("/token", post(reject));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap(); });
+    let refresher = OauthRefresher::new(reqwest::Client::new())
+        .with_endpoint("antigravity", format!("http://{address}/token"));
+    let connection = Map::from_iter([("refreshToken".into(), json!("old"))]);
+    let error = refresher.refresh("antigravity", &connection).await.unwrap_err();
+    match error {
+        Error::Upstream { status: 400, body } => {
+            assert!(body.len() <= 200);
+            assert!(body.is_char_boundary(body.len()));
+            assert!(body.len() >= 198);
+        }
+        other => panic!("unexpected refresh error: {other}"),
+    }
+}
+#[tokio::test]
+async fn unknown_provider_does_not_send_request() {
+    let refresher = OauthRefresher::new(reqwest::Client::new());
+    let connection = Map::from_iter([("refreshToken".into(), json!("old-refresh"))]);
+    let error = refresher
+        .refresh("unknown-provider", &connection)
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("no OAuth refresher"));
+}

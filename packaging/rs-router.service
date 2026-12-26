@@ -1,0 +1,16 @@
+[Unit]
+Description=rs-router AI API gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/rs-router serve
+WorkingDirectory=%h/.local/bin
+Environment=HOST=127.0.0.1
+Environment=DATA_DIR=%h/.9router
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

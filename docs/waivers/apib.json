@@ -1,0 +1,4 @@
+{
+  "internal/handlers/media/main_test.go::TestMain": "Go test-binary bootstrap: sets ALLOW_PRIVATE_NETWORKING and seals the Go net/http dialer via internal/testnet. Rust tests reach their loopback servers through the per-thread test override in media::guard, so there is nothing to port.",
+  "internal/handlers/media/media_cap_review_test.go::TestMeasureJSONInput_DoesNotDuplicateTheBody": "Asserts live-heap growth through the Go garbage collector (runtime.MemStats via liveHeap); Rust has no equivalent. The item count of the same 8 MiB body is checked by media_caps::tests::measures_a_cap_sized_body_with_one_item, and measure_json walks the body with a borrowing serde visitor."
+}

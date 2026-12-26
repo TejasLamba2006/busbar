@@ -1,0 +1,103 @@
+//! `/etc/hosts` redirection for the intercepted domains (Go `internal/mitm/dns.go`).
+
+use std::{
+    collections::BTreeMap,
+    io::Write,
+    process::{Command, Stdio},
+};
+
+/// Tool name → the domains it talks to.
+pub fn intercepted_domains() -> BTreeMap<&'static str, &'static [&'static str]> {
+    BTreeMap::from([
+        (
+            "antigravity",
+            &[
+                "cloudcode-pa.googleapis.com",
+                "daily-cloudcode-pa.googleapis.com",
+            ][..],
+        ),
+        ("codex", &["chatgpt.com", "api.chatgpt.com"][..]),
+        ("kiro", &["runtime.us-east-1.kiro.dev"][..]),
+        ("copilot", &["api.githubcopilot.com"][..]),
+        ("cursor", &["api.cursor.com", "api2.cursor.com"][..]),
+    ])
+}
+
+/// Every intercepted domain across all tools.
+pub fn all_domains() -> Vec<&'static str> {
+    intercepted_domains()
+        .into_values()
+        .flatten()
+        .copied()
+        .collect()
+}
+
+pub fn hosts_entries() -> String {
+    let mut out = String::from("\n# 9router-mitm\n");
+    for d in all_domains() {
+        out.push_str(&format!("127.0.0.1 {d}\n"));
+    }
+    out.push_str("# end 9router-mitm\n");
+    out
+}
+
+/// Appends the redirect entries through `sudo tee` with stdin, never shell
+/// interpolation.
+pub fn add_hosts_entries() -> Result<(), String> {
+    if cfg!(windows) {
+        return Err("Windows MITM not yet supported".into());
+    }
+    let mut child = Command::new("sudo")
+        .args(["tee", "-a", "/etc/hosts"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(hosts_entries().as_bytes())
+            .map_err(|e| e.to_string())?;
+    }
+    let status = child.wait().map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("exit status {}", status.code().unwrap_or(-1)))
+    }
+}
+
+pub fn remove_hosts_entries() -> Result<(), String> {
+    if cfg!(windows) {
+        return Err("Windows MITM not yet supported".into());
+    }
+    let mut args = vec!["sed", "-i"];
+    if cfg!(target_os = "macos") {
+        args.push("");
+    }
+    args.extend(["-e", "/# 9router-mitm/d", "/etc/hosts"]);
+    let status = Command::new("sudo")
+        .args(&args)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("exit status {}", status.code().unwrap_or(-1)))
+    }
+}
+
+/// Whether each domain resolves to 127.0.0.1.
+pub fn check_dns_status() -> BTreeMap<&'static str, bool> {
+    use std::net::ToSocketAddrs;
+    all_domains()
+        .into_iter()
+        .map(|d| {
+            let ok = (d, 443u16)
+                .to_socket_addrs()
+                .ok()
+                .and_then(|mut a| a.next())
+                .is_some_and(|a| a.ip().to_string() == "127.0.0.1");
+            (d, ok)
+        })
+        .collect()
+}

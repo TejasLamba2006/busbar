@@ -1,0 +1,57 @@
+[package]
+name = "nr-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nr-core.workspace = true
+nr-db = { path = "../nr-db" }
+nr-auth = { path = "../nr-auth" }
+nr-providers = { path = "../nr-providers" }
+nr-translator = { path = "../nr-translator" }
+nr-executor = { path = "../nr-executor" }
+nr-resilience = { path = "../nr-resilience" }
+nr-policy = { path = "../nr-policy" }
+nr-tokensaver = { path = "../nr-tokensaver" }
+nr-chat = { path = "../nr-chat" }
+rusqlite.workspace = true
+axum.workspace = true
+tower.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+tempfile = "3"
+toml_edit = "0.25"
+futures.workspace = true
+async-stream.workspace = true
+async-trait.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest = { workspace = true, features = ["multipart"] }
+bytes.workspace = true
+http.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+parking_lot.workspace = true
+once_cell.workspace = true
+regex.workspace = true
+base64.workspace = true
+sha2.workspace = true
+sha1 = "0.10"
+hmac.workspace = true
+md-5 = "0.10"
+hex.workspace = true
+url.workspace = true
+unicode-normalization = "0.1"
+flate2 = "1"
+tar = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+nr-providers = { path = "../nr-providers", features = ["test-overrides"] }

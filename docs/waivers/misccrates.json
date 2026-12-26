@@ -1,0 +1,13 @@
+{
+ "internal/translator/fingerprint_test.go::TestToolNameMapContext": "Go runtime/library internals with no Rust analogue: context.Context value plumbing; Rust passes the value explicitly",
+ "internal/translator/tool_schema_test.go::TestRequestedModelFromContext_AndSeedStreamState": "Go runtime/library internals with no Rust analogue: context.Context value plumbing; Rust passes the value explicitly and the session-keyed state registry",
+ "internal/translator/prompt_estimate_concurrency_test.go::TestPromptEstimateForReturnsAndForgets": "Go runtime/library internals with no Rust analogue: the Go translator keys stream state in process-wide session-keyed maps (data-race/prune tests); Rust streams own their state",
+ "internal/translator/prompt_estimate_concurrency_test.go::TestPromptEstimateForConcurrentWithPrune": "Go runtime/library internals with no Rust analogue: the Go translator keys stream state in process-wide session-keyed maps (data-race/prune tests); Rust streams own their state",
+ "internal/translator/translator_prune_window_test.go::TestPruneThrottledOnChunkPath": "Go runtime/library internals with no Rust analogue: the Go translator keys stream state in process-wide session-keyed maps (data-race/prune tests); Rust streams own their state",
+ "internal/translator/usage_test.go::TestPruneStaleStates_PrunesPendingJSON": "Go runtime/library internals with no Rust analogue: the Go translator keys stream state in process-wide session-keyed maps (data-race/prune tests); Rust streams own their state",
+ "internal/translator/session_key_test.go": "Go runtime/library internals with no Rust analogue: the Go translator keys stream state in process-wide session-keyed maps (data-race/prune tests); Rust streams own their state; NewSessionKey only keys that registry and one test walks Go source with go/ast",
+ "internal/constants/transport_test.go::TestHTTPTransportConfig_Configure_Nil": "Go runtime/library internals with no Rust analogue: nil *http.Transport receiver",
+ "internal/log/writer_windows_test.go": "Windows-only behaviour",
+ "internal/schedule/timezone_windows_test.go": "Windows-only behaviour",
+ "internal/headroom/live_probe_test.go": "needs a real paid upstream or network: live headroom proxy"
+}

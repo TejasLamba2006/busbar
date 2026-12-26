@@ -1,0 +1,19 @@
+{
+  "internal/providers/azure_deployment_test.go::TestParseAzureDeploymentNames": "Go ParseAzureDeploymentNames has no production caller (the dashboard splits the comma list in its own front end) and Rust has no such input path; the Rust helper was deleted rather than kept as test-only code.",
+  "internal/providers/deprecation_test.go::TestDeprecationKeys": "Go SplitDeprecationKey and DeprecationKeyForEntry have no production caller; Rust deleted both. The case-folding of DeprecationKey is covered by nr_db deprecation_key_folds_case_so_one_model_is_one_row.",
+  "internal/translator/claude_decloak_test.go::TestDecloakStreamChunk": "Go DecloakStreamChunk is only called from tests; Rust decloaks per parsed event (decloak_claude_stream_event, covered by test_decloak_stream_event_cases) and in the executor decloaker, so the byte-chunk wrapper was deleted.",
+  "internal/changelogfrag/merge_test.go::TestApplyMerge": "Go Merge writing CHANGELOG.md and deleting fragments is the release tool cmd/changelog-merge; Rust ships no such command (nr-core only renders the merged text via changelogfrag::merge, tested separately), so the file-writing apply_merge was deleted.",
+  "internal/tray/state_test.go::TestResolve_UnknownIsNotStopped": "The system tray is unsupported (docs/PARITY.md); the Rust tray state module had no caller and was deleted.",
+  "internal/tray/state_test.go::TestResolve_PIDReadErrorWins": "The system tray is unsupported (docs/PARITY.md); the Rust tray state module had no caller and was deleted.",
+  "internal/tray/state_test.go::TestResolve_StoppedWhenNoEntryInstalled": "The system tray is unsupported (docs/PARITY.md); the Rust tray state module had no caller and was deleted.",
+  "internal/tray/state_test.go::TestResolve_PortConflictIsNotRunning": "The system tray is unsupported (docs/PARITY.md); the Rust tray state module had no caller and was deleted.",
+  "internal/tray/state_test.go::TestResolve_SupervisedActiveIsRunning": "The system tray is unsupported (docs/PARITY.md); the Rust tray state module had no caller and was deleted.",
+  "internal/tray/state_test.go::TestSnapshotTitle": "The system tray is unsupported (docs/PARITY.md); the Rust tray state module had no caller and was deleted.",
+  "internal/tray/identity_test.go::TestDecideStop_SupervisedSendsNoToken": "The system tray is unsupported (docs/PARITY.md); the Rust tray stop-path module had no caller and was deleted.",
+  "internal/tray/identity_test.go::TestDecideStop_WindowsTaskRefuses": "The system tray is unsupported (docs/PARITY.md); the Rust tray stop-path module had no caller and was deleted.",
+  "internal/tray/identity_test.go::TestDecideStop_CronFallsThrough": "The system tray is unsupported (docs/PARITY.md); the Rust tray stop-path module had no caller and was deleted.",
+  "internal/tray/identity_test.go::TestDecideStop_WindowsRunFallsThrough": "The system tray is unsupported (docs/PARITY.md); the Rust tray stop-path module had no caller and was deleted.",
+  "internal/tray/identity_test.go::TestDecideStop_UnsupervisedFailsClosed": "The system tray is unsupported (docs/PARITY.md); the Rust tray stop-path module had no caller and was deleted.",
+  "internal/tray/identity_test.go::TestRefusalText_CarriesNoSecret": "The system tray is unsupported (docs/PARITY.md); the Rust tray refusal texts had no caller and were deleted.",
+  "internal/tray/identity_test.go::TestIsSupervised_CronIsNot": "The system tray is unsupported (docs/PARITY.md); the Rust tray supervision check had no caller and was deleted."
+}

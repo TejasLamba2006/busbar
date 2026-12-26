@@ -1,0 +1,3 @@
+{
+  "internal/db/agent_sessions_differential_test.go::TestAgentSessionsRunOnPostgres": "Requires a live PostgreSQL 16 server and TEST_PG_DSN; nr-db exposes only SQLite database handles, so this integration leg cannot run in this crate."
+}

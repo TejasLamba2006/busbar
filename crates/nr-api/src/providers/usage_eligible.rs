@@ -1,0 +1,120 @@
+//! Which connections the quota tracker lists (Go `connections.go` allowlists).
+
+use nr_db::repo::ProviderConnection;
+use serde_json::Value;
+
+/// Mirrors upstream `USAGE_SUPPORTED_PROVIDERS`; the order doubles as the list sort order.
+pub(crate) const USAGE_SUPPORTED_PROVIDERS: &[&str] = &[
+    "agy-acp",
+    "antigravity",
+    "autoclaw",
+    "claude",
+    "clinepass",
+    "cloudflare-ai",
+    "codebuddy-cn",
+    "codebuddy-intl",
+    "codex",
+    "commandcode",
+    "commandcode-go",
+    "commandcode-goat",
+    "deeprelay",
+    "deepseek",
+    "gemini-cli",
+    "gemini-web",
+    "github",
+    "glm",
+    "glm-cn",
+    "grok-cli",
+    "groq",
+    "kimi",
+    "kiro",
+    "minimax",
+    "minimax-cn",
+    "minimax-code",
+    "minimax-code-global",
+    "ollama",
+    "opendesign",
+    "free-pi",
+    "freebuff",
+    "opencode-acp",
+    "opencode-go",
+    "opencode-zen",
+    "qoder",
+    "qoder-cn",
+    "qoder-team",
+    "synthetic",
+    "trae",
+    "vercel-ai-gateway",
+    "xiaomi-mimo",
+    "zed",
+    "zcode",
+];
+
+/// Mirrors upstream `USAGE_APIKEY_PROVIDERS`: providers whose API key reads the quota endpoint.
+pub(crate) const USAGE_APIKEY_PROVIDERS: &[&str] = &[
+    "clinepass",
+    "cloudflare-ai",
+    "codebuddy-cn",
+    "codebuddy-intl",
+    "commandcode",
+    "commandcode-go",
+    "commandcode-goat",
+    "deeprelay",
+    "deepseek",
+    "gemini-web",
+    "glm",
+    "glm-cn",
+    "groq",
+    "kimi",
+    "kiro",
+    "minimax",
+    "minimax-cn",
+    "ollama",
+    "free-pi",
+    "freebuff",
+    "opencode-go",
+    "opencode-zen",
+    "opendesign",
+    "qoder",
+    "qoder-cn",
+    "qoder-team",
+    "synthetic",
+    "vercel-ai-gateway",
+    "xiaomi-mimo",
+];
+
+pub(crate) fn usage_provider_rank(provider: &str) -> usize {
+    USAGE_SUPPORTED_PROVIDERS
+        .iter()
+        .position(|p| *p == provider)
+        .unwrap_or(USAGE_SUPPORTED_PROVIDERS.len())
+}
+
+/// A connection that can feed the header-quota cache: preset declares header names or its own data does.
+fn connection_has_quota_headers(connection: &ProviderConnection) -> bool {
+    let preset =
+        nr_providers::registry::get(nr_providers::registry::resolve_alias(&connection.provider));
+    if preset.is_some_and(|config| config.quota_headers.enabled()) {
+        return true;
+    }
+    serde_json::from_str::<Value>(&connection.data)
+        .ok()
+        .and_then(|data| {
+            data.pointer("/providerSpecificData/quotaHeaders")
+                .and_then(Value::as_object)
+                .map(|names| !names.is_empty())
+        })
+        .unwrap_or(false)
+}
+
+pub(crate) fn is_usage_eligible_connection(connection: &ProviderConnection) -> bool {
+    let canonical = nr_providers::registry::resolve_alias(&connection.provider);
+    let listed =
+        |list: &[&str]| list.contains(&connection.provider.as_str()) || list.contains(&canonical);
+    if !listed(USAGE_SUPPORTED_PROVIDERS) {
+        return connection_has_quota_headers(connection);
+    }
+    connection.auth_type == "oauth"
+        || connection.auth_type == "mcode-lease"
+        || listed(USAGE_APIKEY_PROVIDERS)
+}

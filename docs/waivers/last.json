@@ -1,0 +1,8 @@
+{
+  "internal/handlers/media/multimodal_test.go::TestHandleVideoGet_missingID": "Targets chat.ChatHandler.HandleVideoGet, which no route mounts (router_routes.go registers GET /videos/{id} on MediaHandler.HandleVideoGet only); Rust has no counterpart. A missing id matches no route in either server (video_get_without_an_id_is_not_routed).",
+  "internal/handlers/media/tts_synthesizers_test.go::TestLiveTTS_Google": "Live test against translate.google.com; needs the internet and asserts on whatever Google answers that day.",
+  "internal/handlers/media/tts_synthesizers_test.go::TestLiveTTS_Edge": "Live test against the Microsoft Edge read-aloud service; needs the internet and asserts on whatever it answers that day.",
+  "internal/handlers/media/systemone_test.go::TestHandleSystemone_Live_Opencode": "Live test against the real opencode free tier; gated on ROUTER_LIVE_E2E and a network account.",
+  "internal/handlers/dashboard/main_test.go::TestMain": "Go test-binary bootstrap (os.Setenv plus testnet.Seal before m.Run); no test body, nothing to port. Rust handler tests reach their own loopback servers without a sealed dialer.",
+  "internal/proxy/executor/gemini_web_test.go::TestGeminiWebUsesChromePseudoHeaderOrder": "Pins the HTTP/2 pseudo-header order of the Go uTLS client (geminiWebPseudoHeaderOrder); reqwest/hyper does not expose or let us set pseudo-header order."
+}

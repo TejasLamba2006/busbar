@@ -1,0 +1,7 @@
+{
+  "internal/handlerutil/intern_test.go::TestBufferPool": "Go runtime internals with no Rust analogue: exercises sync.Pool-backed bytes.Buffer/[]byte reuse; Rust allocates and frees through the global allocator.",
+  "internal/handlerutil/handlerutil_test.go::TestContextHelpers_SessionAndBeta": "Go runtime/library internals: asserts context.Context key plumbing (nil context, WithValue identity); Rust carries these values as explicit struct fields and request extensions.",
+  "internal/handlerutil/jsonopts_test.go::TestLenientOptions_AcceptWhatV1Accepted": "Go library internals: asserts encoding/json/v2 option sets (MatchCaseInsensitiveNames, AllowDuplicateNames, AllowInvalidUTF8); serde_json has no option objects. The upstream-body repair itself is nr-executor lenient_json.",
+  "internal/handlerutil/jsonopts_test.go::TestLenientOptions_DuplicateNameStillDecodes": "Go library internals: asserts encoding/json/v2 option sets; serde_json has no option objects.",
+  "internal/handlers/dashboard/assess_test.go::TestHandleAssessWithoutChatEngineReturns503": "Go nil-pointer state with no Rust analogue: the Go handler is built with a nil ChatH; ApiState.chat is a non-optional ChatState, so a missing chat engine cannot be constructed."
+}

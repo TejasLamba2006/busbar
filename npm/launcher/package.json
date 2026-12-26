@@ -1,0 +1,14 @@
+{
+  "name": "busbar-ai",
+  "version": "2.0.0-beta.1",
+  "description": "Fast, zero-bloat local LLM gateway and multiplexer for 290+ providers",
+  "author": { "name": "Tejas Lamba", "url": "https://tejas.is-a.dev/" },
+  "homepage": "https://github.com/TejasLamba2006/busbar#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/TejasLamba2006/busbar.git" },
+  "license": "MIT",
+  "keywords": ["busbar", "llm", "gateway", "proxy", "openai", "anthropic", "gemini"],
+  "bin": { "busbar": "./cli.js", "busbar-ai": "./cli.js" },
+  "files": ["cli.js", "LICENSE"],
+  "engines": { "node": ">=18" },
+  "publishConfig": { "access": "public", "tag": "next" }
+}

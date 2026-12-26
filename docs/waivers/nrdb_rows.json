@@ -1,0 +1,8 @@
+{
+  "internal/db/client_engine_test.go::TestPgPoolConnsDefaults": "PostgreSQL pool sizing; this port refuses PostgreSQL DSNs, so nr-db has no PG pool to size.",
+  "internal/db/rebind_driver_test.go::TestRebindQuery": "PostgreSQL placeholder rebinding; nr-db is SQLite-only.",
+  "internal/db/sqlite_cast_rewrite_test.go::TestRewriteSQLiteCastQuery": "PostgreSQL query rewrite; nr-db is SQLite-only.",
+  "internal/db/sqlite_cast_rewrite_test.go::TestRewriteLikeQuery": "PostgreSQL query rewrite; nr-db is SQLite-only.",
+  "internal/db/sqlite_cast_rewrite_test.go::TestSQLiteCompatStatementsInstallCastShims": "PostgreSQL compat shims; nr-db is SQLite-only.",
+  "internal/db/json_set_rewrite_test.go::TestRewriteJSONSetQuery": "PostgreSQL json_set rewrite; nr-db is SQLite-only."
+}

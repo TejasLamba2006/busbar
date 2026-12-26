@@ -1,0 +1,6 @@
+{
+ "internal/proxy/executor/opencode_ambient_proxy_test.go::TestOpencodeProxyFromFallbackTransport": "Go net/http transport-type unwrapping (FallbackTransport); the Rust executor carries the proxy URL explicitly, so there is no transport to inspect",
+ "internal/proxy/executor/opencode_ambient_proxy_test.go::TestOpencodeProxyFromPlainTransport": "Go net/http transport-type inspection (*http.Transport); no Rust analogue",
+ "internal/proxy/executor/opencode_session_key_bound_test.go::TestStableSessionCacheHeapRetainedBounded": "measures Go runtime.MemStats heap retention; no Rust analogue (key length bound is pinned by TestStableSessionKeyBoundedOnClientSuppliedIDs)",
+ "internal/proxy/executor/opencode_test.go::TestLiveE2E_Opencode_BeamFree_ToolCall": "needs the live OpenCode network (ROUTER_LIVE_E2E)"
+}

@@ -1,0 +1,7 @@
+{
+  "internal/connlimit/connlimit_test.go::TestNoGoroutineLeak": "Go runtime goroutine-count leak check; Rust limiter spawns no tasks (registry bound is covered by registry_is_capped).",
+  "internal/tokensaver/tokensaver_test.go::TestItoa": "Go helper aliasing strconv.Itoa; Rust uses format! with no equivalent function to test.",
+  "internal/tokensaver/tokensaver_test.go::TestToMessageArray_Nil": "Go helper asserting a nil any is not []any; Rust serde_json::Value::as_array has no analogue to port.",
+  "internal/tokensaver/tokensaver_test.go::TestToMessageArray_NonArray": "Go helper asserting a string any is not []any; Rust serde_json::Value::as_array has no analogue to port.",
+  "internal/tokensaver/tokensaver_test.go::TestToMessageArray_ValidArray": "Go helper asserting an []any is returned as-is; Rust serde_json::Value::as_array has no analogue to port."
+}

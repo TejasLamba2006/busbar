@@ -1,0 +1,3 @@
+{
+  "internal/headerquota/headerquota_test.go::TestWithConnectionIDRoundTrip": "Rust passes ExecRequest.connection_id explicitly; there is no context value to round-trip"
+}

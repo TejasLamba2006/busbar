@@ -1,0 +1,3 @@
+{
+  "internal/handlers/dashboard/playground_test.go::TestHandlePlaygroundChat_NilRepoWithKeyIDReturns503": "The Go test builds a DashboardHandler with a nil *db.Repo, a Go nil-pointer state; the Rust handler state holds a non-optional Arc<Repo>, so no request can reach the playground without a repository. The adjacent behaviour (a failed key lookup answers 400 like Go) is covered by playground_treats_a_failed_key_lookup_as_an_unknown_key."
+}

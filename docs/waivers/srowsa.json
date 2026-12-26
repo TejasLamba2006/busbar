@@ -1,0 +1,9 @@
+{
+  "internal/usagetracker/quota_parsers_test.go": "Go ParseCodexUsageQuotas/ParseGLMUsageQuotas/ParseZedUsageQuotas/ParseGroqQuotasFromHeaders have no production caller in Go (only their own tests); the Rust port omits the dead module",
+  "internal/proxy/aws/sigv4_test.go::TestRedactSignedHeaders": "Go RedactSignedHeaders has no production caller in Go; the Rust port omits it",
+  "internal/proxy/executor/codex_web_search_test.go::TestFormatWebSearchResults": "Go formatWebSearchResults has no production caller in Go; the Rust port omits it",
+  "internal/proxy/executor/deepseek_web_browser_test.go::TestDeepSeekClientBlockValues": "pins deepSeekTimezoneOffsetSeconds, which no Go production code calls (the x-client block is never sent on a chat call); the version half is TestDeepSeekClientVersionMatchesTheSite",
+  "internal/proxy/executor/deepseek_web_browser_test.go::TestDeepSeekTimezoneOffsetIsEastOfUTC": "deepSeekTimezoneOffsetSeconds has no production caller in Go; the Rust port omits it",
+  "internal/proxy/executor/zcode_stealth_test.go::TestZcodeWireHeaderOrderIsFetchSortedWithRuntimeTail": "pins the fhttp HeaderOrderKey list handed to the uTLS stealth client; reqwest/hyper cannot pin wire header order. The sorted lower-case user headers are what header_pairs sends (zcode_go_test.rs)",
+  "internal/proxy/executor/zed_test.go::TestResolveZedModel": "Go ResolveZedModel (and its ZedModelOverrides) has no production caller; the serving lane uses resolveZedWireModel, whose prefix table is TestZedWireProvider"
+}

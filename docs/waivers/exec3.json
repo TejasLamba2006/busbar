@@ -1,0 +1,3 @@
+{
+  "internal/proxy/executor/ttft_stream_test.go::TestMarkTTFT_NilSafe": "Go-specific nil receiver and nil *int64 checks cannot be expressed against Rust's safe ExecMetrics::mark_ttft(&self) API: callers must provide a valid metrics reference, and TTFT storage is owned internally."
+}

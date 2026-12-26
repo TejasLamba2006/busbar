@@ -1,0 +1,221 @@
+use super::*;
+use crate::SqlExt;
+use crate::repo::{AgentSessionUpsert, Repo, upsert_agent_session_on};
+use nr_core::{Error, Result};
+use rusqlite::{OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+
+pub const DEFAULT_REQUEST_DETAIL_RETENTION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UsageWindow {
+    pub period: String,
+    pub cutoff: Option<String>,
+}
+impl UsageWindow {
+    pub fn new(period: impl Into<String>, cutoff: Option<String>) -> Self {
+        Self {
+            period: period.into(),
+            cutoff,
+        }
+    }
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageHistoryRow {
+    pub id: i64,
+    pub timestamp: String,
+    pub provider: String,
+    pub model: String,
+    pub connection_id: String,
+    pub api_key: String,
+    pub endpoint: String,
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+    pub cost: f64,
+    pub status: String,
+    pub tokens: String,
+    pub meta: String,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageDailyRow {
+    pub date_key: String,
+    pub data: String,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageChartRow {
+    pub timestamp: String,
+    pub model: String,
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+    pub cost: f64,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RequestDetailListRow {
+    pub id: String,
+    pub timestamp: String,
+    pub provider: String,
+    pub model: String,
+    pub connection_id: String,
+    pub status: String,
+    pub latency_ttft: i64,
+    pub latency_total: i64,
+    pub tokens_json: String,
+    pub account: String,
+    pub cost: f64,
+    pub combo: String,
+    pub protocol: String,
+    pub loop_warning: String,
+}
+
+/// Busbar keeps the lifetime request count in `_meta` and shows it on its dashboard.
+fn count_lifetime_request(conn: &rusqlite::Connection) -> Result<()> {
+    conn.execute(
+        "INSERT INTO _meta(key,value) VALUES('totalRequestsLifetime','1') ON CONFLICT(key) DO UPDATE SET value=CAST(COALESCE(CAST(value AS INTEGER),0)+1 AS TEXT)",
+        [],
+    )
+    .db()?;
+    Ok(())
+}
+
+impl Repo {
+    pub fn insert_usage_history(&self, row: &UsageHistoryWrite) -> Result<i64> {
+        self.db().with(|c|{let tx=c.unchecked_transaction().db()?;tx.execute("INSERT INTO usageHistory(timestamp,provider,model,connectionId,apiKey,clientKey,endpoint,promptTokens,completionTokens,cost,status,tokens,meta,sessionTag,tags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",params![now_rfc3339(),row.provider,row.model,row.connection_id,row.api_key,row.client_key,row.endpoint,row.prompt_tokens,row.completion_tokens,row.cost,row.status,row.tokens,row.meta,row.session_tag,row.tags]).db()?;let id=tx.last_insert_rowid();count_lifetime_request(&tx)?;tx.commit().db()?;Ok(id)})
+    }
+    pub fn write_usage_bundle(&self, bundle: &UsageBundleWrite) -> Result<i64> {
+        self.write_usage_bundle_with_session(bundle, None)
+    }
+
+    pub fn write_usage_bundle_with_session(
+        &self,
+        bundle: &UsageBundleWrite,
+        session: Option<&AgentSessionUpsert>,
+    ) -> Result<i64> {
+        self.db().with(|c| {
+            let tx = c.unchecked_transaction().db()?;
+            let id = Self::insert_usage_bundle(&tx, bundle)?;
+            if let Some(session) = session {
+                upsert_agent_session_on(&tx, session)?;
+            }
+            tx.commit().db()?;
+            Ok(id)
+        })
+    }
+    /// Writes many bundles in one transaction (one WAL commit); all land or none do.
+    pub fn write_usage_bundles(&self, bundles: &[UsageBundleWrite]) -> Result<()> {
+        self.db().with(|c| {
+            let tx = c.unchecked_transaction().db()?;
+            for bundle in bundles {
+                Self::insert_usage_bundle(&tx, bundle)?;
+            }
+            tx.commit().db()
+        })
+    }
+    fn insert_usage_bundle(tx: &rusqlite::Connection, bundle: &UsageBundleWrite) -> Result<i64> {
+        let row = &bundle.history;
+        tx.execute("INSERT INTO usageHistory(timestamp,provider,model,connectionId,apiKey,clientKey,endpoint,promptTokens,completionTokens,cost,status,tokens,meta,sessionTag,tags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",params![now_rfc3339(),row.provider,row.model,row.connection_id,row.api_key,row.client_key,row.endpoint,row.prompt_tokens,row.completion_tokens,row.cost,row.status,row.tokens,row.meta,row.session_tag,row.tags]).db()?;
+        let id = tx.last_insert_rowid();
+        count_lifetime_request(tx)?;
+        if let Some(d) = &bundle.detail {
+            tx.execute("INSERT INTO requestDetails(id,timestamp,provider,model,connectionId,status,data) VALUES(?,?,?,?,?,?,CAST(? AS TEXT)) ON CONFLICT(id) DO NOTHING",params![d.id,now_millis(),row.provider,row.model,row.connection_id,row.status,&d.data]).db()?;
+        }
+        if let Some(d) = &bundle.daily {
+            tx.execute("INSERT INTO usageDaily(dateKey,data) VALUES(?,?) ON CONFLICT(dateKey) DO UPDATE SET data=excluded.data",params![d.date_key,d.data]).db()?;
+        }
+        if let Some(a) = &bundle.compression {
+            super::compression::insert_compression_row(tx, a, &super::compression::table_input_price)?;
+        }
+        Ok(id)
+    }
+    pub fn get_usage_daily(&self, date_key: &str) -> Result<Option<String>> {
+        self.db().with(|c| {
+            c.query_row(
+                "SELECT data FROM usageDaily WHERE dateKey=?",
+                [date_key],
+                |r| r.get(0),
+            )
+            .optional()
+            .db()
+        })
+    }
+    pub fn upsert_usage_daily(&self, date_key: &str, data: &str) -> Result<()> {
+        self.db().with(|c|c.execute("INSERT INTO usageDaily(dateKey,data) VALUES(?,?) ON CONFLICT(dateKey) DO UPDATE SET data=excluded.data",params![date_key,data]).db().map(|_|()))
+    }
+    pub fn insert_request_detail(
+        &self,
+        id: &str,
+        provider: &str,
+        model: &str,
+        connection_id: &str,
+        status: &str,
+        data: &str,
+    ) -> Result<()> {
+        self.db().with(|c|c.execute("INSERT INTO requestDetails(id,timestamp,provider,model,connectionId,status,data) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",params![id,now_millis(),provider,model,connection_id,status,data]).db().map(|_|()))
+    }
+    pub fn get_request_detail_by_id(&self, id: &str) -> Result<Option<String>> {
+        self.db().with(|c| {
+            c.query_row("SELECT data FROM requestDetails WHERE id=?", [id], |r| {
+                r.get(0)
+            })
+            .optional()
+            .db()
+        })
+    }
+    pub fn get_request_details_paged(
+        &self,
+        limit: i64,
+        offset: i64,
+        since: Option<&str>,
+    ) -> Result<(Vec<RequestDetailListRow>, i64)> {
+        self.db().with(|c|{let pred=if since.is_some(){"WHERE timestamp >= ?"}else{""};let count_sql=format!("SELECT COUNT(*) FROM requestDetails {pred}");let total=if let Some(s)=since{c.query_row(&count_sql,[s],|r|r.get(0)).db()?}else{c.query_row(&count_sql,[],|r|r.get(0)).db()?};let sql=format!("SELECT id,timestamp,COALESCE(provider,''),COALESCE(model,''),COALESCE(connectionId,''),COALESCE(status,''),CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.latency.ttft') AS INTEGER),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.latency.total') AS INTEGER),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.tokens'),'{{}}') ELSE '{{}}' END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.account'),'') ELSE '' END,CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.cost') AS REAL),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.combo'),'') ELSE '' END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.protocol'),'') ELSE '' END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.loopWarning'),json_extract(data,'$.anomalies[0].message'),'') ELSE '' END,json_valid(data) FROM requestDetails {pred} ORDER BY timestamp DESC LIMIT ? OFFSET ?");let mut stmt=c.prepare(&sql).db()?;let mut rows=if let Some(s)=since{stmt.query(params![s,limit,offset]).db()?}else{stmt.query(params![limit,offset]).db()?};let mut out=Vec::new();while let Some(r)=rows.next().db()?{if r.get::<_,i64>(14).db()?==0{return Err(Error::Db(format!("requestDetails {} has unreadable data",r.get::<_,String>(0).db()?)));}out.push(RequestDetailListRow{id:r.get(0).db()?,timestamp:r.get(1).db()?,provider:r.get(2).db()?,model:r.get(3).db()?,connection_id:r.get(4).db()?,status:r.get(5).db()?,latency_ttft:r.get(6).db()?,latency_total:r.get(7).db()?,tokens_json:r.get(8).db()?,account:r.get(9).db()?,cost:r.get(10).db()?,combo:r.get(11).db()?,protocol:r.get(12).db()?,loop_warning:r.get(13).db()?});}Ok((out,total))})
+    }
+    pub fn get_request_details_error_count_since(&self, since: &str) -> Result<i64> {
+        self.db().with(|c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM requestDetails WHERE status='error' AND timestamp >= ?",
+                [since],
+                |r| r.get(0),
+            )
+            .db()
+        })
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct UsageBundleWrite {
+    pub history: UsageHistoryWrite,
+    pub daily: Option<DailyUsageWrite>,
+    pub detail: Option<RequestDetailWrite>,
+    pub compression: Option<CompressionAnalyticsRecord>,
+}
+#[derive(Clone, Debug, Default)]
+pub struct DailyUsageWrite {
+    pub date_key: String,
+    pub data: String,
+}
+#[derive(Clone, Debug, Default)]
+pub struct RequestDetailWrite {
+    pub id: String,
+    pub data: Vec<u8>,
+}
+#[derive(Clone, Debug, Default)]
+pub struct UsageHistoryWrite {
+    pub provider: String,
+    pub model: String,
+    pub connection_id: String,
+    pub api_key: String,
+    pub client_key: String,
+    pub endpoint: String,
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+    pub cost: f64,
+    pub status: String,
+    pub tokens: String,
+    pub meta: String,
+    pub session_tag: String,
+    /// Comma-joined effective routing tags the request was booked under (tag budgets read it).
+    pub tags: String,
+}

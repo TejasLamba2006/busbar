@@ -1,0 +1,7 @@
+{
+  "internal/db/agent_sessions_differential_test.go::TestAgentSessionsRunOnPostgres": "Requires live PostgreSQL 16 and TEST_PG_DSN; the requested test exercises cross-engine integration unavailable in normal SQLite-only checks.",
+  "internal/db/teams_pg_integration_test.go::TestTeamCRUDRunsOnBothEngines": "Requires live PostgreSQL 16 and TEST_PG_DSN to run the differential half; SQLite team behavior is covered separately.",
+  "internal/db/reconnect_merge_pg_integration_test.go::TestPGReconnectMergeGuardedUpdate": "Requires live PostgreSQL 16 and TEST_PG_DSN to exercise the PostgreSQL-specific statement path.",
+  "internal/db/json_set_pg_integration_test.go::TestPGJSONSetProductionShapes": "Requires live PostgreSQL 16 and TEST_PG_DSN to execute production JSON update statements on PostgreSQL.",
+  "internal/db/guardrails_enabled_filter_pg_integration_test.go::TestPGGuardrailReadsFilterOnTheBoundBool": "Requires live PostgreSQL 16 and TEST_PG_DSN to validate PostgreSQL bool parameter binding."
+}
