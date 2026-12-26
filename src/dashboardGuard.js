@@ -257,6 +257,12 @@ export async function proxy(request) {
     return NextResponse.json({ error: "API key required for remote API access" }, { status: 401 });
   }
 
+  // An OAuth popup can return on 127.0.0.1, where the localhost dashboard cookie is not sent.
+  // Only the local write is open; reading the entry back still needs dashboard auth.
+  if (pathname === "/api/oauth/relay" && request.method === "POST" && isLocalRequest(request)) {
+    return NextResponse.next();
+  }
+
   // Deny-by-default for /api/* — public allow-list bypasses, everything else requires auth.
   if (pathname.startsWith("/api/")) {
     if (isPublicApi(pathname)) return NextResponse.next();
