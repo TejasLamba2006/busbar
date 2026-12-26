@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { prefixConflictResponse } from "./prefixConflict.js";
 import { createProviderNode, getProviderNodes } from "@/models";
 import { OPENAI_COMPATIBLE_PREFIX, ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX, getNodeServiceKinds, isValidNodeServiceKinds } from "@/shared/constants/providers";
 import { generateId } from "@/shared/utils";
@@ -41,6 +42,9 @@ export async function POST(request) {
     if (!prefix?.trim()) {
       return NextResponse.json({ error: "Prefix is required" }, { status: 400 });
     }
+
+    const conflict = await prefixConflictResponse(prefix);
+    if (conflict) return conflict;
 
     // Determine type
     const nodeType = type || "openai-compatible";

@@ -2386,5 +2386,32 @@
   "perch": {
     "baseUrl": "https://app.perchai.app/api/perch-terminal/model-call",
     "format": "openai"
+  },
+  "agentastic": {
+    "baseUrl": "https://api.agentastic.ai/v1/responses",
+    "format": "openai-responses",
+    "forceStream": true,
+    "modelsUrl": "https://api.agentastic.ai/v1/models",
+    "validateUrl": "https://api.agentastic.ai/v1/models",
+    "userUrl": "https://api.agentastic.ai/v1/user/profile",
+    "headers": {
+      "originator": "agentastic-tui",
+      "User-Agent": "agentastic-tui/0.28.1"
+    },
+    "retry": {
+      "429": {
+        "attempts": 2,
+        "delayMs": 2000
+      },
+      "502": {
+        "attempts": 2,
+        "delayMs": 1500
+      },
+      "503": {
+        "attempts": 2,
+        "delayMs": 1500
+      }
+    },
+    "tokenUrl": "https://api.agentastic.ai/v1/auth/provider/exchange"
   }
 }

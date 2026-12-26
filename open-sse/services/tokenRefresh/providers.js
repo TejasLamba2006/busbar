@@ -314,6 +314,69 @@ export async function refreshCodexToken(refreshToken, log) {
   }, log);
 }
 
+// Agentastic subscription: Supabase auth refresh. The endpoint takes a JSON
+// body with only the refresh token plus the public `apikey` header; the refresh
+// token rotates on use.
+export async function refreshAgentasticToken(refreshToken, log) {
+  if (!refreshToken) return null;
+  return dedupRefresh("agentastic", refreshToken, async () => {
+    try {
+      const oauth = PROVIDER_OAUTH.agentastic || {};
+      const url =
+        oauth.refreshUrl ||
+        "https://auth.agentastic.ai/auth/v1/token?grant_type=refresh_token";
+      const headers = {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      };
+      if (oauth.supabaseAnonKey) headers.apikey = oauth.supabaseAnonKey;
+
+      const response = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        if (/refresh_token_already_used|invalid_grant|refresh_token_not_found/i.test(errorText)) {
+          log?.error?.("TOKEN_REFRESH", "Agentastic refresh token already used or invalid. Re-auth required.", {
+            status: response.status,
+            error: errorText,
+          });
+          return { error: "unrecoverable_refresh_error" };
+        }
+
+        log?.error?.("TOKEN_REFRESH", "Failed to refresh Agentastic token", {
+          status: response.status,
+          error: errorText,
+        });
+        return null;
+      }
+
+      const tokens = await response.json();
+      if (!tokens?.access_token) {
+        log?.error?.("TOKEN_REFRESH", "Agentastic refresh response missing access_token");
+        return null;
+      }
+
+      log?.info?.("TOKEN_REFRESH", "Successfully refreshed Agentastic token", {
+        hasNewRefreshToken: !!tokens.refresh_token,
+        expiresIn: tokens.expires_in,
+      });
+
+      return {
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token || refreshToken,
+        expiresIn: tokens.expires_in,
+      };
+    } catch (error) {
+      log?.error?.("TOKEN_REFRESH", `Network error refreshing Agentastic token: ${error.message}`);
+      return null;
+    }
+  }, log);
+}
+
 async function resolveKiroProfileArnPatch(providerSpecificData, accessToken, refreshedArn) {
   if (providerSpecificData?.profileArn) return {};
   let profileArn = refreshedArn?.trim?.() || null;

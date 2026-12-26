@@ -73,6 +73,17 @@ export async function refreshProviderModels({ connectionId, signal } = {}) {
     const conns = connectionId ? selected : selected.filter(supportsConnectionRefresh);
     const results = [];
     for (const conn of conns) results.push(await refreshConnection(conn, signal));
+    // A manual refresh also clears the request-path live catalog cache so
+    // /v1/models and the dashboard pickers see the new list at once.
+    if (results.some((r) => !r.error)) {
+      try {
+        const { invalidateLiveCatalog, refreshLiveCatalogs } = await import("@/lib/modelCatalog/liveCatalogs.js");
+        invalidateLiveCatalog();
+        await refreshLiveCatalogs({ reason: "manual refresh" });
+      } catch {
+        // best-effort: the saved custom models are already updated
+      }
+    }
     return results;
   })();
   if (!connectionId) {

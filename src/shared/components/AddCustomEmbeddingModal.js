@@ -58,6 +58,8 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
       if (res.ok) {
         if (isEdit) onSaved?.(data.node);
         else onCreated?.(data.node);
+      } else {
+        setSaveError(data.error || "Failed to save provider node");
       }
     } catch (error) {
       console.log("Error saving custom embedding node:", error);
@@ -154,6 +156,7 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
           </Button>
           {renderValidationResult()}
         </div>
+        {saveError && <p className="text-sm text-red-500" role="alert">{saveError}</p>}
         <div className="flex gap-2">
           <Button
             onClick={handleSubmit}

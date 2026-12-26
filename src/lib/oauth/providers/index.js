@@ -6,6 +6,7 @@ import { extractCodexAccountInfo, fetchKiroProfileArn } from "../providerHelpers
 
 import claude from "./claude.js";
 import codex from "./codex.js";
+import agentastic from "./agentastic.js";
 import xai from "./xai.js";
 import grokCli from "./grok-cli.js";
 import freepi from "./freepi.js";
@@ -40,6 +41,7 @@ import nous from "./nous.js";
 const PROVIDERS = {
   claude,
   codex,
+  agentastic,
   xai,
   "grok-cli": grokCli,
   freepi,
@@ -222,7 +224,8 @@ export async function pollForToken(providerName, deviceCode, codeVerifier, extra
         return {
           success: false,
           error: result.data.error || 'no_access_token',
-          errorDescription: result.data.error_description || result.data.message || 'No access token received'
+          errorDescription: result.data.error_description || result.data.message || 'No access token received',
+          ...(result.data.fatal ? { fatal: true } : {}),
         };
       }
     }

@@ -10,7 +10,7 @@ const MEDIA_ONLY_ALIASES = {
   "aws-polly": "aws-polly",
 };
 
-const ALIAS_TO_PROVIDER_ID = { ...MEDIA_ONLY_ALIASES };
+export const ALIAS_TO_PROVIDER_ID = { ...MEDIA_ONLY_ALIASES };
 const UNIQUE_SLASH_MODEL_TO_PROVIDER = new Map();
 const AMBIGUOUS_SLASH_MODELS = new Set();
 for (const entry of REGISTRY) {
@@ -156,6 +156,8 @@ const MODEL_PREFIX_PROVIDERS = [
   [/^gpt-6-/, "codex"],
   [/^gpt-daybreak-/, "codex"],
   [/^gpt-reserve/, "codex"],
+  // Agentastic model ids carry their own namespace (e.g. "agentastic:particle").
+  [/^agentastic:/, "agentastic"],
   [/^claude-/, "anthropic"],
   // Bedrock inference profile IDs: us.anthropic.*, global.anthropic.*, eu.anthropic.*, in.anthropic.*, apac.anthropic.*, etc.
   // Claude Code stores the Bedrock model ID directly (e.g. us.anthropic.claude-sonnet-4-6),

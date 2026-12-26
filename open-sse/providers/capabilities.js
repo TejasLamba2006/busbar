@@ -37,6 +37,7 @@
 
 import { matchPattern } from "./pricing.js";
 import { looksLikeVisionModel } from "./visionPatterns.js";
+import agentastic from "./registry/agentastic.js";
 
 /**
  * Safe floor — every resolved result is merged over this so consumers
@@ -817,6 +818,36 @@ function getCatalogSource() {
   return globalThis.__9rCatalogSource || null;
 }
 
+// FreePi publishes no context limits in /client-version, so mirror free-pi-cli's
+// hardcoded table (src/provider.ts contextWindowFor). 850k keeps a ~15% margin
+// under the server's 1,000,000-token estimated prompt cap so agents compact
+// before the server refuses. Unknown FreePi models use the CLI's 262,144 floor.
+const FREEPI_CONTEXT_WINDOWS = {
+  "particle": 850000, "deepseek-v4-flash": 850000, "deepseek-v4-pro": 850000, "glm-5.3-flash": 850000, "hy4-flash": 850000,
+  "ling-3.1-flash": 850000, "fusion": 850000,
+  "gemini-4-hydrogen": 850000, "gemini-4-argon": 850000, "gemini-4-argon-flex": 850000,
+  "claude-opus-5.6": 850000, "claude-sonnet-5.6": 850000,
+  "solar-mini-4": 445000,
+  "ling-3.0-tiny": 262144, "ling-3.0-flash": 262144, "qwen3.5-35b-darkbloom": 262144, "gpt-oss-20b": 131072,
+  "qwen3.7-flash": 185000, "gpt-6.2-astra": 195000, "gpt-6.3-astra": 195000,
+  "savant-1.4": 3400000,
+  "deepseek-v4.1-flash-1017-ultrafast": 200000, "deepseek-v4.1-flash-600tps": 200000, "abliterated-large-v2": 200000,
+  "qwen4-35b-a3b-fp8-uncensored": 131072,
+};
+const FREEPI_UNKNOWN_MODEL_WINDOW = 262144;
+// free-pi-cli MAX_OUTPUT_TOKENS (src/output-limit.ts) — the server's own ceiling.
+export const FREEPI_MAX_OUTPUT_TOKENS = 32768;
+const AGENTASTIC_LIMITS = new Map(agentastic.models.map((m) => [m.id, m]));
+export function freepiContextWindow(model) {
+  const id = String(model || "");
+  const base = id.includes("/") ? id.slice(id.lastIndexOf("/") + 1) : id;
+  const lower = base.toLowerCase();
+  if (FREEPI_CONTEXT_WINDOWS[base] !== undefined) return FREEPI_CONTEXT_WINDOWS[base];
+  if (FREEPI_CONTEXT_WINDOWS[lower] !== undefined) return FREEPI_CONTEXT_WINDOWS[lower];
+  if (lower.startsWith("deepseek-v4.1-flash") || lower.startsWith("deepseek-v4-flash")) return 850000;
+  return FREEPI_UNKNOWN_MODEL_WINDOW;
+}
+
 // Apply the synced catalog + name heuristic on top of a table-resolved result.
 // Strictly additive: a capability already true stays true, and a false one only
 // flips when an outside source positively declares support.
@@ -840,6 +871,23 @@ function refine(base, provider, model) {
   }
 
   if (!result.vision && looksLikeVisionModel(model)) result.vision = true;
+
+  // FreePi has no catalog limits of its own; use the same windows free-pi-cli reports.
+  if (provider === "freepi" || provider === "fp") {
+    result.contextWindow = freepiContextWindow(model);
+    result.maxOutput = FREEPI_MAX_OUTPUT_TOKENS;
+  }
+
+  // Ids like "agentastic:opus" match no model table: without this, the requested effort is stripped.
+  if (provider === "agentastic" || provider === "ast") {
+    result.reasoning = true;
+    result.thinkingFormat = "openai";
+    const entry = AGENTASTIC_LIMITS.get(model);
+    if (entry) {
+      result.contextWindow = entry.contextLength;
+      result.maxOutput = entry.maxOutputTokens;
+    }
+  }
 
   return result;
 }

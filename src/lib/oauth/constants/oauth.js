@@ -127,6 +127,10 @@ export const KIMCHI_CONFIG = { ...PROVIDER_OAUTH["kimchi"] };
 // Endpoint: cli-chat-proxy.grok.com — same client_id as xai, different flow + scopes
 export const GROK_CLI_CONFIG = { ...PROVIDER_OAUTH["grok-cli"] };
 
+// Agentastic — subscription OAuth (authorization_code PKCE) via agentastic.com/signup
+// (reverse engineered from the Agentastic 0.28.1 CLI; flow is agent_flow=3)
+export const AGENTASTIC_CONFIG = { ...PROVIDER_OAUTH["agentastic"] };
+
 // Muse — subscription device code flow to auth.meta.com, no refresh
 // (Meta rejects refresh_token grants; the minted Model API key never expires).
 export const MUSE_CONFIG = { ...PROVIDER_OAUTH["muse"] };

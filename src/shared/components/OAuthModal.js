@@ -344,6 +344,8 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           ? { _zcodePollToken: data._zcodePollToken }
           : (provider === "minimax-code" || provider === "minimax-code-global")
           ? { _minimaxPollByUser: data._minimaxPollByUser }
+          : provider === "freepi"
+          ? { _freepiConnect: !!data.connect, _freepiPollSecret: data.poll_secret }
           : null;
         startPolling(
           // MiniMax's device-code variant returns no device_code: the token
@@ -373,6 +375,9 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         // else (incl. localhost:443) is bounced to chat.perchai.app and the code is lost. Nothing listens
         // on this port, so the user copies the failed page's URL (it carries ?code=) into the paste box.
         redirectUri = "http://127.0.0.1:53123/callback";
+      } else if (provider === "agentastic") {
+        // Agentastic's signup page only accepts 127.0.0.1 loopback callbacks (localhost is rejected)
+        redirectUri = `http://127.0.0.1:${appPort}/callback`;
       } else {
         redirectUri = `http://localhost:${appPort}/callback`;
       }
@@ -617,6 +622,35 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     };
     window.addEventListener("message", handleMessage);
 
+    // Method 4: server-side relay (see /api/oauth/relay). Covers popups that
+    // stayed on 127.0.0.1 while the dashboard is on localhost (separate
+    // BroadcastChannel/localStorage origin) or lost window.opener across a
+    // cross-origin provider redirect (COOP).
+    let relayTimer = null;
+    let relayStopped = false;
+    const relayDeadline = Date.now() + 10 * 60 * 1000;
+    const pollRelay = async () => {
+      if (relayStopped || callbackProcessedRef.current) return;
+      if (Date.now() > relayDeadline) return;
+      try {
+        const stateParam = authData?.state || "";
+        if (stateParam) {
+          const res = await fetch(`/api/oauth/relay?state=${encodeURIComponent(stateParam)}`, { cache: "no-store" });
+          if (res.ok) {
+            const info = await res.json();
+            if (info && (info.code || info.token || info.error)) {
+              handleCallback(info);
+              return;
+            }
+          }
+        }
+      } catch {
+        // transient; keep polling
+      }
+      relayTimer = setTimeout(pollRelay, 1500);
+    };
+    relayTimer = setTimeout(pollRelay, 1000);
+
     // Method 2: BroadcastChannel
     let channel;
     try {
@@ -655,6 +689,8 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     }
 
     return () => {
+      relayStopped = true;
+      if (relayTimer) clearTimeout(relayTimer);
       window.removeEventListener("message", handleMessage);
       window.removeEventListener("storage", handleStorage);
       if (channel) channel.close();
@@ -704,6 +740,16 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         setStep("success");
         onSuccessRef.current?.();
         return;
+      }
+
+      // Agentastic's one-time code (same shape the CLI asks you to paste):
+      // "agentastic:<state>:<auth_code>"
+      if (provider === "agentastic" && input.startsWith("agentastic:")) {
+        const parts = input.split(":");
+        if (parts.length >= 3) {
+          await exchangeTokens(parts.slice(2).join(":"), parts[1]);
+          return;
+        }
       }
 
       // Detect raw JWT access token (starts with eyJ) — skip URL parsing
@@ -761,6 +807,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
   const isXaiProvider = provider === "xai";
   const isKimchiProvider = provider === "kimchi";
   const deviceLoginUrl = deviceData?.verification_uri_complete || deviceData?.verification_uri || "";
+  const isConnectLogin = isDeviceCode && !!deviceData?.connect;
   const modalTitle = isXaiProvider ? "Connect Grok Build OAuth" : `Connect ${providerInfo.name}`;
   const manualPlaceholder = isXaiProvider
     ? "http://127.0.0.1:56121/callback?code=... or copied code"
@@ -917,7 +964,9 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           <>
             <div className="text-center py-4">
               <p className="text-sm text-text-muted mb-4">
-                Visit the login URL below and authorize:
+                {isConnectLogin
+                  ? "Open the link below and approve the sign-in in your browser:"
+                  : "Visit the login URL below and authorize:"}
               </p>
               <div className="bg-sidebar p-4 rounded-lg mb-4">
                 <p className="text-xs text-text-muted mb-1">Login URL</p>
@@ -943,7 +992,9 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
               </div>
               {deviceData.user_code && (
                 <div className="bg-primary/10 p-4 rounded-lg">
-                  <p className="text-xs text-text-muted mb-1">Your Code</p>
+                  <p className="text-xs text-text-muted mb-1">
+                    {isConnectLogin ? "Confirmation code (the page must show the same)" : "Your Code"}
+                  </p>
                   <div className="flex items-center justify-center gap-2">
                     <p className="text-2xl font-mono font-bold text-primary">{deviceData.user_code}</p>
                     <Button
