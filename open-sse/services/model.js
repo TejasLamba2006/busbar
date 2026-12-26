@@ -156,6 +156,8 @@ const MODEL_PREFIX_PROVIDERS = [
   [/^gpt-6-/, "codex"],
   [/^gpt-daybreak-/, "codex"],
   [/^gpt-reserve/, "codex"],
+  // Agentastic model ids carry their own namespace (e.g. "agentastic:particle").
+  [/^agentastic:/, "agentastic"],
   [/^claude-/, "anthropic"],
   // Bedrock inference profile IDs: us.anthropic.*, global.anthropic.*, eu.anthropic.*, in.anthropic.*, apac.anthropic.*, etc.
   // Claude Code stores the Bedrock model ID directly (e.g. us.anthropic.claude-sonnet-4-6),

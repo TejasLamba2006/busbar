@@ -26,6 +26,22 @@ function CallbackContent() {
       fullUrl: window.location.href,
     };
 
+    // Method 4: server-side relay keyed by state, for popups whose origin differs
+    // from the dashboard (e.g. 127.0.0.1 vs localhost) or whose opener was severed
+    // by a cross-origin provider (COOP). The waiting modal polls /api/oauth/relay.
+    if (state && (code || token || error)) {
+      try {
+        fetch("/api/oauth/relay", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ state, code, token, error, errorDescription }),
+          keepalive: true,
+        }).catch(() => {});
+      } catch {
+        // best-effort; postMessage/BroadcastChannel still run below
+      }
+    }
+
     let relayed = false;
 
     // Trusted origins that may receive this callback. The OAuth code/state
@@ -37,6 +53,11 @@ function CallbackContent() {
       window.location.origin, // Same origin (for most providers)
       "http://localhost:1455", // Codex specific port
     ];
+    // Loopback callbacks pinned to 127.0.0.1 (e.g. Agentastic) still need to
+    // reach a dashboard window served from localhost:<port>.
+    if (window.location.hostname === "127.0.0.1" && window.location.port) {
+      expectedOrigins.push(`http://localhost:${window.location.port}`);
+    }
 
     // Method 1: postMessage to opener (popup mode)
     // Send once per expected origin. The browser delivers the message only

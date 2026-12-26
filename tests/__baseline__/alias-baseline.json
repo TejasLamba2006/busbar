@@ -143,10 +143,14 @@
     "qwencloud": "qwencloud",
     "qwen-cloud": "qwencloud",
     "pc": "perch",
-    "perch": "perch"
+    "perch": "perch",
+    "ast": "agentastic",
+    "agentastic": "agentastic",
+    "agentastic-ai": "agentastic"
   },
   "idToAlias": {
     "0w0": "0w0",
+    "agentastic": "ast",
     "agentrouter": "agentrouter",
     "agnes": "agnes",
     "agnes-cn": "agnes-cn",
@@ -458,6 +462,7 @@
     "0w0",
     "af",
     "ag",
+    "agentastic",
     "agentrouter",
     "agnes",
     "agnes-cn",
@@ -480,6 +485,7 @@
     "apinex",
     "arcee-ai",
     "assemblyai",
+    "ast",
     "atria",
     "auriko",
     "aws-polly",

@@ -100,7 +100,7 @@ const LIVE_MODEL_RESOLVERS = {
       return null;
     }
   },
-  freepi: async () => resolveFreepiModels(),
+  freepi: async (conn) => resolveFreepiModels(conn?.accessToken || conn?.apiKey),
   freebuff: async (conn) => resolveFreebuffModels(conn.accessToken || conn.apiKey),
   kiro: async (conn) => {
     const result = await resolveKiroModels({

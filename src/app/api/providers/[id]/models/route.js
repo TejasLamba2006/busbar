@@ -18,6 +18,7 @@ import { parseVertexSaJson, refreshVertexToken } from "open-sse/services/tokenRe
 import { ANTIGRAVITY_IDE_BASE_URL, ANTIGRAVITY_IDE_USER_AGENT, ANTIGRAVITY_IDE_VERSION } from "open-sse/providers/shared.js";
 import { NOUS_MODELS_URL, normalizeNousModels } from "open-sse/services/nous.js";
 import { resolveCommandCodeModels } from "open-sse/services/commandcodeModels.js";
+import { resolveFreepiModels } from "open-sse/services/freepiModels.js";
 import { listBedrockInferenceProfiles } from "open-sse/executors/bedrock.js";
 import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
@@ -679,6 +680,16 @@ export const PROVIDER_MODELS_CONFIG = {
       }
       return { models: [], warning };
     }
+  },
+  freepi: {
+    customResolver: async (connection, options = {}) => {
+      const result = await resolveFreepiModels(connection.accessToken || connection.apiKey, { force: true });
+      if (result?.models?.length) return { models: result.models };
+      return {
+        models: getStaticProviderModels("freepi"),
+        warning: "FreePi returned no live models; falling back to static catalog.",
+      };
+    },
   },
   qoder: buildQoderModelsResolver("qoder"),
   "qoder-cn": buildQoderModelsResolver("qoder-cn"),

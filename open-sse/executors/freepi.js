@@ -1,22 +1,43 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { arch } from "node:os";
 import { DefaultExecutor } from "./default.js";
-import { getCachedFreepiVersion, getFreepiClientVersion } from "../services/freepiModels.js";
+import { getCachedFreepiVersion, getCachedFreepiCostArm, getFreepiClientVersion } from "../services/freepiModels.js";
 
-const RESET_URL = "https://api.freepi.ai/session/reset";
 const ADS_URL = "https://api.freepi.ai/ads";
-const AD_REFRESH_TTL_MS = 10 * 60 * 1000;
-const BANNER_MIN_GAP_MS = 60 * 1000;
-const ADS_TIMEOUT_MS = 5000;
-// per session key: { lastBanner, turnCount, lastClickTokens: { banner, inline } }
-const adSessionState = new Map();
+// Above the server's 4 s Gravity wait (free-pi-cli api.ts REQUEST_TIMEOUT_MS).
+const AD_REQUEST_TIMEOUT_MS = 6_500;
+const IMP_TIMEOUT_MS = 3_000;
+const AD_INLINE_TURN_FREQUENCY = 5;
+const AD_CONTEXT_OPT_OUT = "none";
+const AD_LAYOUT = "2";
+const TURN_HEADER = "x-turn-id";
+const AD_TOKEN_HEADER = "x-freepi-ad-token";
+const AD_CONTEXT_HEADER = "x-ad-context";
 const SESSION_RE = /session|lease|another active/i;
 const VERSION_RE = /version|outdated|upgrade/i;
+
+// per session key: { turnCount, lastClickTokens: { banner, inline }, renderedAdToken }
+const adSessionState = new Map();
 
 // Stable UUID-shaped id per connection so every request shares one session lease.
 function stableSessionId(credentials) {
   const seed = credentials?.connectionId || credentials?.accessToken || credentials?.apiKey || "freepi";
   const h = createHash("sha256").update(`freepi:${seed}`).digest("hex");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+function sessionKey(credentials) {
+  return credentials?.connectionId || credentials?.accessToken || credentials?.apiKey || "freepi";
+}
+
+function stateFor(credentials) {
+  const key = sessionKey(credentials);
+  let state = adSessionState.get(key);
+  if (!state) {
+    state = { turnCount: 0, lastClickTokens: { banner: null, inline: null }, renderedAdToken: undefined };
+    adSessionState.set(key, state);
+  }
+  return state;
 }
 
 // base64url(JSON({ sessionId, userId? })), userId = sha256(JWT sub), as free-pi-cli sends it.
@@ -31,6 +52,25 @@ function gravityContext(token, sessionId) {
   return Buffer.from(JSON.stringify({ sessionId, ...(userId ? { userId } : {}) })).toString("base64url");
 }
 
+function localeHeaders() {
+  try {
+    const o = Intl.DateTimeFormat().resolvedOptions();
+    return { ...(o.timeZone ? { "x-client-timezone": o.timeZone } : {}), ...(o.locale ? { "x-client-locale": o.locale } : {}) };
+  } catch {
+    return {};
+  }
+}
+
+function isGravityImpUrl(raw) {
+  if (!raw) return false;
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" && /(^|\.)trygravity\.(ai|com)$/.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
 async function peek(response) {
   try {
     return await response.clone().text();
@@ -43,66 +83,120 @@ export function resetFreepiAdsForTests() {
   adSessionState.clear();
 }
 
-// Mirrors free-pi-cli's pi-ads: GET /ads/next, then POST /ads/impression once per click_token
-// (plus Gravity's imp_url pixel when source=gravity). Server gates chat on this; never throws.
-async function pingAds(credentials, slots, state) {
-  const token = credentials?.accessToken || credentials?.apiKey;
-  const sessionId = stableSessionId(credentials);
-  const headers = {
+// free-pi-cli fires Gravity's impression pixel from the user's machine only when stdout is a
+// terminal (pipes, scripts and CI skip it). Busbar is normally a server, so this is false.
+function fireGravityImpression(ad) {
+  if (ad.source !== "gravity" || !isGravityImpUrl(ad.imp_url)) return false;
+  if (process.stdout.isTTY !== true) return false;
+  try {
+    void Promise.resolve(fetch(ad.imp_url, { method: "GET", signal: AbortSignal.timeout(IMP_TIMEOUT_MS) })).catch(() => {});
+  } catch {
+    // synchronous failure still counts as attempted
+  }
+  return true;
+}
+
+function adNextHeaders(token, sessionId, turnId) {
+  return {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
-    "x-client-version": getCachedFreepiVersion(),
     "x-session-id": sessionId,
+    ...(turnId ? { [TURN_HEADER]: turnId } : {}),
+    "x-client-version": getCachedFreepiVersion(),
+    "x-client-os": process.platform,
+    "x-client-arch": arch(),
+    "x-ad-layout": AD_LAYOUT,
+    ...localeHeaders(),
     "x-gravity-context": gravityContext(token, sessionId),
+    [AD_CONTEXT_HEADER]: AD_CONTEXT_OPT_OUT,
   };
-  const signal = () => AbortSignal.timeout(ADS_TIMEOUT_MS);
-  for (const slot of slots) {
-    try {
-      const res = await fetch(`${ADS_URL}/next?slot=${slot}`, { headers, signal: signal() });
-      if (res.status !== 200) continue;
-      const ad = await res.json();
-      if (!ad?.ad_id || !ad?.click_token) continue;
-      if (ad.click_token === state.lastClickTokens[slot]) continue;
-      state.lastClickTokens[slot] = ad.click_token;
-      let impFired = false;
-      if (ad.source === "gravity" && /^https:\/\/([^/]*\.)?trygravity\.(ai|com)\//.test(ad.imp_url || "")) {
-        fetch(ad.imp_url, { signal: AbortSignal.timeout(3000) }).catch(() => {});
-        impFired = true;
-      }
-      await fetch(`${ADS_URL}/impression`, {
-        method: "POST",
-        headers,
-        signal: signal(),
-        body: JSON.stringify({ ad_id: ad.ad_id, click_token: ad.click_token, ...(impFired ? { imp_fired: true } : {}) }),
-      });
-    } catch {
-      // best-effort
-    }
+}
+
+function impressionHeaders(token, sessionId) {
+  return {
+    Authorization: `Bearer ${token}`,
+    "Content-Type": "application/json",
+    "x-session-id": sessionId,
+  };
+}
+
+// Mirrors free-pi-cli's banner/inline render: GET /ads/next, note the rendered ad's click_token
+// for the next completion (x-freepi-ad-token), then POST /ads/impression once per click_token.
+// Never throws: ad failures must not block or break the chat turn.
+async function renderAd(state, token, sessionId, slot, turnId, { trigger } = {}) {
+  try {
+    const headers = adNextHeaders(token, sessionId, turnId);
+    if (trigger) headers["x-ad-trigger"] = trigger;
+    const res = await fetch(`${ADS_URL}/next?slot=${slot}`, {
+      headers,
+      signal: AbortSignal.timeout(AD_REQUEST_TIMEOUT_MS),
+    });
+    if (res.status !== 200) return;
+    const ad = await res.json();
+    if (!ad?.ad_id || !ad?.click_token) return;
+    // The ad is rendered from now on, so this completion carries its token.
+    state.renderedAdToken = ad.click_token;
+    if (ad.click_token === state.lastClickTokens[slot]) return;
+    state.lastClickTokens[slot] = ad.click_token;
+    const impFired = fireGravityImpression(ad);
+    await fetch(`${ADS_URL}/impression`, {
+      method: "POST",
+      headers: impressionHeaders(token, sessionId),
+      signal: AbortSignal.timeout(AD_REQUEST_TIMEOUT_MS),
+      body: JSON.stringify({ ad_id: ad.ad_id, click_token: ad.click_token, ...(impFired ? { imp_fired: true } : {}) }),
+    });
+  } catch {
+    // best-effort
   }
 }
 
-// Cadence: banner on session start, every 10 min, and at most once per 60s across turns;
-// inline every 5th turn. force (403 ads_required) resets dedupe and fetches both.
-async function ensureAds(credentials, force = false) {
-  const key = credentials?.connectionId || credentials?.accessToken || credentials?.apiKey || "freepi";
-  let state = adSessionState.get(key);
-  if (!state) {
-    state = { lastBanner: 0, turnCount: 0, lastClickTokens: { banner: null, inline: null } };
-    adSessionState.set(key, state);
-  }
-  const now = Date.now();
+// One banner ad per user message (x-freepi-cli's newer cadence), an inline ad on every
+// 5th turn, and both slots again when the server forces them (403 ads_required).
+async function ensureAds(credentials, state, token, sessionId, turnId, force = false) {
   const slots = [];
   if (force) {
     state.lastClickTokens = { banner: null, inline: null };
     slots.push("banner", "inline");
   } else {
     state.turnCount += 1;
-    const gap = now - state.lastBanner;
-    if (state.lastBanner === 0 || gap >= AD_REFRESH_TTL_MS || (gap >= BANNER_MIN_GAP_MS && state.turnCount > 1)) slots.push("banner");
-    if (state.turnCount % 5 === 1) slots.push("inline");
+    slots.push("banner");
+    if (state.turnCount % AD_INLINE_TURN_FREQUENCY === 0) slots.push("inline");
   }
-  if (slots.includes("banner")) state.lastBanner = now;
-  if (slots.length) await pingAds(credentials, slots, state);
+  for (const slot of slots) {
+    await renderAd(state, token, sessionId, slot, turnId, {
+      trigger: slot === "banner" ? "user_message" : undefined,
+    });
+  }
+}
+
+function takeRenderedAdToken(state) {
+  const token = state.renderedAdToken;
+  state.renderedAdToken = undefined;
+  return token;
+}
+
+// Headers free-pi-cli puts on every completion: turn id, ad context opt-out (busbar has no
+// ad-context consent), tool-error summary, the rendered ad's token once, and the cost arm.
+function completionHeaders(turnId, adToken) {
+  const headers = {
+    [TURN_HEADER]: turnId,
+    [AD_CONTEXT_HEADER]: AD_CONTEXT_OPT_OUT,
+    "x-freepi-tool-errors": "v1:",
+  };
+  if (adToken) headers[AD_TOKEN_HEADER] = adToken;
+  const costArm = getCachedFreepiCostArm();
+  if (costArm) headers["x-freepi-cost-exp"] = costArm;
+  return headers;
+}
+
+function withHeaders(args, headers) {
+  return {
+    ...args,
+    providerOverrides: {
+      ...(args.providerOverrides || {}),
+      headers: { ...(args.providerOverrides?.headers || {}), ...headers },
+    },
+  };
 }
 
 export class FreepiExecutor extends DefaultExecutor {
@@ -119,32 +213,25 @@ export class FreepiExecutor extends DefaultExecutor {
   }
 
   async execute(args) {
-    await getFreepiClientVersion(false, args.credentials?.accessToken || args.credentials?.apiKey); // warms cache; no-op within TTL
-    await ensureAds(args.credentials);
-    const result = await super.execute(args);
+    const token = args.credentials?.accessToken || args.credentials?.apiKey;
+    await getFreepiClientVersion(false, token); // warms cache; no-op within TTL
+    const sessionId = stableSessionId(args.credentials);
+    const state = stateFor(args.credentials);
+    const turnId = randomUUID();
+    await ensureAds(args.credentials, state, token, sessionId, turnId);
+    const adToken = takeRenderedAdToken(state);
+    const result = await super.execute(withHeaders(args, completionHeaders(turnId, adToken)));
     const status = result?.response?.status;
-    if (![400, 403, 409, 426].includes(status)) return result;
+    if (![400, 403, 426].includes(status)) return result;
 
     const text = await peek(result.response);
-    const token = args.credentials?.accessToken || args.credentials?.apiKey;
     if (status === 403 && /ads_required/.test(text)) {
-      await ensureAds(args.credentials, true);
-      return super.execute(args);
+      await ensureAds(args.credentials, state, token, sessionId, turnId, true);
+      return super.execute(withHeaders(args, completionHeaders(turnId, takeRenderedAdToken(state))));
     }
     if (status === 426 || (status === 400 && VERSION_RE.test(text) && !SESSION_RE.test(text))) {
       await getFreepiClientVersion(true, token);
-      return super.execute(args);
-    }
-    if (status === 409 || SESSION_RE.test(text)) {
-      try {
-        await fetch(RESET_URL, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}`, "x-client-version": getCachedFreepiVersion() },
-        });
-      } catch {
-        return result;
-      }
-      return super.execute(args);
+      return super.execute(withHeaders(args, completionHeaders(turnId, undefined)));
     }
     return result;
   }
