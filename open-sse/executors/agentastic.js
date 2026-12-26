@@ -28,7 +28,6 @@ import { resolveSessionId } from "../utils/sessionManager.js";
  * "Free coding requires a conversation and turn identifier."
  */
 
-const AGENTASTIC_CLIENT_VERSION = "0.28.1";
 const AGENTASTIC_ORIGINATOR = "agentastic-tui";
 const AGENTASTIC_INSTALLATION_ID = crypto.randomUUID();
 
@@ -164,6 +163,9 @@ export class AgentasticExecutor extends BaseExecutor {
     }
     delete body.messages;
 
+    // The allowlist below drops `reasoning_effort`; the Responses API takes it as `reasoning`.
+    if (reasoningEffort && !body.reasoning?.effort) body.reasoning = { ...body.reasoning, effort: reasoningEffort };
+
     body.stream = true;
     body.store = false;
 
@@ -217,7 +219,6 @@ export class AgentasticExecutor extends BaseExecutor {
     const windowId = `${sessionId}:0`;
 
     headers.originator = AGENTASTIC_ORIGINATOR;
-    headers["user-agent"] = headers["user-agent"] || `agentastic-tui/${AGENTASTIC_CLIENT_VERSION}`;
     headers["session-id"] = sessionId;
     headers["thread-id"] = sessionId;
     headers["x-client-request-id"] = sessionId;

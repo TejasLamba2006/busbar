@@ -153,7 +153,7 @@ describe("AgentasticExecutor", () => {
     expect(metadata.model).toBe("agentastic:particle");
     expect(metadata.reasoning_effort).toBe("high");
     expect(headers.originator).toBe("agentastic-tui");
-    expect(headers["user-agent"]).toMatch(/^agentastic-tui\//);
+    expect(headers["User-Agent"]).toMatch(/^agentastic-tui\//);
   });
 
   it("keeps a stable session id for the same connection", () => {
@@ -212,5 +212,22 @@ describe("agentastic token refresh", () => {
       vi.unstubAllGlobals();
       fetchStub.current = null;
     }
+  });
+});
+
+describe("agentastic requests", () => {
+  it("forwards the requested reasoning effort and reports the model's own limits", async () => {
+    const { applyThinking } = await import("open-sse/translator/concerns/thinkingUnified.js");
+    const { getCapabilitiesForModel } = await import("open-sse/providers/capabilities.js");
+    const ex = new AgentasticExecutor();
+    const translated = applyThinking("openai-responses", "agentastic:opus", { reasoning_effort: "high", input: "hi" }, "agentastic");
+    const sent = ex.transformRequest("agentastic:opus", translated, true, { accessToken: "t" });
+    expect(sent.reasoning).toEqual({ effort: "high" });
+    expect(getCapabilitiesForModel("agentastic", "agentastic:opus")).toMatchObject({ contextWindow: 1000000, maxOutput: 128000 });
+  });
+
+  it("sends one User-Agent", () => {
+    const headers = new Headers(new AgentasticExecutor().buildHeaders({ accessToken: "t" }));
+    expect(headers.get("user-agent")).toBe("agentastic-tui/0.28.1");
   });
 });

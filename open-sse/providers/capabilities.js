@@ -37,6 +37,7 @@
 
 import { matchPattern } from "./pricing.js";
 import { looksLikeVisionModel } from "./visionPatterns.js";
+import agentastic from "./registry/agentastic.js";
 
 /**
  * Safe floor — every resolved result is merged over this so consumers
@@ -836,6 +837,7 @@ const FREEPI_CONTEXT_WINDOWS = {
 const FREEPI_UNKNOWN_MODEL_WINDOW = 262144;
 // free-pi-cli MAX_OUTPUT_TOKENS (src/output-limit.ts) — the server's own ceiling.
 export const FREEPI_MAX_OUTPUT_TOKENS = 32768;
+const AGENTASTIC_LIMITS = new Map(agentastic.models.map((m) => [m.id, m]));
 export function freepiContextWindow(model) {
   const id = String(model || "");
   const base = id.includes("/") ? id.slice(id.lastIndexOf("/") + 1) : id;
@@ -874,6 +876,17 @@ function refine(base, provider, model) {
   if (provider === "freepi" || provider === "fp") {
     result.contextWindow = freepiContextWindow(model);
     result.maxOutput = FREEPI_MAX_OUTPUT_TOKENS;
+  }
+
+  // Ids like "agentastic:opus" match no model table: without this, the requested effort is stripped.
+  if (provider === "agentastic" || provider === "ast") {
+    result.reasoning = true;
+    result.thinkingFormat = "openai";
+    const entry = AGENTASTIC_LIMITS.get(model);
+    if (entry) {
+      result.contextWindow = entry.contextLength;
+      result.maxOutput = entry.maxOutputTokens;
+    }
   }
 
   return result;
