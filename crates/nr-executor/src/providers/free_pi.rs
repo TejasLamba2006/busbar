@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
@@ -42,9 +41,11 @@ const OWNERSHIP_MARKERS: [&str; 6] = [
     "one account per person",
 ];
 
-static SESSION_NAMESPACE: uuid::Uuid = uuid::uuid!("6f70656e-7069-2d66-7265-6570692d7365");
 static PROCESS_EPOCH: LazyLock<String> = LazyLock::new(|| uuid::Uuid::new_v4().to_string());
-static ROTATION_COUNTER: AtomicU64 = AtomicU64::new(0);
+/// Per-connection UUIDv7 session ids, matching free-pi-cli's `createSessionId()` which mints a
+/// fresh random id per launch (not hash-derived). Rotated on 426 upgrade_required.
+static SESSION_IDS: LazyLock<Mutex<HashMap<String, String>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 static COOLDOWNS: LazyLock<Mutex<HashMap<String, Instant>>> =
     LazyLock::new(|| Mutex::new(HashMap::with_capacity(COOLDOWN_ENTRIES)));
 static STRIPES: LazyLock<Vec<tokio::sync::Mutex<()>>> = LazyLock::new(|| {
@@ -71,7 +72,6 @@ struct SessionState {
     session_id: String,
     client_version: String,
     auto_reset: bool,
-    rotation_step: u64,
     /// One id per request, kept across its retries (free-pi-cli `x-turn-id`).
     turn_id: String,
 }
@@ -375,7 +375,7 @@ impl FreePiExecutor {
             return Ok(Recovery::Skipped);
         }
         let mut next = state.clone();
-        next.session_id = session_variant(&ctx.req.credential, state.rotation_step + 1);
+        next.session_id = rotate_free_pi_session_id(&ctx.req.credential);
         let body = rebind_prompt_cache_key(&ctx.req.body, &next.session_id);
         tracing::info!(
             account = %state.account_key, from = %state.session_id, to = %next.session_id,
@@ -539,8 +539,36 @@ async fn read_body(resp: reqwest::Response) -> Result<Bytes> {
 }
 
 /// One upstream attempt with the free-pi header set. The per-account identity headers are
+/// FreePi grants the free-unlimited tier only when the first system message starts with the
+/// official pi preamble and carries the `<tools>`/`<rules>` markers.  The pi SDK injects this;
+/// Busbar's clients (Claude Code, Cursor, etc.) do not, so prepend it.
+const PI_CLIENT_PREFACE: &str = "You are an expert coding assistant operating inside pi, \
+a coding agent harness. You help users by reading files, executing commands, editing code, \
+and writing new files.";
+
+fn ensure_pi_preamble(body: &Value) -> Value {
+    let Some(messages) = body.get("messages").and_then(Value::as_array) else {
+        return body.clone();
+    };
+    let first_system = messages.iter().find(|m| m.get("role").and_then(Value::as_str) == Some("system"));
+    let content = first_system
+        .and_then(|m| m.get("content"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if content.starts_with(PI_CLIENT_PREFACE) && content.contains("<tools>") && content.contains("<rules>") {
+        return body.clone();
+    }
+    let signature = format!("{PI_CLIENT_PREFACE}\n<tools>\n<rules>");
+    let mut new_messages = vec![serde_json::json!({"role": "system", "content": signature})];
+    new_messages.extend(messages.iter().cloned());
+    let mut patched = body.clone();
+    patched["messages"] = Value::Array(new_messages);
+    patched
+}
+
 /// applied last so a stale operator override never resurrects the session a rotation replaced.
 async fn do_chat(ctx: &Ctx<'_>, state: &SessionState, body: &Value) -> Result<Attempt> {
+    let body = &ensure_pi_preamble(body);
     let mut headers = HeaderMap::new();
     insert_header(
         &mut headers,
@@ -675,10 +703,14 @@ async fn version_retry(
             "free-pi 426 but the published version floor did not advance past what we sent");
         return None;
     }
-    tracing::info!(account = %state.account_key, from = %state.client_version, to = %next, %code,
-        "free-pi retrying once with the published client version after 426");
+    // The server may have blocklisted this session id; mint a fresh UUIDv7 like a new CLI launch.
+    let fresh_session = rotate_free_pi_session_id(&ctx.req.credential);
+    tracing::info!(account = %state.account_key, from = %state.client_version, to = %next,
+        old_session = %state.session_id, new_session = %fresh_session, %code,
+        "free-pi retrying once with the published client version and fresh session after 426");
     let mut retry = state.clone();
     retry.client_version = next;
+    retry.session_id = fresh_session;
     match do_chat(ctx, &retry, &ctx.req.body).await {
         Ok(Attempt::Ok(resp)) => Some(resp),
         _ => None,
@@ -955,7 +987,6 @@ fn new_session_state(token: &str, conn_data: &serde_json::Map<String, Value>) ->
             .get("freePiAutoReset")
             .and_then(Value::as_bool)
             .unwrap_or(true),
-        rotation_step: ROTATION_COUNTER.fetch_add(1, Ordering::Relaxed) + 1,
         turn_id: uuid::Uuid::new_v4().to_string(),
     }
 }
@@ -980,19 +1011,20 @@ fn free_pi_account_key(token: &str) -> String {
         )
 }
 
-fn session_variant(token: &str, step: u64) -> String {
-    let identity = free_pi_account_key(token);
-    let name = if step == 0 {
-        identity
-    } else {
-        format!("{identity}/rotation/{step}")
-    };
-    uuid::Uuid::new_v5(&SESSION_NAMESPACE, name.as_bytes()).to_string()
+/// Return or mint the UUIDv7 session id for this connection.  Matches free-pi-cli which mints a
+/// fresh random id per launch (not hash-derived, so it cannot be blocklisted as a fingerprint).
+pub fn free_pi_session_id(token: &str) -> String {
+    let key = free_pi_account_key(token);
+    let mut map = SESSION_IDS.lock();
+    map.entry(key).or_insert_with(|| uuid::Uuid::now_v7().to_string()).clone()
 }
 
-/// The upstream session of the account behind `token`. Ads must be fetched and reported under it too.
-pub fn free_pi_session_id(token: &str) -> String {
-    session_variant(token, 0)
+/// Mint a fresh session id for this connection (called on 426 upgrade_required).
+pub(crate) fn rotate_free_pi_session_id(token: &str) -> String {
+    let key = free_pi_account_key(token);
+    let fresh = uuid::Uuid::now_v7().to_string();
+    SESSION_IDS.lock().insert(key, fresh.clone());
+    fresh
 }
 
 fn unix_now() -> i64 {

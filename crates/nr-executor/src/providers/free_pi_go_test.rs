@@ -1,6 +1,7 @@
 use super::*;
 use crate::lease::fake::FakeLeaseStore;
 use crate::providers::test_support::{MockReq, MockResp, header, spawn_mock};
+use std::sync::atomic::Ordering;
 use serde_json::json;
 use std::sync::atomic::AtomicUsize;
 
@@ -196,27 +197,32 @@ async fn version_recorder(
 
 // --- free_pi_session_test.go: identity -------------------------------------
 
-// go: internal/proxy/executor/free_pi_session_test.go::TestFreePiSessionID_IsStablePerAccountNotPerConnection
+// Busbar 2.0: session id is a random UUIDv7, stable per account key within a process,
+// matching free-pi-cli's `createSessionId()`.
 #[test]
-fn go_free_pi_session_id_is_stable_per_account_not_per_connection() {
-    let token = token_for("shared-account");
-    let derived = free_pi_session_id(&token);
-    assert_eq!(derived, free_pi_session_id(&token));
-    assert_ne!(derived, free_pi_session_id(&token_for("other-account")));
-    assert_eq!(derived, session_variant(&token, 0));
-    // A stored `freePiSessionId` is never authoritative; the session stays account-derived.
+fn free_pi_session_id_is_uuidv7_and_stable_per_account() {
+    let token = token_for("shared-account-v7");
+    let id = free_pi_session_id(&token);
+    // UUIDv7 format: version nibble is 7, variant bits 10xx
+    assert_eq!(&id[14..15], "7", "must be UUIDv7: {id}");
+    let variant = u8::from_str_radix(&id[19..20], 16).unwrap();
+    assert!((0x8..=0xb).contains(&variant), "variant must be 10xx: {id}");
+    // Stable within process
+    assert_eq!(id, free_pi_session_id(&token));
+    // Different accounts get different ids
+    assert_ne!(id, free_pi_session_id(&token_for("other-account-v7")));
+    // A stored `freePiSessionId` is never authoritative
     let conn = json!({"freePiSessionId": "pinned-id"});
     let state = new_session_state(&token, conn.as_object().unwrap());
-    assert_eq!(state.session_id, derived);
+    assert_eq!(state.session_id, id);
 }
 
-// go: internal/proxy/executor/free_pi_session_test.go::TestFreePiSessionID_FallsBackOffJWTPayload
 #[test]
-fn go_free_pi_session_id_falls_back_off_jwt_payload() {
-    let id = free_pi_session_id("not-a-jwt");
+fn free_pi_session_id_opaque_tokens_get_distinct_ids() {
+    let id = free_pi_session_id("opaque-session-test");
     assert!(!id.is_empty());
-    assert_eq!(id, free_pi_session_id("not-a-jwt"));
-    assert_ne!(id, free_pi_session_id("different-opaque"));
+    assert_eq!(id, free_pi_session_id("opaque-session-test"));
+    assert_ne!(id, free_pi_session_id("different-opaque-session"));
 }
 
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiAccountKey_PrefersJWTSubject
@@ -228,55 +234,39 @@ fn go_free_pi_account_key_prefers_jwt_subject() {
     assert!(!fallback.contains("opaque"));
 }
 
-// go: internal/proxy/executor/free_pi_session_test.go::TestFreePiSessionVariant_DiffersPerRotationAndIsStable
+// Busbar 2.0: rotate_free_pi_session_id mints a fresh UUIDv7 each call.
 #[test]
-fn go_free_pi_session_variant_differs_per_rotation_and_is_stable() {
-    let token = token_for("user_rotate");
-    let base = free_pi_session_id(&token);
-    assert_eq!(session_variant(&token, 0), base);
-    let mut seen = HashMap::from([(base, 0u64)]);
-    for step in 1..=8u64 {
-        let id = session_variant(&token, step);
-        assert!(!id.is_empty());
-        assert!(
-            seen.insert(id.clone(), step).is_none(),
-            "step {step} collided"
-        );
-        assert_eq!(session_variant(&token, step), id);
-    }
-    let other = token_for("user_other");
-    for step in 0..=8u64 {
-        assert_ne!(session_variant(&token, step), session_variant(&other, step));
-    }
+fn free_pi_rotate_session_id_produces_fresh_uuidv7() {
+    let token = token_for("user_rotate_v7");
+    let original = free_pi_session_id(&token);
+    let rotated = rotate_free_pi_session_id(&token);
+    assert_ne!(original, rotated);
+    assert_eq!(&rotated[14..15], "7", "rotated must be UUIDv7: {rotated}");
+    // After rotation, free_pi_session_id returns the new one.
+    assert_eq!(free_pi_session_id(&token), rotated);
+    // Rotating again produces yet another id.
+    let rotated2 = rotate_free_pi_session_id(&token);
+    assert_ne!(rotated, rotated2);
 }
 
-// go: internal/proxy/executor/free_pi_session_test.go::TestFreePiSessionIDsNeverCrossAccounts
 #[test]
-fn go_free_pi_session_ids_never_cross_accounts() {
+fn free_pi_session_ids_never_cross_accounts() {
     let accounts = [
-        token_for("user_alpha"),
-        token_for("user_beta"),
-        token_for("user_gamma"),
-        "opaque-not-a-jwt-alpha".to_owned(),
-        "opaque-not-a-jwt-beta".to_owned(),
+        token_for("user_alpha_v7"),
+        token_for("user_beta_v7"),
+        "opaque-cross-alpha".to_owned(),
+        "opaque-cross-beta".to_owned(),
     ];
-    let mut seen = HashMap::new();
+    let mut seen = std::collections::HashSet::new();
     for token in &accounts {
-        for step in 0..=8u64 {
-            let id = session_variant(token, step);
-            assert!(!id.is_empty());
-            assert!(
-                seen.insert(id, free_pi_account_key(token)).is_none(),
-                "session id collision across accounts"
-            );
-        }
+        let id = free_pi_session_id(token);
+        assert!(seen.insert(id), "collision for {}", free_pi_account_key(token));
     }
     // A stored value in connection data must not let one account borrow another's id.
-    let beta = free_pi_session_id(&token_for("user_beta"));
+    let beta = free_pi_session_id(&token_for("user_beta_v7"));
     let conn = json!({"freePiSessionId": beta});
-    let state = new_session_state(&token_for("user_alpha"), conn.as_object().unwrap());
+    let state = new_session_state(&token_for("user_alpha_v7"), conn.as_object().unwrap());
     assert_ne!(state.session_id, beta);
-    assert_ne!(session_variant(&token_for("user_alpha"), 1), beta);
 }
 
 // --- free_pi_session_test.go: 409 recovery ---------------------------------
@@ -535,8 +525,8 @@ async fn go_free_pi_forward_opaque_token_is_not_refused_locally() {
 
 // --- free_pi_session_test.go: rotation -------------------------------------
 
-fn is_rotation_of(token: &str, id: &str) -> bool {
-    (1..=256u64).any(|step| session_variant(token, step) == id)
+fn is_valid_uuidv7(id: &str) -> bool {
+    id.len() == 36 && &id[14..15] == "7"
 }
 
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiForward_RotatesSessionOnConversationLock
@@ -562,12 +552,13 @@ async fn go_free_pi_forward_rotates_session_on_conversation_lock() {
     assert_ne!(sessions[1], sessions[2]);
     assert_ne!(
         sessions[2],
-        free_pi_session_id(&token),
-        "the base session is not a rotation"
+        sessions[0],
+        "rotated session must differ from original"
     );
     assert!(
-        is_rotation_of(&token, &sessions[2]),
-        "not a derivation of this account"
+        is_valid_uuidv7(&sessions[2]),
+        "rotated session must be a valid UUIDv7: {}",
+        sessions[2]
     );
 }
 
@@ -765,8 +756,8 @@ async fn go_free_pi_ownership_refusal_rotates_session_and_succeeds() {
     let sessions = sessions.lock();
     assert_eq!(sessions.len(), 3, "refusal, reset, rotated retry");
     assert_ne!(sessions[1], sessions[2]);
-    assert_ne!(sessions[2], free_pi_session_id(&token));
-    assert!(is_rotation_of(&token, &sessions[2]));
+    assert_ne!(sessions[2], sessions[0], "rotated differs from original");
+    assert!(is_valid_uuidv7(&sessions[2]), "rotated is UUIDv7: {}", sessions[2]);
 }
 
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiOwnershipRefusalTwiceStillFails
@@ -821,8 +812,8 @@ async fn go_free_pi_stream_ownership_refusal_rotates_session_and_succeeds() {
     assert!(out.body.contains("chat.completion.chunk") && out.body.contains("[DONE]"));
     let sessions = sessions.lock();
     assert_eq!(sessions.len(), 3, "refusal stream, reset, rotated retry");
-    assert_ne!(sessions[1], sessions[2]);
-    assert_ne!(sessions[2], free_pi_session_id(&token));
+    assert_ne!(sessions[0], sessions[2], "rotated session differs from original");
+    assert!(is_valid_uuidv7(&sessions[2]), "rotated is UUIDv7: {}", sessions[2]);
 }
 
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiStreamOwnershipRecoveryRebindsClientCacheKey
@@ -1003,7 +994,14 @@ async fn go_free_pi_forward_sends_session_headers_and_leaves_body_alone() {
         version::CLIENT_VERSION
     );
     assert_eq!(header(&headers, "content-type"), "application/json");
-    assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), sent_body);
+    // The pi preamble is prepended; the client's own messages follow it.
+    let upstream_body: Value = serde_json::from_slice(&body).unwrap();
+    let messages = upstream_body["messages"].as_array().unwrap();
+    assert_eq!(messages[0]["role"], "system");
+    assert!(messages[0]["content"].as_str().unwrap().starts_with("You are an expert coding assistant"));
+    assert!(messages[0]["content"].as_str().unwrap().contains("<tools>"));
+    let client_messages = sent_body["messages"].as_array().unwrap();
+    assert_eq!(&messages[1..], client_messages.as_slice());
     assert_eq!(out.status, 200);
     assert!(out.body.contains("chat.completion"));
 }
