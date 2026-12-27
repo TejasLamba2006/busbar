@@ -436,6 +436,21 @@ pub async fn execute(args: Vec<String>, out: &mut dyn Write) -> anyhow::Result<(
     config.cli = flags.params.clone();
     let launch = old.apply(&mut config)?;
     let paths = daemon::Paths::new(&config.data_dir);
+    let foreground = cli.command.is_none()
+        && cli.app.is_none()
+        && !flags.background
+        && !old.tray
+        && (old.log || !std::io::stdin().is_terminal());
+    // Every other command is about the daemon that runs, wherever it listens: one data directory
+    // must not get a second server. A restart takes the configured port.
+    let configured = foreground
+        || matches!(
+            &cli.command,
+            Some(Commands::Serve | Commands::Restart | Commands::Service { command: ServiceCommand::Restart })
+        );
+    if !configured && let Some(port) = daemon::running_port(&paths) {
+        config.port = port;
+    }
     let url = cmd::daemon_url(&config);
     let mut forward = cmd::forward_args(&flags.params, flags.auto_update_set, flags.guard_set);
     forward.extend_from_slice(&launch);
@@ -607,6 +622,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
         );
     }
     let paths = daemon::Paths::new(&config.data_dir);
+    let port = config.port;
     nr_api::system::register_restart_hook(Arc::new(RestartAfterDrain));
     let console_log = nr_api::system::install_console_log();
     let mut state = AppState::open_with_console_log(config, console_log)?;
@@ -615,7 +631,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     if daemon::is_background_process() {
         // A daemon records its PID so stop/status/restart find it after the
         // launching terminal is gone.
-        if let Err(e) = daemon::register(&paths) {
+        if let Err(e) = daemon::register(&paths).and_then(|()| daemon::record_port(&paths, port)) {
             tracing::warn!(error = %e, "could not record pid");
         }
     }

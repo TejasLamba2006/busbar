@@ -42,6 +42,7 @@ pub struct Paths {
     pub data_dir: PathBuf,
     pub dir: PathBuf,
     pub pid: PathBuf,
+    pub port: PathBuf,
     pub log: PathBuf,
 }
 
@@ -51,6 +52,7 @@ impl Paths {
         Self {
             data_dir: data_dir.to_owned(),
             pid: dir.join("gateway.pid"),
+            port: dir.join("gateway.port"),
             log: dir.join("gateway.log"),
             dir,
         }
@@ -124,6 +126,22 @@ fn write_pid(paths: &Paths, pid: u32) -> std::io::Result<()> {
 
 fn clear_pid(paths: &Paths) {
     let _ = fs::remove_file(&paths.pid);
+    let _ = fs::remove_file(&paths.port);
+}
+
+/// Records where this process listens. The pid file keeps 9router-go's format, so the port has its
+/// own file, with the pid it belongs to.
+pub fn record_port(paths: &Paths, port: u16) -> std::io::Result<()> {
+    fs::write(&paths.port, format!("{} {port}", std::process::id()))
+}
+
+/// Port of the daemon running right now, which `--port` or `PORT` may have moved away from the
+/// configured one. `None` when none runs or it recorded no port.
+pub fn running_port(paths: &Paths) -> Option<u16> {
+    let pid = running_pid(paths)?;
+    let raw = fs::read_to_string(&paths.port).ok()?;
+    let (owner, port) = raw.trim().split_once(' ')?;
+    (owner.parse() == Ok(pid)).then(|| port.parse().ok()).flatten()
 }
 
 /// PID of the daemon running right now. A stale, recycled or unverifiable claim
@@ -301,6 +319,7 @@ pub fn stop(paths: &Paths, port: u16) -> anyhow::Result<StopResult> {
             ..Default::default()
         });
     };
+    let port = running_port(paths).unwrap_or(port);
     if request_graceful_stop(paths, port) && proc::wait_exit(i64::from(pid), STOP_GRACE_MS) {
         clear_pid(paths);
         return Ok(StopResult {
