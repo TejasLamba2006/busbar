@@ -389,7 +389,7 @@ fn sha1_hex(text: &str) -> String {
 
 pub fn project_id_for_dir(dir: &Path) -> String {
     let mut dir: PathBuf = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
-    if let Ok(resolved) = dir.canonicalize() {
+    if let Ok(resolved) = nr_core::platform::canonicalize(&dir) {
         dir = resolved;
     }
     git_project_id(&dir).unwrap_or_else(|| directory_project_id(&dir))

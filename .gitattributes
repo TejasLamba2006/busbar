@@ -1,0 +1,2 @@
+# Prompts and fixtures are embedded byte for byte; Git on Windows must not turn LF into CRLF.
+* -text

@@ -342,8 +342,9 @@ fn go_normalize_git_remote_url() {
 fn go_open_code_project_id_for_dir() {
     // A plain directory hashes the resolved path. `/tmp`, not `$TMPDIR`: the repo's cargo config
     // points TMPDIR inside this git checkout, which would make the directory a git project.
-    let dir = tempfile::tempdir_in("/tmp").unwrap();
-    let resolved = dir.path().canonicalize().unwrap();
+    let dir = if cfg!(windows) { tempfile::tempdir() } else { tempfile::tempdir_in("/tmp") }.unwrap();
+    let resolved = nr_core::platform::canonicalize(dir.path()).unwrap();
+    assert!(!resolved.to_string_lossy().starts_with(r"\\?\"), "{resolved:?}");
     assert_eq!(
         project_id_for_dir(dir.path()),
         sha1_of(&format!("directory:{}", resolved.display()))
@@ -368,7 +369,7 @@ fn go_open_code_project_id_for_dir() {
         &bare.path().join(".git/config"),
         "[core]\n\trepositoryformatversion = 0\n",
     );
-    let resolved = bare.path().canonicalize().unwrap();
+    let resolved = nr_core::platform::canonicalize(bare.path()).unwrap();
     assert_eq!(
         project_id_for_dir(bare.path()),
         sha1_of(&format!("directory:{}", resolved.display()))
