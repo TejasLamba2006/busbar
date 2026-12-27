@@ -427,8 +427,8 @@ async fn native_messages_params_anthropic_refuses_are_dropped() {
     env.post("/v1/messages", &body).await.assert_status(200);
     let sent = up.last().json();
     assert!(sent.get("top_k").is_none(), "{sent}");
-    assert!(sent.get("top_p").is_none(), "top_p next to temperature: {sent}");
-    assert_eq!(sent["temperature"], 0.7);
+    assert!(sent.get("top_p").is_none(), "low top_p under thinking: {sent}");
+    assert!(sent.get("temperature").is_none(), "Claude models reject temperature: {sent}");
     // A forced pin under thinking is either relaxed to auto (keeping the parallel flag) or the
     // thinking block goes; the pair never reaches Anthropic together.
     let pinned = matches!(sent["tool_choice"]["type"].as_str(), Some("any" | "tool"));

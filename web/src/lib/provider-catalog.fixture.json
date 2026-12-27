@@ -141,6 +141,7 @@
   ],
   "reservedPrefixes": [
     "0w0",
+    "1min",
     "aai",
     "af",
     "ag",
@@ -265,6 +266,7 @@
     "dahl-inference",
     "dai",
     "daoxe",
+    "databricks",
     "deepgram",
     "deepinfra",
     "deeprelay",
@@ -306,6 +308,7 @@
     "fl",
     "fmd",
     "fp",
+    "free-ai",
     "free-pi",
     "freeaiapikey",
     "freebuff",
@@ -328,9 +331,14 @@
     "getgoapi",
     "ggo",
     "gh",
+    "gigachat",
     "github",
     "gitlab",
+    "gitlawb",
+    "gitlawb-gmi",
     "gl",
+    "glb",
+    "glb-gmi",
     "glm",
     "glm-cn",
     "glmcn",
@@ -404,6 +412,7 @@
     "longcat",
     "lumosel",
     "lyceum",
+    "maritalk",
     "marscode",
     "mdl",
     "meganova-ai",
@@ -413,6 +422,7 @@
     "meta-model-api",
     "mimo",
     "mimo-free",
+    "mimotp",
     "minimax",
     "minimax-cn",
     "minimax-code",
@@ -443,6 +453,8 @@
     "nb",
     "ne",
     "nebius",
+    "nlpc",
+    "nlpcloud",
     "nodecode",
     "nous",
     "nous-portal",
@@ -470,6 +482,7 @@
     "ollama-local",
     "ollama-search",
     "ollamacloud",
+    "oneminai",
     "openadapter",
     "openai",
     "opencode",
@@ -589,7 +602,9 @@
     "typesafe",
     "typhoon",
     "uc",
+    "uc-direct",
     "uc-web",
+    "ucd",
     "unorouter",
     "upstage",
     "ut",
@@ -629,6 +644,7 @@
     "x5lab",
     "xai",
     "xiaomi-mimo",
+    "xiaomi-mimo-token-plan",
     "xiaomi-tokenplan",
     "xkiro",
     "xmtp",
@@ -1688,7 +1704,7 @@
       ]
     },
     {
-      "count": 111,
+      "count": 115,
       "key": "freeTier",
       "label": "Free Tier Providers",
       "providers": [
@@ -2619,6 +2635,37 @@
           "website": "https://fastrouter.ai"
         },
         {
+          "alias": "free-ai",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "freeTier",
+          "color": "#16A34A",
+          "hidden": false,
+          "icon": "hub",
+          "id": "free-ai",
+          "mediaPriority": 0,
+          "modelPrefix": "free-ai",
+          "modelsFetcher": {
+            "type": "openai",
+            "url": "https://api.free.ai/v1/models"
+          },
+          "name": "Free.ai",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://free.ai",
+            "text": "30,000 tokens/day cover self-hosted models after email verification. Usage beyond the pool can bill at raw cost, and premium external models are paid."
+          },
+          "passthroughModels": true,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "usage": false,
+          "website": "https://free.ai"
+        },
+        {
           "alias": "freeinference",
           "authModes": [
             "apikey"
@@ -2734,6 +2781,60 @@
           ],
           "usage": false,
           "website": "https://github.com/google-gemini/gemini-cli"
+        },
+        {
+          "alias": "gitlawb",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "freeTier",
+          "color": "#10B981",
+          "hidden": false,
+          "icon": "hub",
+          "id": "gitlawb",
+          "mediaPriority": 0,
+          "modelPrefix": "gitlawb",
+          "name": "Gitlawb Opengateway (MiMo)",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://opengateway.gitlawb.com",
+            "text": "Free MiMo (xiaomi/mimo-v2.5) revoked 2026-05, Opengateway is now a pay-as-you-go credit gateway; no recurring free model."
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "usage": false,
+          "website": "https://opengateway.gitlawb.com"
+        },
+        {
+          "alias": "gitlawb-gmi",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "freeTier",
+          "color": "#10B981",
+          "hidden": false,
+          "icon": "hub",
+          "id": "gitlawb-gmi",
+          "mediaPriority": 0,
+          "modelPrefix": "gitlawb-gmi",
+          "name": "Gitlawb Opengateway (GMI Cloud)",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://opengateway.gitlawb.com",
+            "text": "Free Nemotron promo ended 2026-06, the GMI Cloud route is now pay-as-you-go credit only."
+          },
+          "passthroughModels": true,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "usage": false,
+          "website": "https://opengateway.gitlawb.com"
         },
         {
           "alias": "greenpt",
@@ -3486,6 +3587,33 @@
           ],
           "usage": false,
           "website": "https://api.navy"
+        },
+        {
+          "alias": "nlpcloud",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "freeTier",
+          "color": "#2196F3",
+          "hidden": false,
+          "icon": "psychology",
+          "id": "nlpcloud",
+          "mediaPriority": 0,
+          "modelPrefix": "nlpcloud",
+          "name": "NLP Cloud",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://docs.nlpcloud.com",
+            "text": "Trial credits for new accounts"
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "usage": false,
+          "website": "https://docs.nlpcloud.com"
         },
         {
           "alias": "novita",
@@ -4809,7 +4937,7 @@
       "providers": []
     },
     {
-      "count": 163,
+      "count": 169,
       "key": "apikey",
       "label": "API Key Providers",
       "providers": [
@@ -5671,6 +5799,32 @@
           "website": "https://dahl.global"
         },
         {
+          "alias": "databricks",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#F97316",
+          "hidden": false,
+          "icon": "table_chart",
+          "id": "databricks",
+          "mediaPriority": 0,
+          "modelPrefix": "databricks",
+          "name": "Databricks",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://www.databricks.com"
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "usage": false,
+          "website": "https://www.databricks.com"
+        },
+        {
           "alias": "ds",
           "authType": "",
           "category": "apikey",
@@ -6098,6 +6252,32 @@
           "website": "https://api.getgoapi.com"
         },
         {
+          "alias": "gigachat",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#10B981",
+          "hidden": false,
+          "icon": "lock_person",
+          "id": "gigachat",
+          "mediaPriority": 0,
+          "modelPrefix": "gigachat",
+          "name": "GigaChat (Sber)",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://developers.sber.ru"
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "usage": false,
+          "website": "https://developers.sber.ru"
+        },
+        {
           "alias": "gorouter",
           "authModes": [
             "apikey"
@@ -6517,6 +6697,32 @@
           "usage": false
         },
         {
+          "alias": "maritalk",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#1D4ED8",
+          "hidden": false,
+          "icon": "translate",
+          "id": "maritalk",
+          "mediaPriority": 0,
+          "modelPrefix": "maritalk",
+          "name": "Maritalk",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://www.maritaca.ai"
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "usage": false,
+          "website": "https://www.maritaca.ai"
+        },
+        {
           "alias": "meta-llama",
           "authModes": [
             "apikey"
@@ -6751,6 +6957,32 @@
           ],
           "usage": false,
           "website": "https://ollama.com"
+        },
+        {
+          "alias": "oneminai",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#6366F1",
+          "hidden": false,
+          "icon": "hub",
+          "id": "oneminai",
+          "mediaPriority": 0,
+          "modelPrefix": "oneminai",
+          "name": "1min.AI",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://1min.ai"
+          },
+          "passthroughModels": true,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "usage": false,
+          "website": "https://1min.ai"
         },
         {
           "alias": "ocg",
@@ -7724,6 +7956,32 @@
           "usage": false
         },
         {
+          "alias": "uc-direct",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#111827",
+          "hidden": false,
+          "icon": "auto_awesome",
+          "id": "uc-direct",
+          "mediaPriority": 0,
+          "modelPrefix": "uc-direct",
+          "name": "UC Direct (uncensored.com)",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://uncensored.com"
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "usage": false,
+          "website": "https://uncensored.com"
+        },
+        {
           "alias": "upstage",
           "authModes": [
             "apikey"
@@ -8095,6 +8353,32 @@
           ],
           "usage": false,
           "website": "https://x5lab.dev"
+        },
+        {
+          "alias": "xiaomi-mimo-token-plan",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#EA580C",
+          "hidden": false,
+          "icon": "devices",
+          "id": "xiaomi-mimo-token-plan",
+          "mediaPriority": 0,
+          "modelPrefix": "xiaomi-mimo-token-plan",
+          "name": "Xiaomi MiMo Token Plan",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://mimo.mi.com"
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "usage": false,
+          "website": "https://mimo.mi.com"
         },
         {
           "alias": "xmtp",
