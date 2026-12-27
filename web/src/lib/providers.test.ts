@@ -217,7 +217,7 @@ describe('providers & media separation', () => {
       'zai-search', 'zcode', 'qoder-team', 'chatgpt', 'totu-ai', 'nodecode', 'atlara',
       'openai-compatible', 'anthropic-compatible',
       // Busbar ships no artwork for these either, or a blank one: they show their initials.
-      'agentastic', 'perch', 'pixrouter', 'sealion', 'typesafe', 'wellflow',
+      'perch', 'pixrouter', 'sealion', 'typesafe', 'wellflow',
     ])
     const missing = PROVIDER_CATALOG.filter(
       (p) => !shared.has(p.id) && !assets.has(`${p.id}.png`) && !assets.has(`${p.id}.svg`)
