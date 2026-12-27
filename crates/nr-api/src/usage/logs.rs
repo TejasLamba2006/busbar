@@ -78,9 +78,9 @@ async fn errors(Query(query): Query<HashMap<String, String>>) -> Response {
         .into_response()
 }
 
-async fn history(State(state): State<ApiState>) -> Response {
+async fn history(State(state): State<ApiState>, principal: nr_auth::client_routes::Principal) -> Response {
     let query = PeriodQuery { period: Some("all".into()), views: None };
-    super::stats::usage_stats(State(state), Query(query)).await
+    super::stats::usage_stats(State(state), principal, Query(query)).await
 }
 
 async fn text_logs(State(state): State<ApiState>) -> Response {
@@ -454,7 +454,7 @@ async fn timeline(State(state): State<ApiState>, Query(query): Query<HashMap<Str
 }
 
 fn record(state: &ApiState, kind: &'static str, summary: String, target: Option<String>, meta: Option<Value>) {
-    let event = NewActivity { kind, actor: "master", target, summary, meta };
+    let event = NewActivity { kind, actor: "master".into(), target, summary, meta };
     if let Err(error) = state.repo.insert_activity(&event) {
         tracing::warn!(%error, "activity write failed");
     }

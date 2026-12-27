@@ -34,9 +34,7 @@ pub struct TokioProcessRunner {
 #[async_trait::async_trait]
 impl ProcessRunner for TokioProcessRunner {
     fn find(&self, program: &str) -> Option<PathBuf> {
-        std::env::split_paths(&std::env::var_os("PATH")?)
-            .map(|path| path.join(program))
-            .find(|path| path.is_file())
+        nr_core::platform::find_on_path(program)
     }
 
     async fn run(
@@ -45,7 +43,7 @@ impl ProcessRunner for TokioProcessRunner {
         args: &[String],
         limit: Duration,
     ) -> Result<CommandOutput, String> {
-        let mut child = Command::new(program)
+        let mut child = Command::new(nr_core::platform::program(program))
             .args(args)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -94,7 +92,7 @@ impl ProcessRunner for TokioProcessRunner {
     }
 
     async fn spawn(&self, program: &str, args: &[String]) -> Result<u32, String> {
-        let child = Command::new(program)
+        let child = Command::new(nr_core::platform::program(program))
             .args(args)
             .stdout(Stdio::null())
             .stderr(Stdio::null())

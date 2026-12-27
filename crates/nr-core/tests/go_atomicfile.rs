@@ -1,7 +1,10 @@
-use std::{fs, os::unix::fs::PermissionsExt, path::Path};
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+use std::{fs, path::Path};
 
 use nr_core::atomicfile::write_file;
 
+#[cfg(unix)]
 fn mode(p: &Path) -> u32 {
     fs::metadata(p).expect("stat").permissions().mode() & 0o777
 }
@@ -17,6 +20,7 @@ fn no_temp_left(dir: &Path) {
 }
 
 // go: internal/atomicfile/atomicfile_test.go::TestWriteFile_ZeroPermIsOwnerOnly
+#[cfg(unix)]
 #[test]
 fn go_write_file_zero_perm_is_owner_only() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -53,6 +57,7 @@ fn go_write_file_replaces_content_whole() {
 }
 
 // go: internal/atomicfile/atomicfile_test.go::TestWriteFile_CreatesParentOwnerOnly
+#[cfg(unix)]
 #[test]
 fn go_write_file_creates_parent_owner_only() {
     let root = tempfile::tempdir().expect("tempdir");
@@ -69,6 +74,7 @@ fn go_write_file_rejects_empty_path() {
 }
 
 // go: internal/atomicfile/atomicfile_posix_test.go::TestWriteFile_NewFileGetsRequestedMode
+#[cfg(unix)]
 #[test]
 fn go_write_file_new_file_gets_requested_mode() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -79,6 +85,7 @@ fn go_write_file_new_file_gets_requested_mode() {
 }
 
 // go: internal/atomicfile/atomicfile_posix_test.go::TestWriteFile_PreservesExistingMode
+#[cfg(unix)]
 #[test]
 fn go_write_file_preserves_existing_mode() {
     let dir = tempfile::tempdir().expect("tempdir");

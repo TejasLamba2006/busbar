@@ -146,6 +146,7 @@ async fn gemini_image_attempt(
         "{base}/models/{}:generateContent",
         url::form_urlencoded::byte_serialize(model.as_bytes()).collect::<String>()
     );
+    crate::media::meter::note_connection(connection);
     let client = crate::media::forward_conn::connection_client(state, &connection.provider, &data, false, &endpoint)
         .map_err(ImageFailure::retry)?;
     let response = client
@@ -544,6 +545,7 @@ async fn antigravity_image_attempt(
         .unwrap_or("https://daily-cloudcode-pa.googleapis.com")
         .trim_end_matches('/');
     let endpoint = format!("{base}/v1internal:generateContent");
+    crate::media::meter::note_connection(connection);
     let client = crate::media::forward_conn::connection_client(state, &connection.provider, &data, false, &endpoint)
         .map_err(ImageFailure::retry)?;
     let mut project = ["/projectId", "/providerSpecificData/projectId", "/providerSpecificData/project_id"]
@@ -766,6 +768,7 @@ async fn cloudflare_image(
                 | "@cf/black-forest-labs/flux-2-klein-4b"
                 | "@cf/black-forest-labs/flux-2-klein-9b"
         );
+        crate::media::meter::note_connection(&connection);
         let client = match crate::media::forward_conn::connection_client(state, "cloudflare-ai", &data, false, &endpoint) {
             Ok(client) => client,
             Err(message) => return image_error(StatusCode::BAD_GATEWAY, message),

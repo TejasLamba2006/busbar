@@ -2,6 +2,7 @@ use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
+use super::key_ledger::KeyRows;
 use super::{Obj, Repo};
 use crate::{Error, Result, SqlExt};
 
@@ -304,8 +305,10 @@ impl Repo {
                 let start=DateTime::parse_from_rfc3339(&start).map_err(|e| Error::BadRequest(format!("invalid binding start: {e}")))?.with_timezone(&Utc).max(since_time);
                 let end=if end.is_empty(){until_time}else{DateTime::parse_from_rfc3339(&end).map_err(|e| Error::BadRequest(format!("invalid binding end: {e}")))?.with_timezone(&Utc).min(until_time)};
                 if start >= end { continue; }
-                let masked=if key.trim().chars().count()<=8{"***".to_owned()}else{let n=key.trim().chars().count();format!("{}***{}",key.trim().chars().take(8).collect::<String>(),key.trim().chars().skip(n-4).collect::<String>())};
-                let spend=conn.query_row("SELECT COALESCE(SUM(CAST(ROUND(COALESCE(cost,0.0)*1000000) AS INTEGER)),0),COALESCE(SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)),0) FROM usageHistory WHERE timestamp>=? AND timestamp<? AND (clientKey=? OR apiKey=? OR apiKey=?)",params![start.to_rfc3339_opts(SecondsFormat::Secs,true),end.to_rfc3339_opts(SecondsFormat::Secs,true),masked,key,masked],|row|Ok(Spend{micros:row.get(0)?,tokens:row.get(1)?})).db()?;
+                let own = KeyRows::of(conn, &key)?;
+                let mut values = own.params().to_vec();
+                values.extend([start, end].map(|at| rusqlite::types::Value::Text(at.to_rfc3339_opts(SecondsFormat::Secs, true))));
+                let spend=conn.query_row(&format!("SELECT COALESCE(SUM(CAST(ROUND(COALESCE(cost,0.0)*1000000) AS INTEGER)),0),COALESCE(SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)),0) FROM usageHistory WHERE {} AND +timestamp>=?4 AND +timestamp<?5", own.filter),rusqlite::params_from_iter(values),|row|Ok(Spend{micros:row.get(0)?,tokens:row.get(1)?})).db()?;
                 total.micros += spend.micros; total.tokens += spend.tokens;
             }
             Ok(total)

@@ -1,6 +1,6 @@
 use axum::{
-    body::Body,
-    http::{Method, Request},
+    body::{Body, Bytes},
+    http::{HeaderMap, Method, Request},
     response::Response,
 };
 use serde_json::{Value, json};
@@ -67,8 +67,10 @@ async fn run(
             .await
             .map_err(|error| format!("web fetch: {error}"))?;
     }
-    let body =
-        serde_json::to_vec(&payload).map_err(|error| format!("web tool {endpoint}: {error}"))?;
+    let body = Bytes::from(
+        serde_json::to_vec(&payload).map_err(|error| format!("web tool {endpoint}: {error}"))?,
+    );
+    let recorded = body.clone();
     let mut request = Request::builder()
         .method(Method::POST)
         .uri(format!("http://gateway.internal{endpoint}"))
@@ -81,14 +83,11 @@ async fn run(
             .extensions_mut()
             .insert(nr_auth::AuthenticatedApiKey(key.clone()));
     }
+    let kind = if endpoint == "/v1/search" { "webSearch" } else { "webFetch" };
     let response = super::forward::forward_request(
         state,
         request,
-        if endpoint == "/v1/search" {
-            "webSearch"
-        } else {
-            "webFetch"
-        },
+        kind,
         |_, config| {
             let url = if endpoint == "/v1/search" {
                 config.search_url?
@@ -109,6 +108,15 @@ async fn run(
                 },
             ))
         },
+    );
+    let response = super::meter::record(
+        state,
+        key,
+        &HeaderMap::new(),
+        endpoint.to_owned(),
+        kind,
+        &recorded,
+        response,
     )
     .await;
     collect_tool_response(endpoint, response).await

@@ -190,7 +190,11 @@ async fn reset_password_clears_the_stored_hash() {
     let (_file, state) = state();
     store_password(&state, "forgotten").await;
     assert!(!stored_hash(&state).is_empty());
-    let resp = reset_from(&state, "127.10.0.1:41234", r#"{"confirm":true}"#, &[("host", "localhost:20128")]).await;
+    let bare = reset_from(&state, "127.10.0.1:41234", r#"{"confirm":true}"#, &[("host", "localhost:20128")]).await;
+    assert_eq!(bare.status, 403, "{}", bare.text());
+    assert!(!stored_hash(&state).is_empty());
+    // Unlike Go, a loopback peer alone proves nothing (tunnels and proxies are loopback): CLI token.
+    let resp = reset_from(&state, "127.10.0.1:41234", r#"{"confirm":true}"#, &[("host", "localhost:20128"), ("x-9r-cli-token", "cli-secret")]).await;
     assert_eq!(resp.status, 200, "{}", resp.text());
     assert_eq!(stored_hash(&state), "");
     assert!(nr_auth::verify_password(&state.auth, "123456").await.unwrap());
@@ -206,6 +210,10 @@ async fn reset_password_refuses_non_local_callers() {
     assert!(resp.text().contains("localhost"), "{}", resp.text());
     let spoofed = reset_from(&state, "203.0.113.8:5555", r#"{"confirm":true}"#, &[("host", "localhost")]).await;
     assert_eq!(spoofed.status, 403, "a spoofed Host must not bypass the peer gate");
+    // A valid session does not stand in for being on this machine.
+    let cookie = format!("auth_token={}", login_token(&state));
+    let session = reset_from(&state, "203.0.113.9:5555", r#"{"confirm":true}"#, &[("host", "localhost"), ("cookie", &cookie)]).await;
+    assert_eq!(session.status, 403, "remote session");
 }
 
 // go: internal/handlers/dashboard/reset_password_test.go::TestHandleResetPasswordRefusesCrossSiteCallers
@@ -213,13 +221,18 @@ async fn reset_password_refuses_non_local_callers() {
 async fn reset_password_refuses_cross_site_callers() {
     let (_file, state) = state();
     let body = r#"{"confirm":true}"#;
-    let cross = reset_from(&state, "127.10.0.2:41234", body, &[("sec-fetch-site", "cross-site")]).await;
+    // Signed in, so that only where the request comes from can refuse it (a bare peer no longer resets).
+    let cookie = format!("auth_token={}", login_token(&state));
+    let cookie = ("cookie", cookie.as_str());
+    let cross = reset_from(&state, "127.10.0.2:41234", body, &[cookie, ("sec-fetch-site", "cross-site")]).await;
     assert_eq!(cross.status, 403, "cross-site Sec-Fetch-Site");
-    let origin = reset_from(&state, "127.10.0.3:41234", body, &[("origin", "https://evil.com")]).await;
+    let origin = reset_from(&state, "127.10.0.3:41234", body, &[cookie, ("origin", "https://evil.com")]).await;
     assert_eq!(origin.status, 403, "foreign Origin");
-    let referer = reset_from(&state, "127.10.0.4:41234", body, &[("referer", "https://evil.com/attack.html")]).await;
+    let referer = reset_from(&state, "127.10.0.4:41234", body, &[cookie, ("referer", "https://evil.com/attack.html")]).await;
     assert_eq!(referer.status, 403, "foreign Referer");
-    let same = reset_from(&state, "127.10.0.5:41234", body, &[("origin", "http://localhost:20130")]).await;
+    let bare = reset_from(&state, "127.10.0.7:41234", body, &[("origin", "http://localhost:20130")]).await;
+    assert_eq!(bare.status, 403, "no session");
+    let same = reset_from(&state, "127.10.0.5:41234", body, &[cookie, ("origin", "http://localhost:20130")]).await;
     assert_eq!(same.status, 200, "same-origin localhost Origin");
 }
 
@@ -227,7 +240,9 @@ async fn reset_password_refuses_cross_site_callers() {
 #[tokio::test]
 async fn reset_password_does_not_echo_the_default() {
     let (_file, state) = state();
-    let resp = reset_from(&state, "127.10.0.6:41234", r#"{"confirm":true}"#, &[("host", "127.0.0.1:20128")]).await;
+    let resp = reset_from(&state, "127.10.0.6:41234", r#"{"confirm":true}"#, &[("host", "127.0.0.1:20128"), ("x-9r-cli-token", "cli-secret")]).await;
+    // The new rule needs proof; without it this would only check a refusal.
+    assert_eq!(resp.status, 200, "{}", resp.text());
     assert!(!resp.text().contains("123456"), "{}", resp.text());
 }
 
@@ -238,9 +253,12 @@ async fn reset_password_requires_confirmation() {
     store_password(&state, "forgotten").await;
     for (idx, body) in ["", "{}", r#"{"confirm":false}"#].into_iter().enumerate() {
         let peer = format!("127.10.1.{}:41234", idx + 1);
-        let resp = reset_from(&state, &peer, body, &[]).await;
+        // Proof first under the new rule, so the confirmation check is what answers.
+        let resp = reset_from(&state, &peer, body, &[("x-9r-cli-token", "cli-secret")]).await;
         assert_eq!(resp.status, 400, "body {body:?}");
     }
+    let bare = reset_from(&state, "127.10.1.9:41234", r#"{"confirm":true}"#, &[]).await;
+    assert_eq!(bare.status, 403, "confirmation alone proves nothing");
     assert!(!stored_hash(&state).is_empty(), "a refused reset still cleared the password");
 }
 
@@ -249,13 +267,16 @@ async fn reset_password_requires_confirmation() {
 async fn reset_password_rate_limits() {
     let (_file, state) = state();
     let mut codes = Vec::new();
+    // Go's bare loopback reset is refused now; the CLI token is the proof.
+    let cli = [("x-9r-cli-token", "cli-secret")];
+    assert_eq!(reset_from(&state, "127.10.2.3:41234", r#"{"confirm":true}"#, &[]).await.status, 403);
     for _ in 0..4 {
-        let resp = reset_from(&state, "127.10.2.1:41234", r#"{"confirm":true}"#, &[]).await;
+        let resp = reset_from(&state, "127.10.2.1:41234", r#"{"confirm":true}"#, &cli).await;
         codes.push(resp.status.as_u16());
     }
     assert_eq!(&codes[..3], &[200, 200, 200]);
     assert_eq!(codes[3], 429);
-    let other = reset_from(&state, "127.10.2.2:41234", r#"{"confirm":true}"#, &[]).await;
+    let other = reset_from(&state, "127.10.2.2:41234", r#"{"confirm":true}"#, &cli).await;
     assert_eq!(other.status, 200, "budgets are per address");
 }
 
@@ -369,7 +390,12 @@ async fn password_reset_revokes_older_sessions_in_process() {
     store_password(&state, "before-reset").await;
     let old = login_token(&state);
     assert!(session_valid(&state, &old).await);
-    let rec = reset_from(&state, "127.10.3.1:41234", r#"{"confirm":true}"#, &[("host", "localhost:20128")]).await;
+    let bare = reset_from(&state, "127.10.3.1:41234", r#"{"confirm":true}"#, &[("host", "localhost:20128")]).await;
+    assert_eq!(bare.status, 403, "{}", bare.text());
+    assert!(session_valid(&state, &old).await);
+    // A bare loopback peer no longer resets; the signed-in local owner does.
+    let cookie = format!("auth_token={old}");
+    let rec = reset_from(&state, "127.10.3.1:41234", r#"{"confirm":true}"#, &[("host", "localhost:20128"), ("cookie", &cookie)]).await;
     assert_eq!(rec.status, 200, "{}", rec.text());
     assert!(!session_valid(&state, &old).await, "the pre-reset token still verifies after the reset");
 }

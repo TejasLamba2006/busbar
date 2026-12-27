@@ -200,6 +200,7 @@ pub use lease::{Lease, LeaseGuard, LeaseStore, lease_key, lease_store, set_lease
 pub use peek::peek_first_stream_event;
 pub use pool::{HttpPool, shared_http_pool};
 pub use providers::codex::CodexExecutor;
+pub use providers::free_pi::free_pi_session_id;
 pub use providers::free_pi::is_conversation_ownership_refusal as is_free_pi_ownership_refusal;
 pub use providers::custom_json::CustomJsonExecutor;
 pub use providers::deepseek_web::client::flush_session_deletes as flush_deepseek_web_session_deletes;

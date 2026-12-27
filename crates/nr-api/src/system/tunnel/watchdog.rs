@@ -31,6 +31,7 @@ const NETWORK_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Interfaces that flap constantly without the network having changed: tailscale's utun,
 /// AirDrop's awdl, Docker's bridges.
+#[cfg(unix)]
 pub const VIRTUAL_IFACE_PREFIXES: [&str; 15] = [
     "utun", "awdl", "llw", "anpi", "bridge", "br-", "gif", "stf", "ipsec", "ap", "tun", "tap",
     "vmnet", "veth", "docker",
@@ -375,6 +376,7 @@ impl Watchdog {
     }
 }
 
+#[cfg(unix)]
 pub fn is_virtual_iface(name: &str) -> bool {
     let lower = name.to_lowercase();
     VIRTUAL_IFACE_PREFIXES

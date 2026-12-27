@@ -69,31 +69,11 @@ pub fn kill_process(pid: u32) {
 }
 
 #[cfg(windows)]
-fn windows_command(program: &str) -> std::process::Command {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let mut command = std::process::Command::new(program);
-    command.creation_flags(CREATE_NO_WINDOW);
-    command
-}
-
-/// `tasklist` filtered to the PID answers with a CSV row only while the process exists.
-#[cfg(windows)]
-pub fn process_alive(pid: u32) -> bool {
-    if pid == 0 {
-        return false;
-    }
-    windows_command("tasklist")
-        .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
-        .output()
-        .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\"")))
-}
+pub use nr_core::platform::process_alive;
 
 #[cfg(windows)]
 pub fn kill_process(pid: u32) {
     if pid > 0 {
-        let _ = windows_command("taskkill")
-            .args(["/PID", &pid.to_string(), "/F"])
-            .output();
+        let _ = nr_core::platform::kill_process(pid);
     }
 }

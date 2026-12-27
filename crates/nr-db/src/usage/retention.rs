@@ -1,6 +1,6 @@
 use super::*;
 use crate::SqlExt;
-use crate::repo::Repo;
+use crate::repo::{KeyRows, Repo, has_owner_column};
 use chrono::{SecondsFormat, Utc};
 use nr_core::{Error, Result};
 use rusqlite::{OptionalExtension, params};
@@ -113,21 +113,24 @@ impl Repo {
         let cutoff = ledger_cutoff(retention);
         self.rollup_usage_history_before(&cutoff)?;
         self.db().with(|c| {
-            let mut watched=Vec::<(String,String,String,i64)>::new();
-            {let mut s=c.prepare("SELECT id,COALESCE(key,''),COALESCE(quotaResetId,0) FROM apiKeys").db()?; let rows=s.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,i64>(2)?))).db()?; for row in rows {let(id,key,mark)=row.db()?;if !id.is_empty()&&!key.is_empty(){watched.push((id,key.clone(),mask_api_key(&key),mark));}}}
+            let mut keys=Vec::<(String,String,i64)>::new();
+            {let mut s=c.prepare("SELECT id,COALESCE(key,''),COALESCE(quotaResetId,0) FROM apiKeys").db()?; let rows=s.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,i64>(2)?))).db()?; for row in rows {let(id,key,mark)=row.db()?;if !id.is_empty()&&!key.is_empty(){keys.push((id,key,mark));}}}
+            let mut watched=Vec::with_capacity(keys.len());
+            for (id,key,mark) in keys { let rows=KeyRows::for_id(c,Some(id.clone()),&key)?; watched.push((id,rows,mark)); }
+            let owner=if has_owner_column(c)? {"COALESCE(apiKeyId,'')"} else {"''"};
             let mut nodes=HashMap::<String,i64>::new(); if table_exists(c,"providerNodes")? {let mut s=c.prepare("SELECT id,COALESCE(quotaResetId,0) FROM providerNodes").db()?;for row in s.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?))).db()?{let(id,mark)=row.db()?;nodes.insert(id,mark);}}
             c.execute("DELETE FROM usageLedgerCarryover WHERE keyId NOT IN (SELECT id FROM apiKeys)",[]).db()?;
             let mut out=LedgerPruneResult{cutoff:cutoff.clone(),..Default::default()}; let mut cursor=0_i64;
             loop {
-                let mut s=c.prepare("SELECT id,COALESCE(clientKey,''),COALESCE(apiKey,''),COALESCE(provider,''),CAST(COALESCE(promptTokens,0) AS INTEGER)+CAST(COALESCE(completionTokens,0) AS INTEGER) FROM usageHistory WHERE id>? AND timestamp<? ORDER BY id LIMIT ?").db()?;
-                let chunk=s.query_map(params![cursor,cutoff,RETENTION_CHUNK_SIZE as i64],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,i64>(4)?))).db()?.collect::<rusqlite::Result<Vec<_>>>().db()?;
+                let mut s=c.prepare(&format!("SELECT id,COALESCE(clientKey,''),COALESCE(apiKey,''),COALESCE(provider,''),CAST(COALESCE(promptTokens,0) AS INTEGER)+CAST(COALESCE(completionTokens,0) AS INTEGER),{owner} FROM usageHistory WHERE id>? AND timestamp<? ORDER BY id LIMIT ?")).db()?;
+                let chunk=s.query_map(params![cursor,cutoff,RETENTION_CHUNK_SIZE as i64],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,i64>(4)?,r.get::<_,String>(5)?))).db()?.collect::<rusqlite::Result<Vec<_>>>().db()?;
                 if chunk.is_empty(){break;} cursor=chunk.last().map(|r|r.0).unwrap_or(cursor);
                 let tx=c.unchecked_transaction().db()?;
                 let mut carries=HashMap::<String,i64>::new(); let mut pcarries=HashMap::<String,i64>::new();
-                for (id,_,_,mark) in &mut watched { *mark=tx.query_row("SELECT COALESCE(quotaResetId,0) FROM apiKeys WHERE id=?", [&**id], |r|r.get(0)).optional().db()?.unwrap_or(*mark); }
+                for (id,_,mark) in &mut watched { *mark=tx.query_row("SELECT COALESCE(quotaResetId,0) FROM apiKeys WHERE id=?", [&**id], |r|r.get(0)).optional().db()?.unwrap_or(*mark); }
                 for (id,mark) in &mut nodes { *mark=tx.query_row("SELECT COALESCE(quotaResetId,0) FROM providerNodes WHERE id=?", [&**id], |r|r.get(0)).optional().db()?.unwrap_or(*mark); }
                 let mut ids=Vec::with_capacity(chunk.len());
-                for (id,client,api,provider,tokens) in &chunk { ids.push(*id); for (key_id,raw,mask,mark) in &watched { if id>mark && (client==mask || api==raw || api==mask) { *carries.entry(key_id.clone()).or_default()+=tokens; } } if let Some(mark)=nodes.get(provider) && id>mark {*pcarries.entry(provider.clone()).or_default()+=tokens;} }
+                for (id,client,api,provider,tokens,owner) in &chunk { ids.push(*id); for (key_id,rows,mark) in &watched { if id>mark && rows.owns(owner,client,api) { *carries.entry(key_id.clone()).or_default()+=tokens; } } if let Some(mark)=nodes.get(provider) && id>mark {*pcarries.entry(provider.clone()).or_default()+=tokens;} }
                 let now=now_rfc3339();
                 for (id,tokens) in &carries {tx.execute("INSERT INTO usageLedgerCarryover(keyId,tokens,updatedAt) VALUES(?,?,?) ON CONFLICT(keyId) DO UPDATE SET tokens=usageLedgerCarryover.tokens+excluded.tokens,updatedAt=excluded.updatedAt",params![id,tokens,now]).db()?;out.carried_tokens+=tokens;}
                 for (id,tokens) in &pcarries {tx.execute("INSERT INTO providerLedgerCarryover(providerId,tokens,updatedAt) VALUES(?,?,?) ON CONFLICT(providerId) DO UPDATE SET tokens=providerLedgerCarryover.tokens+excluded.tokens,updatedAt=excluded.updatedAt",params![id,tokens,now]).db()?;out.carried_tokens+=tokens;}

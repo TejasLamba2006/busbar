@@ -64,6 +64,7 @@ pub(crate) fn create_snapshot(
     let mut file = options
         .open(&staged)
         .map_err(|_| "snapshot staging file creation failed".to_owned())?;
+    nr_core::platform::restrict_to_user(&staged);
     let result = (|| {
         file.write_all(body)
             .map_err(|_| "snapshot write failed".to_owned())?;

@@ -118,6 +118,10 @@ impl Repo {
     }
     /// Create active client key row and initial ceilings atomically.
     pub fn create_api_key(&self, p: CreateApiKeyParams) -> Result<()> {
+        self.insert_api_key(p, None)
+    }
+
+    pub(super) fn insert_api_key(&self, p: CreateApiKeyParams, rules: Option<&super::KeyRules>) -> Result<()> {
         let now = now_utc();
         self.db().with(|conn| {
             let tx = conn.unchecked_transaction().db()?;
@@ -125,6 +129,7 @@ impl Repo {
             if p.token_quota > 0 { tx.execute("UPDATE apiKeys SET tokenQuota=?,queueTimeoutMs=0 WHERE id=?", params![p.token_quota,p.id]).db()?; }
             if p.context_limit > 0 { tx.execute("UPDATE apiKeys SET contextLimit=? WHERE id=?", params![p.context_limit,p.id]).db()?; }
             if let Some(display) = p.key_display.filter(|value| !value.is_empty()) { tx.execute("UPDATE apiKeys SET keyDisplay=? WHERE id=?", params![display,p.id]).db()?; }
+            if let Some(rules) = rules { super::apikey_busbar::write_rules(&tx, &p.id, rules)?; }
             tx.commit().db()
         })
     }

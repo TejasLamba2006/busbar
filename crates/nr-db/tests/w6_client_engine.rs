@@ -5,6 +5,7 @@ use nr_db::{
     CONN_PRAGMAS, Db, SQLITE_CACHE_SIZE_KB, SQLITE_MAX_OPEN_CONNS, SqlExt, engine_of_handle,
 };
 use rusqlite::Connection;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
@@ -135,20 +136,24 @@ fn sqlite_cache_size_ceiling() {
     assert_eq!(SQLITE_CACHE_SIZE_KB, -4000);
 }
 
+#[cfg(unix)]
 fn mode(path: &Path) -> u32 {
     std::fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
 
+#[cfg(unix)]
 fn assert_mode(label: &str, path: &Path, want: u32) {
     assert_eq!(mode(path), want, "{label} mode = {:#o}", mode(path));
 }
 
+#[cfg(unix)]
 fn sidecar(path: &Path, suffix: &str) -> std::path::PathBuf {
     let mut s = path.as_os_str().to_owned();
     s.push(suffix);
     s.into()
 }
 
+#[cfg(unix)]
 fn first_write(db: &Db) {
     db.with(|c| {
         c.execute("CREATE TABLE IF NOT EXISTS probe_t (id INTEGER)", [])
@@ -157,6 +162,7 @@ fn first_write(db: &Db) {
     .unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 // go: internal/db/client_permissions_test.go::TestOpenDatabaseRestrictsFileAndDirPermissions
 fn open_database_restricts_file_and_dir_permissions() {
@@ -167,6 +173,7 @@ fn open_database_restricts_file_and_dir_permissions() {
     assert_mode("db dir", dir.path(), 0o700);
 }
 
+#[cfg(unix)]
 #[test]
 // go: internal/db/client_permissions_test.go::TestRestrictSQLiteModesCoversSidecars
 fn restrict_sqlite_modes_covers_sidecars() {
@@ -187,6 +194,7 @@ fn restrict_sqlite_modes_covers_sidecars() {
     assert_mode("db shm", &sidecar(&path, "-shm"), 0o600);
 }
 
+#[cfg(unix)]
 #[test]
 // go: internal/db/client_permissions_test.go::TestRestrictSQLiteModesTightensLooseSidecars
 fn restrict_sqlite_modes_tightens_loose_sidecars() {
@@ -204,6 +212,7 @@ fn restrict_sqlite_modes_tightens_loose_sidecars() {
     assert_mode("db shm after tighten", &sidecar(&path, "-shm"), 0o600);
 }
 
+#[cfg(unix)]
 #[test]
 // go: internal/db/client_permissions_test.go::TestOpenDatabaseTightensLoosePermissions
 fn open_database_tightens_loose_permissions() {
@@ -217,6 +226,7 @@ fn open_database_tightens_loose_permissions() {
     assert_mode("db dir after reopen", dir.path(), 0o700);
 }
 
+#[cfg(unix)]
 #[test]
 // go: internal/db/client_permissions_test.go::TestOpenDatabaseMkdirAllCreatesPrivateDir
 fn open_database_mkdir_all_creates_private_dir() {
@@ -228,6 +238,7 @@ fn open_database_mkdir_all_creates_private_dir() {
     assert_mode("fresh db file", &path, 0o600);
 }
 
+#[cfg(unix)]
 #[test]
 // go: internal/db/client_engine_test.go::TestDetectEngine
 fn detect_engine_by_dsn_shape() {

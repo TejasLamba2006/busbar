@@ -20,15 +20,15 @@ mod watchdog;
 mod cloudflared_extract_tests;
 #[cfg(test)]
 mod pagination_tests;
-#[cfg(test)]
+#[cfg(all(test, unix))] // the fake cloudflared is a shell script
 mod quick_fallback_tests;
-#[cfg(test)]
+#[cfg(all(test, unix))] // the fake cloudflared is a shell script
 mod route_tests;
 #[cfg(test)]
 mod state_atomic_tests;
 #[cfg(test)]
 mod test_support;
-#[cfg(test)]
+#[cfg(all(test, unix))] // the fake cloudflared is a shell script
 mod tunnel_tests;
 
 use std::{

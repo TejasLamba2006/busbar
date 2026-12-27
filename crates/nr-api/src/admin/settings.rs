@@ -1,4 +1,6 @@
 use crate::ApiState;
+use nr_auth::client_routes::{ClientSession, Principal};
+use nr_chat::token_saver::{CLIENT_SAVER_KEYS, key_saver_settings};
 use axum::{
     Json, Router,
     body::to_bytes,
@@ -29,7 +31,7 @@ const WEBHOOK_FLAGS: [&str; 4] = ["usage", "quota", "error", "maskCredentials"];
 
 pub(super) fn routes() -> Router<ApiState> {
     Router::new()
-        .route("/api/settings", get(read).put(write).patch(write))
+        .route("/api/settings", get(read).put(write).patch(patch))
         .route("/settings", put(write).patch(write))
         .route(
             "/api/settings/webhook-events",
@@ -104,7 +106,66 @@ pub(super) fn sanitize_settings(raw: &Map<String, Value>) -> Map<String, Value> 
     out
 }
 
-async fn read(State(s): State<ApiState>) -> Response {
+/// A client's token saver settings: the global values with its key's own over them.
+fn client_settings(s: &ApiState, session: &ClientSession) -> Response {
+    let settings = s.repo.get_settings_raw();
+    let key = s.repo.get_api_key_by_id(&session.key_id);
+    match (settings, key) {
+        (Ok(global), Ok(Some(key))) => {
+            let mut out: Map<String, Value> = global
+                .into_iter()
+                .filter(|(name, _)| CLIENT_SAVER_KEYS.contains(&name.as_str()))
+                .collect();
+            out.extend(key_saver_settings(&key));
+            out.insert("isClientSession".into(), Value::Bool(true));
+            ([(header::CACHE_CONTROL, "no-store")], Json(out)).into_response()
+        }
+        (Err(e), _) | (_, Err(e)) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        (Ok(_), Ok(None)) => error(StatusCode::NOT_FOUND, "API key not found"),
+    }
+}
+
+/// Whether `value` fits the token saver setting `name`.
+fn client_value_fits(name: &str, value: &Value) -> bool {
+    match name {
+        "headroomTimeoutMs" | "pxpipeTimeoutMs" => {
+            value.as_u64().is_some_and(|ms| (100..=120_000).contains(&ms))
+        }
+        "pxpipeMinChars" => value.as_u64().is_some_and(|chars| chars <= 10_000_000),
+        "cavemanLevel" | "ponytailLevel" => value.as_str().is_some_and(|level| level.len() <= 32),
+        "customPrompt" => value.as_str().is_some_and(|text| text.len() <= 8000),
+        _ => value.is_boolean(),
+    }
+}
+
+async fn patch(State(s): State<ApiState>, principal: Principal, request: axum::extract::Request) -> Response {
+    let Principal::Client(session) = principal else {
+        return write(State(s), request).await;
+    };
+    let body = match to_bytes(request.into_body(), 64 * 1024).await {
+        Ok(body) => body,
+        Err(_) => return error(StatusCode::BAD_REQUEST, "failed to read body"),
+    };
+    let Ok(mut updates) = serde_json::from_slice::<Map<String, Value>>(&body) else {
+        return error(StatusCode::BAD_REQUEST, "invalid JSON");
+    };
+    // Anything else in the body, `_limits` included, is ignored.
+    updates.retain(|name, _| CLIENT_SAVER_KEYS.contains(&name.as_str()));
+    if let Some((name, _)) = updates.iter().find(|(name, value)| !client_value_fits(name, value)) {
+        return error(StatusCode::BAD_REQUEST, format!("Invalid {name}"));
+    }
+    if let Err(e) = s.repo.merge_api_key_token_saver(&session.key_id, &updates) {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+    }
+    // The engine caches the key row; the change applies from the next request.
+    nr_auth::invalidate_api_key(&session.key_id);
+    client_settings(&s, &session)
+}
+
+async fn read(State(s): State<ApiState>, principal: Principal) -> Response {
+    if let Principal::Client(session) = &principal {
+        return client_settings(&s, session);
+    }
     match s.repo.get_settings_raw() {
         Ok(raw) => (StatusCode::OK, Json(sanitize_settings(&raw))).into_response(),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
@@ -346,7 +407,7 @@ async fn write(State(s): State<ApiState>, request: axum::extract::Request) -> Re
     {
         cookie = session_cookie_for(&s, &parts.headers, Some(&claims), None).await;
     }
-    let mut response = read(State(s)).await;
+    let mut response = read(State(s), Principal::Master).await;
     if let Some(cookie) = cookie {
         response.headers_mut().append(header::SET_COOKIE, cookie);
     }

@@ -63,9 +63,33 @@ pub fn enforces_key_rules(path: &str) -> bool {
             .any(|prefix| path.len() > prefix.len() && path.starts_with(prefix))
 }
 
+/// Engine routes that show or change what belongs to the whole gateway, whoever calls: 9router-go
+/// opens them to any API key. Busbar gives keys to other people, so there no key may call them.
+pub fn is_operator_route(path: &str) -> bool {
+    let mut path = path;
+    while let Some(rest) = path.strip_prefix("/v1").filter(|rest| rest.starts_with('/')) {
+        path = rest;
+    }
+    path == "/api/models/catalog-sync"
+        || ["/usage", "/files", "/batches", "/headroom", "/mcp", "/cli-tools", "/api/modality-bridge"]
+            .iter()
+            .any(|prefix| path.strip_prefix(prefix).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::enforces_key_rules as listed;
+    use super::{enforces_key_rules as listed, is_operator_route};
+
+    #[test]
+    fn operator_routes_are_the_gateway_wide_ones() {
+        for path in ["/usage/stats", "/v1/usage/stream", "/v1/files/x/content", "/files", "/batches/b/cancel", "/mcp", "/headroom/stop", "/api/models/catalog-sync"] {
+            assert!(is_operator_route(path), "{path}");
+            assert!(!listed(path), "{path}");
+        }
+        for path in ["/v1/chat/completions", "/v1/models", "/api/tags", "/me/status", "/filesystem", "/v1/messages"] {
+            assert!(!is_operator_route(path), "{path}");
+        }
+    }
 
     #[test]
     fn only_listed_routes_are_open_and_the_v1_prefix_changes_nothing() {

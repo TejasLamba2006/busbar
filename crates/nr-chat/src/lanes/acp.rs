@@ -57,7 +57,7 @@ fn stored_data(
         return Ok(None);
     }
     let data = serde_json::from_str(&row.data)
-        .map_err(|error| format!("agy-acp: decode connection data: {error}"))?;
+        .map_err(|_| format!("agy-acp: decode connection data of {id}"))?;
     Ok(Some((row.provider, data)))
 }
 
@@ -164,7 +164,7 @@ async fn refresh_connection_oauth(
             })?;
         if let Some(row) = row {
             data = serde_json::from_str(&row.data)
-                .map_err(|error| format!("agy-acp: decode connection data: {error}"))?;
+                .map_err(|_| format!("agy-acp: decode connection data of {id}"))?;
             access = field(&data, "accessToken");
         }
     }

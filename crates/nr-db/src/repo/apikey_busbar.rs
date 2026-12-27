@@ -1,6 +1,9 @@
 //! Busbar's per-key access rules, read from the columns Busbar adds to `apiKeys`.
 
-use super::ApiKey;
+use super::{ApiKey, CreateApiKeyParams, Repo};
+use crate::{Result, SqlExt};
+use rusqlite::{OptionalExtension, params};
+use serde::Serialize;
 use serde_json::{Map, Value};
 
 /// Busbar's endpoint scopes: id and the paths it covers (`src/shared/constants/keyAccess.js`).
@@ -29,51 +32,265 @@ fn text<'a>(extra: &'a Map<String, Value>, column: &str) -> &'a str {
         .trim()
 }
 
-/// `maxBudgetUsd` (zero or more), `maxRequestsPerMinute` (above zero) and the budget period.
-fn limits(extra: &Map<String, Value>) -> (Option<f64>, Option<f64>, &'static str) {
+/// Busbar's per-key limits (`tokenSaverSettings._limits`), as `normalizeKeyLimits` reads them.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyLimits {
+    pub max_budget_usd: Option<f64>,
+    /// `daily`, `monthly` or `total`.
+    pub budget_reset_period: &'static str,
+    pub max_requests_per_minute: Option<i64>,
+}
+
+impl KeyLimits {
+    /// Zero or more dollars, a whole request rate above zero; anything else is no limit.
+    pub fn normalize(raw: &Value) -> Self {
+        let number = |name: &str| {
+            let value = &raw[name];
+            value
+                .as_f64()
+                .or_else(|| value.as_str()?.trim().parse().ok())
+                .filter(|number: &f64| number.is_finite())
+        };
+        Self {
+            max_budget_usd: number("maxBudgetUsd").filter(|usd| *usd >= 0.0),
+            budget_reset_period: match raw["budgetResetPeriod"].as_str() {
+                Some("monthly") => "monthly",
+                Some("total") => "total",
+                _ => "daily",
+            },
+            max_requests_per_minute: number("maxRequestsPerMinute")
+                .filter(|rpm| *rpm > 0.0)
+                .map(|rpm| rpm.floor() as i64)
+                .filter(|rpm| *rpm > 0),
+        }
+    }
+
+    /// Zero micros means "no limit" natively, so the smallest budget is one micro.
+    fn micros(&self) -> Option<i64> {
+        self.max_budget_usd
+            .map(|usd| ((usd * 1e6).round() as i64).max(1))
+    }
+}
+
+fn limits(extra: &Map<String, Value>) -> KeyLimits {
     let settings: Value =
         serde_json::from_str(text(extra, "tokenSaverSettings")).unwrap_or_default();
-    let limits = &settings["_limits"];
-    let number = |name: &str| {
-        let value = &limits[name];
-        value
-            .as_f64()
-            .or_else(|| value.as_str()?.trim().parse().ok())
-            .filter(|number: &f64| number.is_finite())
-    };
-    let period = match limits["budgetResetPeriod"].as_str() {
-        Some("monthly") => "monthly",
-        Some("total") => "total",
-        _ => "daily",
-    };
-    (
-        number("maxBudgetUsd").filter(|usd| *usd >= 0.0),
-        number("maxRequestsPerMinute")
-            .map(f64::floor)
-            .filter(|rpm| *rpm > 0.0),
-        period,
+    KeyLimits::normalize(&settings["_limits"])
+}
+
+/// Trimmed strings without repeats in another case, the first spelling winning.
+pub fn normalize_allow_list<'a>(entries: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    entries
+        .into_iter()
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty() && seen.insert(entry.to_lowercase()))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether `entry` may be written to `allowedEndpoints`: a scope id or a `/v1`, `/v1beta` path.
+pub fn is_endpoint_entry(entry: &str) -> bool {
+    ENDPOINT_SCOPES.iter().any(|(id, _)| *id == entry)
+        || ["/v1", "/v1beta"].iter().any(|root| under(entry, root))
+}
+
+/// The Busbar rule columns to write; a `None` field is left as it is.
+#[derive(Clone, Debug, Default)]
+pub struct KeyRules {
+    /// `Some(None)` unrestricted, `Some(Some(list))` restricted to the list.
+    pub access: Option<Option<Vec<String>>>,
+    pub allowed_endpoints: Option<Vec<String>>,
+    /// `Some(None)` removes the client account.
+    pub client_email: Option<Option<String>>,
+    pub limits: Option<KeyLimits>,
+}
+
+/// The stored limit columns, without what Busbar's limits fill in.
+#[derive(Clone, Debug, Default)]
+pub struct NativeLimits {
+    pub rate_limit_rpm: i64,
+    pub limit_micros: i64,
+    pub budget_period: String,
+    pub hard_cutoff: bool,
+}
+
+/// Replaces `_limits` and keeps every other token saver setting.
+fn write_limits_json(conn: &rusqlite::Connection, id: &str, limits: &KeyLimits) -> Result<()> {
+    let stored: Option<String> = conn
+        .query_row(
+            "SELECT tokenSaverSettings FROM apiKeys WHERE id=?",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()
+        .db()?
+        .flatten();
+    let mut settings: Map<String, Value> = stored
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    settings.insert("_limits".into(), serde_json::to_value(limits)?);
+    conn.execute(
+        "UPDATE apiKeys SET tokenSaverSettings=? WHERE id=?",
+        params![Value::Object(settings).to_string(), id],
     )
+    .db()?;
+    Ok(())
+}
+
+pub(super) fn write_rules(conn: &rusqlite::Connection, id: &str, rules: &KeyRules) -> Result<()> {
+    if let Some(access) = &rules.access {
+        let allow = serde_json::to_string(access.as_deref().unwrap_or_default())?;
+        conn.execute(
+            "UPDATE apiKeys SET accessRestricted=?, accessAllow=? WHERE id=?",
+            params![i64::from(access.is_some()), allow, id],
+        )
+        .db()?;
+    }
+    if let Some(endpoints) = &rules.allowed_endpoints {
+        conn.execute(
+            "UPDATE apiKeys SET allowedEndpoints=? WHERE id=?",
+            params![serde_json::to_string(endpoints)?, id],
+        )
+        .db()?;
+    }
+    if let Some(email) = &rules.client_email {
+        let email = email
+            .as_deref()
+            .map(|email| email.trim().to_lowercase())
+            .filter(|email| !email.is_empty());
+        conn.execute(
+            "UPDATE apiKeys SET clientEmail=? WHERE id=?",
+            params![email, id],
+        )
+        .db()?;
+    }
+    if let Some(new) = &rules.limits {
+        let stored: Option<String> = conn
+            .query_row(
+                "SELECT tokenSaverSettings FROM apiKeys WHERE id=?",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()
+            .db()?
+            .flatten();
+        let mut extra = Map::new();
+        extra.insert("tokenSaverSettings".into(), stored.into());
+        let old = limits(&extra);
+        write_limits_json(conn, id, new)?;
+        // The native columns follow Busbar's, so a cleared limit is gone from both.
+        if old.max_requests_per_minute.is_some() || new.max_requests_per_minute.is_some() {
+            conn.execute(
+                "UPDATE apiKeys SET rateLimitRPM=? WHERE id=?",
+                params![new.max_requests_per_minute.unwrap_or(0), id],
+            )
+            .db()?;
+        }
+        match new.micros() {
+            Some(micros) => {
+                conn.execute(
+                    "UPDATE apiKeys SET limitMicros=?, budgetPeriod=?, hardCutoff=1 WHERE id=?",
+                    params![micros, new.budget_reset_period, id],
+                )
+                .db()?;
+            }
+            None if old.max_budget_usd.is_some() => {
+                conn.execute("UPDATE apiKeys SET limitMicros=0 WHERE id=?", [id])
+                    .db()?;
+            }
+            None => {}
+        }
+    }
+    Ok(())
+}
+
+impl Repo {
+    /// Creates a key together with its Busbar rules, so it never exists without them.
+    pub fn create_api_key_with_rules(&self, p: CreateApiKeyParams, rules: &KeyRules) -> Result<()> {
+        self.insert_api_key(p, Some(rules))
+    }
+
+    /// Writes Busbar's rule columns. A written access list replaces the native model list too:
+    /// both are enforced, so a leftover one would keep restricting the key.
+    pub fn set_api_key_rules(&self, id: &str, rules: &KeyRules) -> Result<()> {
+        if rules.access.is_some() {
+            self.set_allowed_models(id, &[])?;
+        }
+        self.db().with(|conn| {
+            let tx = conn.unchecked_transaction().db()?;
+            write_rules(&tx, id, rules)?;
+            tx.commit().db()
+        })
+    }
+
+    /// Writes a client's own token saver settings, keeping every other entry (`_limits` among
+    /// them, which `changes` can never replace).
+    pub fn merge_api_key_token_saver(&self, id: &str, changes: &Map<String, Value>) -> Result<()> {
+        self.db().with(|conn| {
+            let tx = conn.unchecked_transaction().db()?;
+            let stored: Option<String> = tx
+                .query_row("SELECT tokenSaverSettings FROM apiKeys WHERE id=?", [id], |row| row.get(0))
+                .optional()
+                .db()?
+                .flatten();
+            let mut settings: Map<String, Value> = stored
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .unwrap_or_default();
+            settings.extend(
+                changes.iter().filter(|(name, _)| *name != "_limits").map(|(k, v)| (k.clone(), v.clone())),
+            );
+            tx.execute(
+                "UPDATE apiKeys SET tokenSaverSettings=? WHERE id=?",
+                params![Value::Object(settings).to_string(), id],
+            )
+            .db()?;
+            tx.commit().db()
+        })
+    }
+
+    /// Rewrites Busbar's copy of the limits after a native edit, leaving the native columns.
+    pub fn set_api_key_busbar_limits(&self, id: &str, limits: &KeyLimits) -> Result<()> {
+        self.db().with(|conn| write_limits_json(conn, id, limits))
+    }
+
+    pub fn get_api_key_native_limits(&self, id: &str) -> Result<NativeLimits> {
+        self.db().with(|conn| {
+            conn.query_row(
+                "SELECT rateLimitRPM, limitMicros, budgetPeriod, hardCutoff FROM apiKeys WHERE id=?",
+                [id],
+                |row| {
+                    Ok(NativeLimits {
+                        rate_limit_rpm: row.get::<_, Option<i64>>(0)?.unwrap_or(0),
+                        limit_micros: row.get::<_, Option<i64>>(1)?.unwrap_or(0),
+                        budget_period: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                        hard_cutoff: row.get::<_, Option<i64>>(3)?.unwrap_or(0) != 0,
+                    })
+                },
+            )
+            .db()
+        })
+    }
 }
 
 /// Fills the native limit columns from Busbar's limits, so every reader of a key enforces them.
 /// A native limit that is set wins.
 pub(super) fn apply_limits(extra: &mut Map<String, Value>) {
-    let (budget, rpm, period) = limits(extra);
+    let limits = limits(extra);
     let unset = |extra: &Map<String, Value>, column: &str| {
         extra.get(column).and_then(Value::as_i64).unwrap_or(0) <= 0
     };
-    if let Some(rpm) = rpm
+    if let Some(rpm) = limits.max_requests_per_minute
         && unset(extra, "rateLimitRPM")
     {
-        extra.insert("rateLimitRPM".into(), (rpm as i64).into());
+        extra.insert("rateLimitRPM".into(), rpm.into());
     }
-    if let Some(usd) = budget
+    if let Some(micros) = limits.micros()
         && unset(extra, "limitMicros")
     {
-        // Zero micros means "no limit" natively, so the smallest budget is one micro.
-        let micros = ((usd * 1e6).round() as i64).max(1);
         extra.insert("limitMicros".into(), micros.into());
-        extra.insert("budgetPeriod".into(), period.into());
+        extra.insert("budgetPeriod".into(), limits.budget_reset_period.into());
         extra.insert("hardCutoff".into(), true.into());
     }
 }
@@ -91,14 +308,14 @@ impl ApiKey {
     /// The Busbar rule for which this key must be refused outright: a budget of zero, which
     /// no native limit can express (zero micros means "no limit" there).
     pub fn refused_rule(&self) -> Option<&'static str> {
-        (limits(&self.extra).0 == Some(0.0)).then_some("a budget of zero")
+        (self.busbar_limits().max_budget_usd == Some(0.0)).then_some("a budget of zero")
     }
 
     /// Whether Busbar narrowed this key in any way. Such a key is no dashboard credential.
     pub fn has_busbar_rule(&self) -> bool {
-        let (budget, rpm, _) = limits(&self.extra);
-        budget.is_some()
-            || rpm.is_some()
+        let limits = self.busbar_limits();
+        limits.max_budget_usd.is_some()
+            || limits.max_requests_per_minute.is_some()
             || self.allowed_endpoints().is_some()
             || self.model_access().is_some()
             || self.client_scope().is_some()
@@ -126,23 +343,36 @@ impl ApiKey {
         let Ok(Value::Array(list)) = serde_json::from_str(text(&self.extra, "accessAllow")) else {
             return Some(Vec::new());
         };
-        let mut seen = std::collections::HashSet::new();
-        Some(
-            list.iter()
-                .filter_map(Value::as_str)
-                .map(str::trim)
-                .filter(|entry| !entry.is_empty() && seen.insert(entry.to_lowercase()))
-                .map(str::to_owned)
-                .collect(),
-        )
+        Some(normalize_allow_list(list.iter().filter_map(Value::as_str)))
+    }
+
+    pub fn busbar_limits(&self) -> KeyLimits {
+        limits(&self.extra)
+    }
+
+    pub fn client_email(&self) -> Option<&str> {
+        Some(text(&self.extra, "clientEmail")).filter(|email| !email.is_empty())
+    }
+
+    /// `allowedEndpoints` for the dashboard: empty is every endpoint, and a column the gate
+    /// cannot read shows as Busbar's deny-all entry, never as empty.
+    pub fn listed_endpoints(&self) -> Vec<String> {
+        let column = text(&self.extra, "allowedEndpoints");
+        if column.is_empty() {
+            return Vec::new();
+        }
+        match serde_json::from_str::<Value>(column) {
+            Ok(Value::Array(list)) => {
+                normalize_allow_list(list.iter().filter_map(Value::as_str))
+            }
+            _ => vec!["__invalid__".to_owned()],
+        }
     }
 
     /// The connections this key is confined to, `None` when it has no client account
     /// (`clientEmail`).
     pub fn client_scope(&self) -> Option<ClientScope> {
-        if text(&self.extra, "clientEmail").is_empty() {
-            return None;
-        }
+        self.client_email()?;
         Some(ClientScope {
             key_id: self.id.clone(),
             listed_providers: self.model_access().map(|list| {

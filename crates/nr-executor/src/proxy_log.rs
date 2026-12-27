@@ -1,9 +1,60 @@
 //! Busbar `proxyLogBuffer.js`: the newest proxied upstream attempts, in memory only.
 
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
+use nr_core::{Error, Result};
 use serde::Serialize;
+
+use crate::ExecResponse;
+
+tokio::task_local! {
+    /// The connection of the upstream attempt in flight, and whether it has written a row.
+    static ATTEMPT: (String, Cell<bool>);
+}
+
+/// How a request leaves through a proxy: the row's `via`, proxy URL and target URL.
+pub struct Route {
+    pub(crate) via: &'static str,
+    pub(crate) proxy: String,
+    pub(crate) target: String,
+}
+
+/// The proxy a request to `target` leaves through, `None` when it goes direct.
+pub fn route(relay: Option<&str>, proxy_url: Option<&str>, target: &str) -> Option<Route> {
+    match relay {
+        Some(relay) => Some(Route { via: "relay", proxy: relay.to_owned(), target: target.to_owned() }),
+        None => crate::proxy::proxied_route(proxy_url, target, &crate::pool::process_env),
+    }
+}
+
+/// Runs one upstream attempt of `connection_id`: rows written inside carry that id, and an
+/// executor that sends on its own client, so writes none, gets one row here.
+pub async fn attempt<F>(route: Option<Route>, connection_id: &str, run: F) -> Result<ExecResponse>
+where
+    F: Future<Output = Result<ExecResponse>>,
+{
+    let Some(route) = route else {
+        return run.await;
+    };
+    ATTEMPT
+        .scope((connection_id.to_owned(), Cell::new(false)), async move {
+            let started = std::time::Instant::now();
+            let result = run.await;
+            if !ATTEMPT.with(|(_, written)| written.get()) {
+                let latency = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                let (status, error) = match &result {
+                    Ok(response) => (Some(response.status), None),
+                    Err(Error::Upstream { status, .. }) => (Some(*status), None),
+                    Err(error) => (None, Some(error.to_string())),
+                };
+                record(route.via, &route.proxy, &route.target, status, error.as_deref(), latency);
+            }
+            result
+        })
+        .await
+}
 
 const CAP: usize = 1000;
 
@@ -57,6 +108,13 @@ pub(crate) fn record(
         .ok()
         .and_then(|url| url.host_str().map(str::to_owned))
         .unwrap_or_default();
+    let connection_id = ATTEMPT
+        .try_with(|(id, written)| {
+            written.set(true);
+            id.clone()
+        })
+        .ok()
+        .filter(|id| !id.is_empty());
     let mut buffer = BUFFER.lock().unwrap_or_else(PoisonError::into_inner);
     buffer.last_id += 1;
     let entry = ProxyLogEntry {
@@ -69,7 +127,7 @@ pub(crate) fn record(
         status,
         error: error.map(|error| error.chars().take(200).collect()),
         latency_ms,
-        connection_id: None,
+        connection_id,
     };
     buffer.logs.push_back(entry);
     if buffer.logs.len() > CAP {

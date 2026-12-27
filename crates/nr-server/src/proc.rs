@@ -1,9 +1,10 @@
 //! Portable process primitives (Go `internal/proc`): liveness, graceful and
 //! forced stop, and the image path of a pid.
 
+#[cfg(unix)]
+use std::process::Command;
 use std::{
     path::{Path, PathBuf},
-    process::Command,
     thread,
     time::{Duration, Instant},
 };
@@ -57,7 +58,7 @@ pub fn wait_exit(pid: i64, wait_ms: u64) -> bool {
 
 /// This binary's path with symlinks resolved, the file a respawn must exec.
 pub fn self_executable() -> std::io::Result<PathBuf> {
-    std::env::current_exe()?.canonicalize()
+    nr_core::platform::canonicalize(&std::env::current_exe()?)
 }
 
 /// Image path of the process owning `pid`, symlinks resolved so it compares equal
@@ -79,8 +80,7 @@ pub fn resolve_image_path(path: &Path) -> PathBuf {
         return PathBuf::new();
     }
     // Linux appends " (deleted)" to the image of a replaced binary.
-    Path::new(trimmed)
-        .canonicalize()
+    nr_core::platform::canonicalize(Path::new(trimmed))
         .unwrap_or_else(|_| PathBuf::from(trimmed))
 }
 
@@ -89,7 +89,13 @@ pub fn same_executable(a: &Path, b: &Path) -> bool {
     if a.as_os_str().is_empty() || b.as_os_str().is_empty() {
         return false;
     }
-    resolve_image_path(a) == resolve_image_path(b)
+    let (a, b) = (resolve_image_path(a), resolve_image_path(b));
+    // NTFS names compare without case.
+    if cfg!(windows) {
+        a.as_os_str().eq_ignore_ascii_case(b.as_os_str())
+    } else {
+        a == b
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -131,24 +137,7 @@ fn executable_path(pid: u32) -> Option<PathBuf> {
 }
 
 #[cfg(windows)]
-fn executable_path(pid: u32) -> Option<PathBuf> {
-    Command::new("wmic")
-        .args([
-            "process",
-            "where",
-            &format!("ProcessId={pid}"),
-            "get",
-            "ExecutablePath",
-            "/value",
-        ])
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .and_then(|o| {
-            o.lines()
-                .find_map(|l| l.trim().strip_prefix("ExecutablePath=").map(PathBuf::from))
-        })
-}
+use nr_core::platform::{process_alive as pid_alive, process_image as executable_path};
 
 #[cfg(target_os = "linux")]
 fn pid_alive(pid: u32) -> bool {
@@ -168,18 +157,6 @@ fn pid_alive(pid: u32) -> bool {
         .args(["-0", &pid.to_string()])
         .status()
         .is_ok_and(|s| s.success())
-}
-
-#[cfg(windows)]
-fn pid_alive(pid: u32) -> bool {
-    Command::new("tasklist")
-        .args(["/FI", &format!("PID eq {pid}")])
-        .output()
-        .is_ok_and(|o| {
-            String::from_utf8_lossy(&o.stdout)
-                .lines()
-                .any(|l| l.split_whitespace().nth(1) == Some(&pid.to_string()))
-        })
 }
 
 #[cfg(unix)]
@@ -205,15 +182,6 @@ fn kill_command(pid: u32, force: bool) -> std::io::Result<()> {
 }
 
 #[cfg(windows)]
-fn kill_command(pid: u32, force: bool) -> std::io::Result<()> {
-    let mut command = Command::new("taskkill");
-    if force {
-        command.arg("/F");
-    }
-    let status = command.args(["/PID", &pid.to_string()]).status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(std::io::Error::other("taskkill failed"))
-    }
+fn kill_command(pid: u32, _force: bool) -> std::io::Result<()> {
+    nr_core::platform::kill_process(pid)
 }

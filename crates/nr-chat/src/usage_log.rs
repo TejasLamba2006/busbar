@@ -120,6 +120,8 @@ pub struct LogContext {
     pub omit_response: bool,
     /// The authenticated caller's raw key (empty when unauthenticated): masked into `clientKey`.
     pub caller_key: String,
+    /// The authenticated caller's key id, stored as `usageHistory.apiKeyId`.
+    pub key_id: String,
     /// The client's agent-session id (empty joins the key's idle-window session).
     pub session_id: String,
     /// The client's per-run cost tag (`x-omniroute-session-id`), stored as `usageHistory.sessionTag`.
@@ -134,6 +136,29 @@ pub struct LogContext {
     pub charge_session: bool,
     /// The settings row the request already read; `None` reads the row at log time.
     pub settings: Option<std::sync::Arc<SettingsData>>,
+    /// A media call: its body is no chat transcript, so this preview is logged as the request and
+    /// the counters are only what the provider reported (nothing is estimated).
+    pub media_preview: Option<String>,
+}
+
+impl LogContext {
+    /// The request messages the detail row keeps.
+    fn logged_messages(&self, request_body: &[u8]) -> Vec<LoggedMessage> {
+        if self.omit_request {
+            return vec![LoggedMessage {
+                content: OMIT_MARKER.into(),
+                ..LoggedMessage::default()
+            }];
+        }
+        match &self.media_preview {
+            Some(preview) => vec![LoggedMessage {
+                role: "user".into(),
+                content: truncate_detail_text(preview, MAX_MESSAGE_CONTENT_LEN, "...[truncated]"),
+                ..LoggedMessage::default()
+            }],
+            None => extract_messages_for_logging(request_body),
+        }
+    }
 }
 
 impl std::fmt::Debug for LogContext {
@@ -749,8 +774,9 @@ impl ChatState {
         // filled usage, and the evidence says which counters were guessed.
         let mut filled = *usage;
         let repaired = crate::usage_evidence::repair_trailing_input(&mut filled, request_body);
+        let estimated_from = if ctx.media_preview.is_some() { "" } else { response.as_str() };
         let mut evidence =
-            crate::usage_evidence::derive_usage_evidence(&mut filled, request_body, &response);
+            crate::usage_evidence::derive_usage_evidence(&mut filled, request_body, estimated_from);
         if repaired {
             evidence.input = crate::usage_evidence::Field {
                 source: crate::usage_evidence::Source::Estimated,
@@ -854,6 +880,7 @@ impl ChatState {
                 },
                 session_tag: ctx.run_tag.clone(),
                 tags: ctx.tags.clone(),
+                api_key_id: ctx.key_id.clone(),
             },
             compression: ctx.compression.clone().map(|mut record| {
                 record.timestamp = now.to_rfc3339_opts(SecondsFormat::Secs, true);
@@ -871,14 +898,7 @@ impl ChatState {
             }),
             ..UsageBundleWrite::default()
         };
-        let messages = if ctx.omit_request {
-            vec![LoggedMessage {
-                content: OMIT_MARKER.into(),
-                ..LoggedMessage::default()
-            }]
-        } else {
-            extract_messages_for_logging(request_body)
-        };
+        let messages = ctx.logged_messages(request_body);
         if ctx.omit_response {
             response = OMIT_MARKER.into();
         }
@@ -1094,14 +1114,7 @@ impl ChatState {
         let started = info
             .started_at
             .unwrap_or_else(|| now - chrono::Duration::milliseconds(latency_ms));
-        let messages = if ctx.omit_request {
-            vec![LoggedMessage {
-                content: OMIT_MARKER.into(),
-                ..LoggedMessage::default()
-            }]
-        } else {
-            extract_messages_for_logging(request_body)
-        };
+        let messages = ctx.logged_messages(request_body);
         let content = if ctx.omit_response {
             String::new()
         } else {
@@ -1228,7 +1241,7 @@ impl ChatState {
 
     /// Also hands the writer the policy of this request's settings.
     fn stores_request_details(&self, settings: Option<&SettingsData>) -> bool {
-        let busbar = self.repo.uses_busbar_defaults();
+        let busbar = self.repo.uses_busbar_defaults().unwrap_or(false);
         let Some(settings) = settings else {
             return !busbar;
         };
@@ -1248,7 +1261,7 @@ impl ChatState {
         let brief = message.split_whitespace().collect::<Vec<_>>().join(" ");
         self.record_system_activity(NewActivity {
             kind: "request.error",
-            actor: "system",
+            actor: "system".into(),
             target: Some([provider, model].iter().filter(|part| !part.is_empty()).copied().collect::<Vec<_>>().join("/")),
             summary: format!(
                 "{name}{slash}{model} failed [{status}]: {}",
@@ -1280,7 +1293,7 @@ impl ChatState {
         let brief = reason.split_whitespace().collect::<Vec<_>>().join(" ");
         self.record_system_activity(NewActivity {
             kind: "account.cooldown",
-            actor: "system",
+            actor: "system".into(),
             target: Some(format!("{provider}/{name}")),
             summary: format!(
                 "{provider} \"{name}\" paused for {model} for {seconds}s [{status}]: {}",

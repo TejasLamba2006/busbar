@@ -1,3 +1,4 @@
+use nr_auth::client_routes::Principal;
 use axum::{
     Json, Router,
     extract::State,
@@ -22,8 +23,8 @@ pub(super) fn dashboard_routes() -> Router<ApiState> {
     Router::new().route("/api/usage/providers", get(usage_providers))
 }
 
-async fn usage_providers(State(state): State<ApiState>) -> Response {
-    let connections = match state.repo.get_provider_connections("", false) {
+async fn usage_providers(State(state): State<ApiState>, principal: Principal) -> Response {
+    let connections = match crate::providers::visible_connections(&state, &principal) {
         Ok(rows) => rows,
         Err(error) => {
             return (

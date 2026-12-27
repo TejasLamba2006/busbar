@@ -1,11 +1,11 @@
 //! `POST /api/provider-nodes/validate`: probes a compatible-node base URL with a key without
 //! persisting it (Go `provider_nodes_validate.go`).
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 
 use axum::{
     Json,
-    extract::{ConnectInfo, Request, State},
+    extract::{Request, State},
     response::{IntoResponse, Response},
 };
 use serde::Deserialize;
@@ -34,10 +34,7 @@ pub(super) async fn validate_provider_node(
     State(state): State<ApiState>,
     request: Request,
 ) -> Response {
-    let peer = request
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|info| info.0.ip());
+    let local = nr_auth::is_local_request(&request);
     let Ok(body) = axum::body::to_bytes(request.into_body(), 1 << 20).await else {
         return crate::media::error_json::json_error(
             axum::http::StatusCode::BAD_REQUEST,
@@ -57,10 +54,10 @@ pub(super) async fn validate_provider_node(
             }
         }
     };
-    Json(run(&state, peer, parsed).await).into_response()
+    Json(run(&state, local, parsed).await).into_response()
 }
 
-async fn run(state: &ApiState, peer: Option<IpAddr>, req: NodeValidationRequest) -> Value {
+async fn run(state: &ApiState, local: bool, req: NodeValidationRequest) -> Value {
     let base_url = req.base_url.trim();
     let api_key = req.api_key.trim();
     let custom_no_auth = req.api_type == nr_policy::customjson::API_TYPE
@@ -75,7 +72,6 @@ async fn run(state: &ApiState, peer: Option<IpAddr>, req: NodeValidationRequest)
     if is_cloud_metadata_url(base_url).await {
         return json!({"valid":false,"error":"URL not allowed"});
     }
-    let local = peer.is_some_and(|ip| ip.is_loopback());
     if !local
         && !private_networking_allowed()
         && crate::media::guard::assert_public_url(base_url)
@@ -399,5 +395,28 @@ pub(super) mod test_override {
 
     pub(in crate::providers) fn set(value: Option<bool>) {
         ALLOWED.with(|cell| cell.set(value));
+    }
+}
+
+#[cfg(test)]
+mod local_trust_tests {
+    use super::*;
+    use axum::extract::ConnectInfo;
+    use std::net::SocketAddr;
+
+    /// A tunnel visitor arrives from loopback and must not get the local caller's private-network pass.
+    #[tokio::test]
+    async fn a_tunnel_visitor_is_not_a_local_caller() {
+        let (_file, state) = crate::providers::tests::test_state();
+        test_override::set(Some(false));
+        let mut request = Request::builder()
+            .header("x-forwarded-for", "203.0.113.9")
+            .body(axum::body::Body::from(r#"{"baseUrl":"http://10.0.0.1/v1","apiKey":"k"}"#))
+            .unwrap();
+        request.extensions_mut().insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 1))));
+        let response = validate_provider_node(State(state), request).await;
+        let body = axum::body::to_bytes(response.into_body(), 1 << 16).await.unwrap();
+        test_override::set(None);
+        assert_eq!(serde_json::from_slice::<Value>(&body).unwrap()["error"], "URL not allowed");
     }
 }

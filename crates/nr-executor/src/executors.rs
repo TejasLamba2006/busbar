@@ -685,7 +685,7 @@ pub(crate) struct TailCtx {
 /// error must not grow the router's memory.
 pub(crate) async fn read_response_body(response: reqwest::Response) -> Result<Bytes> {
     use futures::StreamExt as _;
-    let transport = |error: reqwest::Error| Error::Transport(error.to_string());
+    let transport = |error: reqwest::Error| Error::Transport(error.without_url().to_string());
     if response.status().is_success() {
         return response.bytes().await.map_err(transport);
     }
@@ -712,7 +712,7 @@ async fn buffered_body(response: reqwest::Response, idle_timeout: Duration) -> R
         .and_then(|value| value.to_str().ok())
         .is_some_and(|value| value.trim_start().to_ascii_lowercase().starts_with("text/event-stream"));
     if !event_stream {
-        return response.bytes().await.map_err(|e| Error::Transport(e.to_string()));
+        return response.bytes().await.map_err(|e| Error::Transport(e.without_url().to_string()));
     }
     let mut upstream = Box::pin(response.bytes_stream());
     let mut body = Vec::new();
@@ -819,7 +819,7 @@ async fn respond(
             retry = retry.headers(configured_headers.clone());
             let response = send_request(retry)
                 .await
-                .map_err(|error| Error::Transport(error.to_string()))?;
+                .map_err(|error| Error::Transport(error.without_url().to_string()))?;
             let status = response.status().as_u16();
             let headers = response.headers().clone();
             let bytes = read_response_body(response).await?;
@@ -846,7 +846,7 @@ async fn respond(
             retry = retry.headers(configured_headers.clone());
             let retry_response = send_request(retry)
                 .await
-                .map_err(|error| Error::Transport(error.to_string()))?;
+                .map_err(|error| Error::Transport(error.without_url().to_string()))?;
             let retry_status = retry_response.status().as_u16();
             let retry_headers = retry_response.headers().clone();
             let retry_bytes = read_response_body(retry_response).await?;
@@ -877,7 +877,7 @@ async fn respond(
             retry = retry.headers(configured_headers.clone());
             let retry = send_request(retry)
                 .await
-                .map_err(|error| Error::Transport(error.to_string()))?;
+                .map_err(|error| Error::Transport(error.without_url().to_string()))?;
             let retry_status = retry.status().as_u16();
             let retry_headers = retry.headers().clone();
             let retry_bytes = read_response_body(retry).await?;
@@ -1146,7 +1146,7 @@ async fn respond(
         let raw: ByteStream = Box::pin(
             response
                 .bytes_stream()
-                .map(|chunk| chunk.map_err(|error| Error::Transport(error.to_string()))),
+                .map(|chunk| chunk.map_err(|error| Error::Transport(error.without_url().to_string()))),
         );
         return Ok(ExecResponse {
             status,

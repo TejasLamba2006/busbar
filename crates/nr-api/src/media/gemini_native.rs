@@ -109,6 +109,7 @@ async fn native_request(
             return native_error(StatusCode::FORBIDDEN, message);
         }
         let local_by_design = config.is_some_and(|value| value.local_by_design);
+        crate::media::meter::note_connection(&connection);
         let client = match crate::media::forward_conn::connection_client(state, "gemini", &data, local_by_design, &url) {
             Ok(client) => client,
             Err(message) => {

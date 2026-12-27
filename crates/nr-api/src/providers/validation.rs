@@ -10,7 +10,9 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use super::client_rules::{client_provider, client_psd};
 use super::{node_validate, vendor_validate};
+use nr_auth::client_routes::Principal;
 use crate::{ApiState, media::error_json::json_error};
 
 pub(super) fn routes() -> Router<ApiState> {
@@ -33,8 +35,12 @@ struct ValidateRequest {
     model_id: String,
 }
 
-async fn validate_provider(State(state): State<ApiState>, body: axum::body::Bytes) -> Response {
-    let request = if body.is_empty() {
+async fn validate_provider(
+    State(state): State<ApiState>,
+    principal: Principal,
+    body: axum::body::Bytes,
+) -> Response {
+    let mut request = if body.is_empty() {
         ValidateRequest::default()
     } else {
         match serde_json::from_slice::<ValidateRequest>(&body) {
@@ -42,6 +48,17 @@ async fn validate_provider(State(state): State<ApiState>, body: axum::body::Byte
             Err(_) => return json_error(StatusCode::BAD_REQUEST, "invalid JSON"),
         }
     };
+    if matches!(principal, Principal::Client(_)) {
+        // The same providers and fields a client may save.
+        if client_provider(&request.provider).is_none() {
+            return json_error(StatusCode::BAD_REQUEST, "Invalid provider");
+        }
+        let raw = request.provider_specific_data.take().map(Value::Object);
+        match client_psd(raw.as_ref()) {
+            Ok(psd) => request.provider_specific_data = Some(psd),
+            Err(message) => return json_error(StatusCode::BAD_REQUEST, message),
+        }
+    }
     let provider = nr_providers::registry::resolve_alias(request.provider.trim());
     if provider.is_empty() {
         return json_error(StatusCode::BAD_REQUEST, "Provider and API key required");

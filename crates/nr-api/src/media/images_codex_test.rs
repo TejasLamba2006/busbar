@@ -170,12 +170,17 @@ async fn codex_image_route_records_exact_usage() {
         1,
         json!({"apiKey":"sk-codex-TEST","baseUrl":base}),
     );
-    let (status, _, served) = send_body(
+    let (status, _, body) = post_request(
+        router().route_layer(axum::middleware::from_fn_with_state(state.clone(), crate::media::meter::meter)),
         &state,
         "/images/generations",
-        json!({"model":"codex/gpt-5.6-sol-image","prompt":"a red fox"}),
+        "application/json",
+        json!({"model":"codex/gpt-5.6-sol-image","prompt":"a red fox"}).to_string().into_bytes(),
+        &[],
     )
     .await;
+    let served: Value = serde_json::from_slice(&body).unwrap();
+    assert!(state.chat.usage_writer.flush(std::time::Duration::from_secs(5)));
     assert_eq!(status, StatusCode::OK, "{served}");
     assert_eq!(capture.0.lock().unwrap()[0].0["model"], "gpt-5.6-sol", "the -image suffix is stripped for the wire");
     assert_eq!(served["data"].as_array().unwrap().len(), 1);

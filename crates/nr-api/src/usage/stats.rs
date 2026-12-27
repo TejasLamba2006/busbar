@@ -13,6 +13,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{Duration, Local, SecondsFormat, Utc};
+use nr_auth::client_routes::Principal;
 use nr_db::repo::Repo;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -672,10 +673,17 @@ pub fn build_usage_stats(
 
 pub(super) async fn usage_stats(
     State(state): State<ApiState>,
+    principal: Principal,
     Query(query): Query<PeriodQuery>,
 ) -> Response {
     let window = resolve_usage_period(query.period.as_deref().unwrap_or(""), Local::now());
     let views = parse_usage_stats_views(query.views.as_deref().unwrap_or(""));
+    if let Principal::Client(session) = &principal {
+        return match super::client::stats(&state, session, &window, views) {
+            Ok(payload) => Json(payload).into_response(),
+            Err(error) => api_error(StatusCode::INTERNAL_SERVER_ERROR, error),
+        };
+    }
     let mut resp = match build_usage_stats(&state.repo, &window, views) {
         Ok(resp) => resp,
         Err(error) => return api_error(StatusCode::INTERNAL_SERVER_ERROR, error),

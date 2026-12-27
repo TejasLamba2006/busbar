@@ -773,7 +773,7 @@ impl ChatState {
             }
         } else {
             parse_connection_data(&conn.data).ok_or_else(|| {
-                SelectError(format!("failed to parse connection data: {}", conn.data))
+                SelectError(format!("failed to parse connection data of connection {}", conn.id))
             })?
         };
         if conn.id != "noauth" {

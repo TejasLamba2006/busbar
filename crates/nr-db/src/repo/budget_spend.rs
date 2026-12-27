@@ -1,39 +1,39 @@
-use super::Repo;
+use super::{Repo, key_ledger::KeyRows};
 use crate::{Result, SqlExt};
 use nr_policy::budget::Spend;
-use rusqlite::params;
+use rusqlite::{params, types::Value};
 
 impl Repo {
     pub fn spend_for_key_since(&self, raw_key: &str, since: &str) -> Result<Spend> {
+        self.key_spend(raw_key, "", Vec::new(), since)
+    }
+
+    /// Spend over the rows of `raw_key` matching `terms`, whose `?`s bind `values` in order.
+    fn key_spend(&self, raw_key: &str, terms: &str, values: Vec<Value>, since: &str) -> Result<Spend> {
         if raw_key.is_empty() {
             return Ok(Spend::default());
         }
-        let masked = mask_api_key(raw_key);
-        let mut sql = String::from(
-            "SELECT COALESCE(SUM(CAST(ROUND(COALESCE(cost,0.0)*1000000) AS INTEGER)),0),COALESCE(SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)),0) FROM usageHistory WHERE (clientKey=? OR apiKey=? OR apiKey=?)",
-        );
-        if !since.is_empty() {
-            sql.push_str(" AND timestamp>=?");
-        }
         self.db().with(|conn| {
-            let pair = if since.is_empty() {
-                conn.query_row(&sql, params![masked, raw_key, masked], |row| {
-                    Ok(Spend {
-                        micros: row.get(0)?,
-                        tokens: row.get(1)?,
-                    })
+            let rows = KeyRows::of(conn, raw_key)?;
+            let mut sql = format!(
+                "SELECT COALESCE(SUM(CAST(ROUND(COALESCE(cost,0.0)*1000000) AS INTEGER)),0),COALESCE(SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)),0) FROM usageHistory WHERE {}{terms}",
+                rows.filter
+            );
+            if !since.is_empty() {
+                sql.push_str(" AND +timestamp>=?");
+            }
+            let mut all = rows.params().to_vec();
+            all.extend(values);
+            if !since.is_empty() {
+                all.push(Value::Text(since.into()));
+            }
+            conn.query_row(&sql, rusqlite::params_from_iter(all), |row| {
+                Ok(Spend {
+                    micros: row.get(0)?,
+                    tokens: row.get(1)?,
                 })
-                .db()?
-            } else {
-                conn.query_row(&sql, params![masked, raw_key, masked, since], |row| {
-                    Ok(Spend {
-                        micros: row.get(0)?,
-                        tokens: row.get(1)?,
-                    })
-                })
-                .db()?
-            };
-            Ok(pair)
+            })
+            .db()
         })
     }
 
@@ -70,37 +70,16 @@ impl Repo {
     }
 
     pub fn spend_for_key_tag_since(&self, raw_key: &str, tag: &str, since: &str) -> Result<Spend> {
-        if raw_key.is_empty() || tag.trim().is_empty() {
+        let tag = tag.trim().to_lowercase();
+        if tag.is_empty() {
             return Ok(Spend::default());
         }
-        let masked = mask_api_key(raw_key);
-        let mut sql = String::from(
-            "SELECT COALESCE(SUM(CAST(ROUND(COALESCE(cost,0.0)*1000000) AS INTEGER)),0),COALESCE(SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)),0) FROM usageHistory WHERE (clientKey=? OR apiKey=? OR apiKey=?) AND instr(','||COALESCE(tags,'')||',',','||?||',')>0",
-        );
-        if !since.is_empty() {
-            sql.push_str(" AND timestamp>=?");
-        }
-        self.db().with(|conn| {
-            let tag = tag.trim().to_lowercase();
-            let spend = if since.is_empty() {
-                conn.query_row(&sql, params![masked, raw_key, masked, tag], |row| {
-                    Ok(Spend {
-                        micros: row.get(0)?,
-                        tokens: row.get(1)?,
-                    })
-                })
-                .db()?
-            } else {
-                conn.query_row(&sql, params![masked, raw_key, masked, tag, since], |row| {
-                    Ok(Spend {
-                        micros: row.get(0)?,
-                        tokens: row.get(1)?,
-                    })
-                })
-                .db()?
-            };
-            Ok(spend)
-        })
+        self.key_spend(
+            raw_key,
+            " AND instr(','||COALESCE(tags,'')||',',','||?||',')>0",
+            vec![Value::Text(tag)],
+            since,
+        )
     }
 
     pub fn spend_for_model_since(
@@ -109,55 +88,56 @@ impl Repo {
         models: &[String],
         since: &str,
     ) -> Result<Spend> {
-        if raw_key.is_empty() || models.is_empty() {
+        if models.is_empty() {
             return Ok(Spend::default());
         }
-        let masked = mask_api_key(raw_key);
         let placeholders = std::iter::repeat_n("?", models.len())
             .collect::<Vec<_>>()
             .join(",");
-        let mut sql = format!(
-            "SELECT COALESCE(SUM(CAST(ROUND(COALESCE(cost,0.0)*1000000) AS INTEGER)),0),COALESCE(SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)),0) FROM usageHistory WHERE (clientKey=? OR apiKey=? OR apiKey=?) AND model IN ({placeholders})"
-        );
-        if !since.is_empty() {
-            sql.push_str(" AND timestamp>=?");
-        }
-        let mut values = vec![
-            rusqlite::types::Value::Text(masked.clone()),
-            rusqlite::types::Value::Text(raw_key.into()),
-            rusqlite::types::Value::Text(masked),
-        ];
-        values.extend(models.iter().cloned().map(rusqlite::types::Value::Text));
-        if !since.is_empty() {
-            values.push(rusqlite::types::Value::Text(since.into()));
-        }
-        self.db().with(|conn| {
-            conn.query_row(&sql, rusqlite::params_from_iter(values), |row| {
-                Ok(Spend {
-                    micros: row.get(0)?,
-                    tokens: row.get(1)?,
-                })
-            })
-            .db()
-        })
+        self.key_spend(
+            raw_key,
+            &format!(" AND +model IN ({placeholders})"),
+            models.iter().cloned().map(Value::Text).collect(),
+            since,
+        )
     }
-}
-
-fn mask_api_key(key: &str) -> String {
-    let trimmed = key.trim();
-    let count = trimmed.chars().count();
-    if count <= 8 {
-        return "***".into();
-    }
-    let prefix = trimmed.chars().take(8).collect::<String>();
-    let suffix = trimmed.chars().skip(count - 4).collect::<String>();
-    format!("{prefix}***{suffix}")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::repo::fixtures;
+    use crate::{repo::fixtures, usage::mask_api_key};
+
+    // Two keys with one mask: id-carrying rows go to their key, an id-less masked row to neither.
+    #[test]
+    fn iso_keys_with_colliding_masks_keep_their_own_spend() {
+        let (_file, repo) = fixtures::repo().expect("fixture DB");
+        let (a, b) = ("sk-machine-aaaaaa-zzzz", "sk-machine-bbbbbb-zzzz");
+        let masked = mask_api_key(a);
+        assert_eq!(masked, mask_api_key(b));
+        for (id, key) in [("a", a), ("b", b)] {
+            repo.create_api_key(crate::repo::CreateApiKeyParams { id: id.into(), key: key.into(), name: None, machine_id: None, key_display: None, token_quota: 0, context_limit: 0 }).expect("key");
+        }
+        repo.db().with(|conn| {
+            for (key_id, key, cost, tokens) in [("a", masked.as_str(), 1.0, 1), ("b", masked.as_str(), 100.0, 100), ("", masked.as_str(), 5.0, 5), ("", a, 0.25, 2)] {
+                conn.execute("INSERT INTO usageHistory(timestamp,apiKeyId,apiKey,clientKey,provider,model,tags,cost,promptTokens,completionTokens) VALUES('2026-01-02T00:00:00Z',?,?,?,'openai','m','t',?,?,0)", params![key_id, key, key, cost, tokens]).db()?;
+            }
+            Ok(())
+        }).expect("seed ledger");
+        let own = Spend { micros: 1_250_000, tokens: 3 };
+        assert_eq!(repo.spend_for_key_since(a, "").expect("spend"), own);
+        assert_eq!(repo.spend_for_key_tag_since(a, "t", "2026-01-01").expect("tag"), own);
+        assert_eq!(repo.spend_for_model_since(a, &["m".into()], "").expect("model"), own);
+        assert_eq!(repo.get_api_key_usage_window(a, "").expect("window").total_tokens, 3);
+        assert_eq!(repo.get_api_key_usage_windows(a, "2026", "2026", "2026").expect("windows")[3].total_tokens, 3);
+        let (rows, _) = repo.get_api_key_sessions(a, &Default::default()).expect("sessions");
+        assert_eq!(rows.iter().map(|row| row.requests).sum::<i64>(), 2);
+        assert_eq!(repo.get_api_key_token_usage(a).expect("quota"), 3);
+        assert_eq!(repo.get_api_key_token_usage_by_id("a").expect("quota by id"), 3);
+        let keys = repo.get_api_keys().expect("keys");
+        let usage = repo.get_api_key_token_usage_for_keys(&keys).expect("quota page");
+        assert_eq!((usage["a"], usage["b"]), (3, 100));
+    }
 
     #[test]
     fn key_spend_rounds_micro_cost_and_obeys_floor_and_attribution() {

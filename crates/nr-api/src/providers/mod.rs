@@ -14,6 +14,8 @@ mod api3_github_catalog_tests;
 mod auto_disable_tests;
 mod autoclaw_checkin;
 mod autoclaw_credits;
+mod capability_probe;
+mod client_rules;
 mod checkin_ledger;
 mod checkin_runner;
 mod checkins;
@@ -49,6 +51,7 @@ mod go_validation_tests;
 #[cfg(test)]
 mod go_validation_web_tests;
 mod minimax_checkin;
+mod model_tools;
 mod models;
 mod models_catalog_cache;
 mod models_list;
@@ -70,6 +73,7 @@ pub(crate) mod usage_eligible;
 mod validate_probe;
 #[cfg(test)]
 pub(crate) use connections::masked;
+pub(crate) use connections::{client_active, visible_connections};
 mod validation;
 mod vendor_validate;
 mod workbuddy_catalog;
@@ -110,6 +114,7 @@ pub fn dashboard_routes() -> Router<ApiState> {
         .merge(models::routes())
         .merge(models_list::routes())
         .merge(models_sync::routes())
+        .merge(model_tools::routes())
         .merge(nodes::routes())
         .merge(node_limits::routes())
         .merge(validation::routes())

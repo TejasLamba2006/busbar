@@ -2,7 +2,7 @@ use super::snapshot;
 use crate::ApiState;
 use axum::{
     Json, Router,
-    extract::State,
+    extract::{ConnectInfo, Extension, State},
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
@@ -10,6 +10,7 @@ use axum::{
 use nr_db::SqlExt;
 use rusqlite::{OptionalExtension, types::ValueRef};
 use serde_json::{Map, Value, json};
+use std::net::SocketAddr;
 
 pub(super) fn routes() -> Router<ApiState> {
     Router::new().route(
@@ -20,37 +21,21 @@ pub(super) fn routes() -> Router<ApiState> {
 
 async fn export_database(
     State(state): State<ApiState>,
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
     headers: axum::http::HeaderMap,
     uri: axum::http::Uri,
 ) -> Response {
-    let session = nr_auth::current_session(headers.clone(), &state.auth).await;
-    let cli = headers
-        .get(nr_auth::CLI_TOKEN_HEADER)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|token| nr_auth::valid_cli_token(token, &state.auth.cli_token));
-    let password_ok = if let Some(password) = headers
-        .get("x-9r-password")
-        .and_then(|value| value.to_str().ok())
-    {
-        nr_auth::verify_password(&state.auth, password)
-            .await
-            .unwrap_or(false)
-    } else {
-        false
-    };
-    // Go exportAuthorized: an instance with login switched off has nothing to protect.
-    let login_less = state
-        .repo
-        .get_settings_raw()
-        .ok()
-        .and_then(|settings| settings.get("requireLogin").and_then(Value::as_bool))
-        == Some(false);
-    if !session && !cli && !password_ok && !login_less {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({"error":"Invalid password"})),
-        )
-            .into_response();
+    // The owner's session, the CLI token or the password. Never the peer address: tunnels and
+    // same-host proxies are loopback too.
+    if !owner_credential(&state, &headers).await {
+        let password = headers
+            .get("x-9r-password")
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default();
+        let peer = peer.map(|Extension(ConnectInfo(peer))| peer);
+        if let Err(refusal) = nr_auth::password_proof(&state.auth, peer, &headers, password).await {
+            return refusal;
+        }
     }
     let mut output = match export_payload(&state).await {
         Ok(value) => value,
@@ -251,22 +236,26 @@ pub async fn auto_backup_pass(state: &ApiState) -> Result<usize, String> {
     written.map(|_| 1)
 }
 
+/// The owner's session or the CLI token.
+async fn owner_credential(state: &ApiState, headers: &axum::http::HeaderMap) -> bool {
+    headers
+        .get(nr_auth::CLI_TOKEN_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|token| nr_auth::valid_cli_token(token, &state.auth.cli_token))
+        || nr_auth::current_session(headers.clone(), &state.auth).await
+}
+
 async fn import_database(
     State(state): State<ApiState>,
     request: axum::extract::Request,
 ) -> Response {
-    let session = nr_auth::current_session(request.headers().clone(), &state.auth).await;
+    let owner = owner_credential(&state, request.headers()).await;
     let query = request.uri().query().unwrap_or_default();
     let dry_run = url::form_urlencoded::parse(query.as_bytes()).any(|(key, value)| key == "dryRun" && matches!(value.as_ref(), "1" | "true" | "yes"));
-    let trusted = request
+    let peer = request
         .extensions()
-        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-        .is_some_and(|peer| peer.0.ip().is_loopback());
-    let cli = request
-        .headers()
-        .get(nr_auth::CLI_TOKEN_HEADER)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|token| nr_auth::valid_cli_token(token, &state.auth.cli_token));
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|peer| peer.0);
     let headers = request.headers().clone();
     let bytes = match axum::body::to_bytes(request.into_body(), 64 * 1024 * 1024).await {
         Ok(bytes) => bytes,
@@ -385,18 +374,11 @@ async fn import_database(
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default()
         .to_owned();
-    let valid_password = nr_auth::verify_password(&state.auth, &password)
-        .await
-        .unwrap_or(false)
-        || nr_auth::verify_password(&state.auth, &header_password)
-            .await
-            .unwrap_or(false);
-    if !trusted && !session && !cli && !valid_password {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({"error":"Invalid password"})),
-        )
-            .into_response();
+    if !owner {
+        let password = if password.is_empty() { &header_password } else { &password };
+        if let Err(refusal) = nr_auth::password_proof(&state.auth, peer, &headers, password).await {
+            return refusal;
+        }
     }
     if !validate_scope_payload(&payload) {
         return (StatusCode::BAD_REQUEST, Json(json!({"error":"invalid scoped database payload"}))).into_response();

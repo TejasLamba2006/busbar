@@ -151,6 +151,8 @@ fn atomic(path: &Path, data: &[u8], mode: u32) -> std::io::Result<()> {
             permissions.map(|p| p.mode() & 0o777).unwrap_or(mode),
         ))?;
     }
+    #[cfg(not(unix))]
+    let _ = (permissions, mode);
     temp.persist(path).map_err(|e| e.error)?;
     Ok(())
 }
@@ -264,7 +266,10 @@ async fn settings(Query(query): Query<ProfileQuery>) -> axum::response::Response
         Err(r) => return r,
     };
     let installed = std::env::var_os("PATH")
-        .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("hermes").is_file()))
+        .is_some_and(|p| {
+            std::env::split_paths(&p)
+                .any(|d| nr_core::platform::executable_in(&d, "hermes").is_some())
+        })
         || home.config().exists();
     if !installed {
         return Json(

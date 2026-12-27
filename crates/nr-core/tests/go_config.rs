@@ -74,6 +74,7 @@ fn go_load_config_invalid_port() {
 }
 
 // go: internal/config/config_test.go::TestLoadConfigFromDotEnv
+#[cfg(unix)] // Windows ignores a Unix path in DATA_DIR
 #[test]
 fn go_load_config_from_dot_env() {
     let dotenv = "PORT=20140\nDATA_DIR=/tmp/rs-dotenv-data\nJWT_SECRET=dotenv-jwt-secret\n\
@@ -153,6 +154,7 @@ fn data_dir_with(os: &[(&str, &str)], dir: &std::path::Path) -> PathBuf {
 }
 
 // go: internal/config/config_test.go::TestResolveDataDir_PrefersOSEnvOverDotEnv
+#[cfg(unix)] // Windows ignores a Unix path in DATA_DIR
 #[test]
 fn go_resolve_data_dir_prefers_os_env_over_dot_env() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -164,6 +166,7 @@ fn go_resolve_data_dir_prefers_os_env_over_dot_env() {
 }
 
 // go: internal/config/config_test.go::TestResolveDataDir_FallsBackToDotEnv
+#[cfg(unix)] // Windows ignores a Unix path in DATA_DIR
 #[test]
 fn go_resolve_data_dir_falls_back_to_dot_env() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -180,7 +183,7 @@ fn go_resolve_data_dir_dot_env_without_data_dir_uses_default() {
     let dir = tempfile::tempdir().expect("tempdir");
     fs::write(dir.path().join(".env"), "PORT=20140\n").expect("write");
     let got = data_dir_with(&[("DATA_DIR", "")], dir.path());
-    assert!(got.ends_with(".9router"), "{got:?}");
+    assert!(got.ends_with(if cfg!(windows) { "9router" } else { ".9router" }), "{got:?}");
 }
 
 // go: internal/config/config_test.go::TestLoadConfig_DBPathDirResolution
@@ -270,6 +273,7 @@ fn go_database_url_selects_dsn() {
 }
 
 // go: internal/config/config_atomic_test.go::TestLoadJWTSecret_WritesOwnerOnlyNoTemp
+#[cfg(unix)]
 #[test]
 fn go_load_jwt_secret_writes_owner_only_no_temp() {
     use std::os::unix::fs::PermissionsExt;

@@ -8,14 +8,16 @@ use std::collections::{BTreeMap, HashMap};
 use axum::{
     Json,
     extract::{Query, State},
+    http::StatusCode,
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, SecondsFormat, TimeZone, Utc};
-use nr_db::repo::Repo;
+use nr_auth::client_routes::Principal;
+use nr_db::{repo::Repo, usage::UsageChartRow};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    history::PeriodQuery,
+    history::{PeriodQuery, api_error},
     period::{ALL_USAGE_DAYS, parse_chart_period},
 };
 use crate::ApiState;
@@ -124,7 +126,7 @@ pub fn day_key_for<Tz: TimeZone>(at: &DateTime<Tz>) -> String {
     at.with_timezone(&Utc).format("%Y-%m-%d").to_string()
 }
 
-fn add_family(by_model: &mut BTreeMap<String, i64>, model: &str, tokens: i64) {
+pub(super) fn add_family(by_model: &mut BTreeMap<String, i64>, model: &str, tokens: i64) {
     if tokens != 0 {
         *by_model.entry(model_family_name(model)).or_default() += tokens;
     }
@@ -139,16 +141,25 @@ pub fn hourly_chart_buckets<Tz: TimeZone>(
 where
     Tz::Offset: std::fmt::Display,
 {
+    let since = start.with_timezone(&Utc).to_rfc3339_opts(SecondsFormat::AutoSi, true);
+    let rows = repo.get_usage_history_chart_since(&since).unwrap_or_default();
+    hourly_from(&rows, start, count)
+}
+
+pub(super) fn hourly_from<Tz: TimeZone>(
+    rows: &[UsageChartRow],
+    start: DateTime<Tz>,
+    count: usize,
+) -> Vec<ChartBucket>
+where
+    Tz::Offset: std::fmt::Display,
+{
     let mut buckets: Vec<ChartBucket> = (0..count)
         .map(|i| ChartBucket {
             label: (start.clone() + Duration::hours(i as i64)).format("%H:%M").to_string(),
             ..ChartBucket::default()
         })
         .collect();
-    let since = start.with_timezone(&Utc).to_rfc3339_opts(SecondsFormat::AutoSi, true);
-    let Ok(rows) = repo.get_usage_history_chart_since(&since) else {
-        return buckets;
-    };
     for row in rows {
         let Ok(at) = DateTime::parse_from_rfc3339(&row.timestamp) else {
             continue;
@@ -223,22 +234,33 @@ pub fn daily_chart_buckets<Tz: TimeZone>(
     Some(buckets)
 }
 
+/// Local midnight of `now`'s day.
+pub(super) fn today_start(now: DateTime<Local>) -> DateTime<Local> {
+    now.date_naive()
+        .and_hms_opt(0, 0, 0)
+        .and_then(|wall| now.timezone().from_local_datetime(&wall).earliest())
+        .unwrap_or(now)
+}
+
 pub(super) async fn usage_chart(
     State(state): State<ApiState>,
+    principal: Principal,
     Query(query): Query<PeriodQuery>,
 ) -> Response {
     let (kind, count) = parse_chart_period(query.period.as_deref().unwrap_or(""));
+    if let Principal::Client(session) = &principal {
+        return match super::client::chart(&state.repo, session, kind, count) {
+            Ok(mut buckets) => {
+                finalize_chart_buckets(&mut buckets, 7);
+                Json(buckets).into_response()
+            }
+            Err(error) => api_error(StatusCode::INTERNAL_SERVER_ERROR, error),
+        };
+    }
     let now = Local::now();
     let hours = |count: i64| usize::try_from(count).unwrap_or(0);
     let buckets = match kind {
-        "today" => {
-            let midnight = now
-                .date_naive()
-                .and_hms_opt(0, 0, 0)
-                .and_then(|wall| now.timezone().from_local_datetime(&wall).earliest())
-                .unwrap_or(now);
-            Some(hourly_chart_buckets(&state.repo, midnight, hours(count)))
-        }
+        "today" => Some(hourly_chart_buckets(&state.repo, today_start(now), hours(count))),
         "24h" | "hourly" => Some(hourly_chart_buckets(
             &state.repo,
             now - Duration::hours(count),

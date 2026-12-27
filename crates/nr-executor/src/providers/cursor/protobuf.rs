@@ -1122,6 +1122,7 @@ mod tests {
     }
 
     // go: internal/proxy/executor/cursor_protobuf_test.go::TestCursorChatBodyParity
+    #[cfg(unix)] // the fixture names a Linux client
     #[test]
     fn chat_request_matches_go_fixture() {
         let f = fixture();
@@ -1164,6 +1165,7 @@ mod tests {
     }
 
     // go: internal/proxy/executor/cursor_protobuf_test.go::TestCursorToolResultBodyParity
+    #[cfg(unix)] // the fixture names a Linux client
     #[test]
     fn cursor_tool_result_body_matches_go_fixture() {
         let fixture = fixture();

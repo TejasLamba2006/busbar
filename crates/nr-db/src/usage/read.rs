@@ -30,6 +30,14 @@ pub struct UsageRank {
     pub cost: f64,
 }
 
+/// Which ledger rows one client key made.
+#[derive(Clone, Debug, Default)]
+pub struct UsageOwner {
+    pub key_id: String,
+    /// Stored `apiKey` values of rows older than `apiKeyId` (Busbar wrote the key itself there).
+    legacy: Vec<String>,
+}
+
 impl Repo {
     pub fn usage_by_model_since(&self, since: &str) -> Result<HashMap<String, UsageRank>> {
         self.db().with(|conn| {
@@ -43,6 +51,55 @@ impl Repo {
             }).db()?;
             rows.collect::<rusqlite::Result<HashMap<_,_>>>().db()
         })
+    }
+
+    pub fn usage_owner(&self, key: &crate::repo::ApiKey) -> Result<UsageOwner> {
+        let stored: Vec<String> = self.db().with(|c| {
+            let mut stmt = c.prepare("SELECT DISTINCT apiKey FROM usageHistory WHERE COALESCE(apiKeyId,'')='' AND apiKey<>'' AND apiKey NOT LIKE '%*%'").db()?;
+            let rows = stmt.query_map([], |row| row.get(0)).db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })?;
+        let lookup = key.lookup_hash.as_deref().filter(|hash| !hash.is_empty());
+        let legacy = stored
+            .into_iter()
+            .filter(|value| match lookup {
+                Some(hash) => crate::repo::api_key_lookup_hash(value) == hash,
+                None => *value == key.key,
+            })
+            .collect();
+        Ok(UsageOwner { key_id: key.id.clone(), legacy })
+    }
+
+    /// The rows `owner`'s key made at or after `since` (`""`: all of them), oldest first. The
+    /// filter is in the query, so nothing of another key is ever loaded.
+    pub fn get_usage_history_of(&self, owner: &UsageOwner, since: &str) -> Result<Vec<UsageHistoryRow>> {
+        let mut args: Vec<&dyn rusqlite::ToSql> = vec![&since, &owner.key_id];
+        let mut mine = "apiKeyId = ?".to_owned();
+        if !owner.legacy.is_empty() {
+            mine = format!(
+                "({mine} OR (COALESCE(apiKeyId,'')='' AND apiKey IN ({})))",
+                vec!["?"; owner.legacy.len()].join(",")
+            );
+            args.extend(owner.legacy.iter().map(|value| value as &dyn rusqlite::ToSql));
+        }
+        self.history_read(
+            &format!("WHERE timestamp >= ? AND {mine} ORDER BY timestamp ASC, id ASC"),
+            &args,
+        )
+    }
+
+    /// Failed requests served by `connections` at or after `since` (`""`: ever).
+    pub fn count_request_errors_of(&self, connections: &[String], since: &str) -> Result<i64> {
+        if connections.is_empty() {
+            return Ok(0);
+        }
+        let sql = format!(
+            "SELECT COUNT(*) FROM requestDetails WHERE status='error' AND timestamp >= ? AND connectionId IN ({})",
+            vec!["?"; connections.len()].join(",")
+        );
+        let mut args: Vec<&dyn rusqlite::ToSql> = vec![&since];
+        args.extend(connections.iter().map(|id| id as &dyn rusqlite::ToSql));
+        self.db().with(|c| c.query_row(&sql, args.as_slice(), |row| row.get(0)).db())
     }
 
     pub fn get_recent_usage_history(&self, limit: i64) -> Result<Vec<UsageHistoryRow>> {

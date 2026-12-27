@@ -228,6 +228,49 @@ pub fn saver_settings(settings: &SettingsData) -> TokenSaverSettings {
     }
 }
 
+/// The token saver settings a client may read and write for its own key (Busbar
+/// `CLIENT_TOKEN_SAVER_KEYS`). `headroomUrl` is left out: a client must not choose, or learn,
+/// where the server sends prompts.
+pub const CLIENT_SAVER_KEYS: [&str; 13] = [
+    "rtkEnabled",
+    "headroomEnabled",
+    "headroomCompressUserMessages",
+    "headroomTimeoutMs",
+    "cavemanEnabled",
+    "cavemanLevel",
+    "ponytailEnabled",
+    "ponytailLevel",
+    "customPromptEnabled",
+    "customPrompt",
+    "pxpipeEnabled",
+    "pxpipeMinChars",
+    "pxpipeTimeoutMs",
+];
+
+/// The key's own entries of [`CLIENT_SAVER_KEYS`] (`apiKeys.tokenSaverSettings`).
+pub fn key_saver_settings(key: &nr_db::repo::ApiKey) -> serde_json::Map<String, Value> {
+    let mut stored: serde_json::Map<String, Value> = key
+        .extra
+        .get("tokenSaverSettings")
+        .and_then(Value::as_str)
+        .and_then(|text| serde_json::from_str(text).ok())
+        .unwrap_or_default();
+    stored.retain(|name, value| CLIENT_SAVER_KEYS.contains(&name.as_str()) && !value.is_null());
+    stored
+}
+
+/// The global settings with the key's own token saver entries over them; `None` when the key
+/// has none.
+pub fn key_settings(settings: &SettingsData, key: &nr_db::repo::ApiKey) -> Option<SettingsData> {
+    let own = key_saver_settings(key);
+    if own.is_empty() {
+        return None;
+    }
+    let mut raw = settings.raw.clone();
+    raw.extend(own);
+    Some(nr_db::settings::settings_from_raw(raw))
+}
+
 fn rea_format(body: &Value, claude_native: bool) -> &'static str {
     if claude_native {
         return "claude";

@@ -276,10 +276,14 @@ pub async fn idempotency(
     }
     // An answer belongs to the key that earned it, on the route it was asked of; a caller
     // that only knows or collides with the id never reads another's.
-    let owner = request
-        .extensions()
-        .get::<crate::AuthenticatedApiKey>()
-        .map_or("", |key| key.0.id.as_str());
+    // A signed-in client is its own owner too, never the operator's "".
+    let owner = match request.extensions().get::<crate::client_routes::Principal>() {
+        Some(crate::client_routes::Principal::Client(session)) => &session.key_id,
+        _ => request
+            .extensions()
+            .get::<crate::AuthenticatedApiKey>()
+            .map_or("", |key| key.0.id.as_str()),
+    };
     let key = format!("{owner}\n{}\n{}\n{key}", request.method(), request.uri().path());
 
     let claim = match claim_or_replay(&state, key, window) {

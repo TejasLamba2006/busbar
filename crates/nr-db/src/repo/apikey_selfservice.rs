@@ -1,6 +1,6 @@
-use super::Repo;
+use super::{Repo, key_ledger::KeyRows};
 use crate::{Result, SqlExt};
-use rusqlite::params;
+use rusqlite::types::Value;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -39,24 +39,6 @@ pub struct SelfServiceSessionRow {
     pub last_seen: String,
 }
 
-fn attribution(raw: &str) -> [String; 3] {
-    let masked = mask_api_key(raw);
-    [masked.clone(), raw.to_owned(), masked]
-}
-
-fn mask_api_key(key: &str) -> String {
-    let key = key.trim();
-    let count = key.chars().count();
-    if count <= 8 {
-        return "***".into();
-    }
-    format!(
-        "{}***{}",
-        key.chars().take(8).collect::<String>(),
-        key.chars().skip(count - 4).collect::<String>()
-    )
-}
-
 impl Repo {
     pub fn get_api_key_usage_window(
         &self,
@@ -66,15 +48,20 @@ impl Repo {
         if plaintext_key.is_empty() {
             return Ok(UsageWindowTotals::default());
         }
-        let [client, raw, masked] = attribution(plaintext_key);
-        let mut sql = String::from(
-            "SELECT COUNT(*),COALESCE(SUM(COALESCE(promptTokens,0)),0),COALESCE(SUM(COALESCE(completionTokens,0)),0),COALESCE(SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)),0),COALESCE(SUM(COALESCE(cost,0.0)),0.0) FROM usageHistory WHERE (clientKey=? OR apiKey=? OR apiKey=?)",
-        );
-        if !since.is_empty() {
-            sql.push_str(" AND timestamp>=?");
-        }
         self.db().with(|conn| {
-            let read = |row: &rusqlite::Row<'_>| {
+            let rows = KeyRows::of(conn, plaintext_key)?;
+            let mut sql = format!(
+                "SELECT COUNT(*),COALESCE(SUM(COALESCE(promptTokens,0)),0),COALESCE(SUM(COALESCE(completionTokens,0)),0),COALESCE(SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)),0),COALESCE(SUM(COALESCE(cost,0.0)),0.0) FROM usageHistory WHERE {}",
+                rows.filter
+            );
+            if !since.is_empty() {
+                sql.push_str(" AND +timestamp>=?");
+            }
+            let mut values = rows.params().to_vec();
+            if !since.is_empty() {
+                values.push(Value::Text(since.into()));
+            }
+            conn.query_row(&sql, rusqlite::params_from_iter(values), |row| {
                 Ok(UsageWindowTotals {
                     requests: row.get(0)?,
                     prompt_tokens: row.get(1)?,
@@ -82,14 +69,8 @@ impl Repo {
                     total_tokens: row.get(3)?,
                     cost_usd: row.get(4)?,
                 })
-            };
-            if since.is_empty() {
-                conn.query_row(&sql, params![client, raw, masked], read)
-                    .db()
-            } else {
-                conn.query_row(&sql, params![client, raw, masked, since], read)
-                    .db()
-            }
+            })
+            .db()
         })
     }
 
@@ -104,17 +85,15 @@ impl Repo {
             return Ok([UsageWindowTotals::default(); 4]);
         }
         let mut sql = String::new();
-        for _ in 0..3 {
-            sql.push_str("COALESCE(SUM(CASE WHEN timestamp>=? THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN timestamp>=? THEN COALESCE(promptTokens,0) ELSE 0 END),0),COALESCE(SUM(CASE WHEN timestamp>=? THEN COALESCE(completionTokens,0) ELSE 0 END),0),COALESCE(SUM(CASE WHEN timestamp>=? THEN COALESCE(promptTokens,0)+COALESCE(completionTokens,0) ELSE 0 END),0),COALESCE(SUM(CASE WHEN timestamp>=? THEN COALESCE(cost,0.0) ELSE 0 END),0.0),");
+        for start in ["?4", "?5", "?6"] {
+            sql.push_str(&format!("COALESCE(SUM(CASE WHEN timestamp>={start} THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN timestamp>={start} THEN COALESCE(promptTokens,0) ELSE 0 END),0),COALESCE(SUM(CASE WHEN timestamp>={start} THEN COALESCE(completionTokens,0) ELSE 0 END),0),COALESCE(SUM(CASE WHEN timestamp>={start} THEN COALESCE(promptTokens,0)+COALESCE(completionTokens,0) ELSE 0 END),0),COALESCE(SUM(CASE WHEN timestamp>={start} THEN COALESCE(cost,0.0) ELSE 0 END),0.0),"));
         }
-        sql.push_str("COUNT(*),COALESCE(SUM(COALESCE(promptTokens,0)),0),COALESCE(SUM(COALESCE(completionTokens,0)),0),COALESCE(SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)),0),COALESCE(SUM(COALESCE(cost,0.0)),0.0) FROM usageHistory WHERE (clientKey=? OR apiKey=? OR apiKey=?)");
-        let [client, raw, masked] = attribution(plaintext_key);
+        sql.push_str("COUNT(*),COALESCE(SUM(COALESCE(promptTokens,0)),0),COALESCE(SUM(COALESCE(completionTokens,0)),0),COALESCE(SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)),0),COALESCE(SUM(COALESCE(cost,0.0)),0.0) FROM usageHistory WHERE ");
         self.db().with(|conn| {
-            let mut values = Vec::with_capacity(18);
-            for start in [day, week, month] {
-                values.extend((0..5).map(|_| rusqlite::types::Value::Text(start.to_owned())));
-            }
-            values.extend([client.into(), raw.into(), masked.into()]);
+            let rows = KeyRows::of(conn, plaintext_key)?;
+            sql.push_str(rows.filter);
+            let mut values = rows.params().to_vec();
+            values.extend([day, week, month].map(|start| Value::Text(start.to_owned())));
             let mut stmt = conn.prepare(&format!("SELECT {sql}")).db()?;
             stmt.query_row(rusqlite::params_from_iter(values), |row| {
                 let read = |base| -> rusqlite::Result<UsageWindowTotals> {
@@ -140,16 +119,15 @@ impl Repo {
         if plaintext_key.is_empty() {
             return Ok((Vec::new(), 0));
         }
-        let [client, raw, masked] = attribution(plaintext_key);
-        let mut filter = String::from("(clientKey=? OR apiKey=? OR apiKey=?)");
-        let mut args = vec![client.clone(), raw.clone(), masked.clone()];
+        let mut bounded = String::new();
+        let mut bounds = Vec::new();
         if !query.from.is_empty() {
-            filter.push_str(" AND timestamp>=?");
-            args.push(query.from.clone());
+            bounded.push_str(" AND +timestamp>=?");
+            bounds.push(Value::Text(query.from.clone()));
         }
         if !query.to.is_empty() {
-            filter.push_str(" AND timestamp<=?");
-            args.push(query.to.clone());
+            bounded.push_str(" AND +timestamp<=?");
+            bounds.push(Value::Text(query.to.clone()));
         }
         let order = if query.order.eq_ignore_ascii_case("asc") {
             "ASC"
@@ -166,9 +144,13 @@ impl Repo {
         let limit = if query.limit <= 0 { 50 } else { query.limit };
         let offset = query.offset.max(0);
         self.db().with(|conn| {
+            let rows = KeyRows::of(conn, plaintext_key)?;
+            let filter = format!("{}{bounded}", rows.filter);
+            let mut args = rows.params().to_vec();
+            args.extend(bounds);
             let total:i64=conn.query_row(&format!("SELECT COUNT(*) FROM (SELECT 1 FROM usageHistory WHERE {filter} GROUP BY COALESCE(provider,''),COALESCE(model,''),COALESCE(endpoint,''))"),rusqlite::params_from_iter(args.iter()),|row|row.get(0)).db()?;
             let sql=format!("SELECT COALESCE(provider,''),COALESCE(model,''),COALESCE(endpoint,''),COUNT(*),COALESCE(SUM(COALESCE(promptTokens,0)),0),COALESCE(SUM(COALESCE(completionTokens,0)),0),COALESCE(SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)),0),COALESCE(SUM(COALESCE(cost,0.0)),0.0),MIN(timestamp),MAX(timestamp) FROM usageHistory WHERE {filter} GROUP BY COALESCE(provider,''),COALESCE(model,''),COALESCE(endpoint,'') ORDER BY {sort} {order},1,2,3 LIMIT ? OFFSET ?");
-            let mut values=args.iter().cloned().map(rusqlite::types::Value::Text).collect::<Vec<_>>(); values.extend([limit.into(),offset.into()]);
+            let mut values=args.clone(); values.extend([limit.into(),offset.into()]);
             let mut stmt=conn.prepare(&sql).db()?;
             let rows=stmt.query_map(rusqlite::params_from_iter(values),|row|Ok(SelfServiceSessionRow{provider:row.get(0)?,model:row.get(1)?,endpoint:row.get(2)?,requests:row.get(3)?,prompt_tokens:row.get(4)?,completion_tokens:row.get(5)?,total_tokens:row.get(6)?,cost_usd:row.get(7)?,first_seen:row.get(8)?,last_seen:row.get(9)?})).db()?;
             Ok((rows.collect::<rusqlite::Result<Vec<_>>>().db()?,total))
@@ -179,7 +161,8 @@ impl Repo {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::repo::fixtures;
+    use crate::{repo::fixtures, usage::mask_api_key};
+    use rusqlite::params;
 
     #[test]
     fn usage_window_attribution_floor_and_sessions_grouping() {

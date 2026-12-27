@@ -289,6 +289,7 @@ async fn try_connection(
         return Err(failure(503, "Transcription capacity reached"));
     };
     let wav = (env.convert)(form.file.clone()).await?;
+    crate::media::meter::note_connection(connection);
     let client = super::forward_conn::connection_client(state, &connection.provider, &data, false, "")
         .map_err(SttError::bad_gateway)?;
     let mut response = post_transcribe(&client, env, &token, &account, &wav).await?;

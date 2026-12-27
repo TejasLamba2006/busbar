@@ -132,7 +132,7 @@ impl Default for Config {
         Config {
             host: String::new(),
             port: DEFAULT_PORT,
-            data_dir: home_dir().join(data_dir_name(false)),
+            data_dir: default_data_dir(false),
             jwt_secret: None,
             initial_password: None,
             database: None,
@@ -240,6 +240,13 @@ impl<'a> EnvSource<'a> {
 /// `std::env::set_var` is unsound once another thread may read the environment: call this once,
 /// from `main`, before the async runtime or any other thread starts. Never from library code.
 pub unsafe fn sync_env_from_dotenv() {
+    // Windows has no HOME, and Node's `os.homedir()` is USERPROFILE even when a shell sets one.
+    // Every `$HOME` lookup in the gateway then agrees with it.
+    #[cfg(windows)]
+    if let Some(profile) = std::env::var_os("USERPROFILE") {
+        // SAFETY: the caller guarantees the process is still single-threaded.
+        unsafe { std::env::set_var("HOME", profile) };
+    }
     for (key, value) in EnvSource::process(Some(Path::new(".env"))).proxy_env_exports() {
         // SAFETY: the caller guarantees the process is still single-threaded.
         unsafe { std::env::set_var(key, value) };
@@ -270,7 +277,7 @@ impl Config {
             }
         };
         let data_dir = match src.get("DATA_DIR") {
-            d if d.is_empty() => resolve_data_dir_as(src, env_candidates, busbar),
+            d if !usable_data_dir(&d) => resolve_data_dir_as(src, env_candidates, busbar),
             d => PathBuf::from(d),
         };
         let port = u16::try_from(src.get_int("PORT"))
@@ -331,7 +338,11 @@ impl Config {
 
     /// Creates `DATA_DIR` and fills `jwt_secret` when the environment gave none.
     pub fn ensure_runtime_files(&mut self) {
-        let _ = std::fs::create_dir_all(&self.data_dir);
+        // Windows inherits the ACL, so limiting a new data directory covers all of its files.
+        let created = !self.data_dir.exists();
+        if std::fs::create_dir_all(&self.data_dir).is_ok() && created {
+            crate::platform::restrict_to_user(&self.data_dir);
+        }
         if self.jwt_secret.is_none() {
             self.jwt_secret = load_jwt_secret(&self.data_dir);
         }
@@ -409,7 +420,7 @@ pub fn resolve_data_dir_with(src: &EnvSource<'_>, env_candidates: &[PathBuf]) ->
 fn resolve_data_dir_as(src: &EnvSource<'_>, env_candidates: &[PathBuf], busbar: bool) -> PathBuf {
     if let Some(d) = (src.os)("DATA_DIR")
         .map(|d| d.trim().to_owned())
-        .filter(|d| !d.is_empty())
+        .filter(|d| usable_data_dir(d))
     {
         return PathBuf::from(d);
     }
@@ -420,12 +431,31 @@ fn resolve_data_dir_as(src: &EnvSource<'_>, env_candidates: &[PathBuf], busbar: 
         if let Some(dir) = parse_dotenv(&content)
             .get("DATA_DIR")
             .map(|d| d.trim().to_owned())
-            .filter(|d| !d.is_empty())
+            .filter(|d| usable_data_dir(d))
         {
             return PathBuf::from(dir);
         }
     }
-    home_dir().join(data_dir_name(busbar))
+    default_data_dir(busbar)
+}
+
+/// `~/.busbar` or `~/.9router`; on Windows `%APPDATA%\busbar` or `%APPDATA%\9router`, as the
+/// Node builds place it.
+pub fn default_data_dir(busbar: bool) -> PathBuf {
+    if cfg!(windows) {
+        std::env::var_os("APPDATA")
+            .filter(|dir| !dir.is_empty())
+            .map_or_else(|| home_dir().join("AppData").join("Roaming"), PathBuf::from)
+            .join(data_dir_name(busbar).trim_start_matches('.'))
+    } else {
+        home_dir().join(data_dir_name(busbar))
+    }
+}
+
+/// A `DATA_DIR` that names somewhere. Windows skips a Unix path left over from a Linux `.env`
+/// or container config, as Node does.
+fn usable_data_dir(dir: &str) -> bool {
+    !dir.is_empty() && !(cfg!(windows) && dir.starts_with('/'))
 }
 
 /// `.env` in the working directory, then beside the executable, so a daemon
@@ -447,17 +477,12 @@ fn load_jwt_secret(data_dir: &Path) -> Option<String> {
         return Some(String::from_utf8_lossy(&bytes).into_owned());
     }
     let mut raw = [0u8; 32];
-    if getrandom_fill(&mut raw).is_err() {
+    if getrandom::fill(&mut raw).is_err() {
         return None;
     }
     let generated: String = raw.iter().map(|b| format!("{b:02x}")).collect();
     let _ = atomicfile::write_file(&file, generated.as_bytes(), 0o600);
     Some(generated)
-}
-
-fn getrandom_fill(buf: &mut [u8]) -> std::io::Result<()> {
-    use std::io::Read;
-    std::fs::File::open("/dev/urandom")?.read_exact(buf)
 }
 
 /// Subset of the dotenv grammar viper accepts: `KEY=VALUE`, optional `export`,

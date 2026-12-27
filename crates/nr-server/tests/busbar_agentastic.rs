@@ -179,7 +179,7 @@ async fn only_a_local_popup_may_write_the_relay_and_only_the_dashboard_may_read_
     assert_eq!(post("203.0.113.7:40000", &[]).await.0, 401);
     assert_eq!(post(LOCAL, &[("x-forwarded-for", "203.0.113.7")]).await.0, 401);
     assert_eq!(post(LOCAL, &[("x-real-ip", "203.0.113.7")]).await.0, 401);
-    assert_eq!(post(LOCAL, &[("origin", "https://evil.example")]).await.0, 401);
+    assert_eq!(post(LOCAL, &[("origin", "https://evil.example")]).await.0, 403);
     // Reading needs the dashboard even from loopback.
     let read = "/api/oauth/relay?state=relay-s1";
     assert_eq!(relay(&env, Method::GET, read, LOCAL, &[], "").await.0, 401);

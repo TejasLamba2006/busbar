@@ -123,6 +123,7 @@ async fn try_connection(
         .unwrap_or(DEFAULT_BASE)
         .trim_end_matches('/');
     let endpoint = format!("{base}/v1internal:generateContent");
+    crate::media::meter::note_connection(connection);
     let client = super::forward_conn::connection_client(state, &connection.provider, &data, false, &endpoint)
         .map_err(SttError::bad_gateway)?;
     let response = client

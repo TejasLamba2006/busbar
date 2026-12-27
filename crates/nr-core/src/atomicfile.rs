@@ -51,6 +51,9 @@ pub fn write_file(path: &Path, content: &[u8], perm: u32) -> Result<(), WriteFai
         .sync_all()
         .map_err(|e| fail("sync temp for", e))?;
     set_mode(tmp.as_file(), perm).map_err(|e| fail("chmod temp for", e))?;
+    if perm & 0o077 == 0 {
+        crate::platform::restrict_to_user(tmp.path());
+    }
     tmp.persist(path)
         .map_err(|e| fail("rename onto", e.error))?;
     sync_dir(dir);
@@ -70,7 +73,11 @@ fn create_private_dir(dir: &Path) -> io::Result<()> {
             .create(dir)
     }
     #[cfg(not(unix))]
-    fs::create_dir_all(dir)
+    {
+        fs::create_dir_all(dir)?;
+        crate::platform::restrict_to_user(dir);
+        Ok(())
+    }
 }
 
 #[cfg(unix)]

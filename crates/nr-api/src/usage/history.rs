@@ -7,6 +7,7 @@ use axum::{
     routing::get,
 };
 use chrono::Utc;
+use nr_auth::client_routes::Principal;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::time::Duration as TokioDuration;
@@ -125,14 +126,22 @@ pub(super) fn stats_api_key_mask(key: &str) -> String {
 
 async fn request_details(
     State(state): State<ApiState>,
+    principal: Principal,
     Query(query): Query<DetailsQuery>,
 ) -> Response {
     let limit = query.limit.filter(|n| (1..=100).contains(n)).unwrap_or(50);
     let offset = query.offset.filter(|n| *n >= 0).unwrap_or(0);
     let since = Some(super::period::details_since(query.period.as_deref().unwrap_or_default(), chrono::Local::now())).filter(|since| !since.is_empty());
+    let owned = match &principal {
+        Principal::Master => None,
+        Principal::Client(session) => match super::client::owned_names(&state, session) {
+            Ok(names) => Some(names.into_keys().collect::<Vec<_>>()),
+            Err(error) => return api_error(StatusCode::INTERNAL_SERVER_ERROR, error),
+        },
+    };
     let result = state
         .repo
-        .get_request_details_paged(limit, offset, since.as_deref());
+        .get_request_details_of(limit, offset, since.as_deref(), owned.as_deref());
     let (rows, total) = match result {
         Ok(value) => value,
         Err(error) => return api_error(StatusCode::INTERNAL_SERVER_ERROR, error),

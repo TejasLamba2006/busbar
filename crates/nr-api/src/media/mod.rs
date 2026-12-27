@@ -7,11 +7,13 @@ pub mod clientconfig;
 pub(crate) mod embeddings;
 pub(crate) mod error_json;
 mod forward;
+pub(crate) use forward::{ServedConnection, model_access_denied, video_poll};
 pub(crate) mod forward_conn;
 mod gemini_native;
 pub(crate) mod guard;
 pub(crate) mod images;
 mod media_caps;
+pub mod meter;
 mod ollama_tags;
 #[cfg(test)]
 mod ports_c19;

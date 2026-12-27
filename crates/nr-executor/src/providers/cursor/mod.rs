@@ -267,6 +267,7 @@ mod tests {
     }
 
     // go: internal/proxy/executor/cursor_checksum_test.go::TestCursorBuildHeadersParity
+    #[cfg(unix)] // the fixture names a Linux client
     #[test]
     fn cursor_headers_match_the_upstream_fixture() {
         let fixture: Value = serde_json::from_str(include_str!("fixtures.json")).expect("fixture JSON");

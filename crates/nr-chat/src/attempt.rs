@@ -732,8 +732,13 @@ impl ModelAttempt for ExecutorAttempt {
             proxy_url: self.proxy_url.clone(),
             started: Instant::now(),
         };
+        let route = nr_executor::proxy_log::route(
+            self.relay_url.as_deref(),
+            self.proxy_url.as_deref(),
+            &exec_request.upstream.url,
+        );
         // The hosted web tools of an OpenCode lane run on behalf of this request's key.
-        let response = crate::request_key::scope(self.api_key_id.clone(), async {
+        let dispatch = crate::request_key::scope(self.api_key_id.clone(), async {
         if long_decode_stream {
             let initial = nr_executor::gemini_stream_hop(exec_request.clone(), None).await?;
             let hop_request = exec_request.clone();
@@ -770,9 +775,8 @@ impl ModelAttempt for ExecutorAttempt {
         } else {
             executor_for(provider).execute(exec_request).await
         }
-        })
-        .await?;
-        let mut response = response;
+        });
+        let mut response = nr_executor::proxy_log::attempt(route, &self.connection.id, dispatch).await?;
         if request_client_format == ClientFormat::Claude && format != ProviderFormat::Claude {
             stamp_translated_claude_usage_cost(&mut response, provider, &request.model);
         }

@@ -467,9 +467,7 @@ fn strip_padding(mut plain: Vec<u8>) -> Option<Vec<u8>> {
 }
 
 #[cfg(windows)]
-fn dpapi_unprotect(_buf: &[u8]) -> Option<Vec<u8>> {
-    None
-}
+use nr_core::platform::dpapi_unprotect;
 #[cfg(not(windows))]
 fn dpapi_unprotect(_buf: &[u8]) -> Option<Vec<u8>> {
     None

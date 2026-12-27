@@ -5,6 +5,7 @@ use axum::{
     response::IntoResponse,
     routing::post,
 };
+use nr_auth::client_routes::Principal;
 use nr_db::repo::ProviderConnection;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -50,9 +51,15 @@ pub(super) struct OAuthClassification {
 
 async fn test_connection(
     State(state): State<ApiState>,
+    principal: Principal,
     Path(id): Path<String>,
     body: axum::body::Bytes,
 ) -> impl IntoResponse {
+    // A client tests what it stored; a body could point the probe anywhere.
+    let body = match principal {
+        Principal::Client(_) => axum::body::Bytes::new(),
+        Principal::Master => body,
+    };
     let Some(connection) = (match state.repo.get_provider_connection_by_id(&id) {
         Ok(value) => value,
         Err(error) => {

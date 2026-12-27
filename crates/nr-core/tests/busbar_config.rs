@@ -21,6 +21,8 @@ fn busbar_uses_its_own_data_dir_and_the_saved_port_and_an_explicit_value_wins() 
     assert_eq!(config(&[("DATA_DIR", data)], false).port, 20130, "rs-router ignores port.json");
     assert_eq!(config(&[("DATA_DIR", data), ("PORT", "5000")], true).port, 5000);
 
-    assert!(config(&[], true).data_dir.ends_with(".busbar"));
-    assert!(config(&[], false).data_dir.ends_with(".9router"));
+    // Windows keeps them in %APPDATA% without the leading dot.
+    let dot = if cfg!(windows) { "" } else { "." };
+    assert!(config(&[], true).data_dir.ends_with(format!("{dot}busbar")));
+    assert!(config(&[], false).data_dir.ends_with(format!("{dot}9router")));
 }

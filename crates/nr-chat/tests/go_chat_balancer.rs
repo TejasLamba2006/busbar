@@ -340,6 +340,11 @@ fn per_model_scope_isolation() {
 
 // go: internal/handlers/chat/permodelratelimit_test.go::TestPerModelScopeNeverLeaksTheKey
 #[test]
+fn iso_session_bucket_is_per_key() {
+    assert_ne!(per_model_scope("sess-1", "key-a"), per_model_scope("sess-1", "key-b"));
+}
+
+#[test]
 fn per_model_scope_never_leaks_the_key() {
     let secret = "sk-live-super-secret-value";
     let scope = per_model_scope("", secret);

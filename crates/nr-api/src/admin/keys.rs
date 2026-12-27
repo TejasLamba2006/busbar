@@ -6,25 +6,25 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{delete, get, post, put},
 };
-use nr_db::repo::{CreateApiKeyParams, ImportApiKeyParams, is_hashed_api_key};
+use nr_db::repo::{
+    ApiKey, CreateApiKeyParams, ImportApiKeyParams, KeyLimits, KeyRules, is_hashed_api_key,
+};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::keys_support::{
-    MAX_NAME_LEN, MAX_NOTE_LEN, access_from_patterns, parse_model_allowlist, union_patterns,
-    validate_expiry, validate_key_access, validate_metadata,
+    MAX_NAME_LEN, MAX_NOTE_LEN, merged_access, parse_model_allowlist, union_patterns,
+    validate_allowed_endpoints, validate_expiry, validate_key_access, validate_metadata,
 };
 use crate::ApiState;
-
-const DENY_ALL: &str = "!*";
 
 pub(super) fn routes() -> Router<ApiState> {
     Router::new()
         .route("/api/keys", get(list).post(create))
         .route("/api/keys/import", post(import))
         .route("/api/keys/bulk", delete(bulk_delete))
-        .route("/api/keys/{id}", put(update).delete(remove))
+        .route("/api/keys/{id}", get(get_one).put(update).delete(remove))
         .route("/api/keys/{id}/toggle", put(toggle))
         .route("/api/keys/{id}/rotate", post(rotate))
         .route("/api/keys/{id}/reset-quota", post(reset_quota))
@@ -47,14 +47,14 @@ async fn decode<T: for<'de> Deserialize<'de> + Default>(body: Body) -> Result<T,
     serde_json::from_slice(&bytes).map_err(|_| error(StatusCode::BAD_REQUEST, "invalid JSON"))
 }
 
-fn int_field(key: &nr_db::repo::ApiKey, name: &str) -> i64 {
+fn int_field(key: &ApiKey, name: &str) -> i64 {
     key.extra
         .get(name)
         .and_then(Value::as_i64)
         .unwrap_or_default()
 }
 
-fn str_field(key: &nr_db::repo::ApiKey, name: &str) -> String {
+fn str_field(key: &ApiKey, name: &str) -> String {
     key.extra
         .get(name)
         .and_then(Value::as_str)
@@ -62,7 +62,7 @@ fn str_field(key: &nr_db::repo::ApiKey, name: &str) -> String {
         .to_owned()
 }
 
-fn bool_field(key: &nr_db::repo::ApiKey, name: &str) -> bool {
+fn bool_field(key: &ApiKey, name: &str) -> bool {
     key.extra.get(name).is_some_and(|v| {
         v.as_bool()
             .unwrap_or_else(|| v.as_i64().unwrap_or_default() != 0)
@@ -87,12 +87,9 @@ async fn caller_is_privileged(state: &ApiState, headers: &HeaderMap) -> bool {
     cli || nr_auth::current_session(headers.clone(), &state.auth).await
 }
 
-async fn list(State(state): State<ApiState>, headers: HeaderMap) -> Response {
-    let keys = match state.repo.get_api_keys() {
-        Ok(keys) => keys,
-        Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-    };
-    let privileged = caller_is_privileged(&state, &headers).await;
+/// The rows of the list and of one key.
+async fn rows(state: &ApiState, headers: &HeaderMap, keys: &[ApiKey]) -> Vec<Value> {
+    let privileged = caller_is_privileged(state, headers).await;
     let ids = keys.iter().map(|key| key.id.clone()).collect::<Vec<_>>();
     // A failed read must not read as "unrestricted": the gate fails closed on it.
     let allowlists = state.repo.get_allowed_models_for_keys(&ids);
@@ -102,20 +99,18 @@ async fn list(State(state): State<ApiState>, headers: HeaderMap) -> Response {
     let plans = plans.unwrap_or_default();
     let usage = state
         .repo
-        .get_api_key_token_usage_for_keys(&keys)
+        .get_api_key_token_usage_for_keys(keys)
         .unwrap_or_default();
-    let rows = keys
-        .iter()
+    keys.iter()
         .map(|key| {
             let access = if access_failed {
                 json!({"restricted": true, "allow": []})
             } else {
-                let own = allowlists.get(&key.id).cloned().unwrap_or_default();
+                let own = allowlists.get(&key.id).map_or(&[][..], Vec::as_slice);
                 let plan = plans
                     .get(&key.id)
-                    .map(|p| p.allowed_models.clone())
-                    .unwrap_or_default();
-                access_from_patterns(&union_patterns(&own, &plan))
+                    .map_or(&[][..], |p| p.allowed_models.as_slice());
+                merged_access(key.model_access(), &union_patterns(own, plan))
             };
             let secret = if privileged && !is_hashed_api_key(&key.key) {
                 key.key.clone()
@@ -129,6 +124,9 @@ async fn list(State(state): State<ApiState>, headers: HeaderMap) -> Response {
                 .unwrap_or_else(|| mask_client(&key.key));
             json!({
                 "access": access,
+                "allowedEndpoints": key.listed_endpoints(),
+                "clientEmail": key.client_email(),
+                "limits": key.busbar_limits(),
                 "id": key.id,
                 "key": secret,
                 "keyDisplay": display,
@@ -161,8 +159,56 @@ async fn list(State(state): State<ApiState>, headers: HeaderMap) -> Response {
                 "usedTokens": usage.get(&key.id).copied().unwrap_or_default(),
             })
         })
-        .collect::<Vec<_>>();
-    (StatusCode::OK, Json(rows)).into_response()
+        .collect()
+}
+
+async fn list(State(state): State<ApiState>, headers: HeaderMap) -> Response {
+    match state.repo.get_api_keys() {
+        Ok(keys) => (StatusCode::OK, Json(rows(&state, &headers, &keys).await)).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn get_one(
+    State(state): State<ApiState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    match state.repo.get_api_key_by_id(&id) {
+        Ok(Some(key)) => {
+            let row = rows(&state, &headers, std::slice::from_ref(&key)).await.pop();
+            (StatusCode::OK, Json(json!({"key": row}))).into_response()
+        }
+        Ok(None) => error(StatusCode::NOT_FOUND, "Key not found"),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+/// Busbar's rule fields of a create or update body, each written only when sent.
+fn key_rules(body: &Value) -> Result<KeyRules, String> {
+    let access = body.get("access").map(validate_key_access).transpose()?;
+    let allowed_endpoints = body
+        .get("allowedEndpoints")
+        .map(validate_allowed_endpoints)
+        .transpose()?;
+    // Busbar clears the account on any non-string; only an explicit clear does here.
+    let client_email = match body.get("clientEmail") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(Value::String(email)) => Some(Some(email.clone())),
+        Some(_) => return Err("clientEmail must be a string".into()),
+    };
+    let limits = match body.get("limits") {
+        None => None,
+        Some(value @ (Value::Null | Value::Object(_))) => Some(KeyLimits::normalize(value)),
+        Some(_) => return Err("limits must be an object".into()),
+    };
+    Ok(KeyRules {
+        access,
+        allowed_endpoints,
+        client_email,
+        limits,
+    })
 }
 
 /// Mask used when a row never recorded one: 6 + dots + 4, same width as the secret.
@@ -200,6 +246,27 @@ struct CreateKey {
     context_limit: Option<i64>,
 }
 
+/// `access` here is the Busbar columns alone; the list and models routes merge the patterns in.
+fn add_rule_fields(body: &mut Value, key: &ApiKey) {
+    body["access"] = merged_access(key.model_access(), &[]);
+    body["allowedEndpoints"] = json!(key.listed_endpoints());
+    body["clientEmail"] = json!(key.client_email());
+}
+
+/// A new key with a fresh id and secret, no ceilings.
+pub fn new_key_params(name: Option<String>) -> CreateApiKeyParams {
+    let secret = format!("sk-{}", Uuid::new_v4().simple());
+    CreateApiKeyParams {
+        id: Uuid::new_v4().to_string(),
+        key_display: Some(mask(&secret)),
+        key: secret,
+        name,
+        machine_id: None,
+        token_quota: 0,
+        context_limit: 0,
+    }
+}
+
 const NEGATIVE_LIMIT: &str = "must be zero (unlimited) or a positive count";
 
 async fn create(State(state): State<ApiState>, request: axum::extract::Request) -> Response {
@@ -207,6 +274,10 @@ async fn create(State(state): State<ApiState>, request: axum::extract::Request) 
     let (request, fields) = match super::audit_record::decode_json_with_fields(request.into_body()).await {
         Ok(v) => v,
         Err(r) => return r,
+    };
+    let rules = match key_rules(&request) {
+        Ok(rules) => rules,
+        Err(message) => return error(StatusCode::BAD_REQUEST, message),
     };
     let Ok(request) = serde_json::from_value::<CreateKey>(request) else {
         return error(StatusCode::BAD_REQUEST, "invalid JSON");
@@ -229,33 +300,27 @@ async fn create(State(state): State<ApiState>, request: axum::extract::Request) 
             format!("contextLimit: {NEGATIVE_LIMIT}"),
         );
     }
-    let id = if request.id.is_empty() {
-        Uuid::new_v4().to_string()
-    } else {
-        request.id
-    };
-    let secret = if request.key.is_empty() {
-        format!("sk-{}", Uuid::new_v4().simple())
-    } else {
-        request.key
-    };
-    if let Err(e) = state.repo.create_api_key(CreateApiKeyParams {
-        id: id.clone(),
-        key: secret.clone(),
-        name: (!name.is_empty()).then(|| name.to_owned()),
-        machine_id: (!request.machine_id.is_empty()).then_some(request.machine_id),
-        key_display: Some(mask(&secret)),
-        token_quota: quota,
-        context_limit,
-    }) {
+    let mut params = new_key_params((!name.is_empty()).then(|| name.to_owned()));
+    if !request.id.is_empty() {
+        params.id = request.id;
+    }
+    if !request.key.is_empty() {
+        params.key_display = Some(mask(&request.key));
+        params.key = request.key;
+    }
+    params.machine_id = (!request.machine_id.is_empty()).then_some(request.machine_id);
+    params.token_quota = quota;
+    params.context_limit = context_limit;
+    let (id, secret) = (params.id.clone(), params.key.clone());
+    if let Err(e) = state.repo.create_api_key_with_rules(params, &rules) {
         return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
     }
     super::audit_record::record(&state, context, "/api/keys", &id, 200, &fields);
-    (
-        StatusCode::OK,
-        Json(json!({"status":"ok","id":id,"key":secret})),
-    )
-        .into_response()
+    let mut body = json!({"status":"ok","id":id,"key":secret});
+    if let Ok(Some(key)) = state.repo.get_api_key_by_id(&id) {
+        add_rule_fields(&mut body, &key);
+    }
+    (StatusCode::OK, Json(body)).into_response()
 }
 
 #[derive(Deserialize, Default)]
@@ -421,7 +486,7 @@ struct UpdateKey {
     name: Option<String>,
     note: Option<String>,
     plan_id: Option<String>,
-    access: Option<Value>,
+    is_active: Option<bool>,
 }
 
 /// An omitted field keeps the stored value; a negative one is refused.
@@ -444,15 +509,44 @@ async fn update(
     if id.is_empty() {
         return error(StatusCode::BAD_REQUEST, "missing apiKey id");
     }
-    let req = match decode::<UpdateKey>(request.into_body()).await {
+    let body = match decode::<Value>(request.into_body()).await {
+        Ok(Value::Null) => json!({}),
         Ok(v) => v,
         Err(r) => return r,
+    };
+    let rules = match key_rules(&body) {
+        Ok(rules) => rules,
+        Err(message) => return error(StatusCode::BAD_REQUEST, message),
+    };
+    let Ok(req) = serde_json::from_value::<UpdateKey>(body) else {
+        return error(StatusCode::BAD_REQUEST, "invalid JSON");
     };
     let key = match state.repo.get_api_key_by_id(&id) {
         Ok(Some(v)) => v,
         Ok(None) => return error(StatusCode::NOT_FOUND, "api key not found"),
         Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     };
+    // Busbar's limits fill the native columns of a read key; an edit must start from the stored
+    // ones, or saving would copy Busbar's values over and they would outlive a later clear.
+    let native = match state.repo.get_api_key_native_limits(&id) {
+        Ok(v) => v,
+        Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+    // A value sent back unchanged, that only Busbar's limit supplies, stays Busbar's.
+    let rpm_patch = req
+        .rate_limit_rpm
+        .filter(|v| native.rate_limit_rpm > 0 || *v != int_field(&key, "rateLimitRPM"));
+    let budget_changed = req
+        .limit_micros
+        .is_some_and(|v| v != int_field(&key, "limitMicros"))
+        || req
+            .budget_period
+            .as_deref()
+            .is_some_and(|v| v.trim() != str_field(&key, "budgetPeriod"))
+        || req
+            .hard_cutoff
+            .is_some_and(|v| v != bool_field(&key, "hardCutoff"));
+    let busbar_budget_only = !budget_changed && native.limit_micros == 0;
     macro_rules! limit {
         ($field:literal, $patch:expr, $column:literal) => {
             match merge_limit($field, $patch, int_field(&key, $column)) {
@@ -461,7 +555,10 @@ async fn update(
             }
         };
     }
-    let rpm = limit!("rateLimitRpm", req.rate_limit_rpm, "rateLimitRPM");
+    let rpm = match merge_limit("rateLimitRpm", rpm_patch, native.rate_limit_rpm) {
+        Ok(v) => v,
+        Err(response) => return response,
+    };
     let tpm = limit!("rateLimitTpm", req.rate_limit_tpm, "rateLimitTPM");
     let rph = limit!("rateLimitRph", req.rate_limit_rph, "rateLimitRPH");
     let rpd = limit!("rateLimitRpd", req.rate_limit_rpd, "rateLimitRPD");
@@ -472,8 +569,12 @@ async fn update(
     );
     let quota = limit!("tokenQuota", req.token_quota, "tokenQuota");
     let queue = limit!("queueTimeoutMs", req.queue_timeout_ms, "queueTimeoutMs");
-    let mut micros = int_field(&key, "limitMicros");
-    if let Some(v) = req.limit_micros {
+    let mut micros = if busbar_budget_only {
+        0
+    } else {
+        int_field(&key, "limitMicros")
+    };
+    if let Some(v) = req.limit_micros.filter(|_| !busbar_budget_only) {
         if v < 0 {
             return error(
                 StatusCode::BAD_REQUEST,
@@ -492,8 +593,12 @@ async fn update(
         }
         tokens = v;
     }
-    let mut period = str_field(&key, "budgetPeriod");
-    if let Some(v) = &req.budget_period {
+    let mut period = if busbar_budget_only {
+        native.budget_period.clone()
+    } else {
+        str_field(&key, "budgetPeriod")
+    };
+    if let Some(v) = req.budget_period.as_ref().filter(|_| !busbar_budget_only) {
         period = v.trim().to_owned();
         if !period.is_empty() && !["daily", "weekly", "monthly", "total"].contains(&period.as_str())
         {
@@ -513,9 +618,12 @@ async fn update(
         }
         alert = v;
     }
-    let cutoff = req
-        .hard_cutoff
-        .unwrap_or_else(|| bool_field(&key, "hardCutoff"));
+    let cutoff = if busbar_budget_only {
+        native.hard_cutoff
+    } else {
+        req.hard_cutoff
+            .unwrap_or_else(|| bool_field(&key, "hardCutoff"))
+    };
     let context_limit = limit!("contextLimit", req.context_limit, "contextLimit");
     let mut session_budget = int_field(&key, "maxBudgetPerSession");
     if let Some(v) = req.max_budget_per_session {
@@ -567,16 +675,26 @@ async fn update(
     {
         return error(StatusCode::BAD_REQUEST, format!("unknown plan: {plan}"));
     }
-    let access = match req
-        .access
-        .as_ref()
-        .filter(|v| !v.is_null())
-        .map(validate_key_access)
-    {
-        Some(Ok(patterns)) => Some(patterns),
-        Some(Err(message)) => return error(StatusCode::BAD_REQUEST, message),
-        None => None,
-    };
+    // Busbar's copy follows a native edit of an axis it already has, so both agree.
+    let before = key.busbar_limits();
+    let mut mirrored = before;
+    if before.max_requests_per_minute.is_some() && rpm_patch.is_some() {
+        mirrored.max_requests_per_minute = (rpm > 0).then_some(rpm);
+    }
+    if before.max_budget_usd.is_some() && budget_changed {
+        if req
+            .limit_micros
+            .is_some_and(|v| v != int_field(&key, "limitMicros"))
+        {
+            mirrored.max_budget_usd = (micros > 0).then_some(micros as f64 / 1e6);
+        }
+        mirrored.budget_reset_period = match period.as_str() {
+            "daily" => "daily",
+            "total" => "total",
+            // Busbar has no week; a month with the same amount is stricter.
+            _ => "monthly",
+        };
+    }
     let result = (|| -> nr_db::Result<()> {
         state
             .repo
@@ -607,8 +725,12 @@ async fn update(
         if let Some(v) = plan_id {
             state.repo.set_api_key_plan(&id, v)?;
         }
-        if let Some(patterns) = &access {
-            state.repo.set_allowed_models(&id, patterns)?;
+        if mirrored != before {
+            state.repo.set_api_key_busbar_limits(&id, &mirrored)?;
+        }
+        state.repo.set_api_key_rules(&id, &rules)?;
+        if let Some(active) = req.is_active {
+            state.repo.set_api_key_status(&id, active)?;
         }
         Ok(())
     })();
@@ -616,20 +738,25 @@ async fn update(
         return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
     }
     nr_auth::invalidate_api_key(&id);
-    (
-        StatusCode::OK,
-        Json(json!({
-            "status": "ok",
-            "id": id,
-            "planId": plan_id.unwrap_or_default(),
-            "limits": {
-                "rpm": rpm, "tpm": tpm, "concurrency": concurrency,
-                "rph": rph, "rpd": rpd,
-                "tokenQuota": quota, "queueTimeoutMs": queue, "contextLimit": context_limit,
-            },
-        })),
-    )
-        .into_response()
+    let mut body = json!({
+        "status": "ok",
+        "id": id,
+        "planId": plan_id.unwrap_or_default(),
+    });
+    let mut limits = json!({
+        "rpm": rpm, "tpm": tpm, "concurrency": concurrency,
+        "rph": rph, "rpd": rpd,
+        "tokenQuota": quota, "queueTimeoutMs": queue, "contextLimit": context_limit,
+    });
+    if let Ok(Some(key)) = state.repo.get_api_key_by_id(&id) {
+        add_rule_fields(&mut body, &key);
+        let busbar = key.busbar_limits();
+        limits["maxBudgetUsd"] = json!(busbar.max_budget_usd);
+        limits["budgetResetPeriod"] = json!(busbar.budget_reset_period);
+        limits["maxRequestsPerMinute"] = json!(busbar.max_requests_per_minute);
+    }
+    body["limits"] = limits;
+    (StatusCode::OK, Json(body)).into_response()
 }
 
 #[derive(Deserialize)]
@@ -727,18 +854,30 @@ async fn get_models(State(state): State<ApiState>, Path(id): Path<String>) -> Re
             );
         }
     };
-    let effective = match state.repo.get_plans_for_keys(std::slice::from_ref(&id)) {
-        Ok(plans) => union_patterns(
-            &allowed,
-            plans.get(&id).map_or(&[][..], |p| &p.allowed_models[..]),
-        ),
-        Err(_) => vec![DENY_ALL.to_owned()],
+    let key = match state.repo.get_api_key_by_id(&id) {
+        Ok(key) => key,
+        Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     };
-    (
-        StatusCode::OK,
-        Json(json!({"id": id, "models": allowed, "access": access_from_patterns(&effective)})),
-    )
-        .into_response()
+    let columns = key.as_ref().and_then(ApiKey::model_access);
+    let access = match state.repo.get_plans_for_keys(std::slice::from_ref(&id)) {
+        Ok(plans) => merged_access(
+            columns.clone(),
+            &union_patterns(
+                &allowed,
+                plans.get(&id).map_or(&[][..], |p| &p.allowed_models[..]),
+            ),
+        ),
+        Err(_) => json!({"restricted": true, "allow": []}),
+    };
+    let mut body = json!({"id": id, "models": allowed});
+    if let Some(key) = &key {
+        add_rule_fields(&mut body, key);
+        body["limits"] = json!(key.busbar_limits());
+    }
+    // `keyAccess` is the key's own Busbar list, the one an edit of `access` writes.
+    body["keyAccess"] = merged_access(columns, &[]);
+    body["access"] = access;
+    (StatusCode::OK, Json(body)).into_response()
 }
 
 async fn set_models(
@@ -811,7 +950,7 @@ impl nr_policy::budget::Reader for Ledger<'_> {
     }
 }
 
-fn limit_field(key: &nr_db::repo::ApiKey, name: &str) -> Option<i32> {
+fn limit_field(key: &ApiKey, name: &str) -> Option<i32> {
     key.extra
         .get(name)
         .and_then(Value::as_i64)
@@ -819,7 +958,7 @@ fn limit_field(key: &nr_db::repo::ApiKey, name: &str) -> Option<i32> {
 }
 
 /// Plan first, then the key's own positive overrides: the request path's resolution.
-fn resolved_limits(state: &ApiState, key: &nr_db::repo::ApiKey) -> nr_policy::budget::Limits {
+fn resolved_limits(state: &ApiState, key: &ApiKey) -> nr_policy::budget::Limits {
     let text = |name: &str| {
         key.extra
             .get(name)

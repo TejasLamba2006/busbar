@@ -277,9 +277,16 @@ async fn login_locks_out_after_five_fails() {
 async fn login_remote_default_password_rotation() {
     let f = fixture();
     let body = r#"{"password":"123456","newPassword":"custom-new-password"}"#;
-    let reply = send(
+    // Unlike Go, choosing a new password does not let a remote caller claim an install on 123456.
+    let remote = send(
         &f,
         req(Method::POST, "/api/auth/login", Some(body), "203.0.113.10:1234").header("host", "203.0.113.10:20130"),
+    )
+    .await;
+    assert_eq!(remote.status, StatusCode::FORBIDDEN, "{}", remote.body);
+    let reply = send(
+        &f,
+        req(Method::POST, "/api/auth/login", Some(body), "127.0.0.21:1234").header("host", "localhost:20130"),
     )
     .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);

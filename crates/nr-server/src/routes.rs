@@ -116,7 +116,16 @@ fn build_inner_router(state: AppState, json_limit: i64) -> Router {
     );
     let api = api_routes();
     let api_state = ApiState::from_ref(&state);
-    let public_api = api.public.with_state(api_state.clone());
+    // Route groups no auth gate covers still refuse a client session.
+    let clients_denied =
+        middleware::from_fn_with_state(state.auth.clone(), nr_auth::client_routes::deny_clients);
+    let same_origin_writes =
+        middleware::from_fn_with_state(state.auth.clone(), nr_auth::refuse_cross_site);
+    let public_api = api
+        .public
+        .with_state(api_state.clone())
+        .route_layer(clients_denied.clone())
+        .route_layer(same_origin_writes.clone());
     let dashboard_api = api.dashboard.with_state(api_state.clone());
     let admin_api = api.admin.with_state(api_state);
     let public = Router::new()
@@ -130,7 +139,8 @@ fn build_inner_router(state: AppState, json_limit: i64) -> Router {
         .route("/api/auth/status", get(auth_status))
         .route("/api/auth/login", post(login))
         .route("/api/auth/logout", post(logout))
-        .route("/api/settings/require-login", get(require_login_status));
+        .route("/api/settings/require-login", get(require_login_status))
+        .route_layer(same_origin_writes);
     let totp = Router::new()
         .route("/api/auth/totp", get(totp_status).post(totp_post))
         .route_layer(middleware::from_fn_with_state(
@@ -139,13 +149,19 @@ fn build_inner_router(state: AppState, json_limit: i64) -> Router {
         ));
     // Inside authentication, outside the limiter: a replay answers before it uses a request or
     // a concurrency slot of the key.
+    let rate_limits = crate::ratelimit::rate_limit_state(
+        &state.repo,
+        &state.db,
+        state.chat.provider_limiter.clone(),
+    );
+    // The media meter sits innermost: a call the limits refuse is not recorded.
     let engine = engine_group(&state, api.engine)
         .route_layer(middleware::from_fn_with_state(
-            crate::ratelimit::rate_limit_state(
-                &state.repo,
-                &state.db,
-                state.chat.provider_limiter.clone(),
-            ),
+            ApiState::from_ref(&state),
+            nr_api::media::meter::meter,
+        ))
+        .route_layer(middleware::from_fn_with_state(
+            rate_limits.clone(),
             nr_auth::middleware::ratelimit::require_rate_limit,
         ))
         .route_layer(idempotency_layer.clone())
@@ -159,6 +175,10 @@ fn build_inner_router(state: AppState, json_limit: i64) -> Router {
         ))
         .route_layer(idempotency_layer.clone())
         .route_layer(middleware::from_fn_with_state(
+            (state.repo.clone(), rate_limits),
+            crate::middleware::playground_limits,
+        ))
+        .route_layer(middleware::from_fn_with_state(
             state.auth.clone(),
             nr_auth::require_dashboard_auth,
         ));
@@ -170,7 +190,11 @@ fn build_inner_router(state: AppState, json_limit: i64) -> Router {
     Router::new()
         .merge(public)
         .merge(public_api)
-        .merge(nr_oauth::public_routes(ApiState::from_ref(&state)).with_state::<AppState>(()))
+        .merge(
+            nr_oauth::public_routes(ApiState::from_ref(&state))
+                .with_state::<AppState>(())
+                .route_layer(clients_denied),
+        )
         .merge(totp)
         .merge(engine)
         .merge(dashboard)
@@ -410,6 +434,114 @@ mod tests {
                 "{template}: {}",
                 if listed { "is both listed and refused" } else { "is neither listed in nr_auth::key_routes nor refused here" }
             );
+        }
+    }
+
+    /// Every route of the real router, asked with a client cookie and no API key: a session may
+    /// reach the allowlist and what needs no session; everything else is refused. A route added
+    /// later fails here until it is listed in `nr_auth::client_routes`.
+    #[tokio::test]
+    async fn a_client_cookie_on_every_other_route_answers_403() {
+        use axum::http::{Method, header};
+        const OPEN: &[&str] = &[
+            "/api/auth/status",
+            "/api/auth/login",
+            "/api/auth/logout",
+            "/api/auth/oidc/start",
+            "/api/auth/oidc/callback",
+            "/api/auth/saml/start",
+            "/api/auth/saml/acs",
+            "/api/auth/saml/metadata",
+            "/api/version",
+            "/api/version/status",
+            "/api/version/check",
+            "/api/health",
+            "/api/hello",
+            "/api/settings/require-login",
+        ];
+        let dir = tempfile::tempdir().expect("temp data dir");
+        let state = AppState::open(Config {
+            port: 0,
+            data_dir: dir.path().to_owned(),
+            jwt_secret: Some("test-secret".into()),
+            ..Config::default()
+        })
+        .expect("app state");
+        state
+            .repo
+            .create_api_key(CreateApiKeyParams {
+                id: "walk-client".into(),
+                key: "sk-walk".into(),
+                name: Some("walk".into()),
+                machine_id: None,
+                key_display: None,
+                token_quota: 0,
+                context_limit: 0,
+            })
+            .expect("key");
+        let row = state.repo.get_api_key_by_id("walk-client").unwrap().unwrap();
+        let token = nr_auth::sign_client_session(
+            "test-secret",
+            std::time::SystemTime::now(),
+            std::time::Duration::from_secs(600),
+            0,
+            &row,
+        )
+        .unwrap();
+        let paths = |router: String| {
+            let router = &router[..router.find("fallback_router").expect("fallback router")];
+            router
+                .match_indices("): \"")
+                .map(|(at, found)| {
+                    let start = at + found.len();
+                    let template = &router[start..start + router[start..].find('"').unwrap()];
+                    template
+                        .split('/')
+                        .map(|part| if part.starts_with('{') { "x" } else { part })
+                        .collect::<Vec<_>>()
+                        .join("/")
+                })
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        // Listed routes have their own two-client tests (`tests/busbar_client_data.rs`).
+        let listed = |method: &Method, path: &str| {
+            nr_auth::client_routes::CLIENT_ROUTES.iter().any(|route| {
+                route.method == *method
+                    && route
+                        .path
+                        .split('/')
+                        .map(|part| if part.starts_with('{') { "x" } else { part })
+                        .eq(path.split('/'))
+            })
+        };
+        let engine = paths(format!("{:?}", super::engine_group(&state, nr_api::routes().engine)));
+        let app = super::build_inner_router(state.clone(), 1 << 20);
+        let all = paths(format!("{app:?}"));
+        let gated: Vec<&String> = all
+            .iter()
+            .filter(|path| path.starts_with("/api/") || path.starts_with("/admin/") || *path == "/settings")
+            .filter(|path| !engine.contains(*path) && !OPEN.contains(&path.as_str()))
+            .collect();
+        assert!(gated.len() > 100, "the walk found only {gated:?}");
+        for path in gated {
+            for method in [Method::GET, Method::POST, Method::PUT, Method::PATCH, Method::DELETE] {
+                if listed(&method, path) {
+                    continue;
+                }
+                let request = Request::builder()
+                    .method(method.clone())
+                    .uri(path.as_str())
+                    .header(header::COOKIE, format!("auth_token={token}"))
+                    .body(Body::empty())
+                    .unwrap();
+                let status = app.clone().oneshot(request).await.unwrap().status();
+                // 405: the route has no such method. GET /settings is the page shell.
+                let shell = path == "/settings" && method == Method::GET;
+                assert!(
+                    status == StatusCode::FORBIDDEN || status == StatusCode::METHOD_NOT_ALLOWED || shell,
+                    "{method} {path} answered {status}"
+                );
+            }
         }
     }
 

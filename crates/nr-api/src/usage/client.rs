@@ -1,0 +1,165 @@
+//! The usage pages of a signed-in client: every figure is folded from the ledger rows its own key
+//! made. The daily rollups and the live tracker describe everyone, so neither is read.
+
+use std::collections::HashMap;
+
+use chrono::{DateTime, Days, Local, NaiveDate, SecondsFormat, Utc};
+use nr_auth::client_routes::{ClientSession, Principal};
+use nr_db::{
+    repo::{ApiKey, Repo},
+    usage::{UsageChartRow, UsageHistoryRow},
+};
+use serde_json::{Value, json};
+
+use super::{
+    chart::{ChartBucket, add_family, hourly_from},
+    history::stats_api_key_mask,
+    period::{ALL_USAGE_DAYS, UsagePeriod},
+    stats::{UsageStatsResponse, UsageStatsViews, apply_raw_aggregate, apply_usage_stats_totals},
+    window_cache::RawAggregate,
+};
+use crate::ApiState;
+
+/// The ids of the client's connections, mapped to the names its pages show.
+pub(super) fn owned_names(
+    state: &ApiState,
+    session: &ClientSession,
+) -> nr_core::Result<HashMap<String, String>> {
+    let rows = crate::providers::visible_connections(state, &Principal::Client(session.clone()))?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let name = row.name.filter(|name| !name.is_empty()).or(row.email);
+            (row.id.clone(), name.unwrap_or(row.id))
+        })
+        .collect())
+}
+
+fn key_row(repo: &Repo, session: &ClientSession) -> nr_core::Result<ApiKey> {
+    repo.get_api_key_by_id(&session.key_id)?
+        .ok_or_else(|| nr_core::Error::NotFound("api key".into()))
+}
+
+fn stamp(at: DateTime<Utc>) -> String {
+    at.to_rfc3339_opts(SecondsFormat::Secs, true)
+}
+
+/// The UTC midnight that opens a window of `days` calendar days ending today.
+fn days_back(days: i64) -> String {
+    let first = Utc::now()
+        .date_naive()
+        .checked_sub_days(Days::new(u64::try_from(days.min(ALL_USAGE_DAYS) - 1).unwrap_or(0)));
+    first.map_or_else(String::new, |day| day.format("%Y-%m-%dT00:00:00Z").to_string())
+}
+
+fn rows_since(repo: &Repo, session: &ClientSession, since: &str) -> nr_core::Result<(ApiKey, Vec<UsageHistoryRow>)> {
+    let key = key_row(repo, session)?;
+    let owner = repo.usage_owner(&key)?;
+    let rows = repo.get_usage_history_of(&owner, since)?;
+    Ok((key, rows))
+}
+
+pub(super) fn stats(
+    state: &ApiState,
+    session: &ClientSession,
+    window: &UsagePeriod,
+    views: UsageStatsViews,
+) -> nr_core::Result<Value> {
+    let since = match window.since {
+        Some(since) => stamp(since),
+        None if window.days > 0 => days_back(window.days),
+        None => String::new(),
+    };
+    let connections = owned_names(state, session)?;
+    let (key, rows) = rows_since(&state.repo, session, &since)?;
+    // The ledger's `apiKey` is the upstream credential; a client is shown its own key instead.
+    let shown = stats_api_key_mask(&key.key);
+    let shown = if key.key.starts_with('\0') { "your key".to_owned() } else { shown };
+    let mut agg = RawAggregate::new();
+    for mut row in rows {
+        row.api_key.clone_from(&shown);
+        if !connections.contains_key(&row.connection_id) {
+            row.connection_id.clear();
+        }
+        agg.fold_row(&row);
+    }
+    let names = HashMap::from([(shown, session.email.clone())]);
+    let mut resp = UsageStatsResponse::default();
+    apply_raw_aggregate(&mut resp, &agg, &HashMap::new(), &connections, &names, views);
+    let ids: Vec<String> = connections.into_keys().collect();
+    resp.total_errors = state.repo.count_request_errors_of(&ids, &since)?;
+    apply_usage_stats_totals(&mut resp);
+    let mut payload = serde_json::to_value(&resp)?;
+    payload["isClientSession"] = json!(true);
+    Ok(payload)
+}
+
+/// The chart of the client's rows; `kind` and `count` as [`super::period::parse_chart_period`].
+pub(super) fn chart(
+    repo: &Repo,
+    session: &ClientSession,
+    kind: &str,
+    count: i64,
+) -> nr_core::Result<Vec<ChartBucket>> {
+    let now = Local::now();
+    let hours = usize::try_from(count).unwrap_or(0);
+    let hour_start = match kind {
+        "today" => Some(super::chart::today_start(now)),
+        "24h" | "hourly" => Some(now - chrono::Duration::hours(count)),
+        _ => None,
+    };
+    let count = if kind == "month" { i64::from(chrono::Datelike::day(&now)) } else { count };
+    let since = match hour_start {
+        Some(start) => stamp(start.with_timezone(&Utc)),
+        None if count > 0 => days_back(count),
+        None => String::new(),
+    };
+    let (_, rows) = rows_since(repo, session, &since)?;
+    let rows: Vec<UsageChartRow> = rows
+        .into_iter()
+        .map(|row| UsageChartRow {
+            timestamp: row.timestamp,
+            model: row.model,
+            prompt_tokens: row.prompt_tokens,
+            completion_tokens: row.completion_tokens,
+            cost: row.cost,
+        })
+        .collect();
+    Ok(match hour_start {
+        Some(start) => hourly_from(&rows, start, hours),
+        None => daily(&rows, count),
+    })
+}
+
+/// One bucket per UTC day ending today; `count == 0` starts at the first row.
+fn daily(rows: &[UsageChartRow], count: i64) -> Vec<ChartBucket> {
+    let today = Utc::now().date_naive();
+    let day_of = |row: &UsageChartRow| {
+        NaiveDate::parse_from_str(row.timestamp.get(..10)?, "%Y-%m-%d").ok()
+    };
+    let count = if count > 0 {
+        count.min(ALL_USAGE_DAYS)
+    } else {
+        let first = rows.iter().filter_map(day_of).min().unwrap_or(today);
+        ((today - first).num_days() + 1).max(1)
+    };
+    let first = today - chrono::Duration::days(count - 1);
+    let mut buckets: Vec<ChartBucket> = (0..count)
+        .map(|i| ChartBucket {
+            label: (first + chrono::Duration::days(i)).format("%b %-d").to_string(),
+            ..ChartBucket::default()
+        })
+        .collect();
+    for row in rows {
+        let Some(index) = day_of(row).and_then(|day| usize::try_from((day - first).num_days()).ok())
+        else {
+            continue;
+        };
+        let Some(bucket) = buckets.get_mut(index) else { continue };
+        let tokens = row.prompt_tokens + row.completion_tokens;
+        bucket.tokens += tokens;
+        bucket.cost += row.cost;
+        add_family(&mut bucket.by_model, &row.model, tokens);
+    }
+    buckets
+}

@@ -223,6 +223,13 @@ impl<R: Routing> Access<R> {
         self.sets.grants_model(provider, model)
     }
 
+    /// Whether the list grants the provider or any model on it, for a call that names no model.
+    pub fn allows_any_model_of(&self, provider: &str) -> bool {
+        let provider = provider.to_lowercase();
+        self.sets.grants_provider(&provider)
+            || self.sets.models.iter().any(|model| model.split_once('/').is_some_and(|(name, _)| name == provider))
+    }
+
     /// Search and fetch: the provider is the model, so a listed provider or a listed combo
     /// allows it.
     pub fn allows_provider(&self, requested: &str) -> Result<bool, PolicyUnavailable> {

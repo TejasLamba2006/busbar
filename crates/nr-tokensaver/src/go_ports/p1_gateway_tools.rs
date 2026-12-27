@@ -97,6 +97,7 @@ fn gateway_usage_summary_normalizes_local_offset_and_rejects_invalid_cutoff() {
         meta: String::new(),
         session_tag: String::new(),
         tags: String::new(),
+        api_key_id: String::new(),
     };
     repo.insert_usage_history(&row).expect("insert usage");
     let cutoff = (chrono::Utc::now() - chrono::Duration::hours(1))

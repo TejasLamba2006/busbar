@@ -21,6 +21,9 @@ mod audit;
 mod batches;
 mod blocked_ips;
 mod budget_spend;
+mod key_ledger;
+pub(crate) use key_ledger::{KeyRows, has_owner_column};
+mod capability_evidence;
 mod combo_dashboard;
 mod combo_maintenance;
 mod combo_rules;
@@ -81,13 +84,16 @@ pub use accounts::*;
 pub(crate) use agent_sessions::upsert_agent_session_on;
 pub use agent_sessions::*;
 pub use aliases::*;
-pub use apikey_busbar::ClientScope;
+pub use apikey_busbar::{
+    ClientScope, KeyLimits, KeyRules, NativeLimits, is_endpoint_entry, normalize_allow_list,
+};
 pub use apikey_import::*;
 pub use apikey_selfservice::*;
 pub use apikeys::*;
 pub use assessment::*;
 pub use audit::*;
 pub use batches::*;
+pub use capability_evidence::CapabilityEvidence;
 pub use blocked_ips::*;
 pub use combo_rules::*;
 pub use combos::*;

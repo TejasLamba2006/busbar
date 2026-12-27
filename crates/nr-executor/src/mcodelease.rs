@@ -363,16 +363,20 @@ async fn send_request(
         };
         exchange_frame(&mut stream, &request, timeout).await
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        let _ = (request, timeout);
-        Err(lease_error(
-            CODE_BROKER_UNAVAILABLE,
-            format!(
-                "Cannot reach auth broker at {}: named pipes are not supported by this build.",
-                endpoint.address.display()
-            ),
-        ))
+        let mut pipe = tokio::net::windows::named_pipe::ClientOptions::new()
+            .open(&endpoint.address)
+            .map_err(|error| {
+                lease_error(
+                    CODE_BROKER_UNAVAILABLE,
+                    format!(
+                        "Cannot reach auth broker at {}: {error}. Is the MiniMax Code desktop app running?",
+                        endpoint.address.display()
+                    ),
+                )
+            })?;
+        exchange_frame(&mut pipe, &request, timeout).await
     }
 }
 
@@ -620,6 +624,6 @@ pub fn invalidate_lease_token(provider_specific_data: Option<&Map<String, Value>
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "mcodelease_go_test.rs"]
 mod go_tests_mcodelease;

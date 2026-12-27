@@ -1,5 +1,6 @@
 //! Pure validation and access helpers for the API-key handlers.
 
+use nr_db::repo::{is_endpoint_entry, normalize_allow_list};
 use serde_json::{Map, Value};
 
 pub(super) const MAX_NAME_LEN: usize = 100;
@@ -7,7 +8,7 @@ pub(super) const MAX_NOTE_LEN: usize = 500;
 const MAX_METADATA_BYTES: usize = 2048;
 const MAX_ALLOWLIST_ENTRIES: usize = 200;
 const MAX_ALLOWLIST_ENTRY_LEN: usize = 256;
-const DENY_ALL: &str = "!*";
+const MAX_ENDPOINT_ENTRIES: usize = 50;
 const MAX_PRICE_CENTS: f64 = 100_000_000_000.0;
 const BILLING_CYCLES: [&str; 4] = ["one-off", "monthly", "quarterly", "yearly"];
 const METADATA_KEYS: [&str; 7] = [
@@ -133,14 +134,22 @@ fn exact_ids(patterns: &[String]) -> Vec<String> {
         .collect()
 }
 
-pub(super) fn access_from_patterns(patterns: &[String]) -> Value {
-    if patterns.is_empty() {
-        return serde_json::json!({"restricted": false, "allow": []});
-    }
-    let allow = exact_ids(patterns);
-    if allow.len() != patterns.len() {
-        return serde_json::json!({"restricted": true, "allow": []});
-    }
+/// The `access` field: the Busbar columns together with the native and plan patterns. Both are
+/// enforced, so either one restricts.
+pub(super) fn merged_access(columns: Option<Vec<String>>, patterns: &[String]) -> Value {
+    let allow = if patterns.is_empty() {
+        match columns {
+            None => return serde_json::json!({"restricted": false, "allow": []}),
+            Some(list) => list,
+        }
+    } else {
+        let exact = exact_ids(patterns);
+        if exact.len() != patterns.len() {
+            Vec::new()
+        } else {
+            union_patterns(&columns.unwrap_or_default(), &exact)
+        }
+    };
     serde_json::json!({"restricted": true, "allow": allow})
 }
 
@@ -185,44 +194,59 @@ pub(super) fn validate_allowlist(models: Vec<String>) -> Result<Vec<String>, Str
     Ok(models)
 }
 
-/// Parses the `access` object of a key update into the rows to store.
-pub(super) fn validate_key_access(access: &Value) -> Result<Vec<String>, String> {
+/// Busbar's `validateKeyAccessInput`: `Some(list)` restricted to the list, `None` unrestricted.
+pub(super) fn validate_key_access(access: &Value) -> Result<Option<Vec<String>>, String> {
     let Some(object) = access.as_object() else {
         return Err("access must be an object { restricted, allow }".into());
     };
+    let extra = object
+        .keys()
+        .filter(|key| *key != "restricted" && *key != "allow")
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    if !extra.is_empty() {
+        return Err(format!("access: unexpected field(s) {}", extra.join(", ")));
+    }
     let Some(restricted) = object.get("restricted").and_then(Value::as_bool) else {
         return Err("access.restricted must be a boolean".into());
     };
-    let mut allow = Vec::new();
-    match object.get("allow") {
-        None | Some(Value::Null) => {}
-        Some(Value::Array(items)) => {
-            for item in items {
-                let Some(text) = item.as_str() else {
-                    return Err("access.allow must be an array of strings".into());
-                };
-                allow.push(text.to_owned());
-            }
-        }
-        Some(_) => return Err("access.allow must be an array of strings".into()),
+    let allow = match object.get("allow") {
+        None => Vec::new(),
+        Some(value) => strings(value).ok_or("access.allow must be an array of strings")?,
+    };
+    if allow.len() > MAX_ALLOWLIST_ENTRIES {
+        return Err(format!(
+            "access.allow has more than {MAX_ALLOWLIST_ENTRIES} entries"
+        ));
     }
-    let mut cleaned: Vec<String> = Vec::new();
-    for pattern in clean_patterns(&allow) {
-        if !cleaned.iter().any(|c| c.eq_ignore_ascii_case(&pattern)) {
-            cleaned.push(pattern);
-        }
+    if allow
+        .iter()
+        .any(|entry| entry.trim().encode_utf16().count() > MAX_ALLOWLIST_ENTRY_LEN)
+    {
+        return Err(format!(
+            "access.allow entries must be at most {MAX_ALLOWLIST_ENTRY_LEN} characters"
+        ));
     }
-    let cleaned = validate_allowlist(cleaned)?;
-    if exact_ids(&cleaned).len() != cleaned.len() {
-        return Err("access.allow carries only exact model ids; wildcards and deny entries belong to the models endpoint".into());
+    Ok(restricted.then(|| normalize_allow_list(allow)))
+}
+
+/// Busbar's `validateAllowedEndpointsInput`.
+pub(super) fn validate_allowed_endpoints(input: &Value) -> Result<Vec<String>, String> {
+    let list = strings(input).ok_or("allowedEndpoints must be an array of strings")?;
+    let list = normalize_allow_list(list);
+    if list.len() > MAX_ENDPOINT_ENTRIES {
+        return Err(format!(
+            "allowedEndpoints has more than {MAX_ENDPOINT_ENTRIES} entries"
+        ));
     }
-    if !restricted {
-        return Ok(Vec::new());
+    if let Some(bad) = list.iter().find(|entry| !is_endpoint_entry(entry)) {
+        return Err(format!("allowedEndpoints: unknown endpoint \"{bad}\""));
     }
-    if cleaned.is_empty() {
-        return Ok(vec![DENY_ALL.to_owned()]);
-    }
-    Ok(cleaned)
+    Ok(list)
+}
+
+fn strings(value: &Value) -> Option<Vec<&str>> {
+    value.as_array()?.iter().map(Value::as_str).collect()
 }
 
 /// Body of PUT /api/keys/{id}/models: `{"models": [...]}` or a bare array.

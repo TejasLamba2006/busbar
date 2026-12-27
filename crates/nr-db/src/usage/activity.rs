@@ -37,7 +37,8 @@ pub struct ActivityEvent {
 #[derive(Clone, Debug)]
 pub struct NewActivity {
     pub kind: &'static str,
-    pub actor: &'static str,
+    /// Who did it: `master`, `system` or a client's email.
+    pub actor: std::borrow::Cow<'static, str>,
     pub target: Option<String>,
     pub summary: String,
     pub meta: Option<Value>,

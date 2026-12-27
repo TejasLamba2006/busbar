@@ -34,6 +34,7 @@ fn default_advanced() -> bool {
 pub(super) async fn get_setup(
     State(state): State<ApiState>,
     peer: Option<Extension<ConnectInfo<SocketAddr>>>,
+    headers: HeaderMap,
 ) -> Response {
     let settings = current_settings(&state.auth).await;
     let done = has_password(&settings)
@@ -42,7 +43,7 @@ pub(super) async fn get_setup(
     (
         StatusCode::OK,
         [(header::CACHE_CONTROL, "no-store")],
-        Json(json!({"status": !done, "databaseType": "sqlite", "requestIsLocal": peer_is_local(peer.as_ref())})),
+        Json(json!({"status": !done, "databaseType": "sqlite", "requestIsLocal": nr_auth::is_local_caller(peer_addr(peer.as_ref()), &headers)})),
     )
         .into_response()
 }
@@ -63,14 +64,14 @@ pub(super) async fn post_setup(
             "Setup already completed or password path already chosen",
         );
     }
-    if !peer_is_local(peer.as_ref()) {
+    // From a tunnel, a proxy or another host the caller needs proof: the CLI token.
+    if !cli_token_sent(&state, &headers)
+        && !nr_auth::is_local_caller(peer_addr(peer.as_ref()), &headers)
+    {
         return setup_error(
             StatusCode::FORBIDDEN,
             "Setup is only available from the local machine",
         );
-    }
-    if !same_origin_or_local(&headers) {
-        return setup_error(StatusCode::FORBIDDEN, "Cross-site setup is prohibited");
     }
     let request = match serde_json::from_slice::<SetupRequest>(&body) {
         Ok(request) if body.len() <= 4096 => request,
@@ -163,8 +164,32 @@ async fn signed_in(state: &ApiState, headers: &HeaderMap, body: Value) -> Respon
         .into_response()
 }
 
-fn peer_is_local(peer: Option<&Extension<ConnectInfo<SocketAddr>>>) -> bool {
-    peer.is_some_and(|Extension(ConnectInfo(peer))| peer.ip().is_loopback())
+fn peer_addr(peer: Option<&Extension<ConnectInfo<SocketAddr>>>) -> Option<SocketAddr> {
+    peer.map(|Extension(ConnectInfo(peer))| *peer)
+}
+
+fn cli_token_sent(state: &ApiState, headers: &HeaderMap) -> bool {
+    headers
+        .get(nr_auth::CLI_TOKEN_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|token| nr_auth::valid_cli_token(token, &state.auth.cli_token))
+}
+
+/// What `Origin` does not show (checked by `is_local_caller`): the browser's cross-site verdict,
+/// and a foreign `Referer`.
+fn from_foreign_page(headers: &HeaderMap) -> bool {
+    headers.get("sec-fetch-site").is_some_and(|site| site.as_bytes().eq_ignore_ascii_case(b"cross-site"))
+        || headers.get(header::REFERER).is_some_and(|referer| {
+            !referer
+                .to_str()
+                .ok()
+                .and_then(|referer| url::Url::parse(referer).ok())
+                .and_then(|url| url.host_str().map(str::to_owned))
+                .is_some_and(|host| {
+                    host == "localhost"
+                        || host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+                })
+        })
 }
 
 const RESET_WINDOW: Duration = Duration::from_secs(600);
@@ -218,17 +243,15 @@ pub(super) async fn reset_password(
         )
             .into_response();
     }
-    if !peer.ip().is_loopback() {
+    // As Busbar: the CLI token, or the signed-in owner at this machine.
+    if !cli_token_sent(&state, &headers)
+        && !(nr_auth::is_local_caller(Some(peer), &headers)
+            && !from_foreign_page(&headers)
+            && nr_auth::current_session(headers.clone(), &state.auth).await)
+    {
         return (
             StatusCode::FORBIDDEN,
-            Json(json!({"error":"Password reset is only available from localhost"})),
-        )
-            .into_response();
-    }
-    if !same_origin_or_local(&headers) {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(json!({"error":"Cross-site password reset is prohibited"})),
+            Json(json!({"error":"Password reset needs the CLI token, or your signed-in session on localhost"})),
         )
             .into_response();
     }
@@ -282,30 +305,4 @@ fn setup_error(status: StatusCode, error: &str) -> Response {
         Json(json!({"success":false,"error":error})),
     )
         .into_response()
-}
-
-fn same_origin_or_local(headers: &HeaderMap) -> bool {
-    if headers
-        .get("sec-fetch-site")
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.eq_ignore_ascii_case("cross-site"))
-    {
-        return false;
-    }
-    let origin = headers
-        .get(header::ORIGIN)
-        .or_else(|| headers.get(header::REFERER));
-    let Some(origin) = origin.and_then(|value| value.to_str().ok()) else {
-        return true;
-    };
-    url::Url::parse(origin)
-        .ok()
-        .and_then(|url| url.host_str().map(str::to_owned))
-        .is_some_and(|host| {
-            host == "localhost"
-                || host
-                    .trim_matches(['[', ']'])
-                    .parse::<std::net::IpAddr>()
-                    .is_ok_and(|ip| ip.is_loopback())
-        })
 }

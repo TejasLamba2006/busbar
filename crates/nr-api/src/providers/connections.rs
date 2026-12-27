@@ -2,14 +2,16 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::StatusCode,
-    response::IntoResponse,
-    routing::{get, post, put},
+    response::{IntoResponse, Response},
+    routing::{get, post},
 };
 use chrono::Utc;
+use nr_auth::client_routes::{ClientSession, Principal, connection_owner};
 use nr_db::repo::ProviderConnection;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use super::client_rules::{client_provider, client_psd};
 use super::usage_eligible::{is_usage_eligible_connection, usage_provider_rank};
 use crate::ApiState;
 
@@ -19,15 +21,15 @@ pub(super) fn routes() -> Router<ApiState> {
             "/api/connections",
             get(list_connections).post(create_connection),
         )
-        .route("/api/providers", get(list_providers))
+        .route("/api/providers", get(list_providers_root).post(create_connection))
         .route("/api/providers/client", get(list_providers))
         .route(
             "/api/connections/{id}",
-            put(update_connection).delete(delete_connection),
+            get(read_connection).put(update_connection).delete(delete_connection),
         )
         .route(
             "/api/providers/{id}",
-            put(update_connection).delete(delete_connection),
+            get(read_connection).put(update_connection).delete(delete_connection),
         )
         .route("/api/connections/{id}/reorder", post(reorder_connection))
         .route("/api/providers/{id}/reorder", post(reorder_connection))
@@ -178,6 +180,9 @@ fn sanitize(c: &ProviderConnection) -> Value {
         nr_db::repo::connection_expiry_status(c.expires_at.as_deref(), c.alert_days, Utc::now());
     safe.insert("expiryStatus".into(), json!(expiry));
     if let Some(psd) = data.get("providerSpecificData").and_then(Value::as_object) {
+        if let Some(owner) = psd.get("ownerKeyId").filter(|owner| !owner.is_null()) {
+            safe.insert("owner".into(), json!({"keyId": owner, "email": psd.get("ownerEmail")}));
+        }
         let mut out = Map::new();
         for key in [
             "baseUrl",
@@ -232,9 +237,90 @@ fn sanitize(c: &ProviderConnection) -> Value {
     Value::Object(safe)
 }
 
-async fn list_connections(State(state): State<ApiState>) -> impl IntoResponse {
-    match state.repo.get_provider_connections("", false) {
-        Ok(rows) => Json(Value::Array(rows.iter().map(sanitize).collect())).into_response(),
+/// Whether the client's own switch is on. A client connection's `isActive` is the operator's.
+pub(crate) fn client_active(data: &str) -> bool {
+    serde_json::from_str::<Value>(data)
+        .ok()
+        .and_then(|data| data.pointer("/providerSpecificData/clientActive").cloned())
+        != Some(Value::Bool(false))
+}
+
+/// The connections this principal may list: every one for the operator, for a client its own
+/// with `isActive` showing its own switch.
+pub(crate) fn visible_connections(
+    state: &ApiState,
+    principal: &Principal,
+) -> Result<Vec<ProviderConnection>, nr_db::Error> {
+    let mut rows = state.repo.get_provider_connections("", false)?;
+    if let Principal::Client(session) = principal {
+        rows.retain(|row| connection_owner(&row.data).as_deref() == Some(&session.key_id));
+        for row in &mut rows {
+            row.is_active = i64::from(client_active(&row.data));
+        }
+    }
+    Ok(rows)
+}
+
+/// [`sanitize`], minus what the operator put on a client's connection: proxy settings and the
+/// note, which a client has no way to write.
+fn view(row: &ProviderConnection, principal: &Principal) -> Value {
+    let mut value = sanitize(row);
+    if matches!(principal, Principal::Client(_))
+        && let Some(safe) = value.as_object_mut()
+    {
+        safe.remove("note");
+        if let Some(psd) = safe.get_mut("providerSpecificData").and_then(Value::as_object_mut) {
+            for key in ["proxyPoolId", "connectionProxyEnabled", "connectionProxyUrl", "connectionNoProxy"] {
+                psd.remove(key);
+            }
+        }
+    }
+    value
+}
+
+async fn list_connections(State(state): State<ApiState>, principal: Principal) -> Response {
+    match visible_connections(&state, &principal) {
+        Ok(rows) => Json(Value::Array(rows.iter().map(|row| view(row, &principal)).collect()))
+            .into_response(),
+        Err(err) => error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    }
+}
+
+/// Busbar's `GET /api/providers`: a client gets all its own connections and the models its key
+/// is restricted to; the operator keeps the paged list.
+async fn list_providers_root(
+    State(state): State<ApiState>,
+    principal: Principal,
+    query: Query<ProviderQuery>,
+) -> Response {
+    let Principal::Client(session) = &principal else {
+        return list_providers(State(state), principal, query).await;
+    };
+    let assigned = state
+        .repo
+        .get_api_key_by_id(&session.key_id)
+        .map(|key| key.and_then(|key| key.model_access()).unwrap_or_default());
+    match (visible_connections(&state, &principal), assigned) {
+        (Ok(rows), Ok(assigned)) => Json(json!({
+            "connections": rows.iter().map(|row| view(row, &principal)).collect::<Vec<_>>(),
+            "assignedModels": assigned,
+            "isClientSession": true,
+        }))
+        .into_response(),
+        (Err(err), _) | (_, Err(err)) => error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    }
+}
+
+async fn read_connection(
+    State(state): State<ApiState>,
+    principal: Principal,
+    Path(id): Path<String>,
+) -> Response {
+    match visible_connections(&state, &principal) {
+        Ok(rows) => match rows.iter().find(|row| row.id == id) {
+            Some(row) => Json(json!({"connection": view(row, &principal)})).into_response(),
+            None => error(StatusCode::NOT_FOUND, "Connection not found"),
+        },
         Err(err) => error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
     }
 }
@@ -252,9 +338,10 @@ struct ProviderQuery {
 
 async fn list_providers(
     State(state): State<ApiState>,
+    principal: Principal,
     Query(query): Query<ProviderQuery>,
-) -> impl IntoResponse {
-    let rows = match state.repo.get_provider_connections("", false) {
+) -> Response {
+    let rows = match visible_connections(&state, &principal) {
         Ok(rows) => rows,
         Err(err) => return error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
     };
@@ -310,7 +397,7 @@ async fn list_providers(
     let current_page = page.min(total_pages);
     let start = (current_page - 1).saturating_mul(page_size).min(total);
     let end = start.saturating_add(page_size).min(total);
-    Json(json!({"connections": filtered[start..end].iter().map(sanitize).collect::<Vec<_>>(), "providerOptions": provider_options, "pagination": {"page": current_page, "pageSize": page_size, "total": total, "totalPages": total_pages}, "totals": {"eligibleConnections": eligible.len(), "providerFilteredConnections": provider_filtered.len()}})).into_response()
+    Json(json!({"connections": filtered[start..end].iter().map(|row| view(row, &principal)).collect::<Vec<_>>(), "providerOptions": provider_options, "pagination": {"page": current_page, "pageSize": page_size, "total": total, "totalPages": total_pages}, "totals": {"eligibleConnections": eligible.len(), "providerFilteredConnections": provider_filtered.len()}})).into_response()
 }
 
 #[derive(Deserialize)]
@@ -335,10 +422,115 @@ struct CreateConnection {
     replace: Option<bool>,
 }
 
+/// A client's new connection (Busbar `POST /api/providers`): an API key or cookie of its own,
+/// stamped as its own and left inactive for the operator's side.
+fn create_client_connection(state: &ApiState, session: &ClientSession, body: &[u8]) -> Response {
+    let Ok(body) = serde_json::from_slice::<Value>(body) else {
+        return error(StatusCode::BAD_REQUEST, "invalid JSON");
+    };
+    let text = |key: &str| body.get(key).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty());
+    let Some((provider, auth_type)) = text("provider").and_then(client_provider) else {
+        return error(StatusCode::BAD_REQUEST, "Invalid provider");
+    };
+    let Some(mut api_key) = text("apiKey").map(str::to_owned) else {
+        let what = if auth_type == "cookie" { "Cookie value" } else { "API Key" };
+        return error(StatusCode::BAD_REQUEST, format!("{what} is required"));
+    };
+    if provider == "gemini-web" {
+        api_key = match super::vendor_validate::normalize_cookie_header_input(&api_key) {
+            Ok(normalized) => normalized,
+            Err(message) => return error(StatusCode::BAD_REQUEST, message),
+        };
+    }
+    let mut psd = match client_psd(body.get("providerSpecificData")) {
+        Ok(psd) => psd,
+        Err(message) => return error(StatusCode::BAD_REQUEST, message),
+    };
+    psd.insert("ownerKeyId".into(), json!(session.key_id));
+    psd.insert("ownerEmail".into(), json!(session.email));
+    psd.insert("clientActive".into(), json!(true));
+    let given = text("name").or_else(|| text("displayName")).map(str::to_owned);
+    let given = given.unwrap_or_else(|| {
+        nr_providers::registry::get_metadata(provider).map_or(provider, |meta| meta.name).to_owned()
+    });
+    let name = format!("Client: {} - {given}", session.email);
+    let owned = match visible_connections(state, &Principal::Client(session.clone())) {
+        Ok(rows) => rows,
+        Err(err) => return error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    };
+    if let Some(existing) = owned
+        .iter()
+        .find(|row| row.provider == provider && row.name.as_deref() == Some(&name))
+    {
+        return (StatusCode::CONFLICT, Json(json!({"error": format!("A connection named \"{name}\" already exists for provider \"{provider}\"."), "code": "PROVIDER_NAME_CONFLICT", "existingId": existing.id, "existingName": existing.name}))).into_response();
+    }
+    let mut data = Map::from_iter([
+        ("apiKey".to_owned(), json!(api_key)),
+        ("email".to_owned(), json!(session.email)),
+        ("testStatus".to_owned(), json!("unknown")),
+        ("providerSpecificData".to_owned(), Value::Object(psd)),
+    ]);
+    if let Some(model) = text("defaultModel") {
+        data.insert("defaultModel".into(), json!(model));
+    }
+    // A priority counted from every connection of the provider would tell how many there are.
+    let priority = body.get("priority").and_then(Value::as_i64).filter(|p| (1..=1000).contains(p)).unwrap_or(1);
+    let id = uuid::Uuid::new_v4().to_string();
+    if let Err(err) = state.repo.create_provider_connection(&id, provider, auth_type, &name, Some(priority), &data) {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string());
+    }
+    // The column starts active; a client connection is the operator's to switch on.
+    if let Err(err) = state.repo.update_provider_connection(&id, &name, Some(priority), false, &data) {
+        let _ = state.repo.delete_provider_connection_with_count(&id);
+        return error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string());
+    }
+    Json(json!({"status": "ok", "id": id})).into_response()
+}
+
+/// A client's edit of its own connection: `isActive` sets its own switch and never the row's.
+fn update_client_connection(
+    state: &ApiState,
+    existing: &ProviderConnection,
+    changes: &Map<String, Value>,
+) -> Response {
+    let text = |key: &str| changes.get(key).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty());
+    let mut data = connection_data(&existing.data);
+    let psd_changes = match client_psd(changes.get("providerSpecificData")) {
+        Ok(psd) => psd,
+        Err(message) => return error(StatusCode::BAD_REQUEST, message),
+    };
+    merge_provider_specific(&mut data, psd_changes);
+    if let Some(on) = changes.get("isActive").and_then(|v| v.as_bool().or_else(|| v.as_i64().map(|n| n != 0))) {
+        merge_provider_specific(&mut data, Map::from_iter([("clientActive".to_owned(), json!(on))]));
+    }
+    if let Some(key) = text("apiKey") {
+        data.insert("apiKey".into(), json!(key));
+    }
+    if let Some(model) = text("defaultModel") {
+        data.insert("defaultModel".into(), json!(model));
+    }
+    let name = text("name").or(existing.name.as_deref()).unwrap_or_default();
+    let priority = changes
+        .get("priority")
+        .and_then(Value::as_i64)
+        .filter(|p| (1..=1000).contains(p))
+        .or(existing.priority);
+    if let Err(err) = state.repo.update_provider_connection(&existing.id, name, priority, existing.is_active == 1, &data) {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string());
+    }
+    super::models_catalog_cache::LIVE.invalidate(&existing.id);
+    let active = client_active(&serde_json::to_string(&data).unwrap_or_default());
+    Json(json!({"status": "ok", "id": existing.id, "isActive": active})).into_response()
+}
+
 async fn create_connection(
     State(state): State<ApiState>,
+    principal: Principal,
     body: axum::body::Bytes,
-) -> impl IntoResponse {
+) -> Response {
+    if let Principal::Client(session) = &principal {
+        return create_client_connection(&state, session, &body);
+    }
     let request = match serde_json::from_slice::<CreateConnection>(&body) {
         Ok(request) => request,
         Err(_) => return error(StatusCode::BAD_REQUEST, "invalid JSON"),
@@ -525,9 +717,10 @@ fn merge_provider_specific(data: &mut Map<String, Value>, incoming: Map<String, 
 
 async fn update_connection(
     State(state): State<ApiState>,
+    principal: Principal,
     Path(id): Path<String>,
     body: axum::body::Bytes,
-) -> impl IntoResponse {
+) -> Response {
     let changes = match serde_json::from_slice::<Map<String, Value>>(&body) {
         Ok(changes) => changes,
         Err(_) => return error(StatusCode::BAD_REQUEST, "invalid JSON"),
@@ -541,6 +734,9 @@ async fn update_connection(
     }) else {
         return error(StatusCode::NOT_FOUND, "connection not found");
     };
+    if matches!(principal, Principal::Client(_)) {
+        return update_client_connection(&state, &existing, &changes);
+    }
     let mut data = connection_data(&existing.data);
     let mut changed_data = false;
     let patch = match changes.get("data") {
@@ -741,14 +937,16 @@ async fn update_connection(
 
 async fn delete_connection(
     State(state): State<ApiState>,
+    principal: Principal,
     Path(id): Path<String>,
-) -> impl IntoResponse {
+) -> Response {
     match state.repo.delete_provider_connection_with_count(&id) {
         Ok((provider, remaining)) => {
             super::models_catalog_cache::LIVE.invalidate(&id);
             // Release breaker/backoff state so nothing leaks (Go `connlimit.Close`).
             nr_chat::lanes::antigravity::limiter().close(&id);
-            if remaining == 0 {
+            // A client's delete must not edit the operator's combos.
+            if remaining == 0 && matches!(principal, Principal::Master) {
                 crate::admin::combos_prune::prune_deleted_provider(&state, &provider);
             }
             (StatusCode::OK, Json(json!({"status":"ok", "id":id}))).into_response()
@@ -804,6 +1002,20 @@ async fn reorder_connection(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn iso_operator_note_is_hidden_from_the_client() {
+        let connection = ProviderConnection {
+            id: "id".into(), provider: "openai".into(), auth_type: "apikey".into(),
+            name: None, email: None, priority: Some(1), is_active: 1,
+            data: json!({"providerSpecificData":{"ownerKeyId":"c1"}}).to_string(),
+            last_used_at: None, consecutive_use_count: None, expires_at: None, expiry_type: None,
+            alert_days: None, last_checked: None, note: Some("billed to the owner".into()), created_at: "now".into(), updated_at: "now".into(), extra: Map::new(),
+        };
+        let client = Principal::Client(ClientSession { key_id: "c1".into(), email: "c@example.com".into() });
+        assert!(view(&connection, &client).get("note").is_none());
+        assert_eq!(view(&connection, &Principal::Master)["note"], "billed to the owner");
+    }
 
     #[test]
     fn sanitizer_drops_credentials_and_keeps_a_nonreversible_hint() {

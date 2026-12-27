@@ -176,6 +176,7 @@ pub(super) async fn transcribe(
         payload.extend_from_slice(&form.file);
         payload.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
 
+        crate::media::meter::note_connection(&connection);
         let client = match crate::media::forward_conn::connection_client(state, "xai", &data, config.local_by_design, &url) {
             Ok(client) => client,
             Err(message) => {

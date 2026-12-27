@@ -1139,3 +1139,218 @@ async fn a_key_with_a_model_list_gets_one_answer_for_every_pin_it_may_not_use() 
     }
     assert_eq!(world.client.count(), 0);
 }
+
+// ---- the dashboard API reads and writes the rules Busbar stores ----
+
+async fn admin(world: &World, method: Method, path: &str, body: Option<serde_json::Value>) -> common::Res {
+    let mut request = world
+        .env
+        .req(method, path)
+        .no_auth()
+        .header("x-9r-cli-token", &world.env.state.auth.cli_token);
+    if let Some(body) = &body {
+        request = request.json(body);
+    }
+    request.send().await
+}
+
+async fn row_of(world: &World, id: &str) -> serde_json::Value {
+    let res = admin(world, Method::GET, &format!("/api/keys/{id}"), None).await;
+    assert_eq!(res.status, 200, "{}", res.text());
+    res.json()["key"].clone()
+}
+
+fn stored(world: &World, id: &str, column: &str) -> Option<String> {
+    world
+        .env
+        .repo
+        .db()
+        .with(|conn| {
+            conn.query_row(
+                &format!("SELECT CAST({column} AS TEXT) FROM apiKeys WHERE id=?"),
+                [id],
+                |row| row.get(0),
+            )
+            .db()
+        })
+        .expect("stored column")
+}
+
+fn set_column(world: &World, id: &str, column: &str, value: &str) {
+    world
+        .env
+        .repo
+        .db()
+        .with(|conn| {
+            conn.execute(&format!("UPDATE apiKeys SET {column}=? WHERE id=?"), [value, id])
+                .db()
+        })
+        .expect("write column");
+}
+
+async fn chat(world: &World, secret: &str, model: &str) -> u16 {
+    world
+        .env
+        .req(Method::POST, CHAT)
+        .api_key(secret)
+        .json(&chat_body(model, false))
+        .send()
+        .await
+        .status
+}
+
+#[tokio::test]
+async fn the_dashboard_reads_the_rules_busbar_wrote() {
+    let world = healthy().await;
+    let list = admin(&world, Method::GET, "/api/keys", None).await;
+    assert_eq!(list.status, 200, "{}", list.text());
+    let rows = list.json().as_array().unwrap().clone();
+    let row = |name: &str| rows.iter().find(|row| row["name"] == name).unwrap_or_else(|| panic!("{name}"));
+    let open = json!({"restricted": false, "allow": []});
+    let no_limits = json!({"maxBudgetUsd": null, "budgetResetPeriod": "daily", "maxRequestsPerMinute": null});
+    assert_eq!((&row("plain")["access"], &row("plain")["limits"]), (&open, &no_limits));
+    assert_eq!(row("plain")["allowedEndpoints"], json!([]));
+    assert_eq!(row("plain")["clientEmail"], json!(null));
+    assert_eq!(row("models")["access"], json!({"restricted": true, "allow": ["deepseek/deepseek-chat"]}));
+    assert_eq!(row("access-empty")["access"], json!({"restricted": true, "allow": []}));
+    assert_eq!(row("endpoints")["allowedEndpoints"], json!(["chat"]));
+    assert_eq!(row("client")["clientEmail"], "client@example.com");
+    assert_eq!(row("rpm")["limits"]["maxRequestsPerMinute"], 2);
+    assert_eq!(row("budget-zero")["limits"]["maxBudgetUsd"], 0.0);
+    assert_eq!(row("budget-spent")["limits"]["budgetResetPeriod"], "total");
+
+    // What cannot be read is shown as closed, never as open.
+    let id = row("models")["id"].as_str().unwrap().to_owned();
+    set_column(&world, &id, "accessAllow", "not json");
+    set_column(&world, &id, "allowedEndpoints", "{}");
+    let broken = row_of(&world, &id).await;
+    assert_eq!(broken["access"], json!({"restricted": true, "allow": []}));
+    assert_eq!(broken["allowedEndpoints"], json!(["__invalid__"]));
+    let models = admin(&world, Method::GET, &format!("/api/keys/{id}/models"), None).await.json();
+    assert_eq!(models["access"], broken["access"]);
+    assert_eq!(models["allowedEndpoints"], broken["allowedEndpoints"]);
+    assert_eq!(admin(&world, Method::GET, "/api/keys/nope", None).await.status, 404);
+}
+
+#[tokio::test]
+async fn an_edit_is_stored_as_busbar_reads_it_and_enforced_on_v1() {
+    let world = healthy().await;
+    let secret = add_key(&world, "edit-me", None, None);
+    set_column(&world, "id-edit-me", "tokenSaverSettings", r#"{"rtkEnabled":true}"#);
+    assert_eq!(chat(&world, &secret, "deepseek/deepseek-reasoner").await, 200);
+
+    let res = admin(&world, Method::PUT, "/api/keys/id-edit-me", Some(json!({
+        "access": {"restricted": true, "allow": [" deepseek/deepseek-chat ", "DEEPSEEK/deepseek-chat"]},
+        "allowedEndpoints": ["chat", "/v1/models"],
+        "limits": {"maxBudgetUsd": "3", "budgetResetPeriod": "monthly", "maxRequestsPerMinute": 100},
+        "name": "edited",
+    }))).await;
+    assert_eq!(res.status, 200, "{}", res.text());
+    assert_eq!(stored(&world, "id-edit-me", "accessRestricted").as_deref(), Some("1"));
+    assert_eq!(stored(&world, "id-edit-me", "accessAllow").as_deref(), Some(r#"["deepseek/deepseek-chat"]"#));
+    assert_eq!(stored(&world, "id-edit-me", "allowedEndpoints").as_deref(), Some(r#"["chat","/v1/models"]"#));
+    let settings: serde_json::Value = serde_json::from_str(&stored(&world, "id-edit-me", "tokenSaverSettings").unwrap()).unwrap();
+    assert_eq!(settings, json!({"rtkEnabled": true, "_limits": {"maxBudgetUsd": 3.0, "budgetResetPeriod": "monthly", "maxRequestsPerMinute": 100}}));
+    let row = row_of(&world, "id-edit-me").await;
+    assert_eq!((&row["rateLimitRpm"], &row["limitMicros"], &row["budgetPeriod"]), (&json!(100), &json!(3_000_000), &json!("monthly")));
+
+    assert_eq!(chat(&world, &secret, "deepseek/deepseek-chat").await, 200);
+    assert_eq!(chat(&world, &secret, "deepseek/deepseek-reasoner").await, 403);
+    let embeddings = world.env.req(Method::POST, "/v1/embeddings").api_key(&secret).json(&json!({"model": "deepseek/deepseek-chat", "input": "hi"})).send().await;
+    assert_eq!(code_of(&embeddings), "endpoint_not_allowed", "{}", embeddings.text());
+
+    // The wildcard the picker writes opens the whole provider.
+    let res = admin(&world, Method::PUT, "/api/keys/id-edit-me", Some(json!({"access": {"restricted": true, "allow": ["ds/*"]}}))).await;
+    assert_eq!(res.status, 200, "{}", res.text());
+    assert_eq!(chat(&world, &secret, "deepseek/deepseek-reasoner").await, 200);
+    assert_eq!(chat(&world, &secret, "openai/gpt-4o").await, 403);
+
+    // A client account set here confines the key to its own connections.
+    let res = admin(&world, Method::PUT, "/api/keys/id-edit-me", Some(json!({"clientEmail": " New@Example.com "}))).await;
+    assert_eq!(res.status, 200, "{}", res.text());
+    assert_eq!(stored(&world, "id-edit-me", "clientEmail").as_deref(), Some("new@example.com"));
+    let before = world.operator.count();
+    assert_ne!(chat(&world, &secret, "deepseek/deepseek-chat").await, 200);
+    assert_eq!(world.operator.count(), before);
+}
+
+#[tokio::test]
+async fn a_cleared_rule_is_really_gone() {
+    let world = healthy().await;
+    let secret = add_key(&world, "clear-me", Some(&["deepseek/deepseek-chat"]), None);
+    let id = "id-clear-me";
+    let limits = r#"{"_limits":{"maxBudgetUsd":1,"budgetResetPeriod":"total","maxRequestsPerMinute":2}}"#;
+    set_column(&world, id, "tokenSaverSettings", limits);
+    set_column(&world, id, "allowedEndpoints", r#"["messages"]"#);
+    world.env.repo.db().with(|conn| conn.execute("INSERT INTO usageHistory(timestamp,apiKey,cost,status) VALUES('2026-12-26T17:53:43.000Z',?,21,'ok')", [&secret]).db()).unwrap();
+
+    // A save that only echoes what the row showed must not copy Busbar's limits into the native columns.
+    let row = row_of(&world, id).await;
+    let res = admin(&world, Method::PUT, &format!("/api/keys/{id}"), Some(json!({
+        "name": "renamed", "rateLimitRpm": row["rateLimitRpm"], "limitMicros": row["limitMicros"],
+        "budgetPeriod": row["budgetPeriod"], "hardCutoff": row["hardCutoff"],
+    }))).await;
+    assert_eq!(res.status, 200, "{}", res.text());
+    assert_eq!(stored(&world, id, "rateLimitRPM").as_deref(), Some("0"));
+    assert_eq!(stored(&world, id, "limitMicros").as_deref(), Some("0"));
+
+    // Clearing the budget the native way (`limitMicros: 0`) clears Busbar's copy too.
+    let res = admin(&world, Method::PUT, &format!("/api/keys/{id}"), Some(json!({"limitMicros": 0}))).await;
+    assert_eq!(res.status, 200, "{}", res.text());
+    let row = row_of(&world, id).await;
+    assert_eq!((&row["limitMicros"], &row["limits"]["maxBudgetUsd"], &row["limits"]["maxRequestsPerMinute"]), (&json!(0), &json!(null), &json!(2)));
+
+    let res = admin(&world, Method::PUT, &format!("/api/keys/{id}"), Some(json!({
+        "access": {"restricted": false, "allow": []}, "allowedEndpoints": [], "limits": null,
+    }))).await;
+    assert_eq!(res.status, 200, "{}", res.text());
+    let row = row_of(&world, id).await;
+    assert_eq!(row["access"], json!({"restricted": false, "allow": []}));
+    assert_eq!(row["allowedEndpoints"], json!([]));
+    assert_eq!((&row["rateLimitRpm"], &row["limits"]["maxRequestsPerMinute"]), (&json!(0), &json!(null)));
+    for _ in 0..4 {
+        assert_eq!(chat(&world, &secret, "deepseek/deepseek-reasoner").await, 200);
+    }
+}
+
+#[tokio::test]
+async fn rules_are_validated_as_busbar_does_and_nothing_is_half_written() {
+    let world = healthy().await;
+    add_key(&world, "invalid-edit", None, None);
+    let long = "x".repeat(257);
+    for (body, message) in [
+        (json!({"access": []}), "access must be an object { restricted, allow }"),
+        (json!({"access": {"restricted": true, "deny": []}}), "access: unexpected field(s) deny"),
+        (json!({"access": {"restricted": "yes"}}), "access.restricted must be a boolean"),
+        (json!({"access": {"restricted": true, "allow": [1]}}), "access.allow must be an array of strings"),
+        (json!({"access": {"restricted": true, "allow": vec!["m"; 201]}}), "access.allow has more than 200 entries"),
+        (json!({"access": {"restricted": true, "allow": [long]}}), "access.allow entries must be at most 256 characters"),
+        (json!({"allowedEndpoints": "chat"}), "allowedEndpoints must be an array of strings"),
+        (json!({"allowedEndpoints": ["/v2/x"]}), "allowedEndpoints: unknown endpoint \"/v2/x\""),
+        (json!({"allowedEndpoints": (0..51).map(|i| format!("/v1/{i}")).collect::<Vec<_>>()}), "allowedEndpoints has more than 50 entries"),
+    ] {
+        let mut body = body;
+        body["name"] = json!("must not be written");
+        let res = admin(&world, Method::PUT, "/api/keys/id-invalid-edit", Some(body.clone())).await;
+        assert_eq!((res.status, res.error_message()), (400, message.to_owned()), "PUT {message}");
+        let res = admin(&world, Method::POST, "/api/keys", Some(body)).await;
+        assert_eq!(res.status, 400, "POST {message}");
+    }
+    assert_eq!(stored(&world, "id-invalid-edit", "name").as_deref(), Some("invalid-edit"));
+}
+
+#[tokio::test]
+async fn a_key_is_created_with_its_rules() {
+    let world = healthy().await;
+    let res = admin(&world, Method::POST, "/api/keys", Some(json!({
+        "name": "made", "clientEmail": "Made@Example.com", "allowedEndpoints": ["chat"],
+        "access": {"restricted": true, "allow": []}, "limits": {"maxRequestsPerMinute": 5},
+    }))).await;
+    assert_eq!(res.status, 200, "{}", res.text());
+    let made = res.json();
+    assert_eq!(made["clientEmail"], "made@example.com");
+    assert_eq!(made["access"], json!({"restricted": true, "allow": []}));
+    let id = made["id"].as_str().unwrap();
+    assert_eq!(row_of(&world, id).await["limits"]["maxRequestsPerMinute"], 5);
+    assert_eq!(chat(&world, made["key"].as_str().unwrap(), "deepseek/deepseek-chat").await, 403);
+}

@@ -1,18 +1,27 @@
-use super::{ApiKey, Repo};
+use super::{ApiKey, Repo, key_ledger::{KeyRows, has_owner_column}};
 use crate::{Result, SqlExt};
-use rusqlite::{OptionalExtension, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, params_from_iter};
 
-fn mask_key(raw: &str) -> String {
-    let chars = raw.chars().collect::<Vec<_>>();
-    if chars.len() <= 8 {
-        "***".into()
-    } else {
-        format!(
-            "{}***{}",
-            chars[..8].iter().collect::<String>(),
-            chars[chars.len() - 4..].iter().collect::<String>()
-        )
-    }
+/// Token usage of one key since its quota reset, with what pruning carried over.
+fn token_usage(conn: &Connection, rows: &KeyRows) -> Result<i64> {
+    let mark = match conn
+        .query_row("SELECT quotaResetId FROM apiKeys WHERE id=?", [&rows.id], |row| {
+            row.get::<_, Option<i64>>(0)
+        })
+        .optional()
+    {
+        Ok(mark) => mark.flatten().unwrap_or_default(),
+        Err(error) if error.to_string().contains("no such column") => 0,
+        Err(error) => return Err(crate::Error::Db(error.to_string())),
+    };
+    let mut values = rows.params().to_vec();
+    values.push(mark.into());
+    conn.query_row(
+        &format!("SELECT COALESCE((SELECT SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)) FROM usageHistory WHERE {} AND +id>?4),0) + COALESCE((SELECT tokens FROM usageLedgerCarryover WHERE keyId=?1),0)", rows.filter),
+        params_from_iter(values),
+        |row| row.get(0),
+    )
+    .db()
 }
 
 impl Repo {
@@ -21,24 +30,8 @@ impl Repo {
         if raw_key.is_empty() {
             return Ok(0);
         }
-        let masked = mask_key(raw_key);
-        self.db().with(|conn| {
-            let mark = match conn.query_row(
-                "SELECT quotaResetId FROM apiKeys WHERE key=? LIMIT 1",
-                [raw_key],
-                |row| row.get::<_, Option<i64>>(0),
-            ).optional() {
-                Ok(mark) => mark.flatten().unwrap_or_default(),
-                Err(error) if error.to_string().contains("no such column") => 0,
-                Err(error) => return Err(crate::Error::Db(error.to_string())),
-            };
-            conn.query_row(
-                "SELECT COALESCE((SELECT SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)) FROM usageHistory WHERE (clientKey=? OR apiKey=? OR apiKey=?) AND id>?),0) + COALESCE((SELECT tokens FROM usageLedgerCarryover WHERE keyId=(SELECT id FROM apiKeys WHERE key=? LIMIT 1)),0)",
-                rusqlite::params![masked, raw_key, masked, mark, raw_key],
-                |row| row.get(0),
-            )
-            .db()
-        })
+        self.db()
+            .with(|conn| token_usage(conn, &KeyRows::of(conn, raw_key)?))
     }
 
     /// Read quota usage for an API key row, respecting its reset high-water mark.
@@ -49,19 +42,8 @@ impl Repo {
         let Some(key) = self.get_api_key_by_id(key_id)? else {
             return Ok(0);
         };
-        let masked = mask_key(&key.key);
         self.db().with(|conn| {
-            let mark = match conn.query_row(
-                "SELECT quotaResetId FROM apiKeys WHERE id=?",
-                [key_id],
-                |row| row.get::<_, Option<i64>>(0),
-            ) {
-                Ok(mark) => mark.unwrap_or_default(),
-                Err(error) if error.to_string().contains("no such column") => 0,
-                Err(error) => return Err(crate::Error::Db(error.to_string())),
-            };
-            let query = "SELECT COALESCE((SELECT SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)) FROM usageHistory WHERE (clientKey=? OR apiKey=? OR apiKey=?) AND id>?),0) + COALESCE((SELECT tokens FROM usageLedgerCarryover WHERE keyId=?),0)";
-            conn.query_row(query, rusqlite::params![masked, key.key, masked, mark, key_id], |row| row.get(0)).db()
+            token_usage(conn, &KeyRows::for_id(conn, Some(key.id), &key.key)?)
         })
     }
 
@@ -121,13 +103,16 @@ impl Repo {
 
         self.db().with(|conn| {
             let row_values = std::iter::repeat_n("(?,?,?,?)", keys.len()).collect::<Vec<_>>().join(",");
-            let sql = format!("WITH k(keyId,rawKey,maskedKey,mark) AS (VALUES {row_values}) SELECT k.keyId,(SELECT COALESCE(SUM(COALESCE(u.promptTokens,0)+COALESCE(u.completionTokens,0)),0) FROM usageHistory u WHERE (u.clientKey=k.maskedKey OR u.apiKey=k.rawKey OR u.apiKey=k.maskedKey) AND u.id>k.mark)+COALESCE((SELECT tokens FROM usageLedgerCarryover WHERE keyId=k.keyId),0) FROM k");
+            let own = if has_owner_column(conn)? {
+                "(u.apiKeyId=k.keyId OR u.apiKey=k.rawKey OR u.apiKey=k.maskedKey OR u.clientKey=k.maskedKey) AND (u.apiKeyId=k.keyId OR COALESCE(u.apiKeyId,'')='')"
+            } else {
+                "(u.apiKey=k.rawKey OR u.apiKey=k.maskedKey OR u.clientKey=k.maskedKey)"
+            };
+            let sql = format!("WITH k(keyId,rawKey,maskedKey,mark) AS (VALUES {row_values}) SELECT k.keyId,(SELECT COALESCE(SUM(COALESCE(u.promptTokens,0)+COALESCE(u.completionTokens,0)),0) FROM usageHistory u WHERE {own} AND +u.id>k.mark)+COALESCE((SELECT tokens FROM usageLedgerCarryover WHERE keyId=k.keyId),0) FROM k");
             let mut values = Vec::<rusqlite::types::Value>::with_capacity(keys.len() * 4);
             for key in &keys {
-                values.extend([
-                    key.id.clone().into(), key.key.clone().into(), mask_key(&key.key).into(),
-                    marks.get(&key.id).copied().unwrap_or_default().into(),
-                ]);
+                values.extend(KeyRows::for_id(conn, Some(key.id.clone()), &key.key)?.params());
+                values.push(marks.get(&key.id).copied().unwrap_or_default().into());
             }
             let mut statement = conn.prepare(&sql).db()?;
             let rows = statement.query_map(params_from_iter(values), |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))).db()?;

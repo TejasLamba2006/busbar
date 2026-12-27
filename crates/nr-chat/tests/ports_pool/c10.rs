@@ -52,6 +52,29 @@ async fn call_key(app: &axum::Router, session: &str, body: Value) -> (StatusCode
     (parts.status, parts.headers, String::from_utf8_lossy(&bytes).into_owned())
 }
 
+async fn assert_cache_is_per_key(settings: &str, tag: &str) {
+    let upstream = spawn_mock(|_, _| Reply::ok("answer")).await;
+    let f = fixture();
+    f.upstream_conn("openai", tag, 0, &upstream.url);
+    f.raw_settings(settings);
+    create_key(&f, "iso-a", "sk-iso-cache-a");
+    create_key(&f, "iso-b", "sk-iso-cache-b");
+    let (a, b) = (key_app(&f, "sk-iso-cache-a"), key_app(&f, "sk-iso-cache-b"));
+    let request = json!({"model":"openai/gpt-4o","messages":[{"role":"user","content":tag}],"stream":false});
+    for (app, hits, cached) in [(&a, 1, false), (&a, 1, true), (&b, 2, false), (&b, 2, true)] {
+        let (status, headers, body) = call_key(app, "", request.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(headers.contains_key("x-cache"), cached, "{tag} after {hits} upstream calls");
+        assert_eq!(upstream.hits(), hits, "{tag}");
+    }
+}
+
+#[tokio::test]
+async fn iso_response_caches_are_per_key() {
+    assert_cache_is_per_key(r#"{"promptCacheEnabled":true}"#, "iso-prompt-cache").await;
+    assert_cache_is_per_key(r#"{"semanticCacheEnabled":true}"#, "iso-semantic-cache").await;
+}
+
 // go: internal/handlers/chat/semantic_cache_test.go::TestChatHandler_SemanticCacheHit
 #[tokio::test]
 async fn semantic_cache_hit_serves_cached_answer_with_similarity() {

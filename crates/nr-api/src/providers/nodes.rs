@@ -1,8 +1,7 @@
-use std::net::SocketAddr;
 
 use axum::{
     Json, Router,
-    extract::{ConnectInfo, Path, Request, State},
+    extract::{Path, Request, State},
     http::StatusCode,
     response::IntoResponse,
     routing::{get, post, put},
@@ -162,15 +161,8 @@ fn node_payload(
     json!({"node": node})
 }
 
-fn request_is_local(request: &Request) -> bool {
-    request
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .is_some_and(|info| info.0.ip().is_loopback())
-}
-
 async fn create_node(State(state): State<ApiState>, request: Request) -> axum::response::Response {
-    let local = request_is_local(&request);
+    let local = nr_auth::is_local_request(&request);
     let Ok(body) = axum::body::to_bytes(request.into_body(), 10 << 20).await else {
         return json_error(StatusCode::BAD_REQUEST, "failed to read body");
     };

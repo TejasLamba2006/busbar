@@ -40,6 +40,24 @@ impl ComboAvailability {
         avail
     }
 
+    /// Only the models the key `key_id` switched off for itself; `None` when it switched off
+    /// none. For a key without a client account, whom the operator's list does not refuse.
+    pub fn own(repo: &Repo, key_id: &str) -> Option<Self> {
+        let disabled = crate::model_list::own_disabled_index(repo, key_id);
+        if disabled.is_empty() {
+            return None;
+        }
+        let mut avail = Self { disabled, ..Self::default() };
+        if let Ok(prefixes) = repo.get_provider_node_prefix_map() {
+            avail.prefix_to_node_id = prefixes
+                .iter()
+                .map(|(id, prefix)| (prefix.clone(), id.clone()))
+                .collect();
+            avail.node_id_to_prefix = prefixes;
+        }
+        Some(avail)
+    }
+
     pub fn is_entry_available(&self, entry: &str) -> bool {
         let Some((prefix, model_id)) = entry.split_once('/') else {
             return true;

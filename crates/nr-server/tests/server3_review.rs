@@ -8,7 +8,7 @@ use std::net::SocketAddr;
 
 async fn local_setup(env: &Env, payload: &Value) -> common::Res {
     let mut request = Request::builder().method(Method::POST).uri("/api/setup")
-        .header("content-type", "application/json").header("origin", "http://localhost")
+        .header("content-type", "application/json").header("host", "localhost").header("origin", "http://localhost")
         .body(Body::from(serde_json::to_vec(payload).expect("setup request JSON"))).expect("setup request");
     request.extensions_mut().insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 30000))));
     env.send(request).await

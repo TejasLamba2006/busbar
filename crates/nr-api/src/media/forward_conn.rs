@@ -13,6 +13,23 @@ use nr_chat::egress_client::EgressClient;
 use super::guard::{Reach, check_literal_host, client as guarded_client};
 use crate::ApiState;
 
+/// The only client headers a provider sees. An allowlist: the gateway takes its own credentials in
+/// several headers (`x-api-key`, `x-9r-cli-token`, ...) and none may travel on.
+const FORWARDED_HEADERS: [&str; 12] = [
+    "accept",
+    "accept-language",
+    "anthropic-beta",
+    "anthropic-version",
+    "http-referer",
+    "idempotency-key",
+    "openai-beta",
+    "openai-organization",
+    "openai-project",
+    "user-agent",
+    "x-request-id",
+    "x-title",
+];
+
 #[allow(clippy::too_many_arguments)] // Parameters map directly to one upstream connection attempt.
 pub(super) async fn attempt(
     state: &ApiState,
@@ -190,6 +207,7 @@ pub(super) async fn attempt(
             && let Err(message) = super::forward::validate_target_url(url).await
         { return (error(StatusCode::FORBIDDEN, message), false, None); }
     }
+    crate::media::meter::note_connection(connection);
     let client = match connection_client(state, &connection.provider, &data, config.local_by_design, &target_url) {
         Ok(client) => client,
         Err(message) => return (error(StatusCode::BAD_GATEWAY, message), true, None),
@@ -235,7 +253,7 @@ pub(super) async fn attempt(
         );
     }
     for (name, value) in client_headers {
-        if !matches!(name, &header::AUTHORIZATION | &header::COOKIE | &header::PROXY_AUTHORIZATION | &header::HOST | &header::CONTENT_LENGTH | &header::CONTENT_TYPE) {
+        if FORWARDED_HEADERS.contains(&name.as_str()) {
             request = request.header(name, value);
         }
     }
@@ -519,6 +537,33 @@ mod tests {
         let head = seen.lock().unwrap().clone();
         assert!(head.starts_with("post http://provider.invalid/v1/audio/speech http/1.1"), "{head}");
         assert!(!head.contains("x-relay-target"), "{head}");
+    }
+
+    #[tokio::test]
+    async fn iso_gateway_credentials_never_reach_the_provider() {
+        let (_dir, state) = crate::media::test_support::state();
+        let (upstream, seen) = recording_server().await;
+        crate::media::test_support::seed_connection(&state, "hdr", "openai", "apikey", 1, serde_json::json!({"apiKey": "sk-provider", "allowPrivateNetworking": true}));
+        let connection = state.repo.get_provider_connection_by_id("hdr").unwrap().unwrap();
+        let mut headers = HeaderMap::new();
+        for (name, value) in [("authorization", "Bearer gw-secret"), ("x-api-key", "gw-secret"), ("x-goog-api-key", "gw-secret"), ("x-9r-cli-token", "cli-secret"), ("x-9r-password", "pw-secret"), ("cookie", "s=cookie-secret"), ("user-agent", "client-sdk/1"), ("openai-organization", "org-1")] {
+            headers.insert(name, value.parse().unwrap());
+        }
+        let (response, ..) = forward_conn::attempt(&state, &connection, br#"{"model":"x"}"#, "application/json", "x", "embedding", &format!("{upstream}/v1/embeddings"), "POST", &headers).await;
+        assert_eq!(response.status(), 200);
+        let head = seen.lock().unwrap().clone();
+        assert!(!head.contains("secret"), "{head}");
+        assert!(head.contains("authorization: bearer sk-provider"), "{head}");
+        assert!(head.contains("user-agent: client-sdk/1") && head.contains("openai-organization: org-1"), "{head}");
+    }
+
+    #[tokio::test]
+    async fn iso_unreadable_connection_row_is_named_not_quoted() {
+        let (_dir, state) = crate::media::test_support::state();
+        crate::media::test_support::seed_connection(&state, "bad-row", "openai", "apikey", 1, serde_json::json!({"apiKey": "sk-owner-secret", "proxyPoolId": null}));
+        let Err(error) = state.chat.get_best_connection("openai", "", &[], "x", &Default::default()) else { panic!("unreadable row") };
+        assert!(!error.0.contains("sk-owner-secret"), "{}", error.0);
+        assert!(error.0.contains("bad-row"), "{}", error.0);
     }
 
     #[tokio::test]

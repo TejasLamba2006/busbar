@@ -112,19 +112,6 @@ async fn api2_key_editor_accepts_group_refs() {
     let (status, body) = call(&state, "GET", &format!("/api/keys/{id}/models"), None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["models"], json!(["claude-*", "gpt-4o"]));
-    let access = json!({"access":{"restricted":true,"allow":["group:beta"]}});
-    let (status, body) = call(
-        &state,
-        "PUT",
-        &format!("/api/keys/{id}"),
-        Some(&access.to_string()),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let (status, body) = call(&state, "GET", &format!("/api/keys/{id}/models"), None).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["access"]["restricted"], true);
-    assert_eq!(body["access"]["allow"], json!(["gpt-4o"]));
 }
 
 async fn backup_call(

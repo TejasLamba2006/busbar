@@ -11,6 +11,7 @@ mod assessment;
 mod audit_verify;
 mod by_run;
 mod chart;
+mod client;
 pub(crate) mod credentials;
 mod dashboard;
 mod evals;

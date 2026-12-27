@@ -1,11 +1,12 @@
 use axum::{
     Router,
     body::{Body, to_bytes},
-    extract::{Path, State},
-    http::{Request, StatusCode},
-    response::{IntoResponse, Response},
+    extract::{Path, Query, State},
+    http::{HeaderMap, HeaderValue, Request, StatusCode},
+    response::Response,
     routing::{get, post},
 };
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::ApiState;
@@ -133,15 +134,91 @@ pub(in crate::media) fn format_xai_video_payload(body: &[u8]) -> Vec<u8> {
     serde_json::to_vec(&payload).unwrap_or_else(|_| body.to_vec())
 }
 
-async fn video_get(Path(id): Path<String>) -> Response {
-    if id.contains("..") || id.contains('/') || id.contains('\\') {
-        return crate::media::forward::error(StatusCode::BAD_REQUEST, "invalid video job id");
+#[derive(Deserialize)]
+struct PollQuery {
+    provider: Option<String>,
+}
+
+/// Busbar `resolveGetProvider`: the provider of the pinned account, else `?provider=`, else xai.
+fn poll_provider(state: &ApiState, pinned: &str, queried: Option<String>) -> String {
+    let of_pinned = (!pinned.is_empty())
+        .then(|| state.repo.get_provider_connection_by_id(pinned).ok().flatten())
+        .flatten()
+        // Another account's connection is not named back to a client.
+        .filter(|connection| state.client_id().is_none_or(|client| connection.in_scope(Some(client))))
+        .map(|connection| connection.provider);
+    of_pinned
+        .into_iter()
+        .chain(queried)
+        .find(|provider| nr_providers::registry::get(provider).is_some())
+        .unwrap_or_else(|| "xai".to_owned())
+}
+
+/// A job id is all a poll names, so a key with a model list needs some grant at the provider.
+fn may_poll(state: &ApiState, memo: &nr_db::repo::RequestMemo, key: &nr_db::repo::ApiKey, provider: &str) -> Result<bool, String> {
+    let provider = nr_providers::models::resolve_provider_alias(provider);
+    let patterns = state.repo.get_allowed_models(&key.id).map_err(|cause| cause.to_string())?;
+    let listed = |pattern: &String| {
+        pattern == "*"
+            || nr_providers::models::resolve_provider_alias(pattern.split_once('/').map_or(pattern.as_str(), |(name, _)| name))
+                == provider
+    };
+    if !patterns.is_empty() && !patterns.iter().any(listed) {
+        return Ok(false);
     }
-    (
-        StatusCode::OK,
-        axum::Json(json!({"id": id, "status": "completed"})),
-    )
-        .into_response()
+    match nr_chat::key_access::Access::open(&state.chat, memo, key) {
+        Ok(Some(access)) => Ok(access.allows_any_model_of(provider)),
+        Ok(None) => Ok(true),
+        Err(failure) => Err(failure.to_string()),
+    }
+}
+
+/// Asks the provider how job `id` is doing (Busbar `handleVideoGet`); an unknown job is the
+/// provider's error, never a made-up answer. A pinned account is asked first, then the rest.
+async fn video_get(
+    State(state): State<ApiState>,
+    Path(id): Path<String>,
+    Query(query): Query<PollQuery>,
+    headers: HeaderMap,
+    key: Option<axum::Extension<nr_auth::AuthenticatedApiKey>>,
+) -> Response {
+    use crate::media::forward::{error, media_connections_for_request, pinned_header, video_poll};
+
+    if !valid_job_id(&id) {
+        return error(StatusCode::BAD_REQUEST, "invalid video job id");
+    }
+    let key = key.map(|axum::Extension(key)| key.0);
+    let state = state.scoped(key.as_ref());
+    let memo = state.chat.request_memo();
+    let pinned = pinned_header(&headers);
+    let provider = poll_provider(&state, pinned, query.provider);
+    if let Some(key) = &key {
+        match may_poll(&state, &memo, key, &provider) {
+            Ok(true) => {}
+            Ok(false) => return error(StatusCode::FORBIDDEN, "This API key is not allowed to use this provider"),
+            Err(reason) => return error(StatusCode::SERVICE_UNAVAILABLE, format!("Policy service temporarily unavailable: {reason}")),
+        }
+    }
+    let connections = match media_connections_for_request(&state, &memo, &provider, "video", "", pinned) {
+        Ok(connections) => connections,
+        Err(_) => return error(StatusCode::BAD_REQUEST, format!("No credentials for provider: {provider}")),
+    };
+    let mut answer = error(StatusCode::BAD_REQUEST, format!("No credentials for provider: {provider}"));
+    for connection in connections {
+        answer = video_poll(&state, &connection.id, &id).await;
+        // The account that does not hold the job says so; another of the same provider may.
+        if answer.status() != StatusCode::NOT_FOUND {
+            if let Ok(value) = HeaderValue::from_str(&connection.id) {
+                answer.headers_mut().insert("x-9router-connection-id", value);
+            }
+            break;
+        }
+    }
+    answer
+}
+
+fn valid_job_id(id: &str) -> bool {
+    !(id.contains("..") || id.contains('/') || id.contains('\\'))
 }
 
 #[cfg(test)]
@@ -173,6 +250,19 @@ mod tests {
             let expected: Value = serde_json::from_str(expected).unwrap();
             assert_eq!(got, expected, "{input}");
         }
+    }
+
+    #[test]
+    fn iso_video_poll_does_not_name_another_accounts_provider() {
+        use crate::media::test_support::{seed_connection, state};
+        let (_dir, state) = state();
+        seed_connection(&state, "conn-other", "openai", "apikey", 1, serde_json::json!({"apiKey": "k", "providerSpecificData": {"ownerKeyId": "someone-else"}}));
+        let params = nr_db::repo::CreateApiKeyParams { id: "me".into(), key: "sk-client".into(), name: None, machine_id: None, key_display: None, token_quota: 0, context_limit: 0 };
+        let rules = nr_db::repo::KeyRules { client_email: Some(Some("me@example.com".into())), ..Default::default() };
+        state.repo.create_api_key_with_rules(params, &rules).unwrap();
+        let client = state.repo.get_api_key_by_id("me").unwrap().unwrap();
+        assert_eq!(super::poll_provider(&state.scoped(Some(&client)), "conn-other", None), "xai");
+        assert_eq!(super::poll_provider(&state, "conn-other", None), "openai");
     }
 
     // Go `mediaForwardURL`: generations, edits and extensions each reach their own upstream path.
@@ -255,9 +345,10 @@ mod tests {
     }
 
     // go: internal/handlers/media/multimodal_test.go::TestHandleVideoGet_xai
-    // Go's routed `MediaHandler.HandleVideoGet` answers the completed stub itself and never calls the provider.
+    // Differs from Go: its routed handler answers a "completed" stub without calling out; like
+    // Busbar `handleVideoGet`, the gateway asks the provider and returns what it says.
     #[tokio::test]
-    async fn video_get_answers_completed_without_calling_the_provider() {
+    async fn video_get_answers_what_the_provider_says() {
         use crate::media::test_support::{call, seed_connection, serve, state};
         use axum::{body::Body, http::{Request, StatusCode, Uri}, routing::any};
         use std::sync::{Arc, Mutex};
@@ -279,18 +370,15 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
         let value: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(value["status"], "completed");
-        assert_eq!(value["id"], "vid-abc123");
-        assert!(seen.lock().unwrap().is_empty());
+        assert_eq!(value["video"]["url"], "https://example.com/video.mp4");
+        assert_eq!(*seen.lock().unwrap(), ["/v1/videos/vid-abc123"]);
     }
 
     // go: internal/handlers/media/media_multipart_test.go::TestVideoGet_InvalidID
-    #[tokio::test]
-    async fn rejects_invalid_video_job_ids() {
-        use axum::{extract::Path, http::StatusCode};
-
+    #[test]
+    fn rejects_invalid_video_job_ids() {
         for id in ["..", "a/b", "a\\b"] {
-            let response = super::video_get(Path(id.to_owned())).await;
-            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{id}");
+            assert!(!super::valid_job_id(id), "{id}");
         }
     }
 }

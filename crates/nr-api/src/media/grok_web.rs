@@ -84,6 +84,7 @@ async fn run(
         .into_iter()
         .find(|connection| pinned.is_none_or(|id| id == connection.id))
         .ok_or_else(|| fail("no active connection for grok-web"))?;
+    crate::media::meter::note_connection(&connection);
     let data: Value = serde_json::from_str(&connection.data).unwrap_or(Value::Null);
     let credential = data
         .get("apiKey")

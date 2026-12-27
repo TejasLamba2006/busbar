@@ -126,8 +126,9 @@ impl nr_executor::CredentialPersister for RepoCredentialPersister {
             let mut data: serde_json::Map<String, Value> = if connection.data.is_empty() {
                 Default::default()
             } else {
-                serde_json::from_str(&connection.data).map_err(|error| {
-                    nr_core::Error::internal(format!("decode connection data: {error}"))
+                // serde quotes the offending value, which here may be a credential.
+                serde_json::from_str(&connection.data).map_err(|_| {
+                    nr_core::Error::internal(format!("decode connection data of {id}"))
                 })?
             };
             let credential = data
@@ -369,6 +370,14 @@ pub(crate) async fn handle_gemini_chat(
         "/chat/completions",
     )
     .await
+}
+
+fn model_disabled_response(entry: &str) -> Response {
+    (
+        StatusCode::CONFLICT,
+        axum::Json(json!({"error":{"message":format!("Model '{entry}' is disabled"),"type":"model_disabled","code":"model_disabled"}})),
+    )
+        .into_response()
 }
 
 async fn handle_chat(
@@ -646,14 +655,18 @@ async fn handle_chat(
     }
     // Both caches answer before model resolution: a retired model's cached answer is still the
     // answer this client paid for. Only non-streaming `/chat/completions` turns are cacheable.
-    // The caches are shared by every key, so the answers of a key with a model list or a client
-    // account neither enter them nor come out of them: an entry may come from a model or an
-    // account that key may not use.
+    // Entries are per key: one key's answer never serves another. A key with a model list or a
+    // client account still stays out, because its own entry may outlive what it may use.
     let response_cache = if !stream
         && client_format == nr_core::ClientFormat::Chat
         && endpoint == "/chat/completions"
         && auth_key.as_ref().is_none_or(|key| !key.has_model_rule())
     {
+        let mut scope = provider_preferences.canonical();
+        if !api_key_id.is_empty() {
+            scope.extend_from_slice(b"\0key:");
+            scope.extend_from_slice(api_key_id.as_bytes());
+        }
         match crate::lanes::response_cache::ResponseCache::arm(
             &state,
             &request_headers,
@@ -661,7 +674,7 @@ async fn handle_chat(
             &body_bytes,
             &model,
             &session_id,
-            provider_preferences.canonical(),
+            scope,
             &request_memo,
         ) {
             Ok(armed) => Some(armed),
@@ -694,20 +707,33 @@ async fn handle_chat(
         Err(error) => return error_response(error.status(), &client_message(&error)),
     };
     // A client account's own switches also close a single model (a combo skips its disabled
-    // members instead).
-    if let Some(client) = request_memo.client()
+    // members instead). A key without an account has only the switches its session set.
+    let client = request_memo.client();
+    let own = (client.is_none() && !api_key_id.is_empty())
+        .then(|| crate::combo::availability::ComboAvailability::own(&state.repo, &api_key_id))
+        .flatten();
+    if let Some(own) = &own
+        && !target.combo_models.is_empty()
+    {
+        target.combo_models.retain(|entry| own.is_entry_available(entry));
+        if target.combo_models.is_empty() {
+            return model_disabled_response(&model);
+        }
+    }
+    let availability = own.or_else(|| {
+        client.map(|client| {
+            let mut availability =
+                crate::combo::availability::ComboAvailability::load(&state.repo, Some(&client));
+            availability.provider_active = None;
+            availability
+        })
+    });
+    if let Some(availability) = availability
         && target.combo_models.is_empty()
     {
-        let mut availability =
-            crate::combo::availability::ComboAvailability::load(&state.repo, Some(&client));
-        availability.provider_active = None;
         let entry = format!("{}/{}", target.provider, target.model);
         if !availability.is_entry_available(&entry) {
-            return (
-                StatusCode::CONFLICT,
-                axum::Json(json!({"error":{"message":format!("Model '{entry}' is disabled"),"type":"model_disabled","code":"model_disabled"}})),
-            )
-                .into_response();
+            return model_disabled_response(&entry);
         }
     }
     if target.provider == "free-pi" && session_id.is_empty() {
@@ -776,12 +802,28 @@ async fn handle_chat(
     let mut claude_cache_ttl = String::new();
     if let Some(settings) = settings.as_ref() {
         claude_cache_ttl = settings.claude_cache_ttl.clone();
-        state
-            .token_saver
-            .update_from_settings(&crate::token_saver::saver_settings(settings));
-        state.saver_flags.read().apply(&state.token_saver);
+        // A key with its own token saver settings gets its own config: the shared one must
+        // never hold one key's choices while another request reads it.
+        let own = auth_key
+            .as_ref()
+            .and_then(|key| crate::token_saver::key_settings(settings, key))
+            .map(|merged| {
+                let config = nr_tokensaver::TokenSaverConfig::default();
+                config.update_from_settings(&crate::token_saver::saver_settings(&merged));
+                config
+            });
+        let token_saver = match &own {
+            Some(config) => config,
+            None => {
+                state
+                    .token_saver
+                    .update_from_settings(&crate::token_saver::saver_settings(settings));
+                &state.token_saver
+            }
+        };
+        state.saver_flags.read().apply(token_saver);
         let outcome = crate::token_saver::apply_token_savers(
-            &state.token_saver,
+            token_saver,
             &mut body,
             crate::token_saver::SaverRequest {
                 claude_native: client_format == nr_core::ClientFormat::Claude,
@@ -806,7 +848,7 @@ async fn handle_chat(
                 request_id: analytics.request_id,
                 provider: analytics.provider,
                 model: analytics.model,
-                mode: crate::token_saver::resolve_compression_mode(&state.token_saver).to_owned(),
+                mode: crate::token_saver::resolve_compression_mode(token_saver).to_owned(),
                 original_tokens: analytics.original_tokens,
                 compressed_tokens: analytics.compressed_tokens,
                 tokens_saved: outcome.saved_tokens as i64,
@@ -834,6 +876,7 @@ async fn handle_chat(
         omit_request: omit("helicone-omit-request"),
         omit_response: omit("helicone-omit-response"),
         caller_key,
+        key_id: api_key_id.clone(),
         session_id: session_id.clone(),
         run_tag: request_headers
             .get("x-omniroute-session-id")
@@ -2598,7 +2641,8 @@ async fn refresh_connection(
     if connection.auth_type != "oauth" {
         return Ok(connection);
     }
-    let sent: serde_json::Map<String, Value> = serde_json::from_str(&connection.data)?;
+    let unreadable = |_| nr_core::Error::internal(format!("decode connection data of {}", connection.id));
+    let sent: serde_json::Map<String, Value> = serde_json::from_str(&connection.data).map_err(unreadable)?;
     let rejected = match &mode {
         RefreshMode::Forced {
             rejected_access_token,
@@ -2630,7 +2674,7 @@ async fn refresh_connection(
         else {
             return Ok(connection);
         };
-        let data: serde_json::Map<String, Value> = serde_json::from_str(&stored.data)?;
+        let data: serde_json::Map<String, Value> = serde_json::from_str(&stored.data).map_err(unreadable)?;
         let adopted = match mode {
             RefreshMode::Expired { lead_seconds } => !oauth_refresh_due(&data, lead_seconds),
             RefreshMode::Forced { .. } => data_str(&data, "accessToken") != rejected,

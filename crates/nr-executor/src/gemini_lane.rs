@@ -342,6 +342,7 @@ impl Lane<'_> {
                 "timeout awaiting response headers".into(),
             )),
             Ok(Err(error)) => {
+                let error = error.without_url();
                 let message = error_chain(&error);
                 if is_transient_transport_error(&message, error.is_timeout()) {
                     Err(LaneError::Transient(message))

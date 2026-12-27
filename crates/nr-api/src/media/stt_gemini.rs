@@ -159,6 +159,7 @@ async fn try_rest(
         target_base(&data),
         path_escape(model)
     );
+    crate::media::meter::note_connection(connection);
     let client = super::forward_conn::connection_client(state, &connection.provider, &data, false, &endpoint)
         .map_err(SttError::bad_gateway)?;
     let response = client

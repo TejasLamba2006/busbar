@@ -15,6 +15,7 @@ mod dedup;
 mod devserver_requests_filter;
 mod fixtures;
 mod git_diff_lockfile_filter;
+#[cfg(unix)] // reads process images from /proc
 mod headroom_process;
 mod hexdump_filter;
 mod http_exchange_filter;

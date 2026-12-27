@@ -75,6 +75,10 @@ impl Db {
         }
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
+            // The database and its sidecars inherit this; a bare file name has no parent.
+            if !parent.as_os_str().is_empty() {
+                nr_core::platform::restrict_to_user(parent);
+            }
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;

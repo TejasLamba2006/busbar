@@ -118,8 +118,7 @@ fn extended_path() -> std::ffi::OsString {
 pub(crate) fn find_headroom_binary() -> Option<PathBuf> {
     search_dirs()
         .into_iter()
-        .map(|dir| dir.join("headroom"))
-        .find(|path| path.is_file())
+        .find_map(|dir| nr_core::platform::executable_in(&dir, "headroom"))
 }
 
 async fn run_output(program: &Path, args: &[&str], limit: Duration) -> Option<String> {
@@ -305,16 +304,27 @@ pub(crate) fn parse_proxy_claim(raw: &str) -> PidClaim {
 }
 
 fn resolved(path: &str) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path))
+    nr_core::platform::canonicalize(Path::new(path)).unwrap_or_else(|_| PathBuf::from(path))
 }
 
 /// Image of a live process, when the platform exposes it.
+#[cfg(windows)]
+fn executable_of(pid: u32) -> Option<String> {
+    nr_core::platform::process_image(pid).map(|path| path.to_string_lossy().into_owned())
+}
+
+#[cfg(windows)]
+pub(crate) use nr_core::platform::process_alive as alive;
+
+/// Image of a live process, when the platform exposes it.
+#[cfg(not(windows))]
 fn executable_of(pid: u32) -> Option<String> {
     std::fs::read_link(format!("/proc/{pid}/exe"))
         .ok()
         .map(|path| path.to_string_lossy().into_owned())
 }
 
+#[cfg(not(windows))]
 pub(crate) fn alive(pid: u32) -> bool {
     Path::new(&format!("/proc/{pid}")).exists()
 }
@@ -411,6 +421,8 @@ pub(crate) async fn start(
         .kill_on_drop(false);
     #[cfg(unix)]
     command.process_group(0); // detached: survives server restart
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000 | 0x0000_0200); // no window, own process group
     let mut child = command
         .spawn()
         .map_err(|error| HeadroomError::Other(format!("spawn headroom proxy: {error}")))?;
@@ -450,8 +462,27 @@ pub(crate) async fn start(
     }
 }
 
+/// Ends the proxy and its interpreter child. Windows has no signal to drain on, so there is no
+/// grace window. Returns whether the process is gone.
+#[cfg(windows)]
+pub(crate) async fn terminate(pid: u32, grace: Duration) -> bool {
+    let _ = Command::new("taskkill")
+        .args(["/T", "/F", "/PID", &pid.to_string()])
+        .creation_flags(0x0800_0000)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .await;
+    let deadline = tokio::time::Instant::now() + grace;
+    while alive(pid) && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    !alive(pid)
+}
+
 /// SIGTERM, then SIGKILL once the grace window passes. Returns whether the
 /// process is gone.
+#[cfg(not(windows))]
 pub(crate) async fn terminate(pid: u32, grace: Duration) -> bool {
     let signal = |name: &'static str| async move {
         let _ = Command::new("kill")
@@ -474,6 +505,7 @@ pub(crate) async fn terminate(pid: u32, grace: Duration) -> bool {
     !alive(pid) || is_zombie(pid)
 }
 
+#[cfg(not(windows))]
 fn is_zombie(pid: u32) -> bool {
     std::fs::read_to_string(format!("/proc/{pid}/stat"))
         .ok()

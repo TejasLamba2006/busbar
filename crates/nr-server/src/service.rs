@@ -1370,11 +1370,11 @@ mod windows_run_registry_tests {
         assert!(output.status.success(), "reg add: {}", String::from_utf8_lossy(&output.stderr));
     }
 
-    struct Cleanup(Box<dyn FnOnce()>);
+    struct Cleanup(String);
 
     impl Drop for Cleanup {
         fn drop(&mut self) {
-            (self.0)();
+            delete_key(&self.0);
         }
     }
 
@@ -1383,8 +1383,7 @@ mod windows_run_registry_tests {
     fn go_default_windows_run_registry_round_trip() {
         let path = unique_registry_path("run");
         let name = WINDOWS_TASK_NAME;
-        let cleanup_path = path.clone();
-        let _cleanup = Cleanup(Box::new(move || delete_key(&cleanup_path)));
+        let _cleanup = Cleanup(path.clone());
 
         assert_eq!(windows_run_read_at(&path, name).expect("initial read"), None);
 
@@ -1402,8 +1401,7 @@ mod windows_run_registry_tests {
     fn go_default_windows_run_startup_approved_round_trip() {
         let path = unique_registry_path("approved");
         let name = WINDOWS_TASK_NAME;
-        let cleanup_path = path.clone();
-        let _cleanup = Cleanup(Box::new(move || delete_key(&cleanup_path)));
+        let _cleanup = Cleanup(path.clone());
 
         assert!(windows_run_approved_at(&path, name).expect("absent StartupApproved"));
 

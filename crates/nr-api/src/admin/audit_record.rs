@@ -83,7 +83,14 @@ pub fn record(
     record_with(&recorder, context, route, target, status, fields);
 }
 
+/// A client session in a login event: its email and the sentence the activity log shows.
+pub struct ClientActor<'a> {
+    pub email: &'a str,
+    pub summary: &'static str,
+}
+
 /// Record a login/logout event while preserving the same request-derived fields.
+#[allow(clippy::too_many_arguments)]
 pub fn record_auth(
     state: &ApiState,
     context: RequestContext,
@@ -91,9 +98,10 @@ pub fn record_auth(
     status: u16,
     session_token: Option<&str>,
     route: &str,
+    client: Option<ClientActor<'_>>,
 ) {
     if action == "auth.login" {
-        record_login_activity(state, status);
+        record_login_activity(state, status, client.as_ref());
     }
     let Some(recorder) = state.repo.audit_writer() else {
         return;
@@ -102,18 +110,27 @@ pub fn record_auth(
     if action != "auth.logout" {
         event.actor_id = session_token.map(session_actor).unwrap_or_default();
     }
+    if let Some(client) = client {
+        event.details.insert("role".into(), "client".into());
+        event.details.insert("email".into(), client.email.to_owned());
+    }
     recorder.record(event);
 }
 
 /// The login rows Busbar's activity log shows.
-fn record_login_activity(state: &ApiState, status: u16) {
+fn record_login_activity(state: &ApiState, status: u16, client: Option<&ClientActor<'_>>) {
     let ok = status < 300;
+    let (actor, summary, role) = match client {
+        _ if !ok => ("unknown", "Failed dashboard login attempt", None),
+        Some(client) => (client.email, client.summary, Some("client")),
+        None => ("master", "Master signed in", Some("master")),
+    };
     let event = nr_db::usage::NewActivity {
         kind: if ok { "auth.login" } else { "auth.login_failed" },
-        actor: if ok { "master" } else { "unknown" },
+        actor: actor.to_owned().into(),
         target: None,
-        summary: if ok { "Master signed in" } else { "Failed dashboard login attempt" }.into(),
-        meta: ok.then(|| serde_json::json!({"role": "master"})),
+        summary: summary.into(),
+        meta: role.map(|role| serde_json::json!({"role": role})),
     };
     state.chat.usage_writer.defer(move |repo| {
         if let Err(error) = repo.insert_activity(&event) {

@@ -205,6 +205,7 @@ pub(super) async fn speech(
         if let Err(message) = forward::validate_target_url(&url).await {
             return Some(media_error(StatusCode::FORBIDDEN, message));
         }
+        crate::media::meter::note_connection(connection);
         let client = match crate::media::forward_conn::connection_client(state, provider, &data, config.local_by_design, &url) {
             Ok(client) => client,
             Err(message) => {
@@ -789,6 +790,7 @@ pub(super) async fn transcription(
             }
             form
         };
+        crate::media::meter::note_connection(connection);
         let client = match crate::media::forward_conn::connection_client(state, provider, &data, config.local_by_design, &endpoint) {
             Ok(client) => client,
             Err(message) => {

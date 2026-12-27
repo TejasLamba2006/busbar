@@ -312,16 +312,9 @@ async fn free_pi_ads_send_session_id() {
         axum::serve(listener, app).await.unwrap();
     });
     let (_file, state) = fixture().await;
-    let payload = base64::Engine::encode(
-        &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-        br#"{"session_id":"sess_abc123"}"#,
-    );
-    seed(
-        &state,
-        "pi-session",
-        &base,
-        &format!("header.{payload}.signature"),
-    );
+    // An opaque token has no claims; the header must carry a derived id, never the token.
+    let token = "opaque-pi-token";
+    seed(&state, "pi-session", &base, token);
     let app = providers::dashboard_routes().with_state(state);
     let (_, payload) = call(&app, "GET", "/api/free-pi/ad?connectionId=pi-session", None).await;
     let body = json!({"connectionId":"pi-session","adId":payload["ad"]["adId"]}).to_string();
@@ -331,7 +324,9 @@ async fn free_pi_ads_send_session_id() {
             .0,
         StatusCode::OK
     );
-    assert_eq!(&*seen.lock().unwrap(), &["sess_abc123", "sess_abc123"])
+    let session = nr_executor::free_pi_session_id(token);
+    assert!(!session.contains(token));
+    assert_eq!(&*seen.lock().unwrap(), &[session.clone(), session])
 }
 // go: internal/handlers/dashboard/free_pi_ads_test.go::TestFreePiAdsTolerateAnEmptySessionID
 #[tokio::test]

@@ -2509,11 +2509,13 @@ version = "2.0.0-beta.1"
 dependencies = [
  "bytes",
  "chrono",
+ "getrandom 0.3.4",
  "http",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2715,7 +2717,9 @@ dependencies = [
  "chrono",
  "clap",
  "flate2",
+ "futures",
  "hex",
+ "hmac 0.12.1",
  "http",
  "http-body-util",
  "hyper",

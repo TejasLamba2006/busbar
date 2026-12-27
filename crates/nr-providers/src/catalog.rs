@@ -116,6 +116,11 @@ pub fn get_catalog_pricing(provider: &str, model: &str) -> Option<SyncedModelPri
     CATALOG.read().ok()?.as_ref()?.price(provider, model).cloned()
 }
 
+/// Synced input modalities of a model, if the catalog knows it.
+pub fn get_catalog_modalities(provider: &str, model: &str) -> Option<SyncedModelModalities> {
+    CATALOG.read().ok()?.as_ref()?.modalities(provider, model).copied()
+}
+
 /// Resolve provider-scoped context and output limits from the current catalog.
 pub fn get_catalog_limits(provider: &str, model: &str) -> Option<SyncedModelLimits> {
     if model.is_empty() {

@@ -90,9 +90,11 @@ fn image_body(files: &[&[u8]]) -> Vec<u8> {
 fn counting_upstream() -> (Router, Arc<AtomicUsize>) {
     let hits = Arc::new(AtomicUsize::new(0));
     let seen = hits.clone();
-    let router = Router::new().fallback(any(move || {
+    let router = Router::new().fallback(any(move |upload: axum::body::Body| {
         let seen = seen.clone();
         async move {
+            // Read the upload first: answering early resets the connection on Windows.
+            let _ = axum::body::to_bytes(upload, usize::MAX).await;
             seen.fetch_add(1, Ordering::SeqCst);
             ([("content-type", "application/json")], r#"{"text":"ok"}"#)
         }

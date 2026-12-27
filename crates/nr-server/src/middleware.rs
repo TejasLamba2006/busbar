@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use axum::{
     body::Body,
     extract::State,
@@ -5,6 +7,12 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
+use nr_auth::{
+    AuthenticatedApiKey,
+    client_routes::Principal,
+    middleware::ratelimit::{RateLimitState, require_rate_limit},
+};
+use nr_db::repo::Repo;
 
 use crate::AppState;
 
@@ -35,6 +43,59 @@ pub(crate) async fn api_key_gate(
     next: Next,
 ) -> Response {
     nr_auth::require_api_key(State(state.auth), request, next).await
+}
+
+/// A playground turn spends a key (a client's own, or the one the operator picked with
+/// `?keyId=`), so it passes the same admission as that key's API calls: rate, concurrency, quota
+/// and budget limits.
+pub(crate) async fn playground_limits(
+    State((repo, limits)): State<(Arc<Repo>, RateLimitState)>,
+    mut request: Request<Body>,
+    next: Next,
+) -> Response {
+    let spends = request.method() == axum::http::Method::POST
+        && request.uri().path().starts_with("/api/playground/");
+    if !spends {
+        return next.run(request).await;
+    }
+    let (id, client) = match request.extensions().get::<Principal>() {
+        Some(Principal::Client(session)) => (session.key_id.clone(), true),
+        _ => {
+            let query = request.uri().query().unwrap_or_default();
+            match url::form_urlencoded::parse(query.as_bytes()).find(|(name, _)| name == "keyId") {
+                Some((_, id)) if !id.is_empty() => (id.into_owned(), false),
+                // The chat route also takes `keyId` in its body (old form); the same key pays.
+                _ if request.uri().path() == "/api/playground/chat" => {
+                    #[derive(serde::Deserialize)]
+                    struct Turn {
+                        #[serde(rename = "keyId")]
+                        key_id: Option<String>,
+                    }
+                    let (parts, body) = request.into_parts();
+                    let Ok(body) = axum::body::to_bytes(body, usize::MAX).await else {
+                        return StatusCode::BAD_REQUEST.into_response();
+                    };
+                    let id = serde_json::from_slice::<Turn>(&body).ok().and_then(|turn| turn.key_id);
+                    request = Request::from_parts(parts, Body::from(body));
+                    match id {
+                        Some(id) if !id.is_empty() => (id, false),
+                        _ => return next.run(request).await,
+                    }
+                }
+                _ => return next.run(request).await,
+            }
+        }
+    };
+    let key = tokio::task::spawn_blocking(move || repo.get_api_key_by_id(&id)).await;
+    match key {
+        Ok(Ok(Some(key))) => {
+            request.extensions_mut().insert(AuthenticatedApiKey(key));
+            require_rate_limit(State(limits), request, next).await
+        }
+        // The handler names what is wrong with a key the operator picked.
+        _ if !client => next.run(request).await,
+        _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
 }
 
 pub(crate) async fn admin_gate(

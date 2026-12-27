@@ -448,8 +448,12 @@ impl PerModelRateLimiter {
 
 /// Bucket scope: the client session id, else a hashed router API key, else the shared bucket.
 pub fn per_model_scope(session_id: &str, api_key: &str) -> String {
+    // The client chooses its session id: another key's must not spend from the same bucket.
     if !session_id.is_empty() {
-        return format!("session:{session_id}");
+        return match api_key {
+            "" => format!("session:{session_id}"),
+            key => format!("key:{}:session:{session_id}", short_key_hash(key)),
+        };
     }
     if !api_key.is_empty() {
         return format!("key:{}", short_key_hash(api_key));

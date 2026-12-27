@@ -83,7 +83,7 @@ fn count_lifetime_request(conn: &rusqlite::Connection) -> Result<()> {
 
 impl Repo {
     pub fn insert_usage_history(&self, row: &UsageHistoryWrite) -> Result<i64> {
-        self.db().with(|c|{let tx=c.unchecked_transaction().db()?;tx.execute("INSERT INTO usageHistory(timestamp,provider,model,connectionId,apiKey,clientKey,endpoint,promptTokens,completionTokens,cost,status,tokens,meta,sessionTag,tags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",params![now_rfc3339(),row.provider,row.model,row.connection_id,row.api_key,row.client_key,row.endpoint,row.prompt_tokens,row.completion_tokens,row.cost,row.status,row.tokens,row.meta,row.session_tag,row.tags]).db()?;let id=tx.last_insert_rowid();count_lifetime_request(&tx)?;tx.commit().db()?;Ok(id)})
+        self.db().with(|c|{let tx=c.unchecked_transaction().db()?;tx.execute("INSERT INTO usageHistory(timestamp,provider,model,connectionId,apiKey,clientKey,endpoint,promptTokens,completionTokens,cost,status,tokens,meta,sessionTag,tags,apiKeyId) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",params![now_rfc3339(),row.provider,row.model,row.connection_id,row.api_key,row.client_key,row.endpoint,row.prompt_tokens,row.completion_tokens,row.cost,row.status,row.tokens,row.meta,row.session_tag,row.tags,row.api_key_id]).db()?;let id=tx.last_insert_rowid();count_lifetime_request(&tx)?;tx.commit().db()?;Ok(id)})
     }
     pub fn write_usage_bundle(&self, bundle: &UsageBundleWrite) -> Result<i64> {
         self.write_usage_bundle_with_session(bundle, None)
@@ -116,7 +116,7 @@ impl Repo {
     }
     fn insert_usage_bundle(tx: &rusqlite::Connection, bundle: &UsageBundleWrite) -> Result<i64> {
         let row = &bundle.history;
-        tx.execute("INSERT INTO usageHistory(timestamp,provider,model,connectionId,apiKey,clientKey,endpoint,promptTokens,completionTokens,cost,status,tokens,meta,sessionTag,tags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",params![now_rfc3339(),row.provider,row.model,row.connection_id,row.api_key,row.client_key,row.endpoint,row.prompt_tokens,row.completion_tokens,row.cost,row.status,row.tokens,row.meta,row.session_tag,row.tags]).db()?;
+        tx.execute("INSERT INTO usageHistory(timestamp,provider,model,connectionId,apiKey,clientKey,endpoint,promptTokens,completionTokens,cost,status,tokens,meta,sessionTag,tags,apiKeyId) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",params![now_rfc3339(),row.provider,row.model,row.connection_id,row.api_key,row.client_key,row.endpoint,row.prompt_tokens,row.completion_tokens,row.cost,row.status,row.tokens,row.meta,row.session_tag,row.tags,row.api_key_id]).db()?;
         let id = tx.last_insert_rowid();
         count_lifetime_request(tx)?;
         if let Some(d) = &bundle.detail {
@@ -170,7 +170,23 @@ impl Repo {
         offset: i64,
         since: Option<&str>,
     ) -> Result<(Vec<RequestDetailListRow>, i64)> {
-        self.db().with(|c|{let pred=if since.is_some(){"WHERE timestamp >= ?"}else{""};let count_sql=format!("SELECT COUNT(*) FROM requestDetails {pred}");let total=if let Some(s)=since{c.query_row(&count_sql,[s],|r|r.get(0)).db()?}else{c.query_row(&count_sql,[],|r|r.get(0)).db()?};let sql=format!("SELECT id,timestamp,COALESCE(provider,''),COALESCE(model,''),COALESCE(connectionId,''),COALESCE(status,''),CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.latency.ttft') AS INTEGER),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.latency.total') AS INTEGER),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.tokens'),'{{}}') ELSE '{{}}' END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.account'),'') ELSE '' END,CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.cost') AS REAL),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.combo'),'') ELSE '' END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.protocol'),'') ELSE '' END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.loopWarning'),json_extract(data,'$.anomalies[0].message'),'') ELSE '' END,json_valid(data) FROM requestDetails {pred} ORDER BY timestamp DESC LIMIT ? OFFSET ?");let mut stmt=c.prepare(&sql).db()?;let mut rows=if let Some(s)=since{stmt.query(params![s,limit,offset]).db()?}else{stmt.query(params![limit,offset]).db()?};let mut out=Vec::new();while let Some(r)=rows.next().db()?{if r.get::<_,i64>(14).db()?==0{return Err(Error::Db(format!("requestDetails {} has unreadable data",r.get::<_,String>(0).db()?)));}out.push(RequestDetailListRow{id:r.get(0).db()?,timestamp:r.get(1).db()?,provider:r.get(2).db()?,model:r.get(3).db()?,connection_id:r.get(4).db()?,status:r.get(5).db()?,latency_ttft:r.get(6).db()?,latency_total:r.get(7).db()?,tokens_json:r.get(8).db()?,account:r.get(9).db()?,cost:r.get(10).db()?,combo:r.get(11).db()?,protocol:r.get(12).db()?,loop_warning:r.get(13).db()?});}Ok((out,total))})
+        self.get_request_details_of(limit, offset, since, None)
+    }
+
+    /// The page of rows served by `connections` (`None`: every connection); the total counts only
+    /// those, so a client's paging says nothing about other rows.
+    pub fn get_request_details_of(
+        &self,
+        limit: i64,
+        offset: i64,
+        since: Option<&str>,
+        connections: Option<&[String]>,
+    ) -> Result<(Vec<RequestDetailListRow>, i64)> {
+        if connections.is_some_and(<[String]>::is_empty) {
+            return Ok((Vec::new(), 0));
+        }
+        self.db().with(|c|{use rusqlite::types::Value as Sql;let mut args:Vec<Sql>=Vec::new();let mut conditions=Vec::new();if let Some(s)=since{conditions.push("timestamp >= ?".to_owned());args.push(Sql::from(s.to_owned()));}
+if let Some(ids)=connections{conditions.push(format!("connectionId IN ({})",vec!["?";ids.len()].join(",")));args.extend(ids.iter().cloned().map(Sql::from));}let pred=if conditions.is_empty(){String::new()}else{format!("WHERE {}",conditions.join(" AND "))};let count_sql=format!("SELECT COUNT(*) FROM requestDetails {pred}");let total=c.query_row(&count_sql,rusqlite::params_from_iter(&args),|r|r.get(0)).db()?;let sql=format!("SELECT id,timestamp,COALESCE(provider,''),COALESCE(model,''),COALESCE(connectionId,''),COALESCE(status,''),CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.latency.ttft') AS INTEGER),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.latency.total') AS INTEGER),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.tokens'),'{{}}') ELSE '{{}}' END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.account'),'') ELSE '' END,CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.cost') AS REAL),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.combo'),'') ELSE '' END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.protocol'),'') ELSE '' END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.loopWarning'),json_extract(data,'$.anomalies[0].message'),'') ELSE '' END,json_valid(data) FROM requestDetails {pred} ORDER BY timestamp DESC LIMIT ? OFFSET ?");let mut stmt=c.prepare(&sql).db()?;args.push(Sql::from(limit));args.push(Sql::from(offset));let mut rows=stmt.query(rusqlite::params_from_iter(&args)).db()?;let mut out=Vec::new();while let Some(r)=rows.next().db()?{if r.get::<_,i64>(14).db()?==0{return Err(Error::Db(format!("requestDetails {} has unreadable data",r.get::<_,String>(0).db()?)));}out.push(RequestDetailListRow{id:r.get(0).db()?,timestamp:r.get(1).db()?,provider:r.get(2).db()?,model:r.get(3).db()?,connection_id:r.get(4).db()?,status:r.get(5).db()?,latency_ttft:r.get(6).db()?,latency_total:r.get(7).db()?,tokens_json:r.get(8).db()?,account:r.get(9).db()?,cost:r.get(10).db()?,combo:r.get(11).db()?,protocol:r.get(12).db()?,loop_warning:r.get(13).db()?});}Ok((out,total))})
     }
     pub fn get_request_details_error_count_since(&self, since: &str) -> Result<i64> {
         self.db().with(|c| {
@@ -218,4 +234,6 @@ pub struct UsageHistoryWrite {
     pub session_tag: String,
     /// Comma-joined effective routing tags the request was booked under (tag budgets read it).
     pub tags: String,
+    /// The id of the API key that made the request; a client's usage pages filter on it.
+    pub api_key_id: String,
 }

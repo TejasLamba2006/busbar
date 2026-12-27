@@ -677,9 +677,22 @@ async fn wait_for_signal() {
         };
         tokio::select! { _ = interrupt.recv() => {}, _ = terminate.recv() => {} }
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        let _ = tokio::signal::ctrl_c().await;
+        use tokio::signal::windows::{ctrl_break, ctrl_close, ctrl_shutdown};
+        // Closing the console window or shutting Windows down drains the same way as Ctrl+C.
+        let (Ok(mut stop), Ok(mut close), Ok(mut shutdown)) =
+            (ctrl_break(), ctrl_close(), ctrl_shutdown())
+        else {
+            let _ = tokio::signal::ctrl_c().await;
+            return;
+        };
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = stop.recv() => {}
+            _ = close.recv() => {}
+            _ = shutdown.recv() => {}
+        }
     }
 }
 

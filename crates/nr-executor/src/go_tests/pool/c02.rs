@@ -297,6 +297,7 @@ fn write_config_purges_stale_tool_server() {
 }
 
 // go: internal/acp/opencode/opencode_test.go::TestBuildCommandProxyEnv
+#[cfg(unix)] // Windows environment names ignore case, so `https_proxy` is `HTTPS_PROXY`
 #[tokio::test]
 async fn build_command_proxy_env() {
     let home = tempfile::tempdir().unwrap();

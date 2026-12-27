@@ -104,7 +104,13 @@ pub(super) async fn usage_response(state: &ApiState, runtime: &UsageRuntime, id:
     };
     // A turned-off connection is never read against upstream: the empty-quota
     // answer it used to fall through to read as real exhaustion.
-    if conn.is_active != 1 {
+    // A client's connection has the client's own switch; its row switch is not the one it uses.
+    let on = if nr_auth::client_routes::connection_owner(&conn.data).is_some() {
+        crate::providers::client_active(&conn.data)
+    } else {
+        conn.is_active == 1
+    };
+    if !on {
         return plain_error(StatusCode::BAD_REQUEST, "Connection is turned off.");
     }
     let mut data = serde_json::from_str::<Value>(&conn.data).unwrap_or(Value::Null);

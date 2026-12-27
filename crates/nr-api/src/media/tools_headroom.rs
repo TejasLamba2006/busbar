@@ -348,8 +348,10 @@ pub(super) async fn forward(
     for (name, value) in headers {
         if HOP.contains(&name.as_str())
             || name == "host"
+            // The gateway's own credential: Headroom has no use for it.
+            || name == "x-9r-cli-token"
             // Never leak viewer credentials to a non-loopback Headroom host.
-            || (!loopback && (name == "cookie" || name == "authorization"))
+            || (!loopback && (name == "cookie" || name == "authorization" || name == "x-api-key"))
         {
             continue;
         }

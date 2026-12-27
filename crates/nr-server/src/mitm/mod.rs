@@ -40,6 +40,9 @@ impl Manager {
     /// Installs DNS entries, ensures the CA and starts the TLS server (blocking
     /// until it is listening); the server runs for as long as this process does.
     pub fn enable(&self) -> Result<(), String> {
+        if cfg!(windows) {
+            return Err(dns::WINDOWS_UNSUPPORTED.into());
+        }
         let dir = mitm_dir(&self.base_dir);
         std::fs::create_dir_all(&dir).map_err(|e| format!("create mitm dir: {e}"))?;
         #[cfg(unix)]
@@ -76,6 +79,9 @@ impl Manager {
     /// Stops the server and removes the DNS entries; the root CA stays installed
     /// (removing it would break existing TLS sessions).
     pub fn disable(&self) -> Result<(), String> {
+        if cfg!(windows) {
+            return Err(dns::WINDOWS_UNSUPPORTED.into());
+        }
         if let Some(server) = self.server.lock().map_err(|e| e.to_string())?.take()
             && let Ok(h) = tokio::runtime::Handle::try_current()
         {

@@ -101,7 +101,7 @@ async fn credentials(state: &ApiState, id: &str) -> Result<(String, String, Stri
         .iter()
         .find_map(|suffix| base.strip_suffix(suffix))
         .unwrap_or(base);
-    let session = free_pi_session_id(token);
+    let session = nr_executor::free_pi_session_id(token);
     Ok((token.into(), origin.into(), session))
 }
 async fn get_ad(
@@ -256,7 +256,7 @@ pub(super) async fn prefetch_all(state: &ApiState) {
             continue;
         }
         let base = data.get("baseUrl").and_then(Value::as_str).unwrap_or("");
-        let session = free_pi_session_id(token);
+        let session = nr_executor::free_pi_session_id(token);
         let origin = ["/v1/chat/completions", "/chat/completions", "/v1"]
             .iter()
             .find_map(|suffix| base.trim_end_matches('/').strip_suffix(suffix))
@@ -343,26 +343,6 @@ pub(super) fn store_warm_for_test(connection_id: String, ad: Ad, age: Duration) 
     store_warm_at(connection_id, ad, Instant::now() - age);
 }
 
-fn free_pi_session_id(token: &str) -> String {
-    let payload = token
-        .split('.')
-        .nth(1)
-        .and_then(|encoded| {
-            base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, encoded).ok()
-        })
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
-    payload
-        .as_ref()
-        .and_then(|value| {
-            value
-                .get("session_id")
-                .or_else(|| value.get("sessionId"))
-                .and_then(Value::as_str)
-        })
-        .filter(|value| !value.is_empty())
-        .map(str::to_owned)
-        .unwrap_or_else(|| token.to_owned())
-}
 fn field(value: &Value, key: &str) -> Option<String> {
     value
         .get(key)

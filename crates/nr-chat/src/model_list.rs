@@ -54,12 +54,12 @@ pub struct ModelEntry {
 mod inventory;
 pub use inventory::{InventoryEntry, InventoryProvider, model_inventory};
 
-pub(crate) type DisabledIndex = HashMap<String, HashSet<String>>;
+pub type DisabledIndex = HashMap<String, HashSet<String>>;
 
 /// The `disabledModels` KV scope the dashboard writes, keyed by both the stored
 /// alias and its canonical provider. A client account's own `disabledModels:<key id>` scope
 /// counts too.
-pub(crate) fn disabled_index(repo: &nr_db::repo::Repo, client: Option<&str>) -> DisabledIndex {
+pub fn disabled_index(repo: &nr_db::repo::Repo, client: Option<&str>) -> DisabledIndex {
     let mut disabled = DisabledIndex::new();
     let scopes = std::iter::once("disabledModels".to_owned())
         .chain(client.map(|id| format!("disabledModels:{id}")));
@@ -68,6 +68,15 @@ pub(crate) fn disabled_index(repo: &nr_db::repo::Repo, client: Option<&str>) -> 
         let Ok(rows) = repo.get_kv_scope(&scope) else {
             continue;
         };
+        merge_disabled(&mut disabled, rows);
+    }
+    disabled
+}
+
+/// The `disabledModels:<key id>` scope alone.
+pub(crate) fn own_disabled_index(repo: &nr_db::repo::Repo, key_id: &str) -> DisabledIndex {
+    let mut disabled = DisabledIndex::new();
+    if let Ok(rows) = repo.get_kv_scope(&format!("disabledModels:{key_id}")) {
         merge_disabled(&mut disabled, rows);
     }
     disabled
@@ -112,7 +121,7 @@ fn merge_disabled(disabled: &mut DisabledIndex, scope: impl IntoIterator<Item = 
     }
 }
 
-fn model_disabled(disabled: &DisabledIndex, provider: &str, model: &str) -> bool {
+pub fn model_disabled(disabled: &DisabledIndex, provider: &str, model: &str) -> bool {
     let Some(set) = disabled.get(provider) else {
         return false;
     };
@@ -1060,6 +1069,11 @@ pub(crate) fn visible_models(
     let Some(key) = key else {
         return Ok((entries, connections));
     };
+    if memo.client().is_none()
+        && let Some(own) = crate::combo::availability::ComboAvailability::own(&state.repo, &key.id)
+    {
+        entries.retain(|entry| own.is_entry_available(&entry.id));
+    }
     let unavailable = |_| ListError::Policy(crate::access_policy::PolicyUnavailable);
     let allowed = state.repo.get_allowed_models(&key.id).map_err(unavailable)?;
     entries.retain(|entry| {

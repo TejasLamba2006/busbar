@@ -51,6 +51,9 @@ pub fn media_body_limit_rules() -> Vec<BodyLimitRule> {
         "/videos/edits",
         "/videos/extensions",
         "/audio/transcriptions",
+        // Attachments: the playground caps these at 50 MB itself.
+        "/api/playground/chat",
+        "/api/playground/stt",
     ]
     .into_iter()
     .map(|suffix| BodyLimitRule {

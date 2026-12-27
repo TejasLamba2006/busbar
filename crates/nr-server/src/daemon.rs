@@ -250,7 +250,9 @@ pub fn spawn_detached(command: &mut Command) -> std::io::Result<u32> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
         command.creation_flags(0x0800_0000 | 0x0000_0200);
+        nr_core::platform::stop_std_handle_inheritance();
     }
     let mut child = command.spawn()?;
     let pid = child.id();

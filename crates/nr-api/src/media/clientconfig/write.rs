@@ -192,6 +192,7 @@ fn write_backup_with_stem(
         options.mode(0o600);
         match options.open(dir.join(&candidate)) {
             Ok(mut handle) => {
+                nr_core::platform::restrict_to_user(&dir.join(&candidate));
                 #[cfg(unix)]
                 let result = handle
                     .set_permissions(fs::Permissions::from_mode(0o600))
@@ -250,7 +251,9 @@ pub(super) fn write_atomic_with(
         fs::set_permissions(temp.path(), fs::Permissions::from_mode(mode))?;
     }
     #[cfg(not(unix))]
-    let _ = existed;
+    if !existed {
+        nr_core::platform::restrict_to_user(temp.path());
+    }
     persist(temp, target)?;
     Ok(())
 }

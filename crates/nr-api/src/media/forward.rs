@@ -63,6 +63,55 @@ pub(crate) async fn systemone(
     .await
 }
 
+/// The account that accepted a video job, for a caller in this process that polls it later.
+/// A response extension, so it never reaches the wire.
+#[derive(Clone)]
+pub(crate) struct ServedConnection(pub String);
+
+/// Asks the provider of `connection_id` for the state of video job `job` (Busbar
+/// `handleVideoGet`). `state` must be scoped to the calling key: a client reaches its own
+/// accounts only.
+pub(crate) async fn video_poll(state: &ApiState, connection_id: &str, job: &str) -> Response {
+    let connection = state
+        .repo
+        .get_provider_connection_by_id(connection_id)
+        .ok()
+        .flatten()
+        .filter(|connection| {
+            state.client_id().is_none_or(|client| {
+                nr_auth::client_routes::connection_owner(&connection.data).as_deref() == Some(client)
+            })
+        });
+    let Some(connection) = connection else {
+        return error(StatusCode::NOT_FOUND, "the account that runs this video job is gone");
+    };
+    let collection = nr_providers::registry::get(&connection.provider).and_then(|config| {
+        match config.video_url {
+            Some(url) => Some(url.trim_end_matches('/').trim_end_matches("/generations").to_owned()),
+            None => base_lane_url(config, "/v1/videos").map(|(url, _)| url.into_owned()),
+        }
+    });
+    let Some(mut url) = collection.and_then(|collection| url::Url::parse(&collection).ok()) else {
+        return error(StatusCode::BAD_REQUEST, "this provider has no video jobs to poll");
+    };
+    if let Ok(mut segments) = url.path_segments_mut() {
+        segments.push(job);
+    }
+    super::forward_conn::attempt(
+        state,
+        &connection,
+        &[],
+        "application/json",
+        "",
+        "video",
+        url.as_str(),
+        "GET",
+        &HeaderMap::new(),
+    )
+    .await
+    .0
+}
+
 /// Marks a request whose model the gateway filled in, so a refusal does not name it.
 #[derive(Clone)]
 pub(super) struct DefaultedModel;
@@ -395,6 +444,14 @@ async fn forward(
                 .lock_connection_model(&id, &lock_model, seconds, backoff);
         }
         if !retryable || pinned_id.is_some() {
+            let mut response = response;
+            if kind == "video" && response.status().is_success() {
+                // A job lives on the account that took it: the caller polls with `x-connection-id`.
+                if let Ok(id) = HeaderValue::from_str(&connection.id) {
+                    response.headers_mut().insert("x-9router-connection-id", id);
+                }
+                response.extensions_mut().insert(ServedConnection(connection.id));
+            }
             return response;
         }
         last_response = Some(response);
@@ -447,6 +504,7 @@ pub(crate) fn media_connections_for_request(
     model: &str,
     pinned: &str,
 ) -> Result<Vec<nr_db::repo::ProviderConnection>, String> {
+    super::meter::note_target(provider, model);
     let settings = state.repo.settings_for_request(memo);
     let ctx = nr_chat::connections::SelectCtx {
         is_probe: super::is_probe(),
@@ -460,6 +518,7 @@ pub(crate) fn media_connections_for_request(
         .get_best_connection(provider, pinned, &[], model, &ctx)
         .map_err(|cause| cause.0)?
         .conn;
+    super::meter::note_connection(&winner);
     let mut ordered = vec![winner.clone()];
     let rest = state
         .repo
@@ -479,7 +538,7 @@ pub(crate) fn media_connections_for_request(
 /// Per-key model gate: `Some(response)` refuses the request (403), or 503 when a policy lookup
 /// fails (fail closed). Runs the native patterns, then Busbar's access list: search and fetch
 /// name a provider, every other lane a model or a combo.
-pub(super) fn model_access_denied(
+pub(crate) fn model_access_denied(
     state: &ApiState,
     memo: &nr_db::repo::RequestMemo,
     key: Option<&nr_db::repo::ApiKey>,

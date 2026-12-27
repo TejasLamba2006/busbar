@@ -82,6 +82,7 @@ fn back_up_before_first_open(config: &nr_core::config::Config) -> anyhow::Result
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600))?;
         }
+        nr_core::platform::restrict_to_user(&target);
         tracing::info!(backup = %target.display(), "database copied before its first open");
     }
     if let Some(dir) = marker.parent() {
@@ -108,6 +109,9 @@ impl AppState {
         // The bootstrap is the first write: SQLite creates the -wal/-shm sidecars now, with the umask.
         db.restrict_modes();
         let repo = Arc::new(Repo::new(db.clone()));
+        if config.busbar {
+            repo.stamp_busbar()?;
+        }
         if let Ok(raw) = repo.get_kv("providerCatalog", "modelsDev")
             && let Ok(catalog) = serde_json::from_str::<nr_providers::catalog::SyncedCatalog>(&raw)
         {

@@ -6,6 +6,9 @@ use std::{
     process::{Command, Stdio},
 };
 
+pub const WINDOWS_UNSUPPORTED: &str =
+    "MITM is not supported on Windows: point the tool at the gateway URL instead";
+
 /// Tool name → the domains it talks to.
 pub fn intercepted_domains() -> BTreeMap<&'static str, &'static [&'static str]> {
     BTreeMap::from([
@@ -45,7 +48,7 @@ pub fn hosts_entries() -> String {
 /// interpolation.
 pub fn add_hosts_entries() -> Result<(), String> {
     if cfg!(windows) {
-        return Err("Windows MITM not yet supported".into());
+        return Err(WINDOWS_UNSUPPORTED.into());
     }
     let mut child = Command::new("sudo")
         .args(["tee", "-a", "/etc/hosts"])
@@ -68,7 +71,7 @@ pub fn add_hosts_entries() -> Result<(), String> {
 
 pub fn remove_hosts_entries() -> Result<(), String> {
     if cfg!(windows) {
-        return Err("Windows MITM not yet supported".into());
+        return Err(WINDOWS_UNSUPPORTED.into());
     }
     let mut args = vec!["sed", "-i"];
     if cfg!(target_os = "macos") {

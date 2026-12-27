@@ -1,10 +1,11 @@
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
-    response::IntoResponse,
+    response::{IntoResponse, Response},
     routing::{delete, get, put},
 };
+use nr_auth::client_routes::Principal;
 use nr_db::repo::KvEntry;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -22,7 +23,10 @@ pub(super) fn routes() -> Router<ApiState> {
         .route("/api/models/custom/{*key}", delete(delete_custom_model))
         .route("/api/models/caps", get(model_caps))
         .route("/api/models/meta", get(model_meta))
-        .route("/api/models/disabled", get(disabled_models))
+        .route(
+            "/api/models/disabled",
+            get(disabled_models).post(disable_models).delete(enable_models),
+        )
         .route("/api/models/disabled/{provider}", put(save_disabled_models))
         .route(
             "/api/models/health",
@@ -674,8 +678,104 @@ fn merge_declared_caps(catalog: &Value, declared: &Value) -> Value {
     out
 }
 
-async fn disabled_models(State(state): State<ApiState>) -> impl IntoResponse {
-    match state.repo.get_kv_scope("disabledModels") {
+/// The kv scope this principal's switches live in: the operator's, or a client's own.
+fn disabled_scope(principal: &Principal) -> String {
+    match principal {
+        Principal::Master => "disabledModels".to_owned(),
+        Principal::Client(session) => format!("disabledModels:{}", session.key_id),
+    }
+}
+
+fn disabled_of(state: &ApiState, principal: &Principal, provider: &str) -> Vec<String> {
+    state
+        .repo
+        .get_kv(&disabled_scope(principal), provider)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct DisabledSelection {
+    provider_alias: String,
+    ids: Vec<String>,
+    id: String,
+}
+
+/// Busbar `POST /api/models/disabled`: adds `ids` to the provider's list.
+async fn disable_models(
+    State(state): State<ApiState>,
+    principal: Principal,
+    body: axum::body::Bytes,
+) -> Response {
+    let Ok(request) = serde_json::from_slice::<DisabledSelection>(&body) else {
+        return error(StatusCode::BAD_REQUEST, "invalid JSON").into_response();
+    };
+    if request.provider_alias.is_empty() || request.ids.is_empty() {
+        return error(StatusCode::BAD_REQUEST, "providerAlias and ids[] required").into_response();
+    }
+    let mut models = disabled_of(&state, &principal, &request.provider_alias);
+    for id in request.ids {
+        if !models.contains(&id) {
+            models.push(id);
+        }
+    }
+    write_disabled(&state, &principal, &request.provider_alias, models)
+}
+
+/// Busbar `DELETE /api/models/disabled?providerAlias=[&id=]`: enables one model, or all.
+async fn enable_models(
+    State(state): State<ApiState>,
+    principal: Principal,
+    Query(request): Query<DisabledSelection>,
+) -> Response {
+    if request.provider_alias.is_empty() {
+        return error(StatusCode::BAD_REQUEST, "providerAlias required").into_response();
+    }
+    let mut models = disabled_of(&state, &principal, &request.provider_alias);
+    models.retain(|model| !request.id.is_empty() && *model != request.id);
+    write_disabled(&state, &principal, &request.provider_alias, models)
+}
+
+fn write_disabled(
+    state: &ApiState,
+    principal: &Principal,
+    provider: &str,
+    models: Vec<String>,
+) -> Response {
+    let client = matches!(principal, Principal::Client(_));
+    if client
+        && (provider.len() > 128
+            || models.len() > 1000
+            || models.iter().any(|model| model.len() > 200))
+    {
+        return error(StatusCode::BAD_REQUEST, "Invalid disabled model input").into_response();
+    }
+    let previous = if client || provider == "combos" {
+        Vec::new()
+    } else {
+        disabled_of(state, principal, provider)
+    };
+    if let Err(err) = state
+        .repo
+        .set_kv(&disabled_scope(principal), provider, &json!(models).to_string())
+    {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response();
+    }
+    // The health record and combo reconcile describe the operator's catalogue only.
+    if !client {
+        let next = models.iter().filter(|model| !model.is_empty()).cloned().collect();
+        crate::admin::model_health::record_disabled_models(&state.repo, provider, &previous, &next);
+        if provider != "combos" {
+            crate::admin::combos_extra::reconcile_best_effort(state, "models disabled");
+        }
+    }
+    Json(json!({"status":"ok","success":true,"provider":provider,"disabledModels":models})).into_response()
+}
+
+async fn disabled_models(State(state): State<ApiState>, principal: Principal) -> impl IntoResponse {
+    match state.repo.get_kv_scope(&disabled_scope(&principal)) {
         Ok(rows) => Json(
             rows.into_iter()
                 .map(|(key, raw)| {
@@ -693,9 +793,10 @@ async fn disabled_models(State(state): State<ApiState>) -> impl IntoResponse {
 
 async fn save_disabled_models(
     State(state): State<ApiState>,
+    principal: Principal,
     Path(provider): Path<String>,
     body: axum::body::Bytes,
-) -> impl IntoResponse {
+) -> Response {
     let models = match serde_json::from_slice::<Value>(&body) {
         Ok(Value::Array(values)) => values,
         Ok(Value::Object(mut value)) => value
@@ -704,37 +805,13 @@ async fn save_disabled_models(
             .and_then(|models| models.as_array().cloned())
             .unwrap_or_default(),
         Ok(_) => Vec::new(),
-        Err(_) => return error(StatusCode::BAD_REQUEST, "invalid JSON"),
+        Err(_) => return error(StatusCode::BAD_REQUEST, "invalid JSON").into_response(),
     };
-    let previous = if provider == "combos" {
-        Vec::new()
-    } else {
-        state
-            .repo
-            .get_kv("disabledModels", &provider)
-            .ok()
-            .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
-            .unwrap_or_default()
-    };
-    let next = models
-        .iter()
-        .filter_map(Value::as_str)
-        .filter(|model| !model.is_empty())
-        .map(str::to_owned)
-        .collect::<std::collections::HashSet<_>>();
-    match state
-        .repo
-        .set_kv("disabledModels", &provider, &json!(models).to_string())
-    {
-        Ok(()) => {
-            crate::admin::model_health::record_disabled_models(&state.repo, &provider, &previous, &next);
-            if provider != "combos" {
-                crate::admin::combos_extra::reconcile_best_effort(&state, "models disabled");
-            }
-            Json(json!({"status":"ok","provider":provider,"disabledModels":models})).into_response()
-        },
-        Err(err) => error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
-    }
+    let models = models
+        .into_iter()
+        .filter_map(|model| model.as_str().map(str::to_owned))
+        .collect();
+    write_disabled(&state, &principal, &provider, models)
 }
 
 #[derive(Deserialize)]

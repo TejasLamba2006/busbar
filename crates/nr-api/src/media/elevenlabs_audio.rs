@@ -196,6 +196,7 @@ async fn attempt(
     if let Err(message) = crate::media::forward::validate_target_url(&url).await {
         return Err(fail(StatusCode::FORBIDDEN, message, false));
     }
+    crate::media::meter::note_connection(connection);
     let client = crate::media::forward_conn::connection_client(state, "elevenlabs", &data, false, &url)
         .map_err(|message| fail(StatusCode::BAD_GATEWAY, message, true))?;
     let mut upstream = client

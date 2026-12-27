@@ -111,6 +111,7 @@ async fn antigravity(
             None,
         );
     }
+    crate::media::meter::note_connection(connection);
     let client = match super::forward_conn::connection_client(
         state,
         &connection.provider,
@@ -325,6 +326,7 @@ async fn xquik(
     }
     let local_by_design =
         nr_providers::registry::get("xquik").is_some_and(|config| config.local_by_design);
+    crate::media::meter::note_connection(connection);
     let client = match super::forward_conn::connection_client(
         state,
         &connection.provider,

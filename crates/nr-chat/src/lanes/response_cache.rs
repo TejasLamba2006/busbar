@@ -57,8 +57,8 @@ impl ResponseCache {
     /// Looks the request up in both layers. `Err` carries the cached answer; `Ok` is what must
     /// be stored once the turn succeeds (empty when both layers are off).
     ///
-    /// `steer` is the canonical provider-preference bytes: two requests that differ only in it
-    /// may be served by different providers, so it is part of both keys.
+    /// `steer` is the canonical provider-preference bytes plus the calling key's id, both part of
+    /// both keys: requests that differ in either never share an answer.
     #[allow(clippy::too_many_arguments)]
     pub fn arm(
         state: &ChatState,

@@ -20,7 +20,7 @@ use rsa::pkcs8::DecodePrivateKey;
 use rsa::signature::{SignatureEncoding, Signer};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 
 use crate::{
     ExecRequest, ExecResponse, Executor,
@@ -159,13 +159,16 @@ async fn post_token(
     Ok((token.to_owned(), expires_in))
 }
 
-/// Mints (or reuses) a Bearer token for a service account.
+/// Mints (or reuses) a Bearer token for a service account. The cache key is a digest of the whole
+/// `credential`: the e-mail alone is not secret, and a hit never touches the private key.
 async fn service_account_token(
     client: &impl crate::relay::Dial,
     token_url: &str,
     account: &ServiceAccount,
+    credential: &str,
 ) -> Result<String> {
-    if let Some((token, expires)) = TOKEN_CACHE.lock().get(&account.client_email)
+    let cache_key = hex::encode(Sha256::digest(credential.as_bytes()));
+    if let Some((token, expires)) = TOKEN_CACHE.lock().get(&cache_key)
         && Instant::now() + TOKEN_SKEW < *expires
     {
         return Ok(token.clone());
@@ -181,7 +184,7 @@ async fn service_account_token(
     )
     .await?;
     TOKEN_CACHE.lock().insert(
-        account.client_email.clone(),
+        cache_key,
         (
             token.clone(),
             Instant::now() + Duration::from_secs(expires_in),
@@ -303,7 +306,7 @@ impl Executor for VertexExecutor {
                 .egress_client(req.proxy_url.as_deref(), "rustls", &token_url, &req.conn_data)
                 .await?;
             bearer = match (&account, &adc) {
-                (Some(account), _) => service_account_token(&client, &token_url, account).await?,
+                (Some(account), _) => service_account_token(&client, &token_url, account, &req.credential).await?,
                 (None, Some(adc)) => adc_token(&client, &token_url, adc).await?,
                 (None, None) => unreachable!("guarded above"),
             };
@@ -694,6 +697,67 @@ mod tests {
         server.abort();
     }
 
+    fn vertex_request(base: &str, credential: String) -> ExecRequest {
+        ExecRequest {
+            stream_recovery_enabled: false,
+            stream_length_continuation_enabled: false,
+            provider: "vertex".into(),
+            model: "vertex/gemini-4-argon".into(),
+            upstream: crate::Upstream {
+                url: base.into(),
+                format: ProviderFormat::GeminiNative,
+                auth_header: None,
+                auth_scheme: AuthScheme::Bearer,
+                headers: vec![],
+            },
+            credential,
+            body: json!({"model":"gemini-4-argon","messages":[{"role":"user","content":"hi"}]}),
+            stream: false,
+            client_format: ClientFormat::Chat,
+            connection_id: String::new(),
+            auth_type: "apikey".into(),
+            api_key_id: String::new(),
+            session_id: String::new(),
+            conn_data: json!({"baseUrl": base, "tokenUrl": format!("{base}/token"), "projectId": "p", "allowPrivateNetworking": true})
+                .as_object()
+                .cloned()
+                .unwrap(),
+            proxy_url: None,
+            started: Instant::now(),
+        }
+    }
+
+    // A service account that only names another's `client_email` must not get its token.
+    #[tokio::test]
+    async fn iso_vertex_token_is_not_shared_by_client_email() {
+        let app = Router::new()
+            .route("/token", post(|| async { axum::Json(json!({"access_token":"owner-token","expires_in":3600})) }))
+            .route("/{*path}", post(|| async { axum::Json(json!({"candidates":[{"content":{"role":"model","parts":[{"text":"hi"}]},"finishReason":"STOP"}]})) }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let credential = |key: &str| {
+            json!({"type":"service_account","project_id":"p","client_email":"iso-owner@p.iam","private_key":key}).to_string()
+        };
+        assert_eq!(VertexExecutor.execute(vertex_request(&base, credential(TEST_KEY))).await.unwrap().status, 200);
+        assert!(VertexExecutor.execute(vertex_request(&base, credential("x"))).await.is_err());
+        server.abort();
+    }
+
+    // A raw Vertex key travels in the query string, so no transport error may quote the URL.
+    #[tokio::test]
+    async fn iso_transport_error_does_not_quote_the_key() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        drop(listener);
+        let error = VertexExecutor
+            .execute(vertex_request(&base, "AIzaOwnerSecret".into()))
+            .await
+            .err()
+            .expect("nothing listens");
+        assert!(!error.to_string().contains("AIzaOwnerSecret"), "{error}");
+    }
+
     #[tokio::test]
     async fn service_account_token_is_exchanged_and_cached() {
         let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -723,13 +787,13 @@ mod tests {
         };
         let client = reqwest::Client::new();
         assert_eq!(
-            service_account_token(&client, &url, &account)
+            service_account_token(&client, &url, &account, &sa_json())
                 .await
                 .unwrap(),
             "tok-1"
         );
         assert_eq!(
-            service_account_token(&client, &url, &account)
+            service_account_token(&client, &url, &account, &sa_json())
                 .await
                 .unwrap(),
             "tok-1"

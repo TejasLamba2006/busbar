@@ -175,8 +175,41 @@ async fn a_proxied_attempt_is_in_the_proxy_log() {
     open_dashboard(&env);
     assert_eq!(chat(&env).await, 200);
     let logs = get(&env, "/api/usage/proxy-logs").await;
-    let entry = &logs["logs"].as_array().unwrap().last().unwrap_or_else(|| panic!("{logs}")).clone();
+    // The buffer is shared by every test in this binary: pick this connection's row.
+    let entry = logs["logs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["connectionId"] == "conn-proxied")
+        .unwrap_or_else(|| panic!("{logs}"));
     assert_eq!(entry["via"], "connection");
     assert_eq!(entry["host"], "upstream.invalid");
     assert_eq!(entry["status"], 200);
+}
+
+#[tokio::test]
+async fn an_executor_with_its_own_client_is_in_the_proxy_log() {
+    let env = Env::new();
+    let proxy = env.upstream(|_| chat_completion()).await;
+    env.add_connection_data(
+        "conn-own-client",
+        "grok-web",
+        "Own client",
+        json!({
+            "apiKey": "sso=test",
+            "providerSpecificData": {"connectionProxyEnabled": true, "connectionProxyUrl": proxy.url},
+        }),
+    );
+    open_dashboard(&env);
+    // Grok's URL is https, so the mock proxy refuses the tunnel: the attempt still counts.
+    env.req(Method::POST, CHAT).json(&chat_body("grok-web/grok-4", false)).send().await;
+    let logs = get(&env, "/api/usage/proxy-logs").await;
+    let entry = logs["logs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["connectionId"] == "conn-own-client")
+        .unwrap_or_else(|| panic!("{logs}"));
+    assert_eq!(entry["via"], "connection");
+    assert!(!entry["host"].as_str().unwrap().is_empty(), "{entry}");
 }

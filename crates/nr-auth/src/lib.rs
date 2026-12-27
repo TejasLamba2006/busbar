@@ -2,7 +2,7 @@ use axum::{
     Json,
     body::Body,
     extract::State,
-    http::{HeaderMap, Request, StatusCode, header},
+    http::{HeaderMap, Method, Request, StatusCode, header, uri::Authority},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -16,11 +16,13 @@ use sha1::Sha1;
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
+    net::{IpAddr, SocketAddr},
     path::Path,
     sync::{Arc, LazyLock, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::task;
+pub mod client_routes;
 pub mod clientip;
 pub mod errors;
 pub mod key_routes;
@@ -75,6 +77,8 @@ struct LoginAttempt {
     lock_until: SystemTime,
     lock_level: usize,
     last_fail: SystemTime,
+    /// Attempts being verified right now; they count against the five until they end.
+    pending: u8,
 }
 static LOGIN_ATTEMPTS: LazyLock<Mutex<HashMap<String, LoginAttempt>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -100,6 +104,11 @@ pub struct SessionClaims {
     /// Set by Busbar only, which signs with the same secret: `master` or `client`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub role: String,
+    /// The API key row a client session logs in with.
+    #[serde(default, rename = "apiKeyId", skip_serializing_if = "String::is_empty")]
+    pub api_key_id: String,
+    #[serde(default, rename = "clientEmail", skip_serializing_if = "Option::is_none")]
+    pub client_email: Option<String>,
     #[serde(default)]
     pub iat: u64,
     #[serde(default)]
@@ -147,35 +156,40 @@ pub fn sign_session(
     token_version: i64,
     password: &str,
 ) -> Result<String, String> {
-    if secret.is_empty() {
-        return Err("no jwt secret available".into());
-    }
-    let iat = now
-        .duration_since(UNIX_EPOCH)
-        .map_err(|e| e.to_string())?
-        .as_secs();
-    let exp = if ttl.is_zero() {
-        0
-    } else {
-        iat.saturating_add(ttl.as_secs())
-    };
-    let claims = SessionClaims {
-        authenticated: true,
-        iat,
-        exp,
-        token_version,
-        password_fingerprint: hex::encode(Sha256::digest(password.as_bytes())),
-        ..SessionClaims::default()
-    };
-    let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"HS256","typ":"JWT"}"#);
-    let payload = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&claims).map_err(|e| e.to_string())?);
-    let input = format!("{header}.{payload}");
-    let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).map_err(|e| e.to_string())?;
-    mac.update(input.as_bytes());
-    Ok(format!(
-        "{input}.{}",
-        URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
-    ))
+    sign_claims(
+        secret,
+        now,
+        ttl,
+        SessionClaims {
+            token_version,
+            password_fingerprint: hex::encode(Sha256::digest(password.as_bytes())),
+            ..SessionClaims::default()
+        },
+    )
+}
+
+/// A session for the owner of one API key. The token never carries the key itself; `ph` holds
+/// a fingerprint of the key's secret instead of the master password's.
+pub fn sign_client_session(
+    secret: &str,
+    now: SystemTime,
+    ttl: Duration,
+    token_version: i64,
+    key: &ApiKey,
+) -> Result<String, String> {
+    sign_claims(
+        secret,
+        now,
+        ttl,
+        SessionClaims {
+            role: "client".into(),
+            api_key_id: key.id.clone(),
+            client_email: Some(client_routes::client_email(key)),
+            token_version,
+            password_fingerprint: client_routes::key_fingerprint(key),
+            ..SessionClaims::default()
+        },
+    )
 }
 
 // Keep SSO identity fields explicit at this boundary; callers supply verified claims.
@@ -190,32 +204,44 @@ pub fn sign_sso_session(
     email: String,
     display_name: String,
 ) -> Result<String, String> {
+    sign_claims(
+        secret,
+        now,
+        ttl,
+        SessionClaims {
+            token_version,
+            password_fingerprint: hex::encode(Sha256::digest(password.as_bytes())),
+            oidc_login,
+            saml_login: !oidc_login,
+            oidc_email: oidc_login.then(|| email.clone()),
+            oidc_name: oidc_login.then(|| display_name.clone()),
+            saml_email: (!oidc_login).then(|| email.clone()),
+            saml_name: (!oidc_login).then(|| display_name.clone()),
+            email: Some(email),
+            display_name: Some(display_name),
+            ..SessionClaims::default()
+        },
+    )
+}
+
+fn sign_claims(
+    secret: &str,
+    now: SystemTime,
+    ttl: Duration,
+    mut claims: SessionClaims,
+) -> Result<String, String> {
     if secret.is_empty() {
         return Err("no jwt secret available".into());
     }
-    let iat = now
+    claims.authenticated = true;
+    claims.iat = now
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_secs();
-    let claims = SessionClaims {
-        authenticated: true,
-        role: String::new(),
-        iat,
-        exp: if ttl.is_zero() {
-            0
-        } else {
-            iat.saturating_add(ttl.as_secs())
-        },
-        token_version,
-        password_fingerprint: hex::encode(Sha256::digest(password.as_bytes())),
-        oidc_login,
-        saml_login: !oidc_login,
-        oidc_email: oidc_login.then(|| email.clone()),
-        oidc_name: oidc_login.then(|| display_name.clone()),
-        saml_email: (!oidc_login).then(|| email.clone()),
-        saml_name: (!oidc_login).then(|| display_name.clone()),
-        email: Some(email),
-        display_name: Some(display_name),
+    claims.exp = if ttl.is_zero() {
+        0
+    } else {
+        claims.iat.saturating_add(ttl.as_secs())
     };
     let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"HS256","typ":"JWT"}"#);
     let payload = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&claims).map_err(|e| e.to_string())?);
@@ -228,7 +254,13 @@ pub fn sign_sso_session(
     ))
 }
 
+/// The claims of an owner session. A client's token is not one.
 pub fn verify_session(token: &str, secret: &str, now: SystemTime) -> Option<SessionClaims> {
+    decode_session(token, secret, now).filter(|claims| matches!(claims.role.as_str(), "" | "master"))
+}
+
+/// Signature and expiry only; the caller decides what the role may do.
+fn decode_session(token: &str, secret: &str, now: SystemTime) -> Option<SessionClaims> {
     if token.is_empty() || secret.is_empty() {
         return None;
     }
@@ -247,10 +279,6 @@ pub fn verify_session(token: &str, secret: &str, now: SystemTime) -> Option<Sess
         .ok()?;
     let mut claims: SessionClaims =
         serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
-    // Every session here is the owner's, so a Busbar client's cookie is none.
-    if !matches!(claims.role.as_str(), "" | "master") {
-        return None;
-    }
     // Tokens minted by the Go server carry the per-flow identity keys only.
     if claims.email.is_none() {
         claims.email = claims
@@ -344,13 +372,18 @@ pub fn valid_cli_token(provided: &str, expected: &str) -> bool {
     provided.as_bytes().ct_eq(expected.as_bytes()).into()
 }
 
+/// The owner's session claims of a request.
 pub fn session_claims(headers: &HeaderMap, state: &AuthState) -> Option<SessionClaims> {
+    cookie_claims(headers, state).filter(|claims| matches!(claims.role.as_str(), "" | "master"))
+}
+
+fn cookie_claims(headers: &HeaderMap, state: &AuthState) -> Option<SessionClaims> {
     let cookie = headers.get(header::COOKIE)?.to_str().ok()?;
     let value = cookie
         .split(';')
         .filter_map(|part| part.trim().split_once('='))
         .find_map(|(name, value)| (name == COOKIE_NAME).then_some(value))?;
-    verify_session(value, &state.jwt_secret, SystemTime::now())
+    decode_session(value, &state.jwt_secret, SystemTime::now())
 }
 
 /// The session claims of a request, only while the token is inside the current revocation epoch
@@ -538,6 +571,21 @@ async fn find_api_key(repo: Arc<Repo>, key: String) -> Result<Option<ApiKey>, St
     resolve_api_key(repo, key).await
 }
 
+/// Busbar `authenticateClientKey`: the row behind the key a client signs in with. An email, when
+/// given, must name the key.
+pub async fn authenticate_client_key(state: &AuthState, email: &str, key: &str) -> Option<ApiKey> {
+    let key = key.trim();
+    if key.is_empty() {
+        return None;
+    }
+    let row = find_api_key(state.repo.clone(), key.to_owned()).await.ok().flatten()?;
+    let email = email.trim();
+    (client_routes::may_log_in(&row)
+        && (email.is_empty()
+            || client_routes::client_email(&row).to_lowercase() == email.to_lowercase()))
+    .then_some(row)
+}
+
 fn api_key_expired(row: &ApiKey) -> bool {
     row.extra
         .get("expiresAt")
@@ -595,7 +643,9 @@ pub async fn require_api_key(
     let path = request.uri().path();
     // A key with a model list or client account may call only the routes that apply both.
     let refused = row.refused_endpoint(path).or_else(|| {
-        (row.has_model_rule() && !key_routes::enforces_key_rules(path))
+        ((row.has_model_rule() && !key_routes::enforces_key_rules(path))
+            || (key_routes::is_operator_route(path)
+                && state.repo.uses_busbar_defaults().unwrap_or(true)))
         .then(|| path.to_owned())
     });
     if let Some(endpoint) = refused {
@@ -635,10 +685,16 @@ async fn require_login(state: &AuthState) -> bool {
     .unwrap_or(true)
 }
 
+/// 9router-go lets any unrestricted API key act as the owner. Busbar gives keys to other people
+/// and never does, so there a key opens the engine only.
 async fn api_key_valid_for_dashboard(state: &AuthState, key: Option<String>) -> bool {
     let Some(key) = key else {
         return false;
     };
+    let repo = state.repo.clone();
+    if !matches!(task::spawn_blocking(move || repo.uses_busbar_defaults()).await, Ok(Ok(false))) {
+        return false;
+    }
     find_api_key(state.repo.clone(), key)
         .await
         .ok()
@@ -657,19 +713,27 @@ fn cli_authorized(headers: &HeaderMap, state: &AuthState) -> bool {
 
 pub async fn require_dashboard_auth(
     State(state): State<AuthState>,
-    request: Request<Body>,
+    mut request: Request<Body>,
     next: Next,
 ) -> Response {
+    // An OAuth popup can return on 127.0.0.1, where the localhost dashboard cookie is not sent, so
+    // this machine's own relay write is open; reading the entry back still needs dashboard auth.
+    let local_relay = request.method() == Method::POST
+        && request.uri().path() == "/api/oauth/relay"
+        && is_local_request(&request);
+    if !local_relay && let Some(refusal) = cross_site_write(&state, &request) {
+        return refusal;
+    }
+    match client_routes::admit_client(&state, &mut request).await {
+        Ok(true) => return next.run(request).await,
+        Ok(false) => {}
+        Err(refusal) => return refusal,
+    }
     let path = request.uri().path().to_owned();
     if is_public_path(&path) {
         return next.run(request).await;
     }
-    // An OAuth popup can return on 127.0.0.1, where the localhost dashboard cookie is not sent.
-    // Only the local write is open; reading the entry back still needs dashboard auth.
-    if path == "/api/oauth/relay"
-        && request.method() == axum::http::Method::POST
-        && is_local_browser_write(&request)
-    {
+    if local_relay {
         return next.run(request).await;
     }
     let headers = request.headers().clone();
@@ -754,9 +818,17 @@ mod parity_tests {
 
 pub async fn require_admin_auth(
     State(state): State<AuthState>,
-    request: Request<Body>,
+    mut request: Request<Body>,
     next: Next,
 ) -> Response {
+    if let Some(refusal) = cross_site_write(&state, &request) {
+        return refusal;
+    }
+    match client_routes::admit_client(&state, &mut request).await {
+        Ok(true) => return next.run(request).await,
+        Ok(false) => {}
+        Err(refusal) => return refusal,
+    }
     let headers = request.headers().clone();
     if current_session(headers.clone(), &state).await
         || cli_authorized(&headers, &state)
@@ -830,7 +902,8 @@ pub fn tunnel_login_blocked(host: &str, settings: &serde_json::Map<String, Value
     })
 }
 
-/// Redirects browser navigations to `/login` when login is required and the session is missing,
+/// Redirects a client session to its own pages, browser navigations to `/login` when login is
+/// required and the session is missing,
 /// and when the page is reached through a tunnel host with dashboard access disabled.
 pub async fn require_dashboard_page(
     State(state): State<AuthState>,
@@ -856,6 +929,13 @@ pub async fn require_dashboard_page(
             return (StatusCode::FOUND, [(header::LOCATION, "/login")]).into_response();
         }
     }
+    if client_routes::client_session(&headers, &state).await.is_some() {
+        return if client_routes::client_page(request.uri().path()) {
+            next.run(request).await
+        } else {
+            (StatusCode::FOUND, [(header::LOCATION, "/dashboard/providers")]).into_response()
+        };
+    }
     if !login_required || current_session(headers, &state).await {
         next.run(request).await
     } else {
@@ -863,33 +943,242 @@ pub async fn require_dashboard_page(
     }
 }
 
+/// Whether a request was made on this machine by its own user. A loopback peer alone proves
+/// nothing: the built-in tunnel and any reverse proxy on this host dial from loopback too. So no
+/// forwarding header may be present, and `Host` and `Origin` (when sent) must name this machine.
+/// A proxy that rewrites `Host` to a loopback name and adds no header looks the same as a local
+/// caller; only a secret (CLI token, password, session) tells them apart.
 pub fn is_local_request(request: &Request<Body>) -> bool {
-    request
+    let peer = request
         .extensions()
-        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-        .is_some_and(|connect| connect.0.ip().is_loopback())
+        .get::<axum::extract::ConnectInfo<SocketAddr>>()
+        .map(|connect| connect.0);
+    is_local_caller(peer, request.headers())
 }
 
-/// Busbar `isLocalRequest`: a loopback peer that no proxy forwarded for, and no foreign page
-/// (an `Origin`, when sent, is loopback too).
-fn is_local_browser_write(request: &Request<Body>) -> bool {
-    let headers = request.headers();
-    let loopback_peer = request
-        .extensions()
-        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-        .is_some_and(|connect| connect.0.ip().to_canonical().is_loopback());
-    loopback_peer
-        && !headers.contains_key("x-forwarded-for")
-        && !headers.contains_key("x-real-ip")
+/// [`is_local_request`] for a handler that holds the peer and headers apart.
+pub fn is_local_caller(peer: Option<SocketAddr>, headers: &HeaderMap) -> bool {
+    peer.is_some_and(|peer| peer.ip().to_canonical().is_loopback())
+        && !headers.keys().any(|name| {
+            let name = name.as_str();
+            name.starts_with("x-forwarded-")
+                || matches!(
+                    name,
+                    "forwarded" | "x-real-ip" | "cf-connecting-ip" | "cf-ray" | "true-client-ip" | "via" | "x-9r-via-proxy"
+                )
+        })
+        // Absent only from a hand-written client, which could as well send `localhost`.
+        && headers.get(header::HOST).is_none_or(|host| {
+            host.to_str()
+                .ok()
+                .and_then(|host| host.parse::<Authority>().ok())
+                .is_some_and(|authority| is_loopback_name(authority.host()))
+        })
         && headers.get(header::ORIGIN).is_none_or(|origin| {
             origin
                 .to_str()
                 .ok()
                 .and_then(|origin| url::Url::parse(origin).ok())
-                .is_some_and(|url| {
-                    matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
-                })
+                .is_some_and(|url| url.host_str().is_some_and(is_loopback_name))
         })
+}
+
+fn is_loopback_name(host: &str) -> bool {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || host.parse::<IpAddr>().is_ok_and(|ip| ip.to_canonical().is_loopback())
+}
+
+/// Busbar `sameOrigin`: a browser always names its origin on a write; a caller without one is not
+/// riding a browser's cookie.
+pub fn same_origin(headers: &HeaderMap) -> bool {
+    let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+    // The browser's own verdict, which a proxy that rewrites `host` (the dev server) cannot blur
+    // and a page cannot forge.
+    if let Some(site) = text("sec-fetch-site") {
+        return matches!(site, "same-origin" | "none");
+    }
+    let Some(origin) = text("origin") else {
+        return true;
+    };
+    let Some(host) = text("x-forwarded-host").or_else(|| text("host")) else {
+        return false;
+    };
+    let Some((scheme, authority)) = origin.split_once("://") else {
+        return false;
+    };
+    // Behind a TLS proxy that sends no `x-forwarded-proto` the scheme is unknown here.
+    authority.eq_ignore_ascii_case(host)
+        && text("x-forwarded-proto").is_none_or(|proto| proto.eq_ignore_ascii_case(scheme))
+}
+
+/// The refusal for a write a foreign website made the user's browser send: with login off, or with
+/// any credential the browser adds by itself, it would otherwise change state.
+fn cross_site_write(state: &AuthState, request: &Request<Body>) -> Option<Response> {
+    let safe = matches!(*request.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+    // The IdP's browser posts the SAML assertion from its own site; the signature is its proof.
+    (!safe
+        && request.uri().path() != "/api/auth/saml/acs"
+        && !same_origin(request.headers())
+        && !cli_authorized(request.headers(), state))
+    .then(|| json_error(StatusCode::FORBIDDEN, "Origin not allowed"))
+}
+
+/// [`cross_site_write`] for the routes no auth gate covers (login, setup, password reset).
+pub async fn refuse_cross_site(
+    State(state): State<AuthState>,
+    request: Request<Body>,
+    next: Next,
+) -> Response {
+    match cross_site_write(&state, &request) {
+        Some(refusal) => refusal,
+        None => next.run(request).await,
+    }
+}
+
+/// One of the five tries of a login bucket, held while a credential is verified. Taking it is
+/// atomic, so parallel requests cannot all pass the lock check before any failure is counted.
+pub struct LoginSlot(String);
+
+impl Drop for LoginSlot {
+    fn drop(&mut self) {
+        let mut attempts = LOGIN_ATTEMPTS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(entry) = attempts.get_mut(&self.0) {
+            entry.pending = entry.pending.saturating_sub(1);
+            if entry.pending == 0 && entry.failures == 0 && entry.lock_level == 0 {
+                attempts.remove(&self.0);
+            }
+        }
+    }
+}
+
+/// `Err` carries the seconds to wait: the bucket is locked, or its remaining tries are all taken.
+pub fn reserve_login(ip: &str) -> Result<LoginSlot, u64> {
+    let now = SystemTime::now();
+    if let Some(retry) = login_locked(ip, now) {
+        return Err(retry);
+    }
+    let mut attempts = LOGIN_ATTEMPTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let entry = login_bucket(&mut attempts, ip, now);
+    // A failure may have locked the bucket since the check above.
+    if entry.lock_until > now || entry.failures.saturating_add(entry.pending) >= 5 {
+        return Err(1);
+    }
+    entry.pending += 1;
+    Ok(LoginSlot(ip.to_owned()))
+}
+
+fn login_bucket<'a>(
+    attempts: &'a mut HashMap<String, LoginAttempt>,
+    ip: &str,
+    now: SystemTime,
+) -> &'a mut LoginAttempt {
+    if !attempts.contains_key(ip)
+        && attempts.len() >= MAX_LOGIN_BUCKETS
+        && let Some(oldest) = attempts
+            .iter()
+            .min_by_key(|(_, entry)| entry.last_fail)
+            .map(|(ip, _)| ip.clone())
+    {
+        attempts.remove(&oldest);
+    }
+    attempts.entry(ip.to_owned()).or_insert(LoginAttempt {
+        failures: 0,
+        lock_until: UNIX_EPOCH,
+        lock_level: 0,
+        last_fail: now,
+        pending: 0,
+    })
+}
+
+fn setting_text<'a>(settings: &'a serde_json::Map<String, Value>, key: &str) -> &'a str {
+    settings.get(key).and_then(Value::as_str).unwrap_or_default().trim()
+}
+
+/// Issuer, client id and client secret must all be present.
+pub fn oidc_configured(settings: &serde_json::Map<String, Value>) -> bool {
+    !setting_text(settings, "oidcIssuerUrl").trim_end_matches('/').is_empty()
+        && !setting_text(settings, "oidcClientId").is_empty()
+        && !setting_text(settings, "oidcClientSecret").is_empty()
+}
+
+/// Entry point and IdP certificate must both be present.
+pub fn saml_configured(settings: &serde_json::Map<String, Value>) -> bool {
+    !setting_text(settings, "samlEntryPoint").is_empty() && !setting_text(settings, "samlCert").is_empty()
+}
+
+/// The SSO-only gate: with an SSO auth mode and its IdP configured, password login is refused.
+pub fn sso_password_disabled(settings: &serde_json::Map<String, Value>) -> Option<&'static str> {
+    let mode = settings.get("authMode").and_then(Value::as_str).unwrap_or_default();
+    if !matches!(mode, "sso" | "saml" | "oidc") {
+        return None;
+    }
+    let sso_type = setting_text(settings, "ssoType").to_ascii_lowercase();
+    let saml = sso_type == "saml" || (sso_type.is_empty() && mode == "saml");
+    if saml {
+        saml_configured(settings).then_some("Password login is disabled. Use SAML SSO sign in.")
+    } else {
+        oidc_configured(settings).then_some("Password login is disabled. Use OIDC sign in.")
+    }
+}
+
+/// Whether the only password is the public `123456`, which proves nothing from another machine.
+pub fn default_password_in_use(state: &AuthState, settings: &serde_json::Map<String, Value>) -> bool {
+    state.initial_password.is_none() && setting_text(settings, "password").is_empty()
+}
+
+/// The owner's password as proof outside a login (the `x-9r-password` header), under login's
+/// rules and on login's failure counters. A second factor cannot be given here, so with TOTP on
+/// only a session or the CLI token will do.
+pub async fn password_proof(
+    state: &AuthState,
+    peer: Option<SocketAddr>,
+    headers: &HeaderMap,
+    password: &str,
+) -> Result<(), Response> {
+    let refused = |status, message: &str| Err(json_error(status, message));
+    if password.is_empty() {
+        return refused(StatusCode::UNAUTHORIZED, "Invalid password");
+    }
+    let settings = current_settings(state).await;
+    let host = headers.get(header::HOST).and_then(|value| value.to_str().ok()).unwrap_or_default();
+    if tunnel_login_blocked(host, &settings) {
+        return refused(StatusCode::FORBIDDEN, "Dashboard access via tunnel is disabled");
+    }
+    if let Some(message) = sso_password_disabled(&settings) {
+        return refused(StatusCode::FORBIDDEN, message);
+    }
+    let remote_addr = peer.map(|peer| peer.to_string()).unwrap_or_default();
+    let ip = clientip::login_client_ip_for(&remote_addr, headers);
+    let locked = |retry: u64| {
+        json_error(
+            StatusCode::TOO_MANY_REQUESTS,
+            &format!("Too many failed attempts. Try again in {retry}s."),
+        )
+    };
+    let _slot = reserve_login(&ip).map_err(locked)?;
+    let failed = |status, message: &str| {
+        record_login_failure(&ip, SystemTime::now());
+        match login_locked(&ip, SystemTime::now()) {
+            Some(retry) => Err(locked(retry)),
+            None => refused(status, message),
+        }
+    };
+    if !verify_password(state, password).await.unwrap_or(false) {
+        return failed(StatusCode::UNAUTHORIZED, "Invalid password");
+    }
+    if default_password_in_use(state, &settings) && !is_local_caller(peer, headers) {
+        return refused(StatusCode::FORBIDDEN, "Default password must be changed before remote access.");
+    }
+    if totp_config(state).await.enabled {
+        return failed(StatusCode::UNAUTHORIZED, "Two-factor authentication is on. Sign in first.");
+    }
+    record_login_success(&ip);
+    Ok(())
 }
 
 pub fn login_locked(ip: &str, now: SystemTime) -> Option<u64> {
@@ -912,21 +1201,7 @@ pub fn record_login_failure(ip: &str, now: SystemTime) -> u8 {
     let mut attempts = LOGIN_ATTEMPTS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if !attempts.contains_key(ip)
-        && attempts.len() >= MAX_LOGIN_BUCKETS
-        && let Some(oldest) = attempts
-            .iter()
-            .min_by_key(|(_, entry)| entry.last_fail)
-            .map(|(ip, _)| ip.clone())
-    {
-        attempts.remove(&oldest);
-    }
-    let entry = attempts.entry(ip.to_owned()).or_insert(LoginAttempt {
-        failures: 0,
-        lock_until: UNIX_EPOCH,
-        lock_level: 0,
-        last_fail: now,
-    });
+    let entry = login_bucket(&mut attempts, ip, now);
     entry.failures = entry.failures.saturating_add(1);
     entry.last_fail = now;
     if entry.failures >= 5 {
@@ -972,10 +1247,18 @@ pub fn list_login_lockouts(now: SystemTime) -> Vec<LoginLockout> {
 }
 
 pub fn record_login_success(ip: &str) {
-    LOGIN_ATTEMPTS
+    let mut attempts = LOGIN_ATTEMPTS
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .remove(ip);
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(entry) = attempts.get_mut(ip) else {
+        return;
+    };
+    // Attempts still being verified keep their reservations.
+    if entry.pending == 0 {
+        attempts.remove(ip);
+    } else {
+        (entry.failures, entry.lock_level, entry.lock_until) = (0, 0, UNIX_EPOCH);
+    }
 }
 
 pub fn clear_login_lockout(ip: &str) {
@@ -992,6 +1275,18 @@ pub fn login_client_ip(request: &Request<Body>) -> String {
 #[derive(Debug, Deserialize)]
 pub struct LoginRequest {
     pub password: String,
+    /// `signin` (default), `client` or `signup`.
+    #[serde(default)]
+    pub mode: String,
+    /// A client's login email; optional.
+    #[serde(default)]
+    pub email: String,
+    #[serde(rename = "masterPassword", default)]
+    pub master_password: String,
+    #[serde(rename = "clientEmail", default)]
+    pub client_email: String,
+    #[serde(rename = "keyName", default)]
+    pub key_name: String,
     #[serde(rename = "newPassword", default)]
     pub new_password: String,
     #[serde(rename = "totpCode", default)]

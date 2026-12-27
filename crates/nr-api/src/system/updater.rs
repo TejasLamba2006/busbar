@@ -558,6 +558,20 @@ fn atomic_replace(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
             .as_file()
             .set_permissions(std::fs::Permissions::from_mode(mode))?;
     }
+    // Windows cannot overwrite a running image, but it can rename one out of the way. The
+    // renamed file stays until the next update, when nothing runs from it any more.
+    #[cfg(windows)]
+    {
+        let mut old = path.as_os_str().to_owned();
+        old.push(".old");
+        let _ = std::fs::remove_file(&old);
+        std::fs::rename(path, &old)?;
+        if let Err(error) = temporary.persist(path) {
+            std::fs::rename(&old, path)?;
+            return Err(error.error);
+        }
+    }
+    #[cfg(not(windows))]
     temporary.persist(path).map_err(|error| error.error)?;
     Ok(())
 }

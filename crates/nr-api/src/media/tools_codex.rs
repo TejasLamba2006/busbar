@@ -77,6 +77,8 @@ fn atomic_write(path: &Path, data: &[u8], mode: u32) -> std::io::Result<()> {
             existing_mode.map(|p| p.mode() & 0o777).unwrap_or(mode),
         ))?;
     }
+    #[cfg(not(unix))]
+    let _ = (existing_mode, mode);
     temp.persist(path).map_err(|error| error.error)?;
     Ok(())
 }

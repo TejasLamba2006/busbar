@@ -191,7 +191,7 @@ pub use evals::{
     EvalRun, EvalSuite, valid_eval_case_strategy,
 };
 pub use group::{UsageClientKeyRow, UsageGroupRow};
-pub use read::{ModelLatencyAgg, RequestDetailPerfRow, UsageRank};
+pub use read::{ModelLatencyAgg, RequestDetailPerfRow, UsageOwner, UsageRank};
 pub use retention::{DatabaseStats, LedgerPruneResult, PruneResult};
 pub use write::{
     DEFAULT_REQUEST_DETAIL_RETENTION, DailyUsageWrite, RequestDetailListRow, RequestDetailWrite,

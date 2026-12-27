@@ -38,7 +38,8 @@ fn read_config() -> Option<Map<String, Value>> {
 }
 fn installed() -> bool {
     crate::media::clientconfig::env::var("PATH")
-        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join("pi").is_file()))
+        .is_some_and(|path| std::env::split_paths(&path)
+            .any(|dir| nr_core::platform::executable_in(&dir, "pi").is_some()))
         || paths().iter().any(|path| path.is_file())
 }
 fn has_gateway(config: &Map<String, Value>) -> bool {
@@ -76,6 +77,8 @@ fn atomic(path: &PathBuf, bytes: &[u8]) -> std::io::Result<()> {
             perms.map(|p| p.mode() & 0o777).unwrap_or(0o644),
         ))?;
     }
+    #[cfg(not(unix))]
+    let _ = perms;
     file.persist(path).map_err(|error| error.error)?;
     Ok(())
 }

@@ -54,10 +54,6 @@ pub fn default_key_name() -> String {
     name
 }
 
-fn data_dir_name() -> &'static str {
-    if nr_core::config::is_busbar() { ".busbar" } else { ".9router" }
-}
-
 /// The dotenv file `--save` writes. `DATA_DIR` wins so a container and the CLI
 /// agree on one location.
 pub fn saved_path(env: &EnvFn) -> PathBuf {
@@ -66,12 +62,7 @@ pub fn saved_path(env: &EnvFn) -> PathBuf {
     if !data_dir.is_empty() {
         return PathBuf::from(data_dir).join("connect.env");
     }
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-        .filter(|home| !home.is_empty());
-    match home {
-        Some(home) => PathBuf::from(home).join(data_dir_name()).join("connect.env"),
-        None => PathBuf::from(data_dir_name()).join("connect.env"),
-    }
+    nr_core::config::default_data_dir(nr_core::config::is_busbar()).join("connect.env")
 }
 
 /// A value as `--save` wrote it (JSON-quoted), or the bare text of a hand-edited file.

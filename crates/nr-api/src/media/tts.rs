@@ -496,6 +496,7 @@ async fn nvidia_attempt(
     };
     let payload = json!({"input": {"text": input}, "voice": voice_id, "model": model_id});
     let target = nvidia_url(data);
+    crate::media::meter::note_connection(connection);
     let client = super::forward_conn::connection_client(state, &connection.provider, data, false, &target)
         .map_err(|message| attempt_error(502, message, true))?;
     let response = client
@@ -637,6 +638,7 @@ async fn mimo_attempt(
         .filter(|base| !base.is_empty())
         .or_else(|| nr_providers::registry::get("xiaomi-mimo").and_then(|config| config.base_url))
         .unwrap_or_default();
+    crate::media::meter::note_connection(connection);
     let client = super::forward_conn::connection_client(state, &connection.provider, data, false, url)
         .map_err(|message| attempt_error(502, message, true))?;
     let response = client

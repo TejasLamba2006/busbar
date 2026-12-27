@@ -135,8 +135,10 @@ fn xdg_config_home(home: &std::path::Path) -> PathBuf {
 
 /// Whether `binary` resolves on `PATH`.
 pub(crate) fn on_path(binary: &str) -> bool {
-    env::var("PATH")
-        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(binary).is_file()))
+    env::var("PATH").is_some_and(|path| {
+        std::env::split_paths(&path)
+            .any(|dir| nr_core::platform::executable_in(&dir, binary).is_some())
+    })
 }
 
 // ---------------------------------------------------------------------- model

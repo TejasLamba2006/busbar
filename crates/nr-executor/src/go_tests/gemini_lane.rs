@@ -678,6 +678,7 @@ async fn forward_gemini_400_writes_no_tmp_file() {
     }
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn forward_gemini_400_symlink_target_untouched() {
     // go: internal/proxy/gemini_debug_dump_test.go::TestForwardGemini400SymlinkTargetUntouched

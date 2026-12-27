@@ -853,7 +853,8 @@ fn session_variant(token: &str, step: u64) -> String {
     uuid::Uuid::new_v5(&SESSION_NAMESPACE, name.as_bytes()).to_string()
 }
 
-fn free_pi_session_id(token: &str) -> String {
+/// The upstream session of the account behind `token`. Ads must be fetched and reported under it too.
+pub fn free_pi_session_id(token: &str) -> String {
     session_variant(token, 0)
 }
 

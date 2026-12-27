@@ -11,6 +11,7 @@ async fn local_setup(env: &Env, payload: &Value) -> common::Res {
         .method(Method::POST)
         .uri("/api/setup")
         .header("content-type", "application/json")
+        .header("host", "localhost")
         .header("origin", "http://localhost")
         .body(Body::from(serde_json::to_vec(payload).expect("setup request JSON")))
         .expect("setup request");

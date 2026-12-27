@@ -9,6 +9,7 @@ pub mod error;
 pub mod format;
 pub mod log;
 pub mod outbound_proxy;
+pub mod platform;
 pub mod sse;
 pub mod time;
 pub mod traces;

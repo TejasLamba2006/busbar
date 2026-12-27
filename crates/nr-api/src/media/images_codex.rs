@@ -84,7 +84,6 @@ async fn generate(
             state,
             config,
             connection: &connection,
-            credential,
             request: &request,
             clean_model: &clean_model,
             model,
@@ -117,7 +116,6 @@ struct Attempt<'a> {
     state: &'a ApiState,
     config: &'a nr_providers::registry::ProviderConfig,
     connection: &'a nr_db::repo::ProviderConnection,
-    credential: &'a str,
     request: &'a CodexImageRequest,
     clean_model: &'a str,
     model: &'a str,
@@ -158,6 +156,7 @@ impl Attempt<'_> {
             configured.to_owned()
         };
         crate::media::forward::validate_target_url(&endpoint).await?;
+        crate::media::meter::note_connection(self.connection);
         let client = crate::media::forward_conn::connection_client(
             self.state, "codex", &data, false, &endpoint,
         )?;
@@ -197,7 +196,6 @@ impl Attempt<'_> {
                     format!("codex image generation failed: {}", parsed.error)
                 });
             }
-            self.record_usage(parsed.usage.as_ref());
             self.finish();
             return Ok(image_json(&parsed.image, parsed.usage.as_ref()));
         }
@@ -223,7 +221,6 @@ impl Attempt<'_> {
         }
         let image = codex_native_edit_json(&raw)?;
         let usage = codex_native_usage(&raw);
-        self.record_usage(usage.as_ref());
         self.finish();
         Ok(image_json(&image, usage.as_ref()))
     }
@@ -282,74 +279,15 @@ impl Attempt<'_> {
         format!("codex image failed with status {status}: {text}")
     }
 
-    /// Writes the token row the upstream reported; a turn with no usage records nothing at all.
-    fn record_usage(&self, usage: Option<&CodexImageUsage>) {
-        let Some(usage) = usage else {
-            return;
-        };
-        let meta = format!(
-            r#"{{"provider":"codex","model":"{}","connectionId":"{}"}}"#,
-            self.clean_model, self.connection.id
-        );
-        let tokens = format!(
-            r#"{{"prompt_tokens":{},"completion_tokens":{},"total_tokens":{},"cached_tokens":{},"reasoning_tokens":{}}}"#,
-            usage.prompt_tokens,
-            usage.completion_tokens,
-            usage.total_tokens,
-            usage.cached_tokens.unwrap_or(0),
-            usage.reasoning_tokens.unwrap_or(0),
-        );
-        let _ = self
-            .state
-            .repo
-            .insert_usage_history(&nr_db::usage::UsageHistoryWrite {
-                provider: "codex".into(),
-                model: self.clean_model.into(),
-                connection_id: self.connection.id.clone(),
-                api_key: mask_media_api_key(self.credential),
-                endpoint: "/v1/images/generations".into(),
-                prompt_tokens: usage.prompt_tokens,
-                completion_tokens: usage.completion_tokens,
-                status: "success".into(),
-                tokens,
-                meta,
-                ..Default::default()
-            });
-    }
-
-    /// Marks the account used and records the recent request the dashboard shows.
+    /// Marks the account used.
     fn finish(&self) {
         let _ = self
             .state
             .repo
             .update_connection_last_used(&self.connection.id);
-        self.state.chat.tracker.push_recent_seeded(
-            nr_policy::usagetracker::RecentRequest {
-                timestamp: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-                model: self.clean_model.to_owned(),
-                provider: "codex".to_owned(),
-                status: "ok".to_owned(),
-                ..Default::default()
-            },
-            Some(self.state.repo.as_ref()),
-        );
     }
 }
 
-/// Hides everything but the tail of a key before it reaches the usage table.
-fn mask_media_api_key(key: &str) -> String {
-    if key.len() <= 8 {
-        return key.to_owned();
-    }
-    format!(
-        "{}{}",
-        "*".repeat(key.len() - 4),
-        key.get(key.len() - 4..).unwrap_or_default()
-    )
-}
-
-/// Answers in the OpenAI image shape, carrying the usage upstream reported as a `usage` member and
-/// the `X-Usage-*` headers; no usage means neither appears.
 fn image_json(image_b64: &str, usage: Option<&CodexImageUsage>) -> Response {
     let mut payload = json!({
         "created": chrono::Utc::now().timestamp(),

@@ -314,7 +314,7 @@ mod tests {
                     .method("POST")
                     .uri("/api/oauth/minimax-code/lease-connect")
                     .header("content-type", "application/json")
-                    .body(Body::from(format!(r#"{{"dataDir":"{}"}}"#, dir.path().display())))
+                    .body(Body::from(serde_json::json!({"dataDir": dir.path()}).to_string()))
                     .unwrap(),
             )
             .await

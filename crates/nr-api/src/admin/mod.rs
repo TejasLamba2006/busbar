@@ -17,7 +17,7 @@ mod guardrails_prompts;
 mod jailbreak;
 pub mod jailbreak_sync;
 mod key_templates;
-mod keys;
+pub mod keys;
 mod keys_support;
 mod logo;
 mod monitoring;

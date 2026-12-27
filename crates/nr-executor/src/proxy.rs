@@ -126,6 +126,24 @@ fn error_chain_text(error: &(dyn StdError + 'static)) -> String {
         .join(": ")
 }
 
+/// The connection's own proxy, else the outbound setting's or the environment's, for `target_url`.
+pub(crate) fn proxied_route(
+    proxy_url: Option<&str>,
+    target_url: &str,
+    env: Env<'_>,
+) -> Option<crate::proxy_log::Route> {
+    let (via, proxy) = if proxies_via_assignment(proxy_url) {
+        ("connection", proxy_url?.trim().to_owned())
+    } else {
+        let proxy = crate::pool::global_proxy(target_url, env)
+            .ok()
+            .flatten()
+            .or_else(|| crate::pool::ambient_proxy(target_url, env))?;
+        ("env", proxy)
+    };
+    Some(crate::proxy_log::Route { via, proxy, target: target_url.to_owned() })
+}
+
 /// Everything that decides how one request leaves the machine.
 pub(crate) struct Egress<'a> {
     pub pool: &'a HttpPool,
@@ -185,7 +203,8 @@ impl<'a> Egress<'a> {
                 .await
             {
                 Err(_) => Err(SendError::HeaderTimeout),
-                Ok(result) => result.map_err(SendError::Transport),
+                // The URL can carry the key (`?key=`), and this error reaches clients and logs.
+                Ok(result) => result.map_err(|error| SendError::Transport(error.without_url())),
             }
         };
         let url = request.url().clone();
@@ -194,7 +213,7 @@ impl<'a> Egress<'a> {
             Err(SendError::Transport(error))
                 if replay.is_some() && is_dead_keepalive_socket(&error, false) =>
             {
-                tracing::warn!(%url, %error, "keep-alive connection closed before the response, retrying on a fresh socket");
+                tracing::warn!(host = url.host_str(), %error, "keep-alive connection closed before the response, retrying on a fresh socket");
                 attempt(replay.expect("checked above")).await
             }
             other => other,
@@ -206,16 +225,8 @@ impl<'a> Egress<'a> {
         if let Some(target) = request.headers().get("x-relay-target").and_then(|value| value.to_str().ok()) {
             return Some(("relay", request.url().to_string(), target.to_owned()));
         }
-        let (via, proxy) = if proxies_via_assignment(self.proxy_url) {
-            ("connection", self.proxy_url?.trim().to_owned())
-        } else {
-            let proxy = crate::pool::global_proxy(self.target_url, self.env)
-                .ok()
-                .flatten()
-                .or_else(|| crate::pool::ambient_proxy(self.target_url, self.env))?;
-            ("env", proxy)
-        };
-        Some((via, proxy, self.target_url.to_owned()))
+        proxied_route(self.proxy_url, self.target_url, self.env)
+            .map(|route| (route.via, route.proxy, route.target))
     }
 
     /// [`Self::send`], noted in the proxy log when the request is proxied.
@@ -267,7 +278,7 @@ impl<'a> Egress<'a> {
             && !strict_tls_requested(self.env)
             && let Some(retry) = spare.take()
         {
-            tracing::warn!(%url, %error, "TLS verification failed, retrying without certificate verification");
+            tracing::warn!(host = url.host_str(), %error, "TLS verification failed, retrying without certificate verification");
             let insecure = self
                 .pool
                 .client_with(&self.spec(true, true), self.env)
@@ -299,7 +310,7 @@ impl<'a> Egress<'a> {
                     Error::Transport(format!("upstream request: {}", error.text()))
                 });
             };
-            tracing::warn!(%url, "request through the proxy failed, retrying direct");
+            tracing::warn!(host = url.host_str(), "request through the proxy failed, retrying direct");
             let direct = self
                 .pool
                 .client_with(&self.spec(false, false), self.env)

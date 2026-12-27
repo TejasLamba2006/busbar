@@ -107,6 +107,14 @@ fn kill_process_tree(child: &mut Child) {
 
 #[cfg(windows)]
 fn kill_process_tree(child: &mut Child) {
+    use std::os::windows::process::CommandExt;
+    // The agents run tools as child processes, which killing the root alone would leave behind.
+    if let Some(pid) = child.id() {
+        let _ = std::process::Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &pid.to_string()])
+            .creation_flags(0x0800_0000)
+            .output();
+    }
     let _ = child.start_kill();
 }
 
@@ -1403,7 +1411,7 @@ pub const OPENCODE_STRIP: &[&str] = &[
 /// The command that starts an agent: the ambient environment minus `launch.strip`, plus the given
 /// one. A connection proxy in the given environment replaces the ambient proxy variables.
 pub(crate) fn build_command(binary: &str, command_args: &[String], env: &[(String, String)], launch: Launch<'_>) -> Command {
-    let mut command = Command::new(binary);
+    let mut command = Command::new(nr_core::platform::program(binary));
     command.args(command_args);
     if let Some(dir) = launch.dir {
         command.current_dir(dir);
