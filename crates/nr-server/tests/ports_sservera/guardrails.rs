@@ -147,6 +147,7 @@ async fn guardrail_writes_audit_row() {
     add_pii_policy(&env, "mask");
     env.post("/v1/chat/completions", &chat_body("deepseek/deepseek-chat", false))
         .await;
+    env.flush_usage().await;
     let logs = env.repo.list_guardrail_logs(50).expect("guardrail audit log");
     let outbound: Vec<_> = logs.iter().filter(|l| l.direction == "outbound").collect();
     assert!(!outbound.is_empty(), "no outbound decision was recorded in guardrail_logs");
@@ -165,6 +166,7 @@ async fn guardrail_disabled_leaves_traffic_untouched() {
         .await;
     res.assert_status(200);
     assert!(res.text().contains(PII_EMAIL), "response was filtered with no policy configured: {}", res.trunc());
+    env.flush_usage().await;
     let logs = env.repo.list_guardrail_logs(50).expect("guardrail audit log");
     assert!(logs.is_empty(), "recorded {} decisions with no policy configured", logs.len());
 }

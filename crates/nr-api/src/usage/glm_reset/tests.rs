@@ -170,9 +170,13 @@ async fn handler_util_write_json() {
 async fn redeem_glm_reset_card_in_flight_lock() {
     let (_dir, state) = state();
     seed_glm(&state, "test-glm-conn-inflight");
-    let mock = glm_upstream(in_hours(24 * 365), || {
-        // A slow redemption leaves the in-flight lock held while the second request arrives.
-        std::thread::sleep(Duration::from_millis(200));
+    // The first redemption is answered only after the second request got its answer.
+    let (started, mut redeeming) = tokio::sync::mpsc::unbounded_channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let released = std::sync::Mutex::new(released);
+    let mock = glm_upstream(in_hours(24 * 365), move || {
+        let _ = started.send(());
+        let _ = released.lock().unwrap().recv_timeout(Duration::from_secs(10));
         Reply::json(&wrap_zai(json!({})))
     })
     .await;
@@ -181,8 +185,10 @@ async fn redeem_glm_reset_card_in_flight_lock() {
     let (first, second) = tokio::join!(
         redeem_card(&state, &rt, "test-glm-conn-inflight", Some(body)),
         async {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            redeem_card(&state, &rt, "test-glm-conn-inflight", Some(body)).await
+            redeeming.recv().await.expect("the first redemption reaches the provider");
+            let second = redeem_card(&state, &rt, "test-glm-conn-inflight", Some(body)).await;
+            let _ = release.send(());
+            second
         }
     );
     let codes = [first.status(), second.status()];

@@ -43,7 +43,12 @@ async fn dashboard_level_changes_what_is_logged() {
     assert_eq!((status.as_u16(), body["level"].as_str()), (200, Some("warn")), "{body}");
     tracing::info!("quiet-info");
     tracing::warn!("loud-warn");
-    assert_eq!(lines(), ["loud-warn"], "warn drops info");
+    // The log is process-wide, so tests running next to this one may write to it too.
+    let own: Vec<_> = lines()
+        .into_iter()
+        .filter(|line| line == "quiet-info" || line == "loud-warn")
+        .collect();
+    assert_eq!(own, ["loud-warn"], "warn drops info");
 
     let (status, _) = call(&state, "PUT", "/api/translator/console-logs/level", Some(r#"{"level":"nonsense"}"#)).await;
     assert_eq!(status.as_u16(), 400);

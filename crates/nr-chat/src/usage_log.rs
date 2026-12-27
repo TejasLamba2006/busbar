@@ -733,6 +733,12 @@ fn failure_tokens(info: &UsageLogInfo, usage: &nr_core::Usage) -> Value {
     tokens
 }
 
+/// Id of a request's log row. Rows with a known id are skipped on insert, so without the random part
+/// (9router-go has none) the second of two requests that end in one millisecond is lost.
+fn new_request_id(now: chrono::DateTime<Utc>, model: &str) -> String {
+    format!("{}-{:08x}-{model}", now.timestamp_millis(), rand::random::<u32>())
+}
+
 fn detail_tokens(info: &UsageLogInfo, usage: &nr_core::Usage) -> DetailTokens {
     let mut tokens = DetailTokens {
         prompt_tokens: usage.prompt_tokens as i64,
@@ -766,7 +772,7 @@ impl ChatState {
         ttft_ms: i64,
     ) {
         let now = Utc::now();
-        let request_id = format!("{}-{}", now.timestamp_millis(), info.model);
+        let request_id = new_request_id(now, &info.model);
         let settings = ctx.settings.clone().or_else(|| self.settings().ok().map(std::sync::Arc::new));
         let mut response =
             truncate_detail_text(response_content, MAX_RESPONSE_CONTENT_LEN, "...[truncated]");
@@ -1081,7 +1087,7 @@ impl ChatState {
         response_content: &str,
     ) {
         let now = Utc::now();
-        let request_id = format!("{}-{}", now.timestamp_millis(), info.model);
+        let request_id = new_request_id(now, &info.model);
         let mut status_code = match error {
             nr_core::Error::Upstream { status, .. } if *status > 0 => *status,
             _ => 502,
@@ -1318,6 +1324,13 @@ impl ChatState {
 #[cfg(test)]
 mod ported_detail_token_tests {
     use super::*;
+
+    #[test]
+    fn requests_that_end_together_get_their_own_log_id() {
+        let now = Utc::now();
+        let ids: std::collections::HashSet<_> = (0..20).map(|_| new_request_id(now, "gpt-4o")).collect();
+        assert_eq!(ids.len(), 20);
+    }
 
     #[test]
     fn request_detail_tokens_match_the_stored_json_shape() {
