@@ -124,6 +124,10 @@ impl Env {
 
     /// Rebuilds the router over the same state, as a fresh connection would see it.
     pub async fn send(&self, request: Request<Body>) -> Res {
+        // Usage is written in the background; a test that reads it wants the turns it just made.
+        if request.uri().path().starts_with("/api/usage/") {
+            self.flush_usage().await;
+        }
         let response = self
             .app
             .clone()
