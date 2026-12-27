@@ -1,0 +1,77 @@
+name: windows
+
+# Builds the gateway on Windows x64, drives it like a user would and runs the unit tests that
+# make sense there.
+on:
+  workflow_dispatch:
+  push:
+    paths: &paths
+      - crates/**
+      - web/**
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/windows.yml
+      - .github/scripts/**
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+env:
+  # The runner has no NASM; aws-lc ships the assembled objects.
+  AWS_LC_SYS_PREBUILT_NASM: 1
+
+jobs:
+  # The dashboard is embedded into the binary from web/dist, which is not committed.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+        working-directory: web
+      - run: bun run build
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error
+
+  gateway:
+    needs: web
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Clippy
+        run: cargo clippy --locked -p nr-server -- -D warnings
+      - name: Build
+        run: cargo build --locked --release -p nr-server
+      - name: Smoke test (start, health, status, chat, restart, stop)
+        timeout-minutes: 10
+        run: |
+          # npm ships the binary as busbar.exe, and that name makes it run as Busbar.
+          cp target/release/rs-router.exe "$RUNNER_TEMP/busbar.exe"
+          bash .github/scripts/windows-smoke.sh "$(cygpath -u "$RUNNER_TEMP")/busbar.exe"
+      # Integration tests of the other crates drive Unix signals, shell scripts and file modes.
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: >
+          cargo test --locked --no-fail-fast --lib
+          -p nr-core -p nr-db -p nr-auth -p nr-api -p nr-chat -p nr-executor -p nr-oauth
+          -p nr-policy -p nr-providers -p nr-resilience -p nr-server -p nr-tokensaver -p nr-translator
+      - name: Config, file and database tests
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --no-fail-fast --tests -p nr-core -p nr-db -p nr-auth

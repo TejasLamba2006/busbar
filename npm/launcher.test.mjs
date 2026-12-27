@@ -10,7 +10,9 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 const root = resolve(import.meta.dirname, "..");
 const key = `${process.platform}-${process.arch}`;
-const KEYS = ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"];
+const KEYS = ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "win32-x64"];
+// The stub standing in for the binary is a Node script, which Windows cannot run as an .exe.
+const RUNNABLE = KEYS.filter((k) => !k.startsWith("win32"));
 const VERSION = JSON.parse(readFileSync(join(root, "npm/launcher/package.json"), "utf8")).version;
 
 mkdirSync(join(root, ".tmp"), { recursive: true });
@@ -53,14 +55,14 @@ const alive = (pid) => {
 const launch = (bin, args) => spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
 const exited = (child) => new Promise((done) => child.on("close", (code, signal) => done({ code, signal })));
 
-describe("busbar-ai launcher", { skip: !KEYS.includes(key) && `no platform package for ${key}` }, () => {
+describe("busbar-ai launcher", { skip: !RUNNABLE.includes(key) && `the stub binary cannot run on ${key}` }, () => {
   let full;
   let omitted;
 
   before(() => {
     const stub = join(work, "stub");
     mkdirSync(stub);
-    for (const name of ["rs-router", "busbar-app"]) writeFileSync(join(stub, name), STUB);
+    for (const name of ["rs-router", "busbar-app", "rs-router.exe", "busbar-app.exe"]) writeFileSync(join(stub, name), STUB);
     const out = join(work, "pkgs");
     mkdirSync(join(work, "tgz"));
     execFileSync("node", [join(root, "npm/build.mjs"), out, ...KEYS.map((k) => `${k}=${stub}`)]);
@@ -93,6 +95,11 @@ describe("busbar-ai launcher", { skip: !KEYS.includes(key) && `no platform packa
   test("the desktop window is installed next to the gateway", () => {
     const native = join(full, "node_modules", `busbar-ai-native-${key}`, "native");
     for (const name of ["busbar", "busbar-app"]) accessSync(join(native, name), constants.X_OK);
+  });
+
+  test("the Windows package holds the two .exe files", () => {
+    const native = join(work, "pkgs/busbar-ai-native-win32-x64/native");
+    assert.deepEqual(readdirSync(native).sort(), ["busbar-app.exe", "busbar.exe"]);
   });
 
   test("packages carry the license, no install scripts and one pinned version", () => {
@@ -173,12 +180,12 @@ describe("busbar-ai launcher", { skip: !KEYS.includes(key) && `no platform packa
   });
 
   test("an unsupported platform prints one clear line", async () => {
-    const preload = join(work, "win32.cjs");
-    writeFileSync(preload, 'Object.defineProperty(process, "platform", { value: "win32" });');
+    const preload = join(work, "sunos.cjs");
+    writeFileSync(preload, 'Object.defineProperty(process, "platform", { value: "sunos" });');
     const cli = join(full, "node_modules/busbar-ai/cli.js");
     await assert.rejects(run("node", ["-r", preload, cli, "args"]), (error) => {
       assert.equal(error.code, 1);
-      assert.match(error.stderr, /^busbar-ai: unsupported platform win32-/);
+      assert.match(error.stderr, /^busbar-ai: unsupported platform sunos-/);
       assert.equal(error.stderr.trim().split("\n").length, 1);
       return true;
     });

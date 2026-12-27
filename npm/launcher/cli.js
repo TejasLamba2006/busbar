@@ -59,7 +59,8 @@ if (!supported.includes(key)) {
 
 let binary;
 try {
-  binary = join(dirname(require.resolve(`${name}/package.json`)), "native", "busbar");
+  const file = process.platform === "win32" ? "busbar.exe" : "busbar";
+  binary = join(dirname(require.resolve(`${name}/package.json`)), "native", file);
 } catch {
   fail(`the platform package ${name} is not installed (installed with --omit=optional?); reinstall with: npm install -g busbar-ai@${pkg.version}`);
 }
@@ -71,7 +72,10 @@ child.on("error", (error) => fail(`cannot run ${binary}: ${error.message}`));
 // On a terminal SIGINT, SIGHUP and SIGQUIT already reach the child through the process group, and a
 // second signal makes the gateway quit without draining.
 const forwarded = process.stdin.isTTY ? ["SIGTERM"] : ["SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT"];
-for (const signal of forwarded) process.on(signal, () => child.kill(signal));
+// Windows has no signals to forward: `kill` ends the child at once, and Ctrl+C already reaches
+// every process on the console. The launcher only has to stay until the child has drained.
+const relay = process.platform === "win32" ? () => {} : (signal) => child.kill(signal);
+for (const signal of forwarded) process.on(signal, () => relay(signal));
 
 child.on("exit", (code, signal) => {
   if (signal === null) process.exit(code);

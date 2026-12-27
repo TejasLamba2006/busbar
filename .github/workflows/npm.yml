@@ -1,6 +1,6 @@
 name: npm
 
-# Builds the four platform binaries, smoke tests each on its own runner and packs the npm packages.
+# Builds the five platform binaries, smoke tests each on its own runner and packs the npm packages.
 # Publishing happens only on a manually started run with `publish` ticked.
 on:
   workflow_dispatch:
@@ -14,6 +14,7 @@ on:
     paths: &paths
       - npm/**
       - .github/workflows/npm.yml
+      - .github/scripts/**
   pull_request:
     paths: *paths
 
@@ -56,6 +57,9 @@ jobs:
           - platform: darwin-arm64
             runner: macos-latest
             target: aarch64-apple-darwin
+          - platform: win32-x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -75,7 +79,17 @@ jobs:
           # musl-tools only ships musl-gcc; the C dependencies (sqlite, aws-lc, ring) need it as their compiler.
           CC_x86_64_unknown_linux_musl: musl-gcc
           CC_aarch64_unknown_linux_musl: musl-gcc
+          # The runner has no NASM; aws-lc ships the assembled objects.
+          AWS_LC_SYS_PREBUILT_NASM: 1
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cp "target/${{ matrix.target }}/release/rs-router.exe" "$RUNNER_TEMP/busbar.exe"
+          "$RUNNER_TEMP/busbar.exe" --version | grep -F "$(node -p "require('./npm/launcher/package.json').version")"
+          bash .github/scripts/windows-smoke.sh "$(cygpath -u "$RUNNER_TEMP")/busbar.exe"
       - name: Smoke test
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           bin="$PWD/target/${{ matrix.target }}/release/rs-router"
@@ -98,10 +112,13 @@ jobs:
           [ "$status" -eq 0 ] || { echo "gateway exited with $status after SIGTERM"; exit 1; }
       # Not built for musl: a static binary cannot load the system's web engine.
       - name: Build the desktop window
+        shell: bash
         run: |
           cargo build --release --locked -p busbar-app
+          exe=
+          if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
           mkdir native
-          cp "target/${{ matrix.target }}/release/rs-router" target/release/busbar-app native/
+          cp "target/${{ matrix.target }}/release/rs-router$exe" "target/release/busbar-app$exe" native/
       - uses: actions/upload-artifact@v4
         with:
           name: native-${{ matrix.platform }}
@@ -123,7 +140,8 @@ jobs:
             linux-x64=native/native-linux-x64 \
             linux-arm64=native/native-linux-arm64 \
             darwin-x64=native/native-darwin-x64 \
-            darwin-arm64=native/native-darwin-arm64
+            darwin-arm64=native/native-darwin-arm64 \
+            win32-x64=native/native-win32-x64
           mkdir tarballs
           for dir in dist/*; do (cd "$dir" && npm pack --ignore-scripts --pack-destination ../../tarballs); done
       - run: node --test npm/launcher.test.mjs
