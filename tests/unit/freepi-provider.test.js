@@ -102,12 +102,20 @@ describe("FreepiExecutor", () => {
     expect(h1.Authorization).toBe("Bearer jwt-abc");
     expect(h1["User-Agent"]).toBe("free-pi-cli/0.6.46");
     expect(h1["x-client-version"]).toBe("0.6.46");
+    expect(h1["x-session-id"]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(h1["x-session-id"]).toBe(h2["x-session-id"]);
     expect(h1["x-turn-id"]).not.toBe(h2["x-turn-id"]);
     expect(h1["x-ad-context"]).toBe("none");
     expect(h1["x-freepi-ad-token"]).toBeUndefined();
     expect(Object.keys(h1).filter((k) => k.toLowerCase().startsWith("x-stainless"))).toEqual([]);
-    expect(JSON.parse(proxyFetchMock.mock.calls[0][1].body).messages).toEqual(args.body.messages);
+    // The FreePi prompt signature is prepended so the server grants the free-unlimited tier,
+    // and the client's own messages are kept after it.
+    const sentMessages = JSON.parse(proxyFetchMock.mock.calls[0][1].body).messages;
+    expect(sentMessages[0].role).toBe("system");
+    expect(sentMessages[0].content).toContain("You are an expert coding assistant operating inside pi");
+    expect(sentMessages[0].content).toContain("<tools>");
+    expect(sentMessages[0].content).toContain("<rules>");
+    expect(sentMessages.slice(1)).toEqual(args.body.messages);
   });
 
   it("fires a background impression on each successful completion", async () => {
@@ -159,6 +167,9 @@ describe("FreepiExecutor", () => {
     const cvCalls = fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/client-version"));
     expect(cvCalls.length).toBe(2);
     expect(cvCalls[0][1].headers["User-Agent"]).toMatch(/^free-pi-cli\//);
+    // 426 also mints a fresh session id (a blocklisted id must not wedge the connection)
+    const [rh1, rh2] = proxyFetchMock.mock.calls.map((c) => c[1].headers);
+    expect(rh1["x-session-id"]).not.toBe(rh2["x-session-id"]);
   });
 
   it("keeps one account's cost arm off another", async () => {

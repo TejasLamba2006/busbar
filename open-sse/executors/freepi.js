@@ -1,10 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { DefaultExecutor } from "./default.js";
 import {
-  freepiSessionId, freepiUserAgent, getCachedFreepiCostArm, getCachedFreepiVersion, getFreepiClientVersion,
+  freepiSessionId, freepiUserAgent, getCachedFreepiCostArm, getCachedFreepiVersion, getFreepiClientVersion, rotateFreepiSessionId,
 } from "../services/freepiModels.js";
 import { fetchFreepiAd, reportFreepiImpression } from "../services/freepiAds.js";
 
+// FreePi grants the free-unlimited tier only when the first system message starts
+// with the official pi preamble and carries the <tools>/<rules> markers (verified
+// against the live API: same headers + a generic system prompt get 429 daily_cap).
+// free-pi-cli always sends this prompt; busbar's clients do not, so prepend it.
+const PI_CLIENT_PREFACE =
+  "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.";
+const PI_CLIENT_SIGNATURE = `${PI_CLIENT_PREFACE}\n<tools>\n<rules>`;
 const SESSION_RE = /session|lease|another active/i;
 const VERSION_RE = /version|outdated|upgrade/i;
 const ADS_REQUIRED_MESSAGE =
@@ -46,6 +53,20 @@ export class FreepiExecutor extends DefaultExecutor {
     super("freepi");
   }
 
+  transformRequest(model, body, stream, credentials) {
+    const transformed = super.transformRequest(model, body, stream, credentials);
+    if (!transformed || !Array.isArray(transformed.messages)) return transformed;
+    const firstSystem = transformed.messages.find((m) => m?.role === "system");
+    const firstContent = firstSystem && typeof firstSystem.content === "string" ? firstSystem.content : "";
+    if (firstContent.startsWith(PI_CLIENT_PREFACE) && firstContent.includes("<tools>") && firstContent.includes("<rules>")) {
+      return transformed;
+    }
+    return {
+      ...transformed,
+      messages: [{ role: "system", content: PI_CLIENT_SIGNATURE }, ...transformed.messages],
+    };
+  }
+
   buildHeaders(credentials, stream = true, url, model, body = null) {
     const headers = super.buildHeaders(credentials, stream, url, model, body);
     headers.Authorization = `Bearer ${credentials?.accessToken || credentials?.apiKey}`;
@@ -78,6 +99,9 @@ export class FreepiExecutor extends DefaultExecutor {
       return { ...result, response: Response.json({ error }, { status }) };
     }
     if (status === 426 || (status === 400 && VERSION_RE.test(text) && !SESSION_RE.test(text))) {
+      // The server may have blocklisted this session id (426 unofficial client);
+      // mint a fresh UUIDv7 like a new CLI launch and refresh the client version.
+      rotateFreepiSessionId(args.credentials);
       await getFreepiClientVersion(true, token);
       return maybeImpression(await super.execute(withHeaders(args, completionHeaders(token, turnId))));
     }

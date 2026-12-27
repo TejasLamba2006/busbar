@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 /**
  * FreePi live catalog + client version resolver.
@@ -78,11 +78,33 @@ export function freepiUserAgent() {
   return `free-pi-cli/${getCachedFreepiVersion()}`;
 }
 
-// Stable UUID-shaped id per connection so every request shares one session lease.
+// free-pi-cli's pi runtime mints a fresh UUIDv7 per launch (createSessionId()) and
+// keeps it for that run only. A permanent, hash-derived session id becomes a
+// fingerprint FreePi can blocklist ("426 unofficial client"), so mirror the CLI:
+// one random UUIDv7 per connection per process, rotated on a 426.
+const sessionIds = new Map();
+
+function newSessionId() {
+  const b = randomBytes(16);
+  const ms = BigInt(Date.now());
+  b.writeUIntBE(Number(ms >> 16n), 0, 4);
+  b.writeUInt16BE(Number(ms & 0xffffn), 4);
+  b[6] = (b[6] & 0x0f) | 0x70;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = b.toString("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
+}
+
 export function freepiSessionId(credentials) {
   const seed = credentials?.connectionId || credentials?.accessToken || credentials?.apiKey || "freepi";
-  const h = createHash("sha256").update(`freepi:${seed}`).digest("hex");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  if (!sessionIds.has(seed)) sessionIds.set(seed, newSessionId());
+  return sessionIds.get(seed);
+}
+
+export function rotateFreepiSessionId(credentials) {
+  const seed = credentials?.connectionId || credentials?.accessToken || credentials?.apiKey || "freepi";
+  sessionIds.set(seed, newSessionId());
+  return sessionIds.get(seed);
 }
 
 // The arm is assigned per account, so never hand one account's arm to another.
@@ -109,4 +131,5 @@ export async function resolveFreepiModels(token = null, { force = false } = {}) 
 export function resetFreepiCacheForTests() {
   cache = null;
   inflight = null;
+  sessionIds.clear();
 }

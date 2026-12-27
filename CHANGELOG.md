@@ -1,6 +1,7 @@
 # Unreleased
 
 ## Fixes
+- **FreePi session id and prompt parity**: like free-pi-cli, Busbar now mints a fresh UUIDv7 `x-session-id` per launch (rotated on a 426) instead of reusing a hash-derived id forever, and prepends free-pi-cli's system preamble + `<tools>`/`<rules>` markers to the first system message so FreePi grants the free-unlimited tier instead of `429 daily_cap`.
 - **FreePi identifies Busbar as a FreePi client**: every request to FreePi now sends `User-Agent: free-pi-cli/<version>`.
 - **FreePi ads are only counted when you see them**: Busbar no longer fetches or reports ads in the background while serving requests. A **Sponsored** banner on the FreePi provider page shows one ad, and it counts after at least half of it has been on screen, in a visible tab, for one second.
 - **When FreePi asks for an ad view**, the request now fails with a message telling you to open the FreePi provider page and view the ad there, instead of Busbar retrying on its own. The account is not put on cooldown.
