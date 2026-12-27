@@ -212,14 +212,14 @@ const oauthEndpoints = {
       body: JSON.stringify({ connectionId }),
     }),
   // The banner creative. Serving it does not report an impression: that only
-  // happens after the component paints it, via freePiImpression.
+  // happens after a person could have seen it, via freePiImpression.
   freePiAd: (connectionId: string) =>
     request<{
       ad: {
         adId: string
         clickUrl?: string
         source?: string
-        creative: { title?: string; body?: string; cta?: string; imageUrl?: string }
+        creative: { title?: string; brandName?: string; body?: string; cta?: string; imageUrl?: string }
       } | null
     }>(`/api/free-pi/ad?connectionId=${encodeURIComponent(connectionId)}`),
   freePiImpression: (connectionId: string, adId: string) =>

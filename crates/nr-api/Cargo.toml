@@ -54,4 +54,5 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 libc = "0.2"
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 nr-providers = { path = "../nr-providers", features = ["test-overrides"] }

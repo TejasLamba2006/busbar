@@ -1281,7 +1281,9 @@ async fn free_pi_turn_headers_and_per_account_cost_arm() {
     for account in ["user_arm_a", "user_arm_a", "user_arm_b"] {
         run(&executor(None), request(&base, &token_for(account), json!({}), false)).await;
     }
-    let seen = seen.lock();
+    // Background impression calls also hit the mock; keep only chat calls (they carry a turn id).
+    let seen: Vec<_> = seen.lock().iter().filter(|h| !h[0].is_empty()).cloned().collect();
+    assert_eq!(seen.len(), 3, "three chat calls expected: {seen:?}");
     assert!(seen.iter().all(|h| h[1] == "none" && h[2] == "v1:" && h[4] == "0.6.46"), "{seen:?}");
     assert_ne!(seen[0][0], seen[1][0]);
     assert_eq!((seen[0][3].as_str(), seen[1][3].as_str(), seen[2][3].as_str()), ("arm-a", "arm-a", ""));
@@ -1303,4 +1305,21 @@ async fn free_pi_version_400_is_retried_once_and_a_session_400_is_not() {
     assert_eq!(out.status, 200);
     assert_eq!(*versions.lock(), ["0.6.46", "0.6.47"]);
     assert!(!names_version(br#"{"message":"session version conflict"}"#));
+}
+
+#[tokio::test]
+async fn free_pi_requests_name_the_client_and_ads_required_is_not_retried() {
+    let _serial = serial().await;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    let base = spawn_mock(move |req| {
+        log.lock().push((req.path.clone(), header(&req.headers, "user-agent")));
+        MockResp::json(403, r#"{"code":"ads_required","message":"Ads are required."}"#)
+    })
+    .await;
+    let out = run(&executor(None), request(&base, &token_for("user_ads"), json!({}), false)).await;
+    assert_eq!(out.status, 403);
+    assert!(out.body.contains("Free Pi provider page") && out.body.contains(r#""code":"ads_required""#), "{}", out.body);
+    let ua = format!("free-pi-cli/{}", version::CLIENT_VERSION);
+    assert_eq!(*seen.lock(), [("/v1/chat/completions".to_owned(), ua)]);
 }

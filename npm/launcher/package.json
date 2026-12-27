@@ -10,5 +10,5 @@
   "bin": { "busbar": "./cli.js", "busbar-ai": "./cli.js" },
   "files": ["cli.js", "LICENSE"],
   "engines": { "node": ">=18" },
-  "publishConfig": { "access": "public", "tag": "next" }
+  "publishConfig": { "access": "public", "tag": "beta" }
 }

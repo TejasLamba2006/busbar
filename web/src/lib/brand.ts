@@ -38,7 +38,7 @@ export const BRAND = {
     ? `${dataDir}/db/data.sqlite (Windows: %APPDATA%\\busbar\\db\\data.sqlite)`
     : `${dataDir}/db/data.sqlite`,
   port: IS_BUSBAR ? 20128 : 20130,
-  updateCommand: IS_BUSBAR ? 'npm install -g busbar-ai@next && busbar restart' : '9router-go update',
+  updateCommand: IS_BUSBAR ? 'npm install -g busbar-ai@beta && busbar restart' : '9router-go update',
   // The group invite rotates, so this is the redirect page. Busbar has no group.
   telegramUrl: IS_BUSBAR ? null : 'https://luqman-v1.github.io/9router-go/tg',
 }

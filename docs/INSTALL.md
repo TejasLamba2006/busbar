@@ -5,14 +5,14 @@
 For Linux (glibc 2.34 or newer for the app window; the server runs on any), macOS and Windows x64:
 
 ```sh
-npm install -g busbar-ai@next
+npm install -g busbar-ai@beta
 busbar start      # server in the background, http://localhost:20128
 busbar --app      # dashboard in its own window, starts the server when needed
 ```
 
 It uses the same data directory as Busbar 1.x (`~/.busbar`, on Windows `%APPDATA%\busbar`). Back that directory up and
 read the [migration guide](MIGRATION.md) first. The app window needs WebKitGTK 4.1 on Linux and WebView2 on Windows;
-without them the dashboard still works in a browser. Update with `npm install -g busbar-ai@next` after `busbar stop`.
+without them the dashboard still works in a browser. Update with `npm install -g busbar-ai@beta` after `busbar stop`.
 
 ## Before others can reach the server
 

@@ -21,9 +21,14 @@ pub(super) const TTL: Duration = Duration::from_secs(900);
 pub(super) static PENDING: LazyLock<Mutex<HashMap<String, Pending>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 pub(super) const MAX_PENDING_ADS: usize = 64;
-pub(super) const MAX_WARM_ADS: usize = 128;
-pub(super) const WARM_TTL: Duration = Duration::from_secs(900);
-static WARM: LazyLock<Mutex<HashMap<String, Warm>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+// A redirect would fetch a host outside the pixel allowlist.
+static PIXEL: LazyLock<reqwest::Client> = LazyLock::new(|| {
+    nr_executor::egress::with_outbound_proxy(
+        reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()),
+    )
+    .build()
+    .unwrap_or_default()
+});
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,6 +47,8 @@ pub(super) struct Ad {
 #[derive(Clone, Serialize)]
 pub(super) struct Creative {
     pub(super) title: String,
+    #[serde(rename = "brandName", skip_serializing_if = "String::is_empty")]
+    pub(super) brand_name: String,
     pub(super) body: String,
     pub(super) cta: String,
     #[serde(rename = "imageUrl")]
@@ -52,10 +59,6 @@ pub(super) struct Pending {
     pub(super) expires: Instant,
 }
 
-struct Warm {
-    ad: Ad,
-    fetched_at: Instant,
-}
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ConnectionQuery {
@@ -118,15 +121,13 @@ async fn get_ad(
                 .into_response();
         }
     };
-    if let Some(ad) = take_warm_ad(&query.connection_id) {
-        store_pending_ad(query.connection_id.clone(), ad.clone());
-        return Json(json!({"ad":ad})).into_response();
-    }
     let response = state
         .http
         .get(format!("{origin}/ads/next?slot=banner"))
         .bearer_auth(token)
         .header("Accept", "application/json")
+        .header("User-Agent", nr_providers::free_pi::USER_AGENT)
+        .header("x-ad-context", "none")
         .header("x-session-id", session)
         .timeout(Duration::from_secs(8))
         .send()
@@ -159,17 +160,20 @@ async fn get_ad(
             .and_then(Value::as_str)
             .unwrap_or("")
             .into(),
-        click_url: field(&wire, "click_url"),
+        // Own ads carry their click token inside the URL, so it is passed on unchanged.
+        click_url: field(&wire, "click_url").filter(|url| url.starts_with("https://")),
         source: field(&wire, "source"),
         creative: Creative {
-            title: field(&wire["creative"], "title").unwrap_or_default(),
+            title: field(&wire["creative"], "headline").unwrap_or_default(),
+            brand_name: field(&wire["creative"], "brand_name").unwrap_or_default(),
             body: field(&wire["creative"], "body").unwrap_or_default(),
             cta: field(&wire["creative"], "cta").unwrap_or_default(),
-            image_url: field(&wire["creative"], "image_url").unwrap_or_default(),
+            image_url: field(&wire["creative"], "image_url")
+                .or_else(|| field(&wire["creative"], "icon_url"))
+                .unwrap_or_default(),
         },
     };
-    store_pending_ad(query.connection_id.clone(), ad.clone());
-    store_warm_ad(query.connection_id, ad.clone());
+    store_pending_ad(query.connection_id, ad.clone());
     Json(json!({"ad":ad})).into_response()
 }
 
@@ -193,154 +197,6 @@ pub(super) fn store_pending_ad(connection_id: String, ad: Ad) {
             expires: now + TTL,
         },
     );
-}
-
-fn store_warm_ad(connection_id: String, ad: Ad) {
-    store_warm_at(connection_id, ad, Instant::now());
-}
-
-fn store_warm_at(connection_id: String, ad: Ad, fetched_at: Instant) {
-    let mut warm = WARM.lock().unwrap();
-    warm.retain(|_, entry| {
-        fetched_at
-            .checked_duration_since(entry.fetched_at)
-            .is_some_and(|age| age <= WARM_TTL)
-    });
-    if warm.len() >= MAX_WARM_ADS
-        && !warm.contains_key(&connection_id)
-        && let Some(oldest) = warm
-            .iter()
-            .min_by_key(|(_, entry)| entry.fetched_at)
-            .map(|(key, _)| key.clone())
-    {
-        warm.remove(&oldest);
-    }
-    warm.insert(connection_id, Warm { ad, fetched_at });
-}
-
-pub(super) fn take_warm_ad(connection_id: &str) -> Option<Ad> {
-    let mut warm = WARM.lock().unwrap();
-    let expired = warm
-        .get(connection_id)
-        .is_some_and(|entry| entry.fetched_at.elapsed() > WARM_TTL);
-    if expired {
-        warm.remove(connection_id);
-    }
-    warm.get(connection_id).map(|entry| entry.ad.clone())
-}
-
-pub(super) async fn prefetch_all_handler(State(state): State<ApiState>) -> impl IntoResponse {
-    prefetch_all(&state).await;
-    Json(json!({"started":true})).into_response()
-}
-
-pub(super) async fn prefetch_all(state: &ApiState) {
-    let Ok(connections) = state.repo.get_provider_connections_in_scope("free-pi", true, None) else {
-        return;
-    };
-    let mut active = 0usize;
-    let mut tasks = Vec::new();
-    for connection in connections {
-        if active >= 4 {
-            break;
-        }
-        let Ok(data) = serde_json::from_str::<Value>(&connection.data) else {
-            continue;
-        };
-        let token = data
-            .get("accessToken")
-            .or_else(|| data.get("apiKey"))
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        if token.is_empty() {
-            continue;
-        }
-        let base = data.get("baseUrl").and_then(Value::as_str).unwrap_or("");
-        let session = nr_executor::free_pi_session_id(token);
-        let origin = ["/v1/chat/completions", "/chat/completions", "/v1"]
-            .iter()
-            .find_map(|suffix| base.trim_end_matches('/').strip_suffix(suffix))
-            .unwrap_or(base.trim_end_matches('/'))
-            .to_owned();
-        let id = connection.id;
-        let token = token.to_owned();
-        let state = state.clone();
-        tasks.push(tokio::spawn(async move {
-            let response = state
-                .http
-                .get(format!("{origin}/ads/next?slot=banner"))
-                .bearer_auth(&token)
-                .header("Accept", "application/json")
-                .header("x-session-id", &session)
-                .timeout(Duration::from_secs(8))
-                .send()
-                .await;
-            let Ok(response) = response else {
-                return;
-            };
-            if !response.status().is_success() {
-                return;
-            }
-            let Ok(value) = response.json::<Value>().await else {
-                return;
-            };
-            let Some(ad_id) = value.get("ad_id").and_then(Value::as_str) else {
-                return;
-            };
-            let ad = Ad {
-                ad_id: ad_id.into(),
-                click_token: field(&value, "click_token").unwrap_or_default(),
-                imp_url: field(&value, "imp_url").unwrap_or_default(),
-                click_url: field(&value, "click_url"),
-                source: field(&value, "source"),
-                creative: Creative {
-                    title: field(&value["creative"], "title").unwrap_or_default(),
-                    body: field(&value["creative"], "body").unwrap_or_default(),
-                    cta: field(&value["creative"], "cta").unwrap_or_default(),
-                    image_url: field(&value["creative"], "image_url").unwrap_or_default(),
-                },
-            };
-            store_warm_ad(id, ad.clone());
-            report_impression(&state, &token, &origin, &session, &ad).await;
-        }));
-        active += 1;
-    }
-    for task in tasks {
-        let _ = task.await;
-    }
-}
-
-async fn report_impression(state: &ApiState, token: &str, origin: &str, session: &str, ad: &Ad) {
-    if !ad.imp_url.is_empty() {
-        if !allowed_pixel(&ad.imp_url) {
-            return;
-        }
-        let _ = state.http.get(&ad.imp_url).send().await;
-    }
-    let _ = state
-        .http
-        .post(format!("{origin}/ads/impression"))
-        .bearer_auth(token)
-        .header("x-session-id", session)
-        .json(&json!({"ad_id":ad.ad_id,"click_token":ad.click_token,"imp_fired":true}))
-        .send()
-        .await;
-}
-#[cfg(test)]
-pub(super) fn warm_count() -> usize {
-    let mut warm = WARM.lock().unwrap();
-    warm.retain(|_, entry| entry.fetched_at.elapsed() <= WARM_TTL);
-    warm.len()
-}
-
-#[cfg(test)]
-pub(super) fn test_take_warm(connection_id: &str) -> Option<Ad> {
-    take_warm_ad(connection_id)
-}
-
-#[cfg(test)]
-pub(super) fn store_warm_for_test(connection_id: String, ad: Ad, age: Duration) {
-    store_warm_at(connection_id, ad, Instant::now() - age);
 }
 
 fn field(value: &Value, key: &str) -> Option<String> {
@@ -382,28 +238,31 @@ async fn impression(
                 .into_response();
         }
     };
-    if !ad.imp_url.is_empty() {
-        if !allowed_pixel(&ad.imp_url) {
-            return(StatusCode::BAD_GATEWAY,Json(json!({"error":"free-pi ad: refused impression pixel on a non-allowlisted host"}))).into_response();
-        }
-        let _ = state
-            .http
+    // Only Gravity ads carry a pixel of their own.
+    let pixel = ad.source.as_deref() == Some("gravity") && !ad.imp_url.is_empty();
+    if pixel && !allowed_pixel(&ad.imp_url) {
+        return(StatusCode::BAD_GATEWAY,Json(json!({"error":"free-pi ad: refused impression pixel on a non-allowlisted host"}))).into_response();
+    }
+    let imp_fired = pixel
+        && PIXEL
             .get(&ad.imp_url)
             .timeout(Duration::from_secs(8))
             .send()
-            .await;
-    }
+            .await
+            .is_ok();
     let response = state
         .http
         .post(format!("{origin}/ads/impression"))
         .bearer_auth(token)
+        .header("User-Agent", nr_providers::free_pi::USER_AGENT)
         .header("x-session-id", session)
-        .json(&json!({"ad_id":ad.ad_id,"click_token":ad.click_token,"imp_fired":true}))
+        .json(&json!({"ad_id":ad.ad_id,"click_token":ad.click_token,"imp_fired":imp_fired}))
         .timeout(Duration::from_secs(8))
         .send()
         .await;
     match response{Ok(response)if response.status().is_success()=>(StatusCode::OK,Json(json!({"recorded":true}))).into_response(),Ok(response)=>(StatusCode::BAD_GATEWAY,Json(json!({"error":format!("free-pi ad: impression HTTP {}",response.status().as_u16())}))).into_response(),Err(error)=>(StatusCode::BAD_GATEWAY,Json(json!({"error":error.to_string()}))).into_response()}
 }
+
 pub(super) fn allowed_pixel(raw: &str) -> bool {
     let Ok(url) = Url::parse(raw) else {
         return false;

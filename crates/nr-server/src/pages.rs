@@ -554,7 +554,7 @@ pub(crate) async fn static_asset(uri: axum::http::Uri, headers: axum::http::Head
 /// Served when the binary carries no dashboard build.
 fn assets_missing_page(busbar: bool) -> &'static str {
     if busbar {
-        "<!doctype html><html><head><title>Busbar dashboard unavailable</title></head><body><h1>Dashboard assets unavailable</h1><p>Reinstall with <code>npm install -g busbar-ai@next</code>, then run <code>busbar restart</code>.</p></body></html>"
+        "<!doctype html><html><head><title>Busbar dashboard unavailable</title></head><body><h1>Dashboard assets unavailable</h1><p>Reinstall with <code>npm install -g busbar-ai@beta</code>, then run <code>busbar restart</code>.</p></body></html>"
     } else {
         "<!doctype html><html><head><title>9Router dashboard unavailable</title></head><body><h1>Dashboard assets unavailable</h1><p>Build the dashboard with <code>cd web &amp;&amp; bun run build</code>, then restart rs-router.</p></body></html>"
     }

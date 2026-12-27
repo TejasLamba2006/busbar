@@ -51,7 +51,7 @@ describe('Busbar mode names', () => {
       const { BRAND, IS_BUSBAR } = await import(`./brand.ts?busbar`)
       expect(IS_BUSBAR).toBe(true)
       expect(JSON.stringify(BRAND)).not.toMatch(/9router/i)
-      expect(BRAND.updateCommand).toBe('npm install -g busbar-ai@next && busbar restart')
+      expect(BRAND.updateCommand).toBe('npm install -g busbar-ai@beta && busbar restart')
       expect(BRAND.port).toBe(20128)
       expect(BRAND.changelogRawUrl).toContain('TejasLamba2006/busbar')
     } finally {

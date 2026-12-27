@@ -4,7 +4,7 @@ A local gateway that puts many LLM providers behind one OpenAI, Anthropic and Ge
 a rewrite in Rust; this package installs a native binary for your system.
 
 ```sh
-npm install -g busbar-ai@next
+npm install -g busbar-ai@beta
 busbar start      # server in the background
 busbar --app      # dashboard in its own window
 busbar status

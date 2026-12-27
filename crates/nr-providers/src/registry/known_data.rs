@@ -679,6 +679,7 @@ pub(super) static KNOWN_PROVIDERS: &[(&str, ProviderConfig)] = &[
             base_url: Some("https://api.freepi.ai/v1/chat/completions"),
             auth_header: Some("Authorization"),
             auth_scheme: Some(AuthScheme::Bearer),
+            static_headers: &[("User-Agent", crate::free_pi::USER_AGENT)],
             binds_conversations: true,
             ..ProviderConfig::EMPTY
         },

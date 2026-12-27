@@ -5,8 +5,6 @@ mod model_inventory_tests;
 #[cfg(test)]
 mod api3_export_keys_tests;
 #[cfg(test)]
-mod api3_free_pi_warm_tests;
-#[cfg(test)]
 mod api3_freebuff_tests;
 #[cfg(test)]
 mod api3_github_catalog_tests;
@@ -83,22 +81,12 @@ mod ports_lp_dash_c;
 
 pub use node_limits::{provider_limiter, set_provider_limiter};
 
-use axum::{Router, routing::post};
+use axum::Router;
 
 use crate::ApiState;
 
 pub fn spawn_checkins(state: ApiState) {
-    checkin_runner::spawn_checkins(state.clone());
-    let prefetch_state = state.clone();
-    tokio::spawn(async move {
-        // Go `freePiAdPrefetchStartupDelay`: the first pass runs 20s after boot, then every 10 min.
-        tokio::time::sleep(std::time::Duration::from_secs(20)).await;
-        let mut interval = tokio::time::interval(std::time::Duration::from_secs(600));
-        loop {
-            interval.tick().await;
-            free_pi_ads::prefetch_all(&prefetch_state).await;
-        }
-    });
+    checkin_runner::spawn_checkins(state);
 }
 
 pub fn dashboard_routes() -> Router<ApiState> {
@@ -109,7 +97,6 @@ pub fn dashboard_routes() -> Router<ApiState> {
         .merge(minimax_checkin::routes())
         .merge(qoder_checkin::routes())
         .merge(freebuff_ads::routes())
-        .route("/api/free-pi/ad/prefetch", post(free_pi_ads::prefetch_all_handler))
         .merge(free_pi_ads::routes())
         .merge(models::routes())
         .merge(models_list::routes())

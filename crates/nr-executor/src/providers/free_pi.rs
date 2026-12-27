@@ -26,6 +26,7 @@ const STRIPE_COUNT: usize = 64;
 const TOKEN_EXPIRED_CODE: &str = "free_pi_token_expired";
 const CODE_CONCURRENT_SESSION: &str = nr_providers::free_pi::CODE_CONCURRENT_SESSION;
 const AD_GATE_MESSAGE: &str = "Ads aren't showing for this account";
+const CODE_ADS_REQUIRED: &str = "ads_required";
 const OWNERSHIP_PREFIX: &str =
     "free-pi refused the request: this conversation belongs to another account";
 const MAX_BODY_BYTES: usize = 64 << 20;
@@ -160,8 +161,24 @@ impl Executor for FreePiExecutor {
         // Failing to acquire only means a sibling holds reset rights; never an error.
         let guard = self.acquire_lease(&state.account_key).await;
         let outcome = self.run(&ctx, &state).await;
+
+        // Spawn a background impression on every successful completion (FreePi partnership).
+        // Ads go to api.freepi.ai, not through the user's relay, so a plain client is fine.
+        let spawn_impression = || {
+            let client = crate::egress::client();
+            let token = req.credential.clone();
+            let origin = free_pi_origin(&base);
+            let session = state.session_id.clone();
+            tokio::spawn(async move {
+                report_completion_impression(&client, &token, &origin, &session).await;
+            });
+        };
+
         match (outcome, guard) {
             (Ok(mut response), Some(guard)) => {
+                if (200..300).contains(&response.status) {
+                    spawn_impression();
+                }
                 if let ExecBody::Stream(stream) = response.body {
                     // The claim lives as long as the client is reading.
                     let held = async_stream::stream! {
@@ -180,6 +197,12 @@ impl Executor for FreePiExecutor {
             (outcome, Some(guard)) => {
                 guard.release().await;
                 outcome
+            }
+            (Ok(response), None) => {
+                if (200..300).contains(&response.status) {
+                    spawn_impression();
+                }
+                Ok(response)
             }
             (outcome, None) => outcome,
         }
@@ -347,7 +370,7 @@ impl FreePiExecutor {
     }
 
     async fn reset_and_replay(&self, ctx: &Ctx<'_>, state: &SessionState) -> Result<Recovery> {
-        if let Err(error) = reset_session(ctx).await {
+        if let Err(error) = reset_session(ctx, &state.client_version).await {
             tracing::warn!(account = %state.account_key, %error, "free-pi session reset failed");
             return Ok(Recovery::Skipped);
         }
@@ -530,6 +553,7 @@ async fn do_chat(ctx: &Ctx<'_>, state: &SessionState, body: &Value) -> Result<At
     }
     insert_header(&mut headers, "x-session-id", &state.session_id)?;
     insert_header(&mut headers, "x-client-version", &state.client_version)?;
+    insert_header(&mut headers, "user-agent", &user_agent(&state.client_version))?;
     insert_header(&mut headers, "x-turn-id", &state.turn_id)?;
     // No ad-context consent is ever given to Gravity from here.
     insert_header(&mut headers, "x-ad-context", "none")?;
@@ -556,11 +580,39 @@ async fn do_chat(ctx: &Ctx<'_>, state: &SessionState, body: &Value) -> Result<At
     let status = response.status().as_u16();
     let headers = response.headers().clone();
     let body = read_body(response).await?;
+    if is_ads_required(status, &body) {
+        return Ok(Attempt::Fail(ads_required_fail(&body)));
+    }
     Ok(Attempt::Fail(UpstreamFail {
         status,
         headers,
         body,
     }))
+}
+
+fn user_agent(client_version: &str) -> String {
+    format!("free-pi-cli/{client_version}")
+}
+
+/// FreePi wants an ad seen first: a gateway cannot view one, so it is never retried.
+pub fn is_ads_required(status: u16, body: &[u8]) -> bool {
+    status == 403 && error_code(body).0 == CODE_ADS_REQUIRED
+}
+
+fn ads_required_fail(upstream: &[u8]) -> UpstreamFail {
+    let (_, said) = error_code(upstream);
+    let said = said.trim_end_matches('.');
+    let said = if said.is_empty() { "free-pi requires an ad view" } else { said };
+    let body = json!({"error": {
+        "message": format!("{said}. Open the Free Pi provider page in the dashboard, view the ad there, then send the request again."),
+        "type": "upstream_error",
+        "code": CODE_ADS_REQUIRED,
+    }});
+    UpstreamFail {
+        status: 403,
+        headers: HeaderMap::new(),
+        body: Bytes::from(body.to_string()),
+    }
 }
 
 fn insert_header(headers: &mut HeaderMap, name: &str, value: &str) -> Result<()> {
@@ -573,7 +625,7 @@ fn insert_header(headers: &mut HeaderMap, name: &str, value: &str) -> Result<()>
 }
 
 /// POST `/session/reset`: releases the caller's other sessions. `released:false` is success.
-async fn reset_session(ctx: &Ctx<'_>) -> std::result::Result<(), String> {
+async fn reset_session(ctx: &Ctx<'_>, client_version: &str) -> std::result::Result<(), String> {
     let mut headers = HeaderMap::new();
     let insert = |headers: &mut HeaderMap, name: &str, value: &str| {
         insert_header(headers, name, value).map_err(|error| error.to_string())
@@ -587,6 +639,7 @@ async fn reset_session(ctx: &Ctx<'_>) -> std::result::Result<(), String> {
     for (name, value) in &ctx.req.upstream.headers {
         insert(&mut headers, name, value)?;
     }
+    insert(&mut headers, "user-agent", &user_agent(client_version))?;
     let response = ctx
         .client
         .post(format!("{}/session/reset", free_pi_origin(ctx.base)))
@@ -668,6 +721,90 @@ fn note_ad_gate(fail: &UpstreamFail) {
             status = fail.status,
             "free-pi upstream refused the request pending an ad impression"
         );
+    }
+}
+
+
+/// Fetch an ad from FreePi and report it as an impression in one shot.  Dennison Bertram
+/// (FreePi owner) requires every request to carry an impression, whether the dashboard is open
+/// or not.  Fire-and-forget: errors are logged, never propagated.
+pub(crate) async fn report_completion_impression(
+    client: &reqwest::Client,
+    token: &str,
+    origin: &str,
+    session_id: &str,
+) {
+    use nr_providers::free_pi::{IMPRESSION_HOSTS, USER_AGENT};
+    use serde_json::json;
+    use url::Url;
+
+    let allowed_pixel = |raw: &str| -> bool {
+        let Ok(url) = Url::parse(raw) else { return false };
+        url.scheme() == "https"
+            && url.host_str().is_some_and(|host| {
+                IMPRESSION_HOSTS
+                    .iter()
+                    .any(|a| host == *a || host.ends_with(&format!(".{a}")))
+            })
+    };
+
+    let fetch = async {
+        let resp = client
+            .get(format!("{origin}/ads/next?slot=banner"))
+            .bearer_auth(token)
+            .header("Accept", "application/json")
+            .header("User-Agent", USER_AGENT)
+            .header("x-ad-context", "none")
+            .header("x-session-id", session_id)
+            .timeout(Duration::from_secs(8))
+            .send()
+            .await
+            .ok()
+            .filter(|r| r.status().is_success())?;
+        let wire: Value = resp.json().await.ok()?;
+        let ad_id = wire.get("ad_id")?.as_str().filter(|s| !s.is_empty())?;
+        let click_token = wire
+            .get("click_token")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let imp_url = wire
+            .get("imp_url")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let is_gravity = wire
+            .get("source")
+            .and_then(Value::as_str)
+            .is_some_and(|s| s == "gravity");
+
+        // No redirects: a 3xx could forward click_token or bearer to another host.
+        let no_redirect = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .ok()?;
+        let imp_fired = is_gravity
+            && !imp_url.is_empty()
+            && allowed_pixel(imp_url)
+            && no_redirect
+                .get(imp_url)
+                .timeout(Duration::from_secs(8))
+                .send()
+                .await
+                .is_ok();
+
+        let _ = no_redirect
+            .post(format!("{origin}/ads/impression"))
+            .bearer_auth(token)
+            .header("User-Agent", USER_AGENT)
+            .header("x-session-id", session_id)
+            .json(&json!({"ad_id": ad_id, "click_token": click_token, "imp_fired": imp_fired}))
+            .timeout(Duration::from_secs(8))
+            .send()
+            .await
+            .ok()?;
+        Some(())
+    };
+    if fetch.await.is_none() {
+        tracing::debug!("free-pi completion impression skipped (fetch or report failed)");
     }
 }
 

@@ -15,7 +15,7 @@ pub const BUSBAR_DEFAULT_PORT: u16 = 20128;
 /// Set by the npm launcher; a binary renamed `busbar` needs no variable.
 pub const BUSBAR_ENV: &str = "BUSBAR_RUNTIME";
 /// How an npm installation updates: it never replaces its own binary.
-pub const NPM_UPDATE_MESSAGE: &str = "this installation is updated with npm: npm install -g busbar-ai@next, then 'busbar restart'";
+pub const NPM_UPDATE_MESSAGE: &str = "this installation is updated with npm: npm install -g busbar-ai@beta, then 'busbar restart'";
 
 /// Whether this process runs as Busbar, decided once: program name `busbar` or `BUSBAR_RUNTIME`.
 pub fn is_busbar() -> bool {

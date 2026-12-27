@@ -304,6 +304,7 @@ fn auth_client() -> Result<reqwest::Client, String> {
     nr_executor::egress::with_outbound_proxy(
         reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
+            .user_agent(nr_providers::free_pi::USER_AGENT)
             .timeout(REQUEST_TIMEOUT),
     )
     .build()
@@ -576,6 +577,7 @@ async fn fetch_client_version(ctx: &Ctx) -> Result<Value, String> {
         .state
         .http
         .get(format!("{}/client-version", ctx.base))
+        .header("User-Agent", nr_providers::free_pi::USER_AGENT)
         .timeout(Duration::from_secs(20))
         .header("Accept", "application/json")
         .send()

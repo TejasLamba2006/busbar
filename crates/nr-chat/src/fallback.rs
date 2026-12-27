@@ -729,6 +729,13 @@ impl ChatState {
                         last = Some(WalkEnd::Failure(failure));
                         continue;
                     }
+                    // free-pi wants the ad viewed in the dashboard: no other attempt, and the
+                    // account is not cooled so the request works right after the view.
+                    if provider == "free-pi"
+                        && nr_executor::is_free_pi_ads_required(failure.status, &failure.body)
+                    {
+                        return Err(WalkEnd::Failure(failure));
+                    }
                     // A conversation another account opened is refused by the conversation, not
                     // the credential: the account still serves every other one.
                     if failure.is_conversation_owned_refusal() {

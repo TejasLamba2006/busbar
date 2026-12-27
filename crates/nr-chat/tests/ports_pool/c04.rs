@@ -313,7 +313,8 @@ async fn freepi_conversation_without_session_stays_on_opening_account() {
         let state = state.lock();
         let owner = state.owner.unwrap_or_else(|| panic!("{name}: no conversation owner"));
         let other = if owner == 'a' { 'b' } else { 'a' };
-        assert_eq!(state.served.get(&owner).copied().unwrap_or(0), 2, "{name}: opening account must serve both turns");
+        // Background impression calls also hit the mock, so served >= 2 (not ==).
+        assert!(state.served.get(&owner).copied().unwrap_or(0) >= 2, "{name}: opening account must serve both turns");
         assert_eq!(state.served.get(&other).copied().unwrap_or(0), 0, "{name}: the conversation moved accounts");
         assert_eq!(state.hits.get(&other).copied().unwrap_or(0), 0, "{name}: turn 2 must go straight back to the opener");
     }

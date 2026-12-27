@@ -7,8 +7,17 @@ pub const ORIGIN: &str = "https://api.freepi.ai";
 /// The consent revision the server expects at `POST /auth/consent`.
 pub const CONSENT_VERSION: &str = "4";
 
+macro_rules! client_version {
+    () => {
+        "0.6.46"
+    };
+}
+
 /// Fallback `x-client-version`; must name a version npm actually published.
-pub const CLIENT_VERSION: &str = "0.6.46";
+pub const CLIENT_VERSION: &str = client_version!();
+
+/// How requests that carry no resolved `x-client-version` identify themselves.
+pub const USER_AGENT: &str = concat!("free-pi-cli/", client_version!());
 
 /// Concurrent sessions one account tolerates.
 pub const SESSION_CAP: u32 = 4;

@@ -5,13 +5,10 @@ use axum::{
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use super::free_pi_ads::{
-    Ad, Creative, MAX_PENDING_ADS, MAX_WARM_ADS, PENDING, WARM_TTL, allowed_pixel,
-    store_pending_ad, store_warm_for_test, take_warm_ad, warm_count,
-};
+use super::free_pi_ads::{Ad, Creative, MAX_PENDING_ADS, PENDING, allowed_pixel, store_pending_ad};
 use crate::providers;
 
-/// The ad caches belong to the process; tests that fill or clear them take turns.
+/// The pending-ad cache belongs to the process; tests that fill or clear it take turns.
 static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn make_ad(id: &str, pixel: &str) -> Ad {
@@ -23,6 +20,7 @@ fn make_ad(id: &str, pixel: &str) -> Ad {
         source: None,
         creative: Creative {
             title: "Creative".into(),
+            brand_name: String::new(),
             body: "Body".into(),
             cta: "Go".into(),
             image_url: "https://cdn.test/image".into(),
@@ -46,7 +44,7 @@ async fn server() -> (
     let n = next.clone();
     let imp = impressions.clone();
     let app=axum::Router::new()
-        .route("/ads/next",axum::routing::get(move || {let n=n.clone(); async move {n.fetch_add(1,Ordering::SeqCst); axum::Json(json!({"ad_id":"ad-1","click_token":"ct-1","imp_url":"","creative":{"title":"T","body":"B","cta":"Go","image_url":"https://img.test/i"}}))}}))
+        .route("/ads/next",axum::routing::get(move || {let n=n.clone(); async move {n.fetch_add(1,Ordering::SeqCst); axum::Json(json!({"ad_id":"ad-1","click_token":"ct-1","imp_url":"https://evil.test/pixel","source":"own","click_url":"https://freepi.ai/c/tok-1","creative":{"headline":"T","brand_name":"Acme","body":"B","cta":"Go","icon_url":"https://img.test/i"}}))}}))
         .route("/ads/impression",axum::routing::post(move || {let imp=imp.clone(); async move {imp.fetch_add(1,Ordering::SeqCst); axum::Json(json!({"ok":true}))}}));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -118,31 +116,6 @@ fn free_pi_pending_ads_stay_bounded() {
     }
     assert!(PENDING.lock().unwrap().len() <= MAX_PENDING_ADS)
 }
-// go: internal/handlers/dashboard/free_pi_ads_test.go::TestFreePiWarmAdExpires
-#[test]
-fn free_pi_warm_ad_expires_from_fetch_time() {
-    let _serial = SERIAL.blocking_lock();
-    let key = format!("stale-{}", uuid::Uuid::new_v4());
-    store_warm_for_test(
-        key.clone(),
-        make_ad("old", ""),
-        WARM_TTL + std::time::Duration::from_secs(1),
-    );
-    assert!(take_warm_ad(&key).is_none())
-}
-// go: internal/handlers/dashboard/free_pi_ads_test.go::TestFreePiWarmCacheIsBounded
-#[test]
-fn free_pi_warm_cache_stays_bounded() {
-    let _serial = SERIAL.blocking_lock();
-    for i in 0..(MAX_WARM_ADS + 10) {
-        store_warm_for_test(
-            format!("warm-{}-{i}", std::process::id()),
-            make_ad("ad", ""),
-            std::time::Duration::ZERO,
-        );
-    }
-    assert!(warm_count() <= MAX_WARM_ADS)
-}
 // go: internal/handlers/dashboard/free_pi_ads_test.go::TestFreePiAd_FetchServesCreativeWithoutReporting
 #[tokio::test]
 async fn free_pi_fetch_serves_without_reporting() {
@@ -154,7 +127,9 @@ async fn free_pi_fetch_serves_without_reporting() {
     let (status, payload) = call(&app, "GET", "/api/free-pi/ad?connectionId=pi-fetch", None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(payload["ad"]["adId"], "ad-1");
-    assert_eq!(payload["ad"]["creative"]["title"], "T");
+    let creative = json!({"title":"T","brandName":"Acme","body":"B","cta":"Go","imageUrl":"https://img.test/i"});
+    assert_eq!(payload["ad"]["creative"], creative);
+    assert_eq!(payload["ad"]["clickUrl"], "https://freepi.ai/c/tok-1");
     assert_eq!(next.load(std::sync::atomic::Ordering::SeqCst), 1);
     assert_eq!(impressions.load(std::sync::atomic::Ordering::SeqCst), 0)
 }
@@ -215,6 +190,7 @@ async fn free_pi_impression_reports_only_once_after_fetch() {
             .0,
         StatusCode::CONFLICT
     );
+    // The mock ad is FreePi's own, so its foreign imp_url is neither fetched nor refused.
     assert_eq!(impressions.load(std::sync::atomic::Ordering::SeqCst), 1)
 }
 // go: internal/handlers/dashboard/free_pi_ads_test.go::TestFreePiAd_NoAdIsNotAnError
@@ -247,10 +223,9 @@ async fn free_pi_report_refuses_foreign_pixel() {
     let (base, _, impressions) = server().await;
     let (_file, state) = fixture().await;
     seed(&state, "pi-foreign", &base, "pi-token");
-    store_pending_ad(
-        "pi-foreign".into(),
-        make_ad("foreign", "https://evil.test/pixel"),
-    );
+    let mut ad = make_ad("foreign", "https://evil.test/pixel");
+    ad.source = Some("gravity".into());
+    store_pending_ad("pi-foreign".into(), ad);
     let app = providers::dashboard_routes().with_state(state);
     assert_eq!(
         call(
@@ -348,68 +323,103 @@ async fn free_pi_ads_allow_empty_session_id() {
         StatusCode::OK
     )
 }
-// go: internal/handlers/dashboard/free_pi_ads_test.go::TestHandleGetFreePiAdServesTheWarmCreative
+#[test]
+fn pending_ad_replacing_same_connection_keeps_single_record() {
+    let _serial = SERIAL.blocking_lock();
+    store_pending_ad("replace".into(), make_ad("first", ""));
+    store_pending_ad("replace".into(), make_ad("second", ""));
+    assert_eq!(PENDING.lock().unwrap()["replace"].ad.ad_id, "second");
+}
+
+/// A reported ad is spent: the next page load reads a new one, never a cached copy that
+/// could be reported again.
 #[tokio::test]
-async fn free_pi_endpoint_serves_cached_creative_without_fetch() {
+async fn free_pi_every_page_load_reads_a_new_ad() {
+    use std::sync::atomic::Ordering;
     let _serial = SERIAL.lock().await;
     let (base, next, _) = server().await;
     let (_file, state) = fixture().await;
-    seed(&state, "pi-warm", &base, "pi-token");
-    store_warm_for_test(
-        "pi-warm".into(),
-        make_ad("warm", ""),
-        std::time::Duration::ZERO,
-    );
+    seed(&state, "pi-reload", &base, "pi-token");
     let app = providers::dashboard_routes().with_state(state);
-    let (status, payload) = call(&app, "GET", "/api/free-pi/ad?connectionId=pi-warm", None).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(payload["ad"]["adId"], "warm");
-    assert_eq!(next.load(std::sync::atomic::Ordering::SeqCst), 0)
+    let uri = "/api/free-pi/ad?connectionId=pi-reload";
+    let (_, first) = call(&app, "GET", uri, None).await;
+    let body = json!({"connectionId":"pi-reload","adId":first["ad"]["adId"]}).to_string();
+    assert_eq!(call(&app, "POST", "/api/free-pi/ad/impression", Some(body)).await.0, StatusCode::OK);
+    assert_eq!(call(&app, "GET", uri, None).await.0, StatusCode::OK);
+    assert_eq!(next.load(Ordering::SeqCst), 2);
 }
 
-// go: internal/handlers/dashboard/free_pi_ads_test.go::TestFreePiPrefetchWarmsTheCacheAndReports
 #[tokio::test]
-async fn free_pi_prefetch_caches_creative_and_reports_impression() {
-    let _serial = SERIAL.lock().await;
-    use std::sync::atomic::Ordering;
-
-    let (base, next, impressions) = server().await;
+async fn free_pi_background_jobs_never_call_the_ad_routes() {
+    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+    let hits = Arc::new(AtomicUsize::new(0));
+    let seen = hits.clone();
+    let app = axum::Router::new().fallback(move |uri: axum::http::Uri| {
+        let seen = seen.clone();
+        async move {
+            if uri.path().starts_with("/ads/") {
+                seen.fetch_add(1, Ordering::SeqCst);
+            }
+            axum::Json(json!({"ad_id":"ad-1","click_token":"ct","creative":{}}))
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
     let (_file, state) = fixture().await;
-    let id = format!("pi-prefetch-{}", uuid::Uuid::new_v4());
-    seed(&state, &id, &base, "pi-token");
-
-    super::free_pi_ads::prefetch_all(&state).await;
-
-    assert_eq!(next.load(Ordering::SeqCst), 1);
-    assert_eq!(impressions.load(Ordering::SeqCst), 1);
-    let app = providers::dashboard_routes().with_state(state);
-    let (status, payload) = call(&app, "GET", &format!("/api/free-pi/ad?connectionId={id}"), None).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(payload["ad"]["adId"], "ad-1");
-    assert_eq!(payload["ad"]["creative"]["title"], "T");
-    assert_eq!(next.load(Ordering::SeqCst), 1, "warm creative avoids another upstream read");
-    let body = json!({"connectionId":id,"adId":"ad-1"}).to_string();
-    assert_eq!(call(&app, "POST", "/api/free-pi/ad/impression", Some(body.clone())).await.0, StatusCode::OK);
-    assert_eq!(call(&app, "POST", "/api/free-pi/ad/impression", Some(body)).await.0, StatusCode::CONFLICT);
-    assert_eq!(impressions.load(Ordering::SeqCst), 2);
+    seed(&state, "pi-background", &base, "pi-token");
+    tokio::time::pause();
+    providers::spawn_checkins(state);
+    tokio::task::yield_now().await;
+    // Past the start delay and one full period of the removed job.
+    for _ in 0..2 {
+        tokio::time::advance(std::time::Duration::from_secs(700)).await;
+        tokio::task::yield_now().await;
+    }
+    tokio::time::resume();
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
 }
 
-// go: internal/handlers/dashboard/free_pi_ads_test.go::TestFreePiPrefetchMakesOneReadForThePage
 #[tokio::test]
-async fn free_pi_prefetch_uses_hydrated_connection_rows() {
+async fn free_pi_ad_requests_identify_the_client_and_opt_out_of_ad_context() {
     let _serial = SERIAL.lock().await;
-    use std::sync::atomic::Ordering;
-
-    let (base, reads, _) = server().await;
+    use std::sync::{Arc, Mutex};
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let record = |seen: Arc<Mutex<Vec<(String, String, String)>>>| {
+        move |headers: axum::http::HeaderMap, body: String| {
+            let seen = seen.clone();
+            async move {
+                let text = |name: &str| {
+                    headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or("").to_owned()
+                };
+                seen.lock().unwrap().push((text("user-agent"), text("x-ad-context"), body));
+                axum::Json(json!({"ad_id":"ad-1","click_token":"ct","creative":{}}))
+            }
+        }
+    };
+    let app = axum::Router::new()
+        .route("/ads/next", axum::routing::get(record(seen.clone())))
+        .route("/ads/impression", axum::routing::post(record(seen.clone())));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
     let (_file, state) = fixture().await;
-    let prefix = format!("pi-prefetch-page-{}", uuid::Uuid::new_v4());
-    let ids = [format!("{prefix}-1"), format!("{prefix}-2")];
-    for id in &ids { seed(&state, id, &base, "pi-token"); }
-
-    super::free_pi_ads::prefetch_all(&state).await;
-
-    assert_eq!(reads.load(Ordering::SeqCst), 2);
-    for id in ids { assert!(take_warm_ad(&id).is_some(), "missing warm creative for {id}"); }
+    seed(&state, "pi-identity", &base, "pi-token");
+    let app = providers::dashboard_routes().with_state(state);
+    call(&app, "GET", "/api/free-pi/ad?connectionId=pi-identity", None).await;
+    let body = json!({"connectionId":"pi-identity","adId":"ad-1"}).to_string();
+    call(&app, "POST", "/api/free-pi/ad/impression", Some(body)).await;
+    let seen = seen.lock().unwrap();
+    let ua = nr_providers::free_pi::USER_AGENT;
+    assert_eq!((seen[0].0.as_str(), seen[0].1.as_str()), (ua, "none"));
+    assert_eq!(seen[1].0, ua);
+    // No pixel was fired, and the report does not claim one.
+    assert_eq!(serde_json::from_str::<Value>(&seen[1].2).unwrap()["imp_fired"], false);
 }
 
 // go: internal/handlers/dashboard/connections_mask_utf8_test.go::TestMaskOutputStaysValidUTF8

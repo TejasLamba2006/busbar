@@ -2,15 +2,15 @@
   // Free Pi's banner ad.
   //
   // free-pi pays for inference with advertising, and upstream gates completions
-  // on ad impression records. This component is the honest half of that bargain:
-  // it renders a creative this gateway served, and reports the impression only
-  // after the creative is actually painted. Nothing here fires on a timer, and
-  // nothing reports an ad that was not displayed — a fabricated impression is a
-  // false claim to the advertiser whose spend funds the inference.
+  // on ad impression records. This component renders a creative this gateway
+  // served and reports the impression only after a person could have seen it
+  // (see watchAdView): a fabricated impression is a false claim to the
+  // advertiser whose spend funds the inference.
   //
-  // If the ad service has nothing (204) or fails, it renders nothing and reports
+  // If the ad service has nothing or fails, it renders nothing and reports
   // nothing. An ad is decoration; it must never make the page look broken.
   import { api } from '../../api/client'
+  import { watchAdView } from '../../lib/ad-view'
 
   interface Props {
     connectionId: string
@@ -22,62 +22,42 @@
     adId: string
     clickUrl?: string
     source?: string
-    creative: { title?: string; body?: string; cta?: string; imageUrl?: string }
+    creative: { title?: string; brandName?: string; body?: string; cta?: string; imageUrl?: string }
   }
 
-  let ad = $state<Ad | null>(null)
-  let reported = false
-  let disposed = false
+  let shown = $state.raw<{ connectionId: string; ad: Ad } | null>(null)
+  let card = $state<HTMLElement | null>(null)
+  let ad = $derived(shown?.ad)
 
   $effect(() => {
-    // Re-run when the connection changes, and reset the once-only report flag so
-    // a second connection's ad can be reported too.
-    disposed = false
-    reported = false
-    void load(connectionId)
+    let disposed = false
+    const id = connectionId
+    shown = null
+    if (id) {
+      api.freePiAd(id).then(
+        (res) => {
+          if (!disposed && res.ad) shown = { connectionId: id, ad: res.ad }
+        },
+        // Silently absent: a broken ad service is not a broken dashboard.
+        () => {},
+      )
+    }
     return () => {
       disposed = true
     }
   })
 
-  async function load(id: string) {
-    if (!id) return
-    try {
-      const res = await api.freePiAd(id)
-      if (disposed) return
-      ad = res.ad
-    } catch {
-      // Silently absent: a broken ad service is not a broken dashboard.
-      ad = null
-    }
-  }
-
-  // reportOnPaint fires the impression once, after the creative is on screen.
-  //
-  // With an image, load/error are the real "it was shown" signal. Without one,
-  // two animation frames guarantee the browser has painted the text.
-  function reportOnPaint() {
-    if (reported || disposed || !ad) return
-    reported = true
-    void api.freePiImpression(connectionId, ad.adId).catch(() => {
-      // A refused or failed report is not the user's problem; the server already
-      // refuses reports for creatives it did not serve.
-    })
-  }
-
+  // One watch per served ad, so one report per ad. A refused report is not the user's problem.
   $effect(() => {
-    if (!ad) return
-    if (ad.creative.imageUrl) return // the image's own handlers decide
-    if (typeof requestAnimationFrame !== 'function') {
-      reportOnPaint()
-      return
-    }
-    requestAnimationFrame(() => requestAnimationFrame(reportOnPaint))
+    if (!card || !shown) return
+    const { connectionId: id, ad } = shown
+    return watchAdView(card, () => void api.freePiImpression(id, ad.adId).catch(() => {}))
   })
 </script>
 
 {#if ad}
   <div
+    bind:this={card}
     class="mb-4 rounded-[14px] border border-border-subtle bg-surface-2 px-3 py-2.5"
     aria-label="Sponsored"
   >
@@ -88,14 +68,12 @@
           alt=""
           class="h-12 w-12 shrink-0 rounded-lg object-cover"
           loading="eager"
-          onload={reportOnPaint}
-          onerror={reportOnPaint}
         />
       {/if}
       <div class="min-w-0 flex-1">
         <p class="mb-0.5 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-text-subtle">
           <span class="material-symbols-outlined text-[12px]" aria-hidden="true">campaign</span>
-          Sponsored
+          Sponsored{ad.creative.brandName ? ` · ${ad.creative.brandName}` : ''}
         </p>
         {#if ad.creative.title}
           <p class="truncate text-xs font-semibold text-text-main">{ad.creative.title}</p>

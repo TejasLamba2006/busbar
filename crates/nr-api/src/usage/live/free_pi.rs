@@ -36,6 +36,7 @@ pub(super) async fn fetch_free_pi_usage(
         &[
             ("Authorization", format!("Bearer {api_key}")),
             ("Accept", "application/json".into()),
+            ("User-Agent", nr_providers::free_pi::USER_AGENT.into()),
         ],
     )
     .await

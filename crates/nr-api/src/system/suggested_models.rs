@@ -66,7 +66,11 @@ async fn suggested_models(
         // Cloudflare-fronted catalogues refuse a library identity.
         .header(
             axum::http::header::USER_AGENT,
-            nr_policy::constants::DEFAULT_CLIENT_USER_AGENT,
+            if query.kind == "free-pi" {
+                nr_providers::free_pi::USER_AGENT
+            } else {
+                nr_policy::constants::DEFAULT_CLIENT_USER_AGENT
+            },
         )
         .timeout(std::time::Duration::from_secs(15))
         .send()

@@ -331,6 +331,7 @@ async fn discover_connection_models(state: ApiState, id: String) -> axum::respon
         _ if provider == "free-pi" => {
             headers.insert("Authorization".into(), bearer);
             headers.insert("x-freepi-cost-exp".into(), "1".into());
+            headers.insert("User-Agent".into(), nr_providers::free_pi::USER_AGENT.into());
         }
         "muse" => {
             headers.insert("Authorization".into(), bearer);

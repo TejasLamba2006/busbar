@@ -54,6 +54,7 @@ pub fn models_list_headers(provider: &str) -> &'static [(&'static str, &'static 
             ("x-api-version", "1.0.0"),
             ("Content-Type", "application/json"),
         ],
+        "free-pi" => &[("User-Agent", crate::free_pi::USER_AGENT)],
         _ => &[],
     }
 }

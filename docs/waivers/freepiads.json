@@ -1,0 +1,7 @@
+{
+  "internal/handlers/dashboard/free_pi_ads_test.go::TestFreePiPrefetchWarmsTheCacheAndReports": "Removed on purpose: the warm-up reported impressions for ads nobody saw",
+  "internal/handlers/dashboard/free_pi_ads_test.go::TestFreePiPrefetchMakesOneReadForThePage": "Removed on purpose: there is no ad prefetch job",
+  "internal/handlers/dashboard/free_pi_ads_test.go::TestFreePiWarmAdExpires": "Removed on purpose: there is no warm ad cache; every page load reads a new ad",
+  "internal/handlers/dashboard/free_pi_ads_test.go::TestFreePiWarmCacheIsBounded": "Removed on purpose: there is no warm ad cache",
+  "internal/handlers/dashboard/free_pi_ads_test.go::TestHandleGetFreePiAdServesTheWarmCreative": "Removed on purpose: a cached creative could be reported twice"
+}

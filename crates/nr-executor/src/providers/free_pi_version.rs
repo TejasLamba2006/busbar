@@ -101,7 +101,8 @@ pub(crate) async fn fetch(
 ) -> Result<VersionInfo, String> {
     let mut request = client
         .get(endpoint())
-        .header(http::header::ACCEPT, "application/json");
+        .header(http::header::ACCEPT, "application/json")
+        .header(http::header::USER_AGENT, nr_providers::free_pi::USER_AGENT);
     if let Some(account) = account {
         request = request
             .header(http::header::AUTHORIZATION, format!("Bearer {}", account.token))

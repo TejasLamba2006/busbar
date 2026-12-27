@@ -170,3 +170,23 @@ async fn free_pi_no_impression_without_a_render() {
         "an ad impression was posted without an ad being displayed"
     );
 }
+
+#[tokio::test]
+async fn free_pi_ads_required_is_returned_once_and_cools_no_account() {
+    let env = Env::new();
+    let hits = Arc::new(AtomicUsize::new(0));
+    let seen = hits.clone();
+    let up = env
+        .upstream(move |_| {
+            seen.fetch_add(1, Ordering::SeqCst);
+            Reply::json(403, r#"{"code":"ads_required","message":"Ads are required"}"#)
+        })
+        .await;
+    for id in ["conn-ads-a", "conn-ads-b"] {
+        add_free_pi(&env, id, &free_pi_token(&unique(id)), &up, json!({}));
+    }
+    for request in 1..=2 {
+        env.post("/v1/chat/completions", &free_pi_body()).await.assert_status(403);
+        assert_eq!(hits.load(Ordering::SeqCst), request);
+    }
+}

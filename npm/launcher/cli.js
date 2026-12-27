@@ -14,7 +14,7 @@ function fail(message, code = 1) {
 
 // What the Node CLI of busbar-ai 1.x accepted before the command word and the Rust binary does not.
 // "stop" prints the replacement and exits; "drop" notes it and runs on without the flag.
-const UPDATE = ["stop", "update is done with npm: npm install -g busbar-ai@next, then 'busbar restart'"];
+const UPDATE = ["stop", "update is done with npm: npm install -g busbar-ai@beta, then 'busbar restart'"];
 const SKIP_UPDATE = ["drop", "--skip-update was ignored: an npm installation never updates itself"];
 const RETIRED_FLAGS = Object.setPrototypeOf({
   "--update": UPDATE, "--skip-update": SKIP_UPDATE,
