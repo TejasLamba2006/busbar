@@ -175,5 +175,5 @@ jobs:
           for tarball in tarballs/busbar-ai-native-*.tgz tarballs/busbar-ai-[0-9]*.tgz; do
             spec=$(tar -xzOf "$tarball" package/package.json | node -p 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); `${p.name}@${p.version}`')
             if npm view "$spec" version > /dev/null 2>&1; then echo "$spec is already published"; continue; fi
-            npm publish "$tarball" --provenance --access public --tag beta
+            npm publish "$tarball" --access public --tag beta
           done
