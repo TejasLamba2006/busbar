@@ -93,6 +93,11 @@ describe("FreepiExecutor", () => {
     expect(h1["x-client-version"]).toBe("0.6.46");
     expect(h1["x-session-id"]).toMatch(/^[0-9a-f-]{36}$/);
     expect(h1["x-session-id"]).toBe(h2["x-session-id"]);
+    // Same identity headers pi-ai sends for free-pi-cli (so FreePi does not
+    // classify busbar as a separate third-party app).
+    expect(h1["User-Agent"]).toMatch(/^pi \([^ ]+ [^;]+; [^)]+\)$/);
+    expect(h1["session_id"]).toBe(h1["x-session-id"]);
+    expect(h1["x-client-request-id"]).toBe(h1["x-session-id"]);
   });
 
   it("sends a fresh x-turn-id per turn, x-ad-context: none, and the ad token once", async () => {

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { arch } from "node:os";
+import { arch, release } from "node:os";
 import { DefaultExecutor } from "./default.js";
 import { getCachedFreepiVersion, getCachedFreepiCostArm, getFreepiClientVersion } from "../services/freepiModels.js";
 
@@ -13,6 +13,11 @@ const AD_LAYOUT = "2";
 const TURN_HEADER = "x-turn-id";
 const AD_TOKEN_HEADER = "x-freepi-ad-token";
 const AD_CONTEXT_HEADER = "x-ad-context";
+// pi's openai-completions provider identifies itself with this exact
+// User-Agent (pi-ai utils/pi-user-agent.ts). FreePi's server uses the
+// completion User-Agent to recognise its own CLI; without it a plain
+// undici/Node request looks like a separate third-party app.
+const PI_USER_AGENT = `pi (${process.platform} ${release()}; ${arch()})`;
 const SESSION_RE = /session|lease|another active/i;
 const VERSION_RE = /version|outdated|upgrade/i;
 
@@ -209,6 +214,11 @@ export class FreepiExecutor extends DefaultExecutor {
     headers.Authorization = `Bearer ${credentials?.accessToken || credentials?.apiKey}`;
     headers["x-client-version"] = getCachedFreepiVersion();
     headers["x-session-id"] = stableSessionId(credentials);
+    // pi-ai also sends the session as session_id + x-client-request-id on
+    // every completion (createClient in openai-completions.ts).
+    headers["session_id"] = stableSessionId(credentials);
+    headers["x-client-request-id"] = stableSessionId(credentials);
+    headers["User-Agent"] = PI_USER_AGENT;
     return headers;
   }
 

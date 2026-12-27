@@ -1,3 +1,8 @@
+# Unreleased
+
+## Fixes
+- **FreePi client identity**: FreePi completions now send the same identity headers free-pi-cli does (`User-Agent: pi (<os> <release>; <arch>)`, `session_id`, and `x-client-request-id` alongside `x-session-id`), instead of Node's default `user-agent: node`. This stops FreePi from classifying busbar as a separate third-party app.
+
 # 1.0.80 (2026-12-27)
 
 **Upgrade note:** `ast`, `agentastic` and `agentastic-ai` now belong to the built-in Agentastic provider. If you have a custom provider with one of these prefixes, give it another one (dashboard: Providers, open your custom provider, Edit, Prefix) and update model ids and combos that use it.
