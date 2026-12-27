@@ -2,7 +2,7 @@
  * FreePi banner ads for the dashboard: GET /ads/next when a person opens the provider page,
  * POST /ads/impression only once the page says that person saw the card.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { arch } from "node:os";
 import { freepiSessionId, freepiUserAgent, getCachedFreepiVersion, getFreepiClientVersion } from "./freepiModels.js";
 
@@ -68,6 +68,8 @@ export async function fetchFreepiAd(connectionId, token) {
       "x-client-os": process.platform,
       "x-client-arch": arch(),
       "x-ad-layout": "2",
+      "x-ad-trigger": "launch",
+      "x-turn-id": randomUUID(),
       "x-ad-context": "none",
       ...localeHeaders(),
       "x-gravity-context": gravityContext(token, sessionId),
