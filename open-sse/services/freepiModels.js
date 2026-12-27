@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 /**
  * FreePi live catalog + client version resolver.
  * Mirrors free-pi-cli's startup check (update-check.ts):
@@ -21,7 +23,7 @@ async function load(force, token = null) {
   if (inflight) return inflight;
   inflight = (async () => {
     try {
-      const headers = {};
+      const headers = { "User-Agent": freepiUserAgent() };
       if (token) {
         headers.Authorization = `Bearer ${token}`;
         headers["x-freepi-cost-exp"] = "1";
@@ -69,6 +71,18 @@ async function load(force, token = null) {
 
 export function getCachedFreepiVersion() {
   return cache?.version || FREEPI_FALLBACK_VERSION;
+}
+
+// Every call to api.freepi.ai identifies as free-pi-cli.
+export function freepiUserAgent() {
+  return `free-pi-cli/${getCachedFreepiVersion()}`;
+}
+
+// Stable UUID-shaped id per connection so every request shares one session lease.
+export function freepiSessionId(credentials) {
+  const seed = credentials?.connectionId || credentials?.accessToken || credentials?.apiKey || "freepi";
+  const h = createHash("sha256").update(`freepi:${seed}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 // The arm is assigned per account, so never hand one account's arm to another.

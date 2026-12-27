@@ -5,13 +5,14 @@
  */
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { toFiniteNumber } from "./shared.js";
+import { freepiUserAgent } from "../freepiModels.js";
 
 export async function getFreepiUsage(token, proxyOptions = null) {
   if (!token) return { message: "FreePi token not available." };
   try {
     const res = await proxyAwareFetch(
       "https://api.freepi.ai/me",
-      { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } },
+      { headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "User-Agent": freepiUserAgent() } },
       proxyOptions,
     );
     if (res.status === 401 || res.status === 403) {

@@ -1,3 +1,10 @@
+# Unreleased
+
+## Fixes
+- **FreePi identifies Busbar as a FreePi client**: every request to FreePi now sends `User-Agent: free-pi-cli/<version>`.
+- **FreePi ads are only counted when you see them**: Busbar no longer fetches or reports ads in the background while serving requests. A **Sponsored** banner on the FreePi provider page shows one ad, and it counts after at least half of it has been on screen, in a visible tab, for one second.
+- **When FreePi asks for an ad view**, the request now fails with a message telling you to open the FreePi provider page and view the ad there, instead of Busbar retrying on its own. The account is not put on cooldown.
+
 # 1.0.80 (2026-12-27)
 
 **Upgrade note:** `ast`, `agentastic` and `agentastic-ai` now belong to the built-in Agentastic provider. If you have a custom provider with one of these prefixes, give it another one (dashboard: Providers, open your custom provider, Edit, Prefix) and update model ids and combos that use it.

@@ -1,5 +1,5 @@
 import { PROVIDER_OAUTH } from "open-sse/providers/index.js";
-import { getCachedFreepiVersion } from "open-sse/services/freepiModels.js";
+import { freepiUserAgent, getCachedFreepiVersion } from "open-sse/services/freepiModels.js";
 
 const CONFIG = { ...PROVIDER_OAUTH["freepi"] };
 const JSON_HEADERS = { "Content-Type": "application/json", Accept: "application/json" };
@@ -8,7 +8,7 @@ const POLL_TIMEOUT_MS = 30_000;
 const post = (url, body, extra = {}) =>
   fetch(url, {
     method: "POST",
-    headers: { ...JSON_HEADERS, ...extra },
+    headers: { ...JSON_HEADERS, "User-Agent": freepiUserAgent(), ...extra },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     redirect: "error",
@@ -183,7 +183,7 @@ const freepi = {
     };
   },
   postExchange: async (tokens) => {
-    const headers = { Authorization: `Bearer ${tokens.access_token}`, Accept: "application/json" };
+    const headers = { Authorization: `Bearer ${tokens.access_token}`, Accept: "application/json", "User-Agent": freepiUserAgent() };
     const res = await fetch(CONFIG.meUrl, { headers });
     const me = res.ok ? await res.json().catch(() => ({})) : {};
     if (me?.consent_version == null && res.ok) {

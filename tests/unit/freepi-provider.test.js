@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const { proxyFetchMock } = vi.hoisted(() => ({ proxyFetchMock: vi.fn() }));
 vi.mock("open-sse/utils/proxyFetch.js", async (orig) => ({
@@ -6,9 +6,18 @@ vi.mock("open-sse/utils/proxyFetch.js", async (orig) => ({
   proxyAwareFetch: (...a) => proxyFetchMock(...a),
 }));
 
+vi.mock("@/models", () => ({
+  getProviderConnectionById: async (id) =>
+    id === "conn-1" ? { id, provider: "freepi", accessToken: "jwt-abc" } : id === "other" ? { id, provider: "openai", apiKey: "k" } : null,
+}));
+
 const { PROVIDERS } = await import("open-sse/config/providers.js");
 const { AI_PROVIDERS, ALIAS_TO_ID } = await import("@/shared/constants/providers.js");
-const { FreepiExecutor, resetFreepiAdsForTests } = await import("open-sse/executors/freepi.js");
+const { FreepiExecutor } = await import("open-sse/executors/freepi.js");
+const { resetFreepiAdsForTests } = await import("open-sse/services/freepiAds.js");
+const adRoute = await import("@/app/api/free-pi/ad/route.js");
+const impressionRoute = await import("@/app/api/free-pi/ad/impression/route.js");
+const { watchAdView } = await import("@/shared/utils/watchAdView.js");
 const { resolveFreepiModels, getCachedFreepiVersion, resetFreepiCacheForTests } = await import(
   "open-sse/services/freepiModels.js"
 );
@@ -81,46 +90,48 @@ describe("resolveFreepiModels", () => {
 
 describe("FreepiExecutor", () => {
   const creds = { accessToken: "jwt-abc", connectionId: "conn-1" };
-  const args = { model: "gemini-4-argon", body: { messages: [] }, stream: false, credentials: creds };
+  const args = { model: "gemini-4-argon", body: { messages: [{ role: "user", content: "hi" }] }, stream: false, credentials: creds };
+  const sentUrls = () => [...fetchMock.mock.calls, ...proxyFetchMock.mock.calls].map(([u]) => String(u));
 
-  it("injects bearer, client version, and a stable session id", async () => {
+  it("identifies as free-pi-cli and sends only the documented headers and the client's own messages", async () => {
     proxyFetchMock.mockResolvedValue(json({ ok: true }));
     const ex = new FreepiExecutor();
     await ex.execute(args);
     await ex.execute(args);
     const [h1, h2] = proxyFetchMock.mock.calls.map((c) => c[1].headers);
     expect(h1.Authorization).toBe("Bearer jwt-abc");
+    expect(h1["User-Agent"]).toBe("free-pi-cli/0.6.46");
     expect(h1["x-client-version"]).toBe("0.6.46");
-    expect(h1["x-session-id"]).toMatch(/^[0-9a-f-]{36}$/);
     expect(h1["x-session-id"]).toBe(h2["x-session-id"]);
-  });
-
-  it("sends a fresh x-turn-id per turn, x-ad-context: none, and the ad token once", async () => {
-    let adCount = 0;
-    fetchMock.mockImplementation(async (url) => {
-      const u = String(url);
-      if (u.includes("/ads/next")) {
-        adCount += 1;
-        return json({ ad_id: `a${adCount}`, click_token: `tok-${adCount}`, source: "own" });
-      }
-      return u.endsWith("/client-version") ? json(CV) : json({});
-    });
-    proxyFetchMock.mockResolvedValue(json({ ok: true }));
-    const ex = new FreepiExecutor();
-    await ex.execute(args);
-    await ex.execute(args);
-    const [h1, h2] = proxyFetchMock.mock.calls.map((c) => c[1].headers);
-    expect(h1["x-turn-id"]).toMatch(/^[0-9a-f-]{36}$/);
-    expect(h2["x-turn-id"]).toMatch(/^[0-9a-f-]{36}$/);
     expect(h1["x-turn-id"]).not.toBe(h2["x-turn-id"]);
     expect(h1["x-ad-context"]).toBe("none");
-    expect(h1["x-freepi-tool-errors"]).toBe("v1:");
-    expect(h1["x-freepi-ad-token"]).toBe("tok-1");
-    expect(h2["x-freepi-ad-token"]).toBe("tok-2");
-    // the ad request carries the same turn id as the completion
-    const adCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes("/ads/next"));
-    expect(adCalls[0][1].headers["x-turn-id"]).toBe(h1["x-turn-id"]);
-    expect(adCalls[1][1].headers["x-turn-id"]).toBe(h2["x-turn-id"]);
+    expect(h1["x-freepi-ad-token"]).toBeUndefined();
+    expect(Object.keys(h1).filter((k) => k.toLowerCase().startsWith("x-stainless"))).toEqual([]);
+    expect(JSON.parse(proxyFetchMock.mock.calls[0][1].body).messages).toEqual(args.body.messages);
+  });
+
+  it("makes no ad or pixel request across ten completions", async () => {
+    fetchMock.mockImplementation(async (url) => (String(url).endsWith("/client-version") ? json(CV) : json({ ad_id: "a", click_token: "t", source: "gravity", imp_url: "https://api.trygravity.ai/i", creative: {} })));
+    proxyFetchMock.mockImplementation(async () => json({ ok: true }));
+    const ex = new FreepiExecutor();
+    for (let i = 0; i < 10; i++) await ex.execute(args);
+    expect(proxyFetchMock).toHaveBeenCalledTimes(10);
+    expect(sentUrls().filter((u) => u.includes("/ads/") || u.includes("trygravity"))).toEqual([]);
+  });
+
+  it("answers 403 ads_required with where to view the ad, without retrying or reporting anything", async () => {
+    proxyFetchMock.mockResolvedValue(json({ code: "ads_required", message: "ads aren't displaying" }, 403));
+    const { response } = await new FreepiExecutor().execute(args);
+    expect(response.status).toBe(403);
+    expect((await response.json()).error.message).toMatch(/ads_required.*provider page/);
+    expect(proxyFetchMock).toHaveBeenCalledTimes(1);
+    expect(sentUrls().some((u) => u.includes("/ads/"))).toBe(false);
+  });
+
+  it("does not cool the account down or move to the next one on ads_required", async () => {
+    const { markAccountUnavailable } = await import("@/sse/services/auth.js");
+    await expect(markAccountUnavailable("conn-1", 403, "[403]: FreePi ads_required: view the ad", "freepi", "particle"))
+      .resolves.toEqual({ shouldFallback: false, cooldownMs: 0 });
   });
 
   it("returns 409 concurrent_session without resetting another session (like free-pi-cli)", async () => {
@@ -128,82 +139,7 @@ describe("FreepiExecutor", () => {
     const { response } = await new FreepiExecutor().execute(args);
     expect(response.status).toBe(409);
     expect(proxyFetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/session/reset"))).toBe(false);
-  });
-
-  it("requests one banner ad per turn with free-pi-cli's device headers", async () => {
-    const calls = [];
-    let n = 0;
-    fetchMock.mockImplementation(async (url, init) => {
-      const u = String(url);
-      calls.push([u, init?.method || "GET", init?.headers]);
-      if (u.includes("/ads/next")) {
-        n += 1;
-        return json({ ad_id: `a${n}`, click_token: `t${n}`, source: "own" });
-      }
-      if (u.endsWith("/client-version")) return json(CV);
-      return json({ ok: true });
-    });
-    proxyFetchMock.mockResolvedValue(json({ ok: true }));
-    const ex = new FreepiExecutor();
-    await ex.execute(args);
-    await ex.execute(args);
-    const ads = calls.filter(([u]) => u.includes("/ads/"));
-    expect(ads.map(([u, m]) => `${m} ${u.replace("https://api.freepi.ai", "")}`)).toEqual([
-      "GET /ads/next?slot=banner",
-      "POST /ads/impression",
-      "GET /ads/next?slot=banner",
-      "POST /ads/impression",
-    ]);
-    const h = ads[0][2];
-    expect(h.Authorization).toBe("Bearer jwt-abc");
-    expect(h["x-session-id"]).toMatch(/^[0-9a-f-]{36}$/);
-    expect(h["x-client-version"]).toBe("0.6.46");
-    expect(h["x-client-os"]).toBe(process.platform);
-    expect(h["x-client-arch"]).toBeTruthy();
-    expect(h["x-ad-layout"]).toBe("2");
-    expect(h["x-ad-trigger"]).toBe("user_message");
-    expect(h["x-ad-context"]).toBe("none");
-    expect(h["x-client-timezone"]).toBeTruthy();
-    const ctx = JSON.parse(Buffer.from(h["x-gravity-context"], "base64url").toString());
-    expect(ctx.sessionId).toBe(h["x-session-id"]);
-    // impression requests do not carry /ads/next-only headers
-    expect(ads[1][2]["x-client-os"]).toBeUndefined();
-    expect(ads[1][2]["x-gravity-context"]).toBeUndefined();
-  });
-
-  it("requests an inline ad every 5th turn and nothing on the others", async () => {
-    const slots = [];
-    fetchMock.mockImplementation(async (url) => {
-      const u = String(url);
-      if (u.includes("/ads/next")) {
-        slots.push(new URL(u).searchParams.get("slot"));
-        return json({}, 204);
-      }
-      return u.endsWith("/client-version") ? json(CV) : json({});
-    });
-    proxyFetchMock.mockResolvedValue(json({ ok: true }));
-    const ex = new FreepiExecutor();
-    for (let i = 0; i < 5; i++) await ex.execute(args);
-    expect(slots).toEqual(["banner", "banner", "banner", "banner", "banner", "inline"]);
-    expect(slots.filter((s) => s === "inline")).toHaveLength(1);
-    expect(slots.filter((s) => s === "banner")).toHaveLength(5);
-  });
-
-  it("re-pings ads and retries once on 403 ads_required", async () => {
-    const urls = [];
-    fetchMock.mockImplementation(async (url) => {
-      urls.push(String(url));
-      return String(url).endsWith("/client-version") ? json(CV) : json({}, 204);
-    });
-    proxyFetchMock
-      .mockResolvedValueOnce(json({ code: "ads_required", message: "ads aren't displaying" }, 403))
-      .mockResolvedValueOnce(json({ ok: true }));
-    const { response } = await new FreepiExecutor().execute(args);
-    expect(response.status).toBe(200);
-    expect(proxyFetchMock).toHaveBeenCalledTimes(2);
-    // preflight banner + forced banner and inline
-    expect(urls.filter((u) => u.includes("/ads/next")).length).toBe(3);
+    expect(sentUrls().some((u) => u.endsWith("/session/reset"))).toBe(false);
   });
 
   it("refreshes /client-version and retries once on 426", async () => {
@@ -215,70 +151,120 @@ describe("FreepiExecutor", () => {
     expect(proxyFetchMock).toHaveBeenCalledTimes(2);
     const cvCalls = fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/client-version"));
     expect(cvCalls.length).toBe(2);
+    expect(cvCalls[0][1].headers["User-Agent"]).toMatch(/^free-pi-cli\//);
+  });
+
+  it("keeps one account's cost arm off another", async () => {
+    fetchMock.mockImplementation(async () => json({ ...CV, cost_experiment: { arm: "arm-a" } }));
+    proxyFetchMock.mockImplementation(async () => json({ ok: true }));
+    await resolveFreepiModels("jwt-a", { force: true });
+    const ex = new FreepiExecutor();
+    for (const token of ["jwt-a", "jwt-b"]) await ex.execute({ ...args, credentials: { accessToken: token, connectionId: token } });
+    const [a, b] = proxyFetchMock.mock.calls.map(([, init]) => init.headers);
+    expect(a["x-freepi-cost-exp"]).toBe("arm-a");
+    expect(b["x-freepi-cost-exp"]).toBeUndefined();
   });
 });
 
-describe("FreepiExecutor ads details", () => {
-  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  const jwt = `h.${b64({ sub: "user-1" })}.s`;
-  const creds = { accessToken: jwt, connectionId: "conn-2" };
-  const args = { model: "m", body: { messages: [] }, stream: false, credentials: creds };
-
-  it("sends x-gravity-context with sha256(sub) userId and dedupes impressions by click_token", async () => {
-    const calls = [];
-    fetchMock.mockImplementation(async (url, init) => {
-      const u = String(url);
-      calls.push([u, init]);
-      if (u.includes("/ads/next")) return json({ ad_id: "a", click_token: "same", source: "own" });
-      return u.endsWith("/client-version") ? json(CV) : json({});
-    });
-    proxyFetchMock.mockResolvedValue(json({ ok: true }));
-    const ex = new FreepiExecutor();
-    await ex.execute(args);
-    const next = calls.find(([u]) => u.includes("slot=banner"));
-    const ctx = JSON.parse(Buffer.from(next[1].headers["x-gravity-context"], "base64url").toString());
-    const { createHash } = await import("node:crypto");
-    expect(ctx.userId).toBe(createHash("sha256").update("user-1").digest("hex"));
-    // one banner impression on the first turn
-    expect(calls.filter(([u]) => u.endsWith("/ads/impression")).length).toBe(1);
-    // forced refresh clears dedupe, so banner and inline post again
-    proxyFetchMock
-      .mockResolvedValueOnce(json({ code: "ads_required" }, 403))
-      .mockResolvedValueOnce(json({ ok: true }));
-    await ex.execute(args);
-    expect(calls.filter(([u]) => u.endsWith("/ads/impression")).length).toBe(3);
-  });
-
-  it("does not re-post an unchanged click_token for a slot", async () => {
-    const calls = [];
+describe("FreePi dashboard ads", () => {
+  const get = (id) => adRoute.GET(new Request(`http://localhost/api/free-pi/ad?connectionId=${id}`));
+  const post = (body) =>
+    impressionRoute.POST(new Request("http://localhost/api/free-pi/ad/impression", { method: "POST", body: JSON.stringify(body) }));
+  const serve = (imp_url) => {
     fetchMock.mockImplementation(async (url) => {
       const u = String(url);
-      calls.push(u);
-      if (u.includes("/ads/next")) return json({ ad_id: "a", click_token: "t", source: "own" });
-      return u.endsWith("/client-version") ? json(CV) : json({});
+      if (u.includes("/ads/next"))
+        return json({ ad_id: "g1", click_token: "secret-click", source: "gravity", imp_url, click_url: "https://freepi.ai/c/secret-click", creative: { headline: "H", body: "B", cta: "Go" } });
+      return u.endsWith("/client-version") ? json(CV) : json({ ok: true });
     });
-    proxyFetchMock.mockResolvedValue(json({ ok: true }));
-    const ex = new FreepiExecutor();
-    await ex.execute(args);
-    await ex.execute(args); // turn 2: banner refetched, same token -> no impression
-    expect(calls.filter((u) => u.includes("slot=banner")).length).toBe(2);
-    expect(calls.filter((u) => u.endsWith("/ads/impression")).length).toBe(1);
+  };
+  const adCalls = () => fetchMock.mock.calls.filter(([u]) => /\/ads\/impression|trygravity|evil/.test(String(u)));
+
+  it("serves an ad without the account token and reports it only on request, once", async () => {
+    serve("https://api.trygravity.ai/imp?x=1");
+    const body = await (await get("conn-1")).json();
+    expect(body.ad).toMatchObject({ adId: "g1", headline: "H", clickUrl: "https://freepi.ai/c/secret-click" });
+    expect(JSON.stringify(body)).not.toMatch(/jwt-abc|trygravity/);
+    expect(adCalls()).toEqual([]);
+    const [, next] = fetchMock.mock.calls.find(([u]) => String(u).includes("/ads/next"));
+    expect(next.headers["User-Agent"]).toBe("free-pi-cli/0.6.46");
+    expect(next.headers["x-ad-context"]).toBe("none");
+    const ctx = JSON.parse(Buffer.from(next.headers["x-gravity-context"], "base64url").toString());
+    expect(Object.keys(ctx)).toEqual(["sessionId"]);
+
+    expect((await post({ connectionId: "conn-1", adId: "g1" })).status).toBe(200);
+    expect(adCalls().map(([u]) => String(u))).toEqual(["https://api.trygravity.ai/imp?x=1", "https://api.freepi.ai/ads/impression"]);
+    expect(JSON.parse(adCalls()[1][1].body)).toEqual({ ad_id: "g1", click_token: "secret-click", imp_fired: true });
+
+    expect((await post({ connectionId: "conn-1", adId: "g1" })).status).toBe(409);
+    await get("conn-1"); // the same serving again must not become reportable again
+    expect((await post({ connectionId: "conn-1", adId: "g1" })).status).toBe(409);
+    expect(adCalls()).toHaveLength(2);
   });
 
-  it("does not fire Gravity's impression pixel without a TTY", async () => {
-    const calls = [];
-    fetchMock.mockImplementation(async (url, init) => {
-      const u = String(url);
-      calls.push([u, init]);
-      if (u.includes("/ads/next"))
-        return json({ ad_id: "g1", click_token: "gt", source: "gravity", imp_url: "https://api.trygravity.ai/imp?x=1" });
-      return u.endsWith("/client-version") ? json(CV) : json({});
+  it("refuses ads it did not serve for that connection", async () => {
+    serve("https://api.trygravity.ai/imp");
+    expect((await post({ connectionId: "conn-1", adId: "g1" })).status).toBe(409);
+    expect((await get("other")).status).toBe(404);
+    expect((await post({ connectionId: "conn-1" })).status).toBe(400);
+    expect(adCalls()).toEqual([]);
+  });
+
+  it.each(["https://evil.test/imp", "http://api.trygravity.ai/imp", "https://trygravity.ai.evil.test/imp"])(
+    "never fetches a pixel outside the allowed hosts: %s",
+    async (impUrl) => {
+      serve(impUrl);
+      await get("conn-1");
+      await post({ connectionId: "conn-1", adId: "g1" });
+      expect(adCalls().map(([u]) => String(u))).toEqual(["https://api.freepi.ai/ads/impression"]);
+    },
+  );
+});
+
+describe("watchAdView", () => {
+  let seen;
+  let listeners;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    listeners = {};
+    vi.stubGlobal("document", {
+      visibilityState: "visible",
+      addEventListener: (name, fn) => { listeners[name] = fn; },
+      removeEventListener: (name) => { delete listeners[name]; },
     });
-    proxyFetchMock.mockResolvedValue(json({ ok: true }));
-    await new FreepiExecutor().execute(args);
-    expect(calls.some(([u]) => String(u).startsWith("https://api.trygravity.ai"))).toBe(false);
-    const imp = calls.find(([u]) => u.endsWith("/ads/impression"));
-    expect(JSON.parse(imp[1].body).imp_fired).toBeUndefined();
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(cb) { seen = (ratio) => cb([{ intersectionRatio: ratio }]); }
+      observe() {}
+      disconnect() { seen = () => {}; }
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const hide = (state) => { document.visibilityState = state; listeners.visibilitychange(); };
+
+  it("counts one unbroken second of at least half visible in a foreground tab, once", () => {
+    const onViewed = vi.fn();
+    watchAdView({}, onViewed);
+    seen(0.4);
+    vi.advanceTimersByTime(5000);
+    seen(0.6);
+    vi.advanceTimersByTime(900);
+    seen(0.2);
+    vi.advanceTimersByTime(900);
+    seen(1);
+    vi.advanceTimersByTime(900);
+    hide("hidden");
+    vi.advanceTimersByTime(5000);
+    expect(onViewed).not.toHaveBeenCalled();
+    hide("visible");
+    vi.advanceTimersByTime(999);
+    expect(onViewed).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    seen(1);
+    vi.advanceTimersByTime(5000);
+    expect(onViewed).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -299,27 +285,5 @@ describe("getFreepiUsage", () => {
     proxyFetchMock.mockResolvedValue(json({ cap_usd_today: 1, remaining_usd_today: 0.25 }));
     const r = await getFreepiUsage("tok");
     expect(r.quotas["Daily allowance (USD)"].remainingPercentage).toBe(25);
-  });
-});
-
-describe("FreepiExecutor per-account and per-message behaviour", () => {
-  it("skips the ad on a tool-result follow-up and keeps one account's cost arm off another", async () => {
-    const { resetFreepiAdsForTests } = await import("open-sse/executors/freepi.js");
-    resetFreepiAdsForTests();
-    fetchMock.mockReset();
-    proxyFetchMock.mockReset();
-    fetchMock.mockImplementation(async (url) =>
-      String(url).endsWith("/client-version") ? json({ ...CV, cost_experiment: { arm: "arm-a" } }) : json({}));
-    proxyFetchMock.mockImplementation(async () => json({ ok: true }));
-    await resolveFreepiModels("jwt-a", { force: true });
-    const ex = new FreepiExecutor();
-    const run = (token, role) => ex.execute({ model: "particle", body: { messages: [{ role, content: "x" }] }, stream: false, credentials: { accessToken: token, connectionId: token } });
-    await run("jwt-a", "tool");
-    await run("jwt-b", "user");
-    const ads = fetchMock.mock.calls.filter(([u]) => String(u).includes("/ads/next"));
-    expect(ads.map(([, init]) => init.headers.Authorization)).toEqual(["Bearer jwt-b"]);
-    const [a, b] = proxyFetchMock.mock.calls.map(([, init]) => init.headers);
-    expect(a["x-freepi-cost-exp"]).toBe("arm-a");
-    expect(b["x-freepi-cost-exp"]).toBeUndefined();
   });
 });
