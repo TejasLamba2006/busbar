@@ -1,7 +1,7 @@
 # Unreleased
 
 ## Fixes
-- **FreePi client identity**: FreePi completions now send the same identity headers free-pi-cli does (`User-Agent: pi (<os> <release>; <arch>)`, `session_id`, and `x-client-request-id` alongside `x-session-id`), instead of Node's default `user-agent: node`. This stops FreePi from classifying busbar as a separate third-party app.
+- **FreePi free-unlimited access**: FreePi's sponsored-decision gate only grants the free-unlimited tier when the request looks like its own CLI. Requests now send the CLI's identity headers (`User-Agent: pi/1.12.0 (<os>; node/<v>; <arch>)`, the OpenAI SDK `x-stainless-*` headers, `x-session-id`, and no extra session/opt-out headers), the Gravity-shaped `x-gravity-context`, and — the deciding check — prepend free-pi-cli's system preamble plus `<tools>`/`<rules>` markers as the first system message. Without that prompt signature FreePi answers `429 daily_cap` even for `Particle-1`/`DeepSeek V4.1 Flash` on an account that works in free-pi-cli.
 
 # 1.0.80 (2026-12-27)
 

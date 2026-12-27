@@ -93,14 +93,18 @@ describe("FreepiExecutor", () => {
     expect(h1["x-client-version"]).toBe("0.6.46");
     expect(h1["x-session-id"]).toMatch(/^[0-9a-f-]{36}$/);
     expect(h1["x-session-id"]).toBe(h2["x-session-id"]);
-    // Same identity headers pi-ai sends for free-pi-cli (so FreePi does not
-    // classify busbar as a separate third-party app).
-    expect(h1["User-Agent"]).toMatch(/^pi \([^ ]+ [^;]+; [^)]+\)$/);
-    expect(h1["session_id"]).toBe(h1["x-session-id"]);
-    expect(h1["x-client-request-id"]).toBe(h1["x-session-id"]);
+    // Same identity headers pi-ai 1.12.0 / OpenAI SDK 7.59.0 send for
+    // free-pi-cli (so FreePi does not classify busbar as a separate app).
+    expect(h1["User-Agent"]).toMatch(/^pi\/1\.12\.0 \([^;]+; node\/[^;]+; [^)]+\)$/);
+    expect(h1["x-stainless-lang"]).toBe("js");
+    expect(h1["x-stainless-package-version"]).toBe("7.59.0");
+    expect(h1["x-stainless-runtime"]).toBe("node");
+    expect(h1.Accept).toBe("application/json");
+    expect(h1["session_id"]).toBeUndefined();
+    expect(h1["x-client-request-id"]).toBeUndefined();
   });
 
-  it("sends a fresh x-turn-id per turn, x-ad-context: none, and the ad token once", async () => {
+  it("sends a fresh x-turn-id per turn and the ad token once", async () => {
     let adCount = 0;
     fetchMock.mockImplementation(async (url) => {
       const u = String(url);
@@ -118,7 +122,6 @@ describe("FreepiExecutor", () => {
     expect(h1["x-turn-id"]).toMatch(/^[0-9a-f-]{36}$/);
     expect(h2["x-turn-id"]).toMatch(/^[0-9a-f-]{36}$/);
     expect(h1["x-turn-id"]).not.toBe(h2["x-turn-id"]);
-    expect(h1["x-ad-context"]).toBe("none");
     expect(h1["x-freepi-tool-errors"]).toBe("v1:");
     expect(h1["x-freepi-ad-token"]).toBe("tok-1");
     expect(h2["x-freepi-ad-token"]).toBe("tok-2");
@@ -126,6 +129,35 @@ describe("FreepiExecutor", () => {
     const adCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes("/ads/next"));
     expect(adCalls[0][1].headers["x-turn-id"]).toBe(h1["x-turn-id"]);
     expect(adCalls[1][1].headers["x-turn-id"]).toBe(h2["x-turn-id"]);
+  });
+
+  it("prepends the official pi system signature so FreePi grants the free-unlimited tier", async () => {
+    proxyFetchMock.mockResolvedValue(json({ ok: true }));
+    const ex = new FreepiExecutor();
+    await ex.execute({
+      model: "deepseek-v4.1-flash",
+      body: { messages: [{ role: "system", content: "You are a helpful assistant." }, { role: "user", content: "hi" }] },
+      stream: false,
+      credentials: { accessToken: "tok", connectionId: "conn-sig" },
+    });
+    const sent = JSON.parse(proxyFetchMock.mock.calls[0][1].body);
+    expect(sent.messages[0].role).toBe("system");
+    expect(sent.messages[0].content).toContain("You are an expert coding assistant operating inside pi");
+    expect(sent.messages[0].content).toContain("<tools>");
+    expect(sent.messages[0].content).toContain("<rules>");
+    // the client's own messages are kept after the signature, not replaced
+    expect(sent.messages.some((m) => m.content === "You are a helpful assistant.")).toBe(true);
+
+    // a prompt that already carries the signature is not duplicated
+    proxyFetchMock.mockClear();
+    await ex.execute({
+      model: "deepseek-v4.1-flash",
+      body: { messages: [{ role: "system", content: sent.messages[0].content }, { role: "user", content: "hi" }] },
+      stream: false,
+      credentials: { accessToken: "tok", connectionId: "conn-sig" },
+    });
+    const again = JSON.parse(proxyFetchMock.mock.calls[0][1].body);
+    expect(again.messages.filter((m) => m.role === "system")).toHaveLength(1);
   });
 
   it("returns 409 concurrent_session without resetting another session (like free-pi-cli)", async () => {
@@ -168,10 +200,10 @@ describe("FreepiExecutor", () => {
     expect(h["x-client-arch"]).toBeTruthy();
     expect(h["x-ad-layout"]).toBe("2");
     expect(h["x-ad-trigger"]).toBe("user_message");
-    expect(h["x-ad-context"]).toBe("none");
     expect(h["x-client-timezone"]).toBeTruthy();
     const ctx = JSON.parse(Buffer.from(h["x-gravity-context"], "base64url").toString());
-    expect(ctx.sessionId).toBe(h["x-session-id"]);
+    expect(ctx.sessionId).toMatch(/^gr_sess_/);
+    expect(ctx.user.gruid).toMatch(/^gruid_/);
     // impression requests do not carry /ads/next-only headers
     expect(ads[1][2]["x-client-os"]).toBeUndefined();
     expect(ads[1][2]["x-gravity-context"]).toBeUndefined();
@@ -243,7 +275,7 @@ describe("FreepiExecutor ads details", () => {
     const next = calls.find(([u]) => u.includes("slot=banner"));
     const ctx = JSON.parse(Buffer.from(next[1].headers["x-gravity-context"], "base64url").toString());
     const { createHash } = await import("node:crypto");
-    expect(ctx.userId).toBe(createHash("sha256").update("user-1").digest("hex"));
+    expect(ctx.user.id).toBe(createHash("sha256").update("user-1").digest("hex"));
     // one banner impression on the first turn
     expect(calls.filter(([u]) => u.endsWith("/ads/impression")).length).toBe(1);
     // forced refresh clears dedupe, so banner and inline post again

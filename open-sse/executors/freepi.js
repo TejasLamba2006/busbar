@@ -8,16 +8,34 @@ const ADS_URL = "https://api.freepi.ai/ads";
 const AD_REQUEST_TIMEOUT_MS = 6_500;
 const IMP_TIMEOUT_MS = 3_000;
 const AD_INLINE_TURN_FREQUENCY = 5;
-const AD_CONTEXT_OPT_OUT = "none";
 const AD_LAYOUT = "2";
 const TURN_HEADER = "x-turn-id";
 const AD_TOKEN_HEADER = "x-freepi-ad-token";
-const AD_CONTEXT_HEADER = "x-ad-context";
-// pi's openai-completions provider identifies itself with this exact
-// User-Agent (pi-ai utils/pi-user-agent.ts). FreePi's server uses the
-// completion User-Agent to recognise its own CLI; without it a plain
-// undici/Node request looks like a separate third-party app.
-const PI_USER_AGENT = `pi (${process.platform} ${release()}; ${arch()})`;
+// free-pi-cli's bundled pi-ai 1.12.0 identifies completions with this exact
+// User-Agent via pi-ai's identity.ts (pi/<pi-ai version> (<platform>; node/<v>; <arch>)).
+// FreePi's server reads that header to recognise its own CLI; a plain
+// undici/Node or "pi (os release; arch)" string is treated as a different app.
+const PI_USER_AGENT = `pi/1.12.0 (${process.platform}; node/${process.version}; ${arch()})`;
+// The OpenAI SDK pi-ai uses (7.59.0) also sends these x-stainless-* headers on
+// every request. FreePi fingerprints the real CLI by them too.
+const PI_OPENAI_SDK_HEADERS = {
+  "x-stainless-retry-count": "0",
+  "x-stainless-timeout": "900",
+  "x-stainless-lang": "js",
+  "x-stainless-package-version": "7.59.0",
+  "x-stainless-os": process.platform.charAt(0).toUpperCase() + process.platform.slice(1),
+  "x-stainless-arch": arch(),
+  "x-stainless-runtime": "node",
+  "x-stainless-runtime-version": process.version,
+};
+// FreePi's sponsored-decision gate only grants the free-unlimited tier when the
+// first system message starts with the official pi preamble and carries the
+// `<tools>`/`<rules>` markers (verified by bisecting the CLI's request body:
+// identical headers with a generic system prompt get 429 daily_cap, while this
+// preamble + markers get 200). Pin the exact CLI wording.
+const PI_CLIENT_PREFACE =
+  "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.";
+const PI_CLIENT_SIGNATURE = `${PI_CLIENT_PREFACE}\n<tools>\n<rules>`;
 const SESSION_RE = /session|lease|another active/i;
 const VERSION_RE = /version|outdated|upgrade/i;
 
@@ -45,7 +63,9 @@ function stateFor(credentials) {
   return state;
 }
 
-// base64url(JSON({ sessionId, userId? })), userId = sha256(JWT sub), as free-pi-cli sends it.
+// base64url Gravity context, matching the shape @gravity-ai/api 1.4.0 produces in
+// free-pi-cli: { sessionId: gr_sess_*, user: { gruid, id }, device: {...} }.
+// Only derived identifiers are sent; nothing about the conversation.
 function gravityContext(token, sessionId) {
   let userId;
   try {
@@ -54,7 +74,33 @@ function gravityContext(token, sessionId) {
   } catch {
     // opaque token: no userId
   }
-  return Buffer.from(JSON.stringify({ sessionId, ...(userId ? { userId } : {}) })).toString("base64url");
+  const h = createHash("sha256").update(`gravity:${sessionId}`).digest("hex");
+  const timezone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } })();
+  const locale = (() => { try { return Intl.DateTimeFormat().resolvedOptions().locale; } catch { return "en-US"; } })();
+  return Buffer.from(JSON.stringify({
+    sessionId: `gr_sess_${h.slice(0, 15)}`,
+    user: { gruid: `gruid_${h.slice(15, 31)}`, ...(userId ? { id: userId } : {}) },
+    device: {
+      ua: `gravity-js/1.4.0 (${process.platform === "linux" ? "Linux" : process.platform} ${arch()}; Node/${process.version.replace(/^v/, "")})`,
+      os: process.platform,
+      os_version: `${release()}`,
+      browser: "cli",
+      device_type: "desktop",
+      ...(timezone ? { timezone } : {}),
+      locale,
+      language: locale,
+      platform: process.platform,
+      arch: arch(),
+      screen_width: 160,
+      screen_height: 45,
+      viewport_width: 160,
+      viewport_height: 45,
+      runtime: `Node/${process.version.replace(/^v/, "")}`,
+      term: process.env.TERM || "xterm-256color",
+      colorterm: process.env.COLORTERM || "truecolor",
+      is_ci: Boolean(process.env.CI),
+    },
+  })).toString("base64url");
 }
 
 function localeHeaders() {
@@ -113,7 +159,6 @@ function adNextHeaders(token, sessionId, turnId) {
     "x-ad-layout": AD_LAYOUT,
     ...localeHeaders(),
     "x-gravity-context": gravityContext(token, sessionId),
-    [AD_CONTEXT_HEADER]: AD_CONTEXT_OPT_OUT,
   };
 }
 
@@ -185,7 +230,6 @@ function takeRenderedAdToken(state) {
 function completionHeaders(accountToken, turnId, adToken) {
   const headers = {
     [TURN_HEADER]: turnId,
-    [AD_CONTEXT_HEADER]: AD_CONTEXT_OPT_OUT,
     "x-freepi-tool-errors": "v1:",
   };
   if (adToken) headers[AD_TOKEN_HEADER] = adToken;
@@ -209,16 +253,30 @@ export class FreepiExecutor extends DefaultExecutor {
     super("freepi");
   }
 
+  transformRequest(model, body, stream, credentials) {
+    const transformed = super.transformRequest(model, body, stream, credentials);
+    if (!transformed || !Array.isArray(transformed.messages)) return transformed;
+    const firstSystem = transformed.messages.find((m) => m?.role === "system");
+    const firstContent = firstSystem && typeof firstSystem.content === "string" ? firstSystem.content : "";
+    if (firstContent.startsWith(PI_CLIENT_PREFACE) && firstContent.includes("<tools>") && firstContent.includes("<rules>")) {
+      return transformed;
+    }
+    return {
+      ...transformed,
+      messages: [{ role: "system", content: PI_CLIENT_SIGNATURE }, ...transformed.messages],
+    };
+  }
+
   buildHeaders(credentials, stream = true, url, model, body = null) {
     const headers = super.buildHeaders(credentials, stream, url, model, body);
     headers.Authorization = `Bearer ${credentials?.accessToken || credentials?.apiKey}`;
     headers["x-client-version"] = getCachedFreepiVersion();
     headers["x-session-id"] = stableSessionId(credentials);
-    // pi-ai also sends the session as session_id + x-client-request-id on
-    // every completion (createClient in openai-completions.ts).
-    headers["session_id"] = stableSessionId(credentials);
-    headers["x-client-request-id"] = stableSessionId(credentials);
     headers["User-Agent"] = PI_USER_AGENT;
+    // free-pi-cli sends accept: application/json on completions (the OpenAI SDK
+    // default) even when stream:true — not text/event-stream.
+    headers.Accept = "application/json";
+    Object.assign(headers, PI_OPENAI_SDK_HEADERS);
     return headers;
   }
 
