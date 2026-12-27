@@ -183,6 +183,15 @@ describe('providers & media separation', () => {
     }
   })
 
+  it('wires the wellflow provider end-to-end', () => {
+    const p = PROVIDER_CATALOG.find((e) => e.id === 'wellflow')
+    assert.ok(p, 'wellflow missing from the dashboard catalog')
+    assert.strictEqual(p.category, 'freeTier')
+    assert.ok(isChatProvider(p))
+    assert.strictEqual(getModelsByProviderId('wellflow').length, 82)
+    assert.strictEqual(Boolean(p.modelsFetcher), false)
+  })
+
   it('wires the sumopod provider end-to-end', () => {
     const p = PROVIDER_CATALOG.find((e) => e.id === 'sumopod')
     assert.ok(p, 'sumopod missing from the dashboard catalog')
@@ -208,7 +217,7 @@ describe('providers & media separation', () => {
       'zai-search', 'zcode', 'qoder-team', 'chatgpt', 'totu-ai', 'nodecode', 'atlara',
       'openai-compatible', 'anthropic-compatible',
       // Busbar ships no artwork for these either, or a blank one: they show their initials.
-      'agentastic', 'perch', 'pixrouter', 'sealion', 'typesafe',
+      'agentastic', 'perch', 'pixrouter', 'sealion', 'typesafe', 'wellflow',
     ])
     const missing = PROVIDER_CATALOG.filter(
       (p) => !shared.has(p.id) && !assets.has(`${p.id}.png`) && !assets.has(`${p.id}.svg`)

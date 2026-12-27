@@ -36,6 +36,7 @@ const MODELS_LIST_URL: &[(&str, &str)] = &[
         "vercel-ai-gateway",
         "https://ai-gateway.vercel.sh/v1/models",
     ),
+    ("wellflow", "https://api.wellflow.dev/v1/models"),
 ];
 
 /// Live catalogue endpoint for a provider, or `""` when it has none.

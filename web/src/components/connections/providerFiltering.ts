@@ -90,6 +90,7 @@ const AGGREGATOR_PROVIDERS: Record<string, true> = {
   'aion': true,
   'v0-vercel': true,
   'pixrouter': true,
+  'wellflow': true,
 }
 
 const LOCAL_PROVIDERS: Record<string, true> = {

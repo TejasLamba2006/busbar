@@ -621,6 +621,8 @@
     "wafer",
     "wandb",
     "wb",
+    "wellflow",
+    "wf",
     "windsurf",
     "work-buddy",
     "workbuddy",
@@ -1688,7 +1690,7 @@
       ]
     },
     {
-      "count": 111,
+      "count": 112,
       "key": "freeTier",
       "label": "Free Tier Providers",
       "providers": [
@@ -4303,6 +4305,31 @@
           ],
           "usage": false,
           "website": "https://voidai.app"
+        },
+        {
+          "alias": "wf",
+          "authType": "apikey",
+          "category": "freeTier",
+          "color": "#0EA5E9",
+          "hidden": false,
+          "icon": "water_drop",
+          "id": "wellflow",
+          "mediaPriority": 0,
+          "modelPrefix": "wf",
+          "name": "Wellflow",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://wellflow.dev/dashboard",
+            "signupUrl": "https://wellflow.dev/register/",
+            "text": "Bring your own Wellflow API key (wf_...). Accounts verified by email and Telegram get wellflow's free models (gpt-6.2-sol-free and deepseek-v4.1-flash-1017-free) with 10 million tokens per day."
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "usage": false,
+          "website": "https://wellflow.dev"
         },
         {
           "alias": "xkiro",

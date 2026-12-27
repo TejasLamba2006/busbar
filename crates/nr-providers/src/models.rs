@@ -704,14 +704,14 @@ mod tests {
         // The pins describe the Go-ported JSON; the rows generated from Busbar are checked on their own.
         let go_models: BTreeMap<String, Vec<String>> =
             serde_json::from_str(include_str!("provider_models.json")).unwrap();
-        assert_eq!(go_models.len(), 201);
-        assert_eq!(go_models.values().map(Vec::len).sum::<usize>(), 2783);
+        assert_eq!(go_models.len(), 202);
+        assert_eq!(go_models.values().map(Vec::len).sum::<usize>(), 2865);
         let busbar_rows = crate::registry::BUSBAR_MODELS
             .iter()
             .filter(|(provider, _)| !go_models.contains_key(*provider))
             .count();
-        assert_eq!(PROVIDER_MODELS.len(), 201 + busbar_rows);
-        assert_eq!(PROVIDER_ALIASES.len(), 149);
+        assert_eq!(PROVIDER_MODELS.len(), 202 + busbar_rows);
+        assert_eq!(PROVIDER_ALIASES.len(), 150);
         assert_eq!(resolve_provider_alias("ag"), "antigravity");
         assert_eq!(resolve_provider_alias("mmf"), "mimo-free");
         assert_eq!(provider_models_for("hc").map(<[String]>::len), Some(19));
@@ -731,7 +731,7 @@ mod tests {
             UPSTREAM_IDS.values().map(BTreeMap::len).sum::<usize>(),
             8 + crate::registry::BUSBAR_UPSTREAM_IDS.iter().map(|(_, rows)| rows.len()).sum::<usize>()
         );
-        assert_eq!(FREE_MODELS.len(), 76);
+        assert_eq!(FREE_MODELS.len(), 78);
         assert_eq!(OPEN_CODE_FREE_MODELS.len(), 11);
         assert!(free_budget_grants_access("regimeKeyless"));
         assert!(!free_budget_grants_access("regimeDiscontinued"));
@@ -745,7 +745,7 @@ mod tests {
         assert!(!is_truthy_free_field(&serde_json::Value::String(
             "false".into()
         )));
-        assert_eq!(REGISTRY_ALIASES.len(), 90);
+        assert_eq!(REGISTRY_ALIASES.len(), 91);
         assert_eq!(GOAT_CONTEXT_WINDOWS.len(), 115);
         assert_eq!(
             MODEL_FORMATS["commandcodeGoatModelFormats"]
