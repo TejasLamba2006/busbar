@@ -1,5 +1,31 @@
 # Install rs-router
 
+## Busbar 2 beta from npm
+
+For Linux (glibc 2.34 or newer for the app window; the server runs on any), macOS and Windows x64:
+
+```sh
+npm install -g busbar-ai@next
+busbar start      # server in the background, http://localhost:20128
+busbar --app      # dashboard in its own window, starts the server when needed
+```
+
+It uses the same data directory as Busbar 1.x (`~/.busbar`, on Windows `%APPDATA%\busbar`). Back that directory up and
+read the [migration guide](MIGRATION.md) first. The app window needs WebKitGTK 4.1 on Linux and WebView2 on Windows;
+without them the dashboard still works in a browser. Update with `npm install -g busbar-ai@next` after `busbar stop`.
+
+## Before others can reach the server
+
+Set `INITIAL_PASSWORD`, or sign in on the machine itself and change the password, **before** you put the server behind
+a tunnel or a reverse proxy. A server without a password lets the machine's own user claim it, and a proxy on the same
+machine that hides where a request came from looks like that user. Have the proxy pass the real host and address:
+
+```nginx
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+
 ## Build from source
 
 Built and tested with Rust 1.100 (edition 2024). From the repository root:

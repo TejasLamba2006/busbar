@@ -16,7 +16,8 @@ shutil.rmtree(tmp, ignore_errors=True)  # killed tests leave their databases beh
 os.makedirs(f"{tmp}/data", exist_ok=True)
 subprocess.run(["rsync", "-a", "--delete", "--exclude=/target*", "--exclude=/.tmp", "--exclude=/.git", "--exclude=/graft",
                 "--exclude=node_modules", f"{root}/", f"{snap}/"], check=True)
-env = dict(os.environ, CARGO_TARGET_DIR=f"{root}/target-snap", TMPDIR=tmp, DATA_DIR=f"{tmp}/data")
+env = dict(os.environ, CARGO_TARGET_DIR=f"{root}/target-snap", TMPDIR=tmp, DATA_DIR=f"{tmp}/data",
+           CARGO_PROFILE_DEV_DEBUG="0", CARGO_PROFILE_TEST_DEBUG="0", CARGO_INCREMENTAL="0")  # with debug data the build filled the disk
 scope = [a for c in crates for a in ("-p", c)] or ["--workspace"]
 build = subprocess.run(["cargo", "build", "--tests", "--keep-going", "--message-format", "json", *scope],
                        cwd=snap, env=env, capture_output=True, text=True)

@@ -2,6 +2,9 @@
 
 Rust port of [9router-go](https://github.com/luqman-v1/9router-go): a self-hosted AI API gateway intended as a drop-in 9Router replacement. It serves OpenAI-compatible chat and model APIs, routes provider credentials, and includes account management, streaming, token-saver tools, and a web dashboard. Compatibility remains in progress; see [parity notes](docs/PARITY.md) and [migration guide](docs/MIGRATION.md).
 
+This branch becomes **Busbar 2**: the same program started as `busbar` uses Busbar's data directory, port `20128` and
+behaviour. To try the beta, see [Busbar 2 beta from npm](docs/INSTALL.md#busbar-2-beta-from-npm).
+
 ## Features
 
 - Multi-provider chat routing, streaming, model selection, fallback, and usage tracking.

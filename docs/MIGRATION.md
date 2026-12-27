@@ -190,3 +190,7 @@ cp -a ~/.busbar.bak-YYYYMMDD-HHMMSS ~/.busbar
 ```
 
 Anything recorded after the backup (usage, new keys) stays in `~/.busbar.rs-router-run`.
+
+Running as Busbar, rs-router marks a database as Busbar's (`_meta.backupSchemaVersion`), so its keys never act as
+the owner even under another program name. An existing mark is kept; a database rs-router created gets `0`, so
+Node takes its usual pre-upgrade backup when it first opens it.
