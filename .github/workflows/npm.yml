@@ -172,8 +172,9 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           # Platform packages first, the launcher last; a rerun skips what is already on the registry.
-          for tarball in tarballs/busbar-ai-native-*.tgz tarballs/busbar-ai-[0-9]*.tgz; do
+          # The leading ./ matters: npm reads a bare tarballs/x.tgz as the GitHub repo "tarballs/x.tgz".
+          for tarball in ./tarballs/busbar-ai-native-*.tgz ./tarballs/busbar-ai-[0-9]*.tgz; do
             spec=$(tar -xzOf "$tarball" package/package.json | node -p 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); `${p.name}@${p.version}`')
             if npm view "$spec" version > /dev/null 2>&1; then echo "$spec is already published"; continue; fi
-            npm publish "$tarball" --access public --tag beta
+            npm publish "$tarball" --provenance --access public --tag beta
           done
