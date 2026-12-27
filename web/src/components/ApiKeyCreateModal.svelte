@@ -45,6 +45,7 @@
   // million reads as "10M" rather than as seven digits.
   let newKeyQuota = $state('')
   let newKeyContextLimit = $state('')
+  let newKeyClientEmail = $state('')
   let isSubmittingKey = $state(false)
   let newlyCreatedKey = $state<string | null>(null)
   // The buyer preset chosen in the create dialog. Plain is the default: a
@@ -93,6 +94,7 @@
         name: newKeyName.trim(),
         ...(quota > 0 ? { tokenQuota: quota } : {}),
         ...(context > 0 ? { contextLimit: context } : {}),
+        ...(newKeyClientEmail.trim() ? { clientEmail: newKeyClientEmail.trim() } : {}),
       })
       if (res.key) {
         newlyCreatedKey = res.key
@@ -145,6 +147,7 @@
         newKeyName = ''
         newKeyQuota = ''
         newKeyContextLimit = ''
+        newKeyClientEmail = ''
         isOpen = false
         await onStatusRefresh?.()
         onRefresh?.()
@@ -304,6 +307,22 @@
             placeholder="Production Key"
             class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
           />
+        </div>
+
+        <div class="space-y-1">
+          <label for="key-client-input" class="block text-xs font-semibold text-text-muted">
+            Client email (optional)
+          </label>
+          <input
+            id="key-client-input"
+            type="email"
+            bind:value={newKeyClientEmail}
+            placeholder="client@example.com"
+            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
+          />
+          <p class="text-[10px] text-text-subtle">
+            Makes this key a client account: it reaches only that client's own connections.
+          </p>
         </div>
 
         <div class="space-y-1">

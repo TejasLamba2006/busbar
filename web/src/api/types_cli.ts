@@ -493,10 +493,16 @@ export interface RequireLoginResponse {
   hasPassword?: boolean
   authMode?: string
   authenticated?: boolean
+  /** Set when the session is a client's (signed in with its API key). */
+  clientEmail?: string | null
 }
 
 export interface LoginResponse {
   success: boolean
+  role?: 'master' | 'client'
+  clientEmail?: string
+  /** The plaintext key of an account made by this signup; never returned again. */
+  apiKey?: string
   mustChangePassword?: boolean
   error?: string
   retryAfter?: number

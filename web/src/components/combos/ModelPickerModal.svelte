@@ -277,6 +277,20 @@
               <span class="text-[10px] text-text-muted">
                 ({group.models.length})
               </span>
+              {#if target === 'key' && group.models[0]?.value.includes('/')}
+                {@const wildcard = `${group.models[0].value.split('/')[0]}/*`}
+                <button
+                  type="button"
+                  aria-pressed={addedModelValues.includes(wildcard)}
+                  aria-label="All models of {group.name} ({wildcard})"
+                  onclick={() => handleToggle(wildcard)}
+                  class="ml-auto rounded border px-1.5 py-0.5 font-mono text-[10px] cursor-pointer {addedModelValues.includes(wildcard)
+                    ? 'border-brand-500 bg-brand-500/15 text-brand-500'
+                    : 'border-border text-text-muted hover:text-text-main'}"
+                >
+                  {wildcard}
+                </button>
+              {/if}
             </div>
             <div class="flex flex-wrap gap-1.5">
               {#each group.models as model (model.value)}

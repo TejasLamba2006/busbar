@@ -214,6 +214,24 @@ export interface APIKey {
   alertPct?: number
   /** True when exhausted requests are refused with 402; false when they only carry a warning header. */
   hardCutoff?: boolean
+  /** Models and combos the key may call; restricted with an empty list means none. */
+  access?: KeyAccess
+  /** Endpoint scope ids or `/v1/...` prefixes; empty is every endpoint. */
+  allowedEndpoints?: string[]
+  /** The client account the key belongs to. */
+  clientEmail?: string | null
+  limits?: KeyLimits
+}
+
+export interface KeyAccess {
+  restricted: boolean
+  allow: string[]
+}
+
+export interface KeyLimits {
+  maxBudgetUsd: number | null
+  budgetResetPeriod: 'daily' | 'monthly' | 'total'
+  maxRequestsPerMinute: number | null
 }
 
 export interface APIKeyPolicy {
@@ -257,7 +275,11 @@ export interface APIKeyPolicy {
   /** Model allowlist, in the shape the policy route writes it whole.
    *  `restricted` accompanies `allow`: an omitted flag means "unrestricted", so
    *  sending only `allow` does not restrict a key. */
-  access?: { restricted?: boolean; allow: string[] }
+  access?: KeyAccess
+  allowedEndpoints?: string[]
+  /** An empty string or null removes the client account. */
+  clientEmail?: string | null
+  limits?: KeyLimits
 }
 
 /**

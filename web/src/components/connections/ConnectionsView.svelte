@@ -105,6 +105,7 @@
     onToggleAll={handleToggleAll}
     onAddCustom={openAddNodeModal}
     onImport={onImport}
+    {onRefresh}
   />
 {/if}
 

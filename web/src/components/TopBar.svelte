@@ -17,6 +17,7 @@
     onLogout,
     onOpenSearch,
     requireLogin = false,
+    client = false,
   }: {
     activeTab?: ActiveTab
     pageTitle?: string
@@ -27,6 +28,8 @@
     onLogout?: () => void
     onOpenSearch?: () => void
     requireLogin?: boolean
+    /** A client session: no global search, donate or changelog. */
+    client?: boolean
   } = $props()
 
   // The group invite rotates. Everything user-facing points at the redirect
@@ -186,13 +189,13 @@
       icon: 'extension',
     },
     'console-log': {
-      title: 'Console Log',
-      description: 'Live server console output',
+      title: 'Logs',
+      description: 'Server console, requests, activity and proxy attempts',
       icon: 'terminal',
     },
     terminal: {
-      title: 'Console Log',
-      description: 'Live server console output',
+      title: 'Logs',
+      description: 'Server console, requests, activity and proxy attempts',
       icon: 'terminal',
     },
     jailbreak: {
@@ -300,6 +303,7 @@
        English only, and the item's handler was an empty function, so clicking
        it did nothing (issue #240). -->
   <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+    {#if !client}
     <button
       type="button"
       onclick={() => onOpenSearch?.()}
@@ -314,8 +318,11 @@
         >Ctrl K</kbd
       >
     </button>
+    {/if}
     <Menu label="Account and display options" triggerIcon="account_circle" minWidth="15rem">
-      <MenuItem label="Donate" icon="volunteer_activism" onSelect={() => (isDonateOpen = true)} />
+      {#if !client}
+        <MenuItem label="Donate" icon="volunteer_activism" onSelect={() => (isDonateOpen = true)} />
+      {/if}
 
       {#if canInstall}
         <MenuItem label="Install App" icon="install_desktop" onSelect={promptInstall} />
@@ -328,7 +335,9 @@
         icon={isDark ? 'light_mode' : 'dark_mode'}
         onSelect={toggleTheme}
       />
-      <MenuItem label="Change Log" icon="history" onSelect={() => (isChangelogOpen = true)} />
+      {#if !client}
+        <MenuItem label="Change Log" icon="history" onSelect={() => (isChangelogOpen = true)} />
+      {/if}
 
       <div class="my-1 border-t border-border-subtle" role="separator"></div>
 

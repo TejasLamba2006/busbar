@@ -4,7 +4,7 @@
 // helpers below are pinned here so the dialog cannot drift from that.
 import { describe, expect, it } from 'bun:test'
 import type { APIKey } from '../../api/client'
-import { API_KEY_NAME_MAX, API_KEY_NOTE_MAX, keyEditPayload, keyNote } from './keyPresentation'
+import { API_KEY_NAME_MAX, API_KEY_NOTE_MAX, keyEditPayload, keyNote, policyBadges } from './keyPresentation'
 
 function keyWith(note?: string | null): APIKey {
   return { id: 'k1', key: 'sk-test', name: 'Prod', machineId: null, isActive: 1, createdAt: '', note }
@@ -43,4 +43,20 @@ describe('keyEditPayload', () => {
     expect(payload.name.length).toBe(API_KEY_NAME_MAX)
     expect(payload.note.length).toBe(API_KEY_NOTE_MAX)
   })
+})
+it('a restricted Busbar key never reads as unrestricted', () => {
+  const labels = (extra: Partial<APIKey>) => policyBadges({ id: 'k', key: '', name: null, machineId: null, isActive: 1, createdAt: '', ...extra }).map((b) => b.label)
+  expect(labels({ access: { restricted: true, allow: [] } })).toEqual(['No models'])
+  expect(labels({ access: { restricted: true, allow: ['a', 'b'] } })).toEqual(['Models: 2'])
+  expect(labels({ allowedEndpoints: ['__invalid__'] })).toEqual(['No endpoints'])
+  expect(
+    labels({
+      allowedEndpoints: ['chat'],
+      clientEmail: 'c@example.com',
+      limits: { maxBudgetUsd: 3, budgetResetPeriod: 'total', maxRequestsPerMinute: 2 },
+      limitMicros: 3_000_000,
+      budgetPeriod: 'total',
+      rateLimitRpm: 2,
+    }),
+  ).toEqual(['Endpoints: 1', 'Client: c@example.com', '$3/total', '2 rpm'])
 })

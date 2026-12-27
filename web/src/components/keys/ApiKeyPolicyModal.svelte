@@ -1,6 +1,9 @@
 <script lang="ts">
   import { api, type APIKey, type ApiKeyBudget, type APIKeyPolicy, type Combo, type Plan, type ProviderConnection, type ProviderNode } from '../../api/client'
   import { Loader2, Save, X } from 'lucide-svelte'
+  import Toggle from '../../lib/ui/Toggle.svelte'
+  import { ENDPOINT_SCOPES } from './keyPresentation'
+  import { pushEscapeHandler } from '../../lib/ui/escapeStack'
   import { isNavEntryHidden } from '../../lib/navVisibility.svelte'
   import { formatTokenAmount, parseTokenAmount } from '../../lib/tokenUnits'
   import ModelPickerModal from '../combos/ModelPickerModal.svelte'
@@ -47,7 +50,8 @@
   // warn-only key to refuse-at-ceiling the moment the operator pressed Save on
   // this dialog for any other reason. The `?? true` default only covers rows
   // minted before the column existed, which the server reads the same way.
-  let hardCutoff = $state(apiKey.hardCutoff ?? true)
+  // A key with no budget yet starts armed: a new budget refuses, as Busbar's does.
+  let hardCutoff = $state(apiKey.limitMicros || apiKey.limitTokens ? (apiKey.hardCutoff ?? true) : true)
   // The spend read is paid when the key could be budgeted: a column on the
   // key, or a plan assigned to it (a plan can arm the budget while every
   // column reads zero). The endpoint then resolves plan-then-key like the
@@ -67,7 +71,16 @@
   // for one dialog per key that edits the name and shows the policy, so
   // splitting it across two dialogs would undo that.
   let name = $state(apiKey.name ?? '')
+  // The model list being edited. It is read from whichever store restricts the key and, when
+  // edited, written back as `access`, which Busbar reads too. Only glob and deny syntax, which
+  // Busbar has no word for, stays in the native pattern list.
   let models = $state<string[]>([])
+  let restrictModels = $state(false)
+  let loadedModels = $state('')
+  let planOnly = $state(false)
+  let nativeAlso = $state<string[]>([])
+  let endpoints = $state<string[]>([...(apiKey.allowedEndpoints ?? [])])
+  let clientEmail = $state(apiKey.clientEmail ?? '')
   let modelDraft = $state('')
   let isModelPickerOpen = $state(false)
   // The picker lists what the gateway publishes, which is a question about the
@@ -135,7 +148,18 @@
     isLoadingModels = true
     try {
       const res = await api.getApiKeyModels(apiKey.id)
-      models = res.models ?? []
+      const native = res.models ?? []
+      const own = res.keyAccess
+      if (own.restricted) {
+        models = own.allow
+        nativeAlso = native
+      } else {
+        models = native.length === 1 && native[0] === '!*' ? [] : native
+        nativeAlso = []
+      }
+      restrictModels = own.restricted || native.length > 0
+      planOnly = !restrictModels && res.access.restricted
+      loadedModels = modelState()
       // Only a fetch that actually returned may unblock the save. Marking it
       // on failure too would leave `models` empty while the save believed the
       // list was authoritative — and "Save Policy" would then write that empty
@@ -148,6 +172,19 @@
     } finally {
       isLoadingModels = false
     }
+  }
+
+  function modelState(): string {
+    return JSON.stringify([restrictModels, restrictModels ? models : []])
+  }
+
+  // Glob and deny syntax; `provider/*` is Busbar's own wildcard.
+  function isPattern(entry: string): boolean {
+    return entry.startsWith('!') || entry.startsWith('-') || (entry.includes('*') && !/^[^*]+\/\*$/.test(entry))
+  }
+
+  function toggleEndpoint(id: string) {
+    endpoints = endpoints.includes(id) ? endpoints.filter((e) => e !== id) : [...endpoints, id]
   }
 
   // openModelPicker reads what the gateway publishes and opens the picker.
@@ -342,12 +379,42 @@
         alertPct,
         hardCutoff,
       }
+      // Budget and rpm are also written as Busbar's `limits` when Busbar can express them
+      // (it has no weekly period and no warn-only budget). Unchanged values are left alone.
+      const rpmValue = nonNegative(rpm)
+      const limitsChanged =
+        rpmValue !== (apiKey.rateLimitRpm ?? 0) ||
+        budgetMicros !== (apiKey.limitMicros ?? 0) ||
+        (budgetMicros > 0 && budgetPeriod !== (apiKey.budgetPeriod || 'monthly'))
+      const expressible = budgetMicros === 0 || (budgetPeriod !== 'weekly' && hardCutoff)
+      // An inexpressible budget leaves `limits` alone when Busbar already holds one: the server
+      // keeps that copy in step, and a null here would clear the budget instead.
+      if (limitsChanged && (expressible || apiKey.limits?.maxBudgetUsd == null)) {
+        policy.limits = {
+          maxBudgetUsd: expressible && budgetMicros > 0 ? budgetMicros / 1e6 : null,
+          budgetResetPeriod: budgetPeriod === 'daily' || budgetPeriod === 'total' ? budgetPeriod : 'monthly',
+          maxRequestsPerMinute: rpmValue > 0 ? rpmValue : null,
+        }
+      }
+      const endpointsChanged = JSON.stringify(endpoints) !== JSON.stringify(apiKey.allowedEndpoints ?? [])
+      if (endpointsChanged) policy.allowedEndpoints = endpoints
+      const email = clientEmail.trim()
+      if (email !== (apiKey.clientEmail ?? '')) policy.clientEmail = email
+      const modelsChanged = modelState() !== loadedModels
+      const patterns = modelsChanged && restrictModels && models.some(isPattern)
+      if (modelsChanged) {
+        // With pattern syntax the Busbar list is opened (which also clears the native one)
+        // and the patterns are written below.
+        policy.access = patterns
+          ? { restricted: false, allow: [] }
+          : { restricted: restrictModels, allow: restrictModels ? models : [] }
+      }
       await api.updateApiKeyPolicy(apiKey.id, policy)
       // The allowlist is part of the same policy the operator pressed Save for.
       // Leaving it out meant a pattern added in this dialog was accepted with a
       // 200 and then never stored, and — because the list started empty — the
       // very next save also wiped whatever was already configured.
-      await api.setApiKeyModels(apiKey.id, models)
+      if (patterns) await api.setApiKeyModels(apiKey.id, models)
       onSaved()
       onClose()
     } catch (err) {
@@ -364,13 +431,9 @@
     modelDraft = ''
   }
 
-  // Escape closes the dialog, matching every other modal in this dashboard.
-  function onKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') onClose()
-  }
+  // Escape closes the dialog; on the shared stack, so the picker above it takes its own.
+  $effect(() => pushEscapeHandler(() => onClose()))
 </script>
-
-<svelte:window onkeydown={onKeydown} />
 
 <div
   class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
@@ -741,13 +804,13 @@
         ></textarea>
       </section>
 
-      <!-- Model allowlist -->
+      <!-- Model access -->
       <section class="space-y-3">
         <div class="flex items-start justify-between gap-3">
           <div>
             <h3 class="font-headline text-xs font-bold text-text-main">Model access</h3>
             <p class="text-text-subtle mt-0.5">
-              The models this key may call. An empty list allows every model.
+              Restrict the key to chosen combos and models. <span class="font-code">provider/*</span> allows a whole provider.
             </p>
           </div>
           <button
@@ -764,73 +827,135 @@
           </button>
         </div>
 
-        <!-- The picker is the way in: what a reseller sells is a set of models
-             they can see, and typing a pattern to name one of them is
-             guesswork. The pattern field below stays for the glob and deny
-             syntax the store understands. -->
-        <button
-          type="button"
-          onclick={openModelPicker}
-          class="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-[11px] text-text-main hover:border-brand-500/40 transition cursor-pointer"
-        >
-          Choose from the models this gateway publishes
-        </button>
+        {#if !hasLoadedModels}
+          <p class="text-text-subtle text-[11px]">{isLoadingModels ? 'Loading access…' : 'Access could not be read.'}</p>
+        {:else}
+          <div class="flex items-center gap-2">
+            <Toggle size="sm" label="Restrict access" checked={restrictModels} onChange={(v) => (restrictModels = v)} />
+            <span class="font-semibold text-text-muted">Restrict access</span>
+          </div>
 
-        {#if models.length > 0}
-          <div class="flex flex-wrap gap-1.5">
-            {#each models as pattern, i (pattern)}
-              <span
-                class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-brand-500/10 border border-brand-500/25 font-code text-[11px] text-brand-500"
-              >
-                {pattern}
+          {#if planOnly && !restrictModels}
+            <p class="text-warning text-[11px]">This key is restricted by its plan's model list.</p>
+          {/if}
+          {#if nativeAlso.length > 0}
+            <p class="text-warning text-[11px] break-all">
+              Also limited by pattern rules ({nativeAlso.join(', ')}). Saving a change to the access list replaces them.
+            </p>
+          {/if}
+
+          {#if restrictModels}
+            {#if models.length === 0}
+              <p class="text-warning text-[11px]">No combos or models allowed — this key can call nothing.</p>
+            {:else}
+              <div class="flex flex-wrap gap-1.5">
+                {#each models as entry (entry)}
+                  <span class="inline-flex max-w-full items-center gap-1.5 px-2 py-1 rounded-lg bg-brand-500/10 border border-brand-500/25 font-code text-[11px] text-brand-500 break-all">
+                    {entry}
+                    <button
+                      type="button"
+                      onclick={() => deselectModel(entry)}
+                      aria-label="Remove {entry}"
+                      class="hover:text-danger transition cursor-pointer"
+                    >
+                      <X class="w-3 h-3" />
+                    </button>
+                  </span>
+                {/each}
+              </div>
+            {/if}
+
+            <button
+              type="button"
+              onclick={openModelPicker}
+              class="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-[11px] text-text-main hover:border-brand-500/40 transition cursor-pointer"
+            >
+              Add combo or model
+            </button>
+
+            <button
+              type="button"
+              onclick={() => (showPatternInput = !showPatternInput)}
+              class="self-start text-[11px] text-text-subtle hover:text-text-main transition cursor-pointer"
+            >
+              {showPatternInput ? 'Hide pattern input' : 'Add a pattern instead'}
+            </button>
+
+            {#if showPatternInput}
+              <div class="flex gap-2">
+                <input
+                  type="text"
+                  bind:value={modelDraft}
+                  onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), addModel())}
+                  placeholder="openai/*"
+                  aria-label="Model pattern"
+                  class="min-w-0 flex-1 bg-surface border border-border rounded-lg px-3 py-2 font-code text-[11px] text-text-main focus:outline-none focus:border-brand-500"
+                />
                 <button
                   type="button"
-                  onclick={() => (models = models.filter((_, idx) => idx !== i))}
-                  aria-label="Remove {pattern}"
-                  class="hover:text-danger transition cursor-pointer"
+                  onclick={addModel}
+                  class="px-3 py-2 rounded-lg bg-surface-3 border border-border text-[11px] text-text-main hover:border-brand-500/40 transition cursor-pointer"
                 >
+                  Add
+                </button>
+              </div>
+              <p class="text-text-subtle text-[11px]">
+                Other <span class="font-code">*</span> globs and <span class="font-code">!</span>/<span class="font-code">-</span> deny entries
+                work here but Busbar cannot read them.
+              </p>
+            {/if}
+          {/if}
+        {/if}
+      </section>
+
+      <!-- Endpoint access -->
+      <section class="space-y-3">
+        <h3 class="font-headline text-xs font-bold text-text-main">Endpoint access</h3>
+        <div class="flex items-center gap-2">
+          <Toggle
+            size="sm"
+            label="Restrict endpoints"
+            checked={endpoints.length > 0}
+            onChange={(v) => (endpoints = v ? ['chat'] : [])}
+          />
+          <span class="font-semibold text-text-muted">
+            {endpoints.length > 0 ? `Restricted to ${endpoints.length} endpoint${endpoints.length === 1 ? '' : 's'}` : 'All endpoints (unrestricted)'}
+          </span>
+        </div>
+        {#if endpoints.length > 0}
+          <fieldset class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <legend class="sr-only">Allowed endpoints</legend>
+            {#each ENDPOINT_SCOPES as scope (scope.id)}
+              <label class="flex items-start gap-2 cursor-pointer text-text-main">
+                <input type="checkbox" class="mt-0.5" checked={endpoints.includes(scope.id)} onchange={() => toggleEndpoint(scope.id)} />
+                <span>{scope.label}</span>
+              </label>
+            {/each}
+          </fieldset>
+          <div class="flex flex-wrap gap-1.5">
+            {#each endpoints.filter((e) => !ENDPOINT_SCOPES.some((s) => s.id === e)) as raw (raw)}
+              <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border font-code text-[11px] text-text-main">
+                {raw}
+                <button type="button" onclick={() => toggleEndpoint(raw)} aria-label="Remove {raw}" class="hover:text-danger cursor-pointer">
                   <X class="w-3 h-3" />
                 </button>
               </span>
             {/each}
           </div>
-        {:else}
-          <p class="text-text-subtle font-code text-[11px]">
-            {#if isLoadingModels}Loading allowlist…{:else}No allowlist — every model is allowed.{/if}
-          </p>
         {/if}
+      </section>
 
-        <button
-          type="button"
-          onclick={() => (showPatternInput = !showPatternInput)}
-          class="self-start text-[11px] text-text-subtle hover:text-text-main transition cursor-pointer"
-        >
-          {showPatternInput ? 'Hide pattern input' : 'Add a pattern instead'}
-        </button>
-
-        {#if showPatternInput}
-          <div class="flex gap-2">
-            <input
-              type="text"
-              bind:value={modelDraft}
-              onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), addModel())}
-              placeholder="e2e/allowed-*"
-              class="flex-1 bg-surface border border-border rounded-lg px-3 py-2 font-code text-[11px] text-text-main focus:outline-none focus:border-brand-500"
-            />
-            <button
-              type="button"
-              onclick={addModel}
-              class="px-3 py-2 rounded-lg bg-surface-3 border border-border text-[11px] text-text-main hover:border-brand-500/40 transition cursor-pointer"
-            >
-              Add
-            </button>
-          </div>
-          <p class="text-text-subtle text-[11px]">
-            Patterns may use <span class="font-code">*</span> per segment, e.g.
-            <span class="font-code">e2e/allowed-*</span>, and
-            <span class="font-code">!</span> or <span class="font-code">-</span> denies a model.
-          </p>
-        {/if}
+      <!-- Client account -->
+      <section class="space-y-2">
+        <label for="pol-client" class="block font-headline text-xs font-bold text-text-main">Client email</label>
+        <p class="text-text-subtle">A client account reaches only its own connections. Leave empty for none.</p>
+        <input
+          id="pol-client"
+          type="email"
+          bind:value={clientEmail}
+          placeholder="client@example.com"
+          class="w-full bg-surface border border-border rounded-lg px-3 py-2 text-xs text-text-main focus:outline-none focus:border-brand-500"
+        />
       </section>
 
       {#if error}

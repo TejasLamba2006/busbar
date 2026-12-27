@@ -56,6 +56,7 @@
   import ModelSearchBar from './ModelSearchBar.svelte'
   import ModelFilterChips from './ModelFilterChips.svelte'
   import ModelBatchBar from './ModelBatchBar.svelte'
+  import ModelBatchTestPanel from './ModelBatchTestPanel.svelte'
   import ModelImportPreview from './ModelImportPreview.svelte'
   import { buildImportPreviewActiveIds, type ImportPreviewModel } from './modelImportPreview'
   import AddCustomModelModal from './AddCustomModelModal.svelte'
@@ -2306,6 +2307,15 @@
     onClose={closeImportPreview}
   />
 {/if}
+
+<ModelBatchTestPanel
+  {providerId}
+  connections={providerConnections}
+  noAuth={PROVIDER_CATALOG_MAP.get(providerId)?.noAuth === true}
+  modelIds={toolbarRows.filter((r) => !r.disabled).map((r) => r.id)}
+  selectedIds={selectedVisibleIds(selectedModelIds, toolbarRows).filter((id) => !disabledModelIds.includes(id))}
+  onHidden={loadModels}
+/>
 
 <!-- 5. Add Custom Model Modal -->
 {#if !isCompatibleNode}

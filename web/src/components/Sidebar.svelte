@@ -2,7 +2,8 @@
   import { api, type SystemVersionInfo } from '../api/client'
   import { copyToClipboard } from '../lib/clipboard'
   import { TAB_ROUTES, type ActiveTab } from '../lib/router'
-  import { isNavLinkActive, NAV_GROUPS, orderedNavGroups } from '../lib/nav'
+  import { CLIENT_NAV_GROUPS, isNavLinkActive, NAV_GROUPS, orderedNavGroups } from '../lib/nav'
+  import { DEFAULT_BRAND } from '../lib/brand'
   import { navBadgeFor } from '../lib/navBadges'
   import {
     isFavoritesEnabled,
@@ -29,6 +30,7 @@
     navOrder,
     brandName = '',
     brandLogo = '',
+    clientEmail = null,
   }: {
     activeTab: ActiveTab
     navigate?: (tab: ActiveTab, replace?: boolean) => void
@@ -44,12 +46,14 @@
     navOrder?: string[]
     brandName?: string
     brandLogo?: string
+    /** Set for a client session: its own five pages, and no update controls. */
+    clientEmail?: string | null
   } = $props()
   let version = $state<string>(__APP_VERSION__ || '')
   // The white-label branding card in Settings writes these two; an empty value
   // falls back to the project's own name and favicon, so an operator who never
   // opens that card sees exactly what the sidebar showed before.
-  const displayBrandName = $derived(brandName || '9router-go')
+  const displayBrandName = $derived(brandName || DEFAULT_BRAND)
   const displayBrandLogo = $derived(brandLogo || '/favicon.svg')
   const INSTALL_CMD = '9router-go update'
   let copied = $state(false)
@@ -121,13 +125,14 @@
       .then((v) => {
         if (v) {
           version = v.currentVersion || ''
-          if (v.hasUpdate) {
+          if (v.hasUpdate && !clientEmail) {
             updateInfo = v
           }
         }
       })
       .catch(() => {})
 
+    if (clientEmail) return
     const timer = setTimeout(() => {
       api
         .checkUpdate()
@@ -164,7 +169,9 @@
 
   // The sidebar and the Settings > Sidebar switch read the same entry list
   // (web/src/lib/nav.ts), so a hidden entry is hidden in both.
-  const navGroups = $derived(orderedNavGroups(hiddenNav, navOrder))
+  const navGroups = $derived(
+    clientEmail ? CLIENT_NAV_GROUPS : orderedNavGroups(hiddenNav, navOrder)
+  )
   // Favorites: the pinned rows, drawn above the groups. The section is off
   // when the operator turns it off in Settings, and empty until they pin
   // something, so an untouched install shows no change.
@@ -229,8 +236,8 @@
   <!-- Brand header: 9router-go with official favicon.svg logo -->
   <div class="{iconRail ? 'px-2 py-4' : 'px-6 py-4'} flex flex-col gap-2 shrink-0">
     <a
-      href={TAB_ROUTES.endpoint}
-      onclick={(e) => handleNav('endpoint', e)}
+      href={TAB_ROUTES[clientEmail ? 'connections' : 'endpoint']}
+      onclick={(e) => handleNav(clientEmail ? 'connections' : 'endpoint', e)}
       class="flex items-center {iconRail ? 'justify-center' : 'gap-3'} cursor-pointer group"
       title={iconRail ? displayBrandName : undefined}
     >
@@ -254,6 +261,13 @@
         </div>
       {/if}
     </a>
+
+    {#if clientEmail && !iconRail}
+      <span
+        class="w-fit max-w-full truncate rounded-full bg-primary/10 px-2 py-0.5 text-[11px] text-primary"
+        title={clientEmail}>{clientEmail}</span
+      >
+    {/if}
 
     <!-- Update notification banner below version (matches upstream 9router) -->
     {#if updateInfo && updateInfo.hasUpdate}
@@ -291,7 +305,7 @@
   <nav
     class="flex-1 min-h-0 {iconRail ? 'px-2' : 'px-4'} py-2 space-y-0.5 overflow-y-auto custom-scrollbar"
   >
-    {#if favoritesEnabled && visiblePins.length > 0}
+    {#if !clientEmail && favoritesEnabled && visiblePins.length > 0}
       <div class="{iconRail ? '' : 'pt-1'} space-y-0.5">
         {#if !iconRail}
           <p class="px-3 text-xs font-semibold text-text-muted/60 uppercase tracking-wider mb-2">
@@ -463,7 +477,8 @@
   </nav>
 
   <!-- Bottom connection summary -->
-  {#if !iconRail}
+  <!-- The counts are the owner's connections; a client session loads none of them. -->
+  {#if clientEmail}{:else if !iconRail}
     <div class="p-4 border-t border-border-subtle shrink-0">
       <div
         class="p-2.5 rounded-[10px] bg-surface border border-border-subtle flex items-center justify-between"

@@ -2,6 +2,7 @@ import type {
   APIKey,
   APIKeyPolicy,
   ApiKeyBudget,
+  KeyAccess,
   GuardrailLog,
   GuardrailPolicy,
   GuardrailStats,
@@ -23,6 +24,8 @@ const keysEndpoints = {
     tokenQuota?: number
     /** Context window one request from this key may use, in tokens. 0 means the model's own window. */
     contextLimit?: number
+    /** Makes the key a client account. */
+    clientEmail?: string
   }) =>
     request<{ success: boolean; id: string; key: string }>('/api/keys', {
       method: 'POST',
@@ -76,7 +79,7 @@ const keysEndpoints = {
       body: JSON.stringify(policy),
     }),
   getApiKeyModels: (id: string) =>
-    request<{ id: string; models: string[] }>(`/api/keys/${encodeURIComponent(id)}/models`),
+    request<{ id: string; models: string[]; access: KeyAccess; keyAccess: KeyAccess }>(`/api/keys/${encodeURIComponent(id)}/models`),
   /**
    * The key's period budget as the engine sees it — ceiling, open-window spend
    * and status. The spend is read-only context for the policy modal; it is not

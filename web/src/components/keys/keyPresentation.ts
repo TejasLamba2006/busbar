@@ -103,13 +103,51 @@ export function keyEditPayload(name: string, note: string): { name: string; note
   return { name: name.trim(), note: note.trim() }
 }
 
+// Busbar's endpoint scopes (src/shared/constants/keyAccess.js).
+export const ENDPOINT_SCOPES: { id: string; label: string }[] = [
+  { id: 'chat', label: 'Chat Completions (/v1/chat/completions)' },
+  { id: 'messages', label: 'Claude Messages (/v1/messages)' },
+  { id: 'responses', label: 'OpenAI Responses (/v1/responses)' },
+  { id: 'models', label: 'Models List (/v1/models)' },
+  { id: 'embeddings', label: 'Embeddings (/v1/embeddings)' },
+  { id: 'images', label: 'Image Generation (/v1/images/*)' },
+  { id: 'audio_speech', label: 'Text-to-Speech (/v1/audio/speech)' },
+  { id: 'audio_transcriptions', label: 'Speech-to-Text (/v1/audio/transcriptions)' },
+  { id: 'search', label: 'Web Search (/v1/search)' },
+  { id: 'fetch', label: 'Web Fetch (/v1/web/fetch)' },
+  { id: 'rerank', label: 'Rerank (/v1/rerank)' },
+  { id: 'systemone', label: 'SystemOne (/v1/systemone)' },
+  { id: 'videos', label: 'Video Generation (/v1/videos/*)' },
+  { id: 'gemini', label: 'Gemini Native (/v1beta/*)' },
+]
+
 // Status, policy and creation date share one multi-line cell in the table
 // rather than three columns: an operator reads them as facts about the same
 // key, and the separate columns made the table wider than the row content
 // justified.
 export function policyBadges(k: APIKey): PolicyBadge[] {
   const badges: PolicyBadge[] = []
-  if ((k.rateLimitRpm ?? 0) > 0) badges.push({ label: `${k.rateLimitRpm}/min`, tone: 'info' })
+  // Access comes first: a restricted key must never read as an open one.
+  if (k.access?.restricted) {
+    const n = k.access.allow.length
+    badges.push(n > 0 ? { label: `Models: ${n}`, tone: 'info' } : { label: 'No models', tone: 'danger' })
+  }
+  const endpoints = k.allowedEndpoints ?? []
+  if (endpoints.length > 0) {
+    badges.push(
+      endpoints.includes('__invalid__')
+        ? { label: 'No endpoints', tone: 'danger' }
+        : { label: `Endpoints: ${endpoints.length}`, tone: 'info' },
+    )
+  }
+  if (k.clientEmail) badges.push({ label: `Client: ${k.clientEmail}`, tone: 'info' })
+  // A Busbar budget of zero is refused outright; the native column cannot say zero.
+  if (k.limits?.maxBudgetUsd === 0) badges.push({ label: '$0 budget', tone: 'danger' })
+  else if ((k.limitMicros ?? 0) > 0) {
+    const usd = Number(((k.limitMicros ?? 0) / 1e6).toFixed(6))
+    badges.push({ label: `$${usd}/${k.budgetPeriod || 'monthly'}`, tone: 'info' })
+  }
+  if ((k.rateLimitRpm ?? 0) > 0) badges.push({ label: `${k.rateLimitRpm} rpm`, tone: 'info' })
   if ((k.rateLimitRph ?? 0) > 0) {
     badges.push({ label: `${(k.rateLimitRph ?? 0).toLocaleString()}/hour`, tone: 'info' })
   }

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { api } from '../api/client'
+  import { DEFAULT_BRAND } from '../lib/brand'
+  import { copyToClipboard } from '../lib/clipboard'
 
   let {
     onSuccess,
@@ -42,13 +44,21 @@
   let showSetupPassword = $state(false)
   let showConfirmPassword = $state(false)
   let skipLoading = $state(false)
+  // A client signs in with its email and API key; signup makes such an account with the master password.
+  let tab = $state<'signin' | 'signup'>('signin')
+  let email = $state('')
+  let masterPassword = $state('')
+  let clientEmail = $state('')
+  let keyName = $state('')
+  let created = $state<{ clientEmail: string; apiKey: string } | null>(null)
+  let copied = $state(false)
   // White-label branding on the login screen. appName/appLogoUrl are the two
   // the sidebar already reads from the same settings row; loginLogo and
   // appTagline are the login-specific pair.
   let appName = $state('')
   let loginLogo = $state('')
   let appTagline = $state('')
-  const displayBrandName = $derived(appName || '9router-go')
+  const displayBrandName = $derived(appName || DEFAULT_BRAND)
   const displayBrandLogo = $derived(loginLogo || '/favicon.svg')
 
   // Countdown for rate-limit lockout (upstream retryAfter).
@@ -78,6 +88,10 @@
         }
         const data = await res.json()
         if (data.authenticated === true || data.requireLogin === false) {
+          if (data.role === 'client') {
+            window.location.assign('/dashboard/providers')
+            return
+          }
           if (onSuccess) {
             onSuccess()
           } else {
@@ -141,6 +155,57 @@
     totpRequired?: boolean
   }
 
+  const inputClass =
+    'w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors'
+  const primaryClass =
+    'w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer'
+
+  /** A client's pages need a fresh load; the owner stays in this one. */
+  function enter(role: 'master' | 'client' | undefined) {
+    if (role === 'client') window.location.assign('/dashboard/providers')
+    else if (onSuccess) onSuccess()
+    else window.location.assign('/dashboard')
+  }
+
+  function showFailure(err: unknown, fallback: string) {
+    const failure = err as LoginFailure
+    errorMessage = err instanceof Error ? err.message : fallback
+    if (typeof failure?.retryAfter === 'number') retryAfter = failure.retryAfter
+    if (typeof failure?.resetHint === 'string') resetHint = failure.resetHint
+    if (failure?.totpRequired) {
+      // The password verified; the missing piece is the second factor.
+      totpRequired = true
+      tick().then(() => document.querySelector<HTMLElement>('#login-totp')?.focus())
+    }
+  }
+
+  async function handleSignup(e: SubmitEvent) {
+    e.preventDefault()
+    if (isLoading || retryAfter > 0) return
+    isLoading = true
+    errorMessage = ''
+    resetHint = ''
+    try {
+      const res = await api.signup(masterPassword, clientEmail, keyName, totpCode || undefined)
+      created = { clientEmail: res.clientEmail ?? clientEmail, apiKey: res.apiKey ?? '' }
+    } catch (err: unknown) {
+      showFailure(err, 'Failed to create client account')
+    } finally {
+      isLoading = false
+    }
+  }
+
+  async function copyKey() {
+    if (created && (await copyToClipboard(created.apiKey))) copied = true
+  }
+
+  function selectTab(next: 'signin' | 'signup') {
+    tab = next
+    errorMessage = ''
+    totpRequired = false
+    totpCode = ''
+  }
+
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault()
     if (!password.trim() || isLoading || retryAfter > 0) return
@@ -150,13 +215,9 @@
     resetHint = ''
 
     try {
-      const res = await api.login(password, undefined, totpCode || undefined)
+      const res = await api.login(password, undefined, totpCode || undefined, email.trim() || undefined)
       if (res.success) {
-        if (onSuccess) {
-          onSuccess()
-        } else {
-          window.location.assign('/dashboard')
-        }
+        enter(res.role)
       } else {
         errorMessage = res.error || 'Invalid password'
       }
@@ -169,14 +230,7 @@
         mustChange = true
         errorMessage = err instanceof Error ? err.message : 'Default password must be changed before remote access.'
       } else {
-        errorMessage = err instanceof Error ? err.message : 'Invalid password'
-        if (typeof failure?.retryAfter === 'number') retryAfter = failure.retryAfter
-        if (typeof failure?.resetHint === 'string') resetHint = failure.resetHint
-        if (failure?.totpRequired) {
-          // The password verified; the missing piece is the second factor.
-          totpRequired = true
-          tick().then(() => document.querySelector<HTMLElement>('#login-totp')?.focus())
-        }
+        showFailure(err, 'Invalid password')
       }
     } finally {
       isLoading = false
@@ -314,7 +368,9 @@
           <p class="text-sm text-text-muted mb-1">{appTagline}</p>
         {/if}
         <p class="text-text-muted">
-          {#if samlAvailable}
+          {#if tab === 'signup'}
+            Create a client account with the master password
+          {:else if samlAvailable}
             Sign in with SAML 2.0 Single Sign-On
           {:else if oidcAvailable}
             Sign in with your OIDC provider to access the dashboard
@@ -329,7 +385,7 @@
           {#if setupStep === 'password'}
             <form onsubmit={handleSetupSubmit} class="flex flex-col gap-4">
               <p class="text-sm text-text-muted text-center">
-                Welcome to 9router-go. Set a dashboard password to finish setup.
+                Welcome to {DEFAULT_BRAND}. Set a dashboard password to finish setup.
               </p>
               <div class="flex flex-col gap-2">
                 <label for="setup-password" class="text-sm font-medium text-text-main">New password</label>
@@ -515,6 +571,81 @@
           </form>
         {:else}
           <div class="flex flex-col gap-4">
+            {#if passwordAvailable}
+              <div class="grid grid-cols-2 gap-1 rounded-lg bg-surface-2 p-1" role="group" aria-label="Account access mode">
+                {#each [['signin', 'Sign in'], ['signup', 'Create client account']] as const as [id, label] (id)}
+                  <button
+                    type="button"
+                    aria-pressed={tab === id}
+                    onclick={() => selectTab(id)}
+                    class="rounded-md px-3 py-2 text-sm font-medium transition-colors cursor-pointer {tab === id
+                      ? 'bg-surface text-text-main shadow-sm'
+                      : 'text-text-muted hover:text-text-main'}"
+                  >
+                    {label}
+                  </button>
+                {/each}
+              </div>
+            {/if}
+
+            {#if tab === 'signup' && created}
+              <div class="flex flex-col gap-4">
+                <div class="rounded-lg border border-green-500/30 bg-green-500/10 p-3" role="status">
+                  <p class="text-sm font-medium text-green-700 dark:text-green-300">Client account created</p>
+                  <p class="mt-1 text-xs text-text-muted">Save this API key password now. It is not shown again.</p>
+                </div>
+                <div class="flex flex-col gap-2">
+                  <label for="created-email" class="text-sm font-medium text-text-main">Client email</label>
+                  <input id="created-email" readonly value={created.clientEmail} class={inputClass} />
+                </div>
+                <div class="flex flex-col gap-2">
+                  <label for="created-key" class="text-sm font-medium text-text-main">API key password</label>
+                  <div class="flex gap-2">
+                    <input id="created-key" readonly value={created.apiKey} class="{inputClass} font-mono min-w-0" />
+                    <button
+                      type="button"
+                      onclick={copyKey}
+                      class="shrink-0 rounded-[10px] border border-border px-3 text-xs font-medium text-text-main hover:bg-surface-2 cursor-pointer"
+                    >
+                      {copied ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+                <button type="button" class={primaryClass} onclick={() => window.location.assign('/dashboard/providers')}>
+                  Continue
+                </button>
+              </div>
+            {:else if tab === 'signup'}
+              <form onsubmit={handleSignup} class="flex flex-col gap-4">
+                <div class="flex flex-col gap-2">
+                  <label for="signup-master" class="text-sm font-medium text-text-main">Master password</label>
+                  <input id="signup-master" type="password" autocomplete="current-password" required bind:value={masterPassword} class={inputClass} />
+                </div>
+                <div class="flex flex-col gap-2">
+                  <label for="signup-email" class="text-sm font-medium text-text-main">Client email</label>
+                  <input id="signup-email" type="email" autocomplete="off" required placeholder="client@email.com" bind:value={clientEmail} class={inputClass} />
+                </div>
+                <div class="flex flex-col gap-2">
+                  <label for="signup-name" class="text-sm font-medium text-text-main">Name (optional)</label>
+                  <input id="signup-name" type="text" autocomplete="off" placeholder="Client name" bind:value={keyName} class={inputClass} />
+                </div>
+                {#if totpRequired}
+                  <div class="flex flex-col gap-2">
+                    <label for="login-totp" class="text-sm font-medium text-text-main">Two-factor code</label>
+                    <input id="login-totp" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code or backup code" bind:value={totpCode} class={inputClass} />
+                  </div>
+                {/if}
+                {#if errorMessage}
+                  <p class="text-xs text-red-500" role="alert">{errorMessage}</p>
+                {/if}
+                {#if resetHint}
+                  <p class="text-xs text-text-muted">{resetHint}</p>
+                {/if}
+                <button type="submit" disabled={isLoading || retryAfter > 0} class={primaryClass}>
+                  {retryAfter > 0 ? `Wait ${retryAfter}s` : isLoading ? 'Creating...' : 'Create client account'}
+                </button>
+              </form>
+            {:else}
             {#if samlAvailable}
               <button
                 type="button"
@@ -554,12 +685,24 @@
                 {/if}
 
                 <div class="flex flex-col gap-2">
+                  <label for="login-email" class="text-sm font-medium text-text-main">Client email</label>
+                  <input
+                    id="login-email"
+                    type="email"
+                    autocomplete="email"
+                    placeholder="Leave empty if you are the owner"
+                    bind:value={email}
+                    class={inputClass}
+                  />
+                </div>
+
+                <div class="flex flex-col gap-2">
                   <label for="login-password" class="text-sm font-medium text-text-main">Password</label>
                   <div class="relative">
                     <input
                       id="login-password"
                       type={showPassword ? 'text' : 'password'}
-                      placeholder="Enter password"
+                      placeholder={email ? 'sk-... API key' : 'Master password or sk-... API key'}
                       bind:value={password}
                       required
                       data-login-focus
@@ -619,6 +762,9 @@
                 </button>
 
                 <p class="text-xs text-center text-text-muted mt-2">
+                  Clients use their email and <code class="bg-surface-2 px-1.5 py-0.5 rounded text-text-main font-mono">sk-...</code> API key.
+                </p>
+                <p class="text-xs text-center text-text-muted">
                   Default password is <code class="bg-surface-2 px-1.5 py-0.5 rounded text-text-main font-mono">123456</code>
                 </p>
                 {#if hasPassword === false}
@@ -629,6 +775,7 @@
               </form>
             {:else if errorMessage}
               <p class="text-xs text-red-500">{errorMessage}</p>
+            {/if}
             {/if}
           </div>
         {/if}

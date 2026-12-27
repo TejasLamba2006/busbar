@@ -13,6 +13,8 @@
     apiType?: string
     stats: ProviderStats
     noAuth?: boolean
+    /** Models that matched the page's model search. */
+    modelMatch?: { count: number; samples: string[] }
     onClick: () => void
     onToggleAll?: (active: boolean) => void
   }
@@ -23,6 +25,7 @@
     apiType,
     stats,
     noAuth = false,
+    modelMatch,
     onClick,
     onToggleAll,
   }: Props = $props()
@@ -95,6 +98,11 @@
               <span class="text-text-muted">No connections</span>
             {/if}
           </div>
+          {#if modelMatch}
+            <p class="mt-1 truncate text-[11px] text-text-muted" title={modelMatch.samples.join(', ')}>
+              {modelMatch.count} model{modelMatch.count === 1 ? '' : 's'}: {modelMatch.samples.join(', ')}
+            </p>
+          {/if}
         </div>
       </div>
 

@@ -121,11 +121,39 @@ export const NAV_GROUPS: NavGroup[] = [
       // an operator reaches for after everything else, and Settings is the one
       // entry that must never disappear — so it is the final row, out of the
       // way of the delete/arrange gestures above it.
-      { kind: 'link', id: 'console-log', label: 'Console Log', icon: 'terminal' },
+      { kind: 'link', id: 'console-log', label: 'Logs', icon: 'terminal' },
       { kind: 'link', id: 'settings', label: 'Settings', icon: 'settings' },
     ],
   },
 ]
+
+/** A client's whole sidebar (Busbar): the pages the server lets a client open. */
+export const CLIENT_NAV_GROUPS: NavGroup[] = [
+  {
+    id: 'client',
+    entries: [
+      { kind: 'link', id: 'connections', label: 'Providers', icon: 'dns' },
+      { kind: 'link', id: 'playground', label: 'Playground', icon: 'play_circle' },
+      { kind: 'link', id: 'analytics', label: 'Usage', icon: 'bar_chart' },
+      { kind: 'link', id: 'quota', label: 'Quota Tracker', icon: 'data_usage' },
+      { kind: 'link', id: 'token-saver', label: 'Token Saver', icon: 'savings' },
+    ],
+  },
+]
+
+const CLIENT_TABS: readonly ActiveTab[] = [
+  'connections',
+  'playground',
+  'analytics',
+  'usage-cache',
+  'usage-compression',
+  'quota',
+  'token-saver',
+]
+
+export function isClientTab(tab: ActiveTab): boolean {
+  return CLIENT_TABS.includes(tab)
+}
 
 /** Every entry id in render order, accordions before their children. */
 export const NAV_ORDER: string[] = NAV_GROUPS.flatMap((group) =>

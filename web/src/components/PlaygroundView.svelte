@@ -1,420 +1,358 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { api, type APIKey } from '../api/client'
   import Button from '../lib/ui/Button.svelte'
-  import { renderMarkdown } from '../lib/markdown'
+  import ConfirmModal from '../lib/ui/ConfirmModal.svelte'
+  import { generate, listModels, parseTools, plainError, pollVideo, streamChat } from './playground/api'
+  import Composer from './playground/Composer.svelte'
+  import MessageList from './playground/MessageList.svelte'
+  import ModeTabs from './playground/ModeTabs.svelte'
+  import SessionRail from './playground/SessionRail.svelte'
+  import { openSessionStore, type SessionStore } from './playground/storage'
+  import { BILLED, MODES, newId, newSession, titleFrom, type Attachment, type Message, type Mode, type Session } from './playground/types'
 
-  /**
-   * The Playground: a conversation with any model the gateway routes, from the
-   * dashboard session, through the engine's own dispatch.
-   *
-   * The turn reaches the gateway the way a client's does (the same
-   * `HandleChatCompletions` path the Gemini surface takes), so routing, combo
-   * fallback, personas, the limiter and usage accounting are production code
-   * rather than a parallel implementation that can drift.
-   *
-   * `keyId` scopes every turn: the usage rows are attributed to that key, its
-   * budget is spent, and its model allowlist is enforced by the gate the public
-   * lane uses. No key is the global scope — a keyless caller, billed to nothing.
-   *
-   * The conversation lives in this component's state and nowhere else. It is
-   * deliberately not persisted: no localStorage, no sessionStorage, no rows.
-   * Reloading the page starts a fresh conversation, and the only thing a turn
-   * writes on the server is the usage row its own attribution requires.
-   */
+  /** `client` is a signed-in key owner: the server runs every call on that key. */
+  let { client = false }: { client?: boolean } = $props()
 
-  interface Props {
-    classes?: string
-  }
-
-  interface Turn {
-    role: 'user' | 'assistant'
-    content: string
-    /** The rendered markdown of an assistant turn, kept beside the source. */
-    html?: string
-    reasoning?: string
-    /** Set on an assistant turn while its stream is still arriving. */
-    pending?: boolean
-    /** Set when the turn failed or was stopped, so the card says which. */
-    note?: string
-    ms?: number
-    model?: string
-    tokens?: number | null
-    finish?: string
-  }
-
-  /**
-   * How an assistant reply is shown: as the model wrote it, or as the
-   * markdown it wrote it in.
-   *
-   * Markdown is the default because a model answer is markdown in practice,
-   * and the raw asterisks and backticks are noise. Raw stays one click away
-   * because rendering is lossy: the exact text is what goes back to the model
-   * on the next turn and what the operator copies.
-   */
-  type ReplyView = 'markdown' | 'raw'
-
-  /** The two ways a reply can be read, in the order they are offered. */
-  const REPLY_VIEWS: { value: ReplyView; label: string }[] = [
-    { value: 'markdown', label: 'Markdown' },
-    { value: 'raw', label: 'Raw' },
-  ]
-
-  let { classes = '' }: Props = $props()
-
-  let modelId = $state('')
-  let keyId = $state('')
-  let prompt = $state('')
-  let turns = $state<Turn[]>([])
-  let replyView = $state<ReplyView>('markdown')
-  let streaming = $state(false)
-  let error = $state('')
-  let controller: AbortController | null = null
-  let logEl: HTMLDivElement | null = $state(null)
+  let sessions = $state<Session[]>([])
+  /** The open conversation. It joins `sessions` with its first message. */
+  let session = $state<Session>(newSession('chat'))
+  let store: SessionStore | null = null
+  let storageError = $state('')
 
   let keys = $state<APIKey[]>([])
-  let catalog = $state<string[]>([])
-  let catalogLoaded = $state(false)
+  let keyId = $state('')
+  let models = $state<string[]>([])
+  let modelsError = $state('')
+  let modelsLoading = $state(false)
+
+  let text = $state('')
+  let attachments = $state<Attachment[]>([])
+  let raw = $state(false)
+  let busy = $state(false)
+  let error = $state('')
+  let railOpen = $state(false)
+  let rail: HTMLElement | undefined = $state()
+  let controller: AbortController | null = null
+
+  let confirming = $state<{ title: string; message: string; button: string; run: () => void } | null>(null)
+
+  const VIDEO_POLL_MS = 5000
+  const VIDEO_POLLS = 120
+
+  const mode = $derived(session.mode)
 
   $effect(() => {
-    if (keys.length > 0) return
+    const owner = client ? 'client' : 'owner'
+    void openSessionStore(owner).then(
+      async (opened) => {
+        store = opened
+        sessions = await opened.list()
+      },
+      () => (storageError = 'This browser does not allow saving, so conversations end with this page.'),
+    )
+    return () => controller?.abort()
+  })
+
+  $effect(() => {
+    if (client) return
     api.getApiKeys().then(
       (list) => (keys = Array.isArray(list) ? list : []),
       () => (keys = []),
     )
   })
+
   $effect(() => {
-    if (catalogLoaded) return
-    catalogLoaded = true
-    api.getJailbreakModelCatalog().then(
-      (res) => (catalog = Array.isArray(res.models) ? res.models : []),
-      () => (catalog = []),
+    const kind = mode
+    const key = keyId
+    const ac = new AbortController()
+    models = []
+    modelsError = ''
+    modelsLoading = true
+    listModels(kind, key, ac.signal).then(
+      (list) => {
+        models = list
+        modelsLoading = false
+        if (!session.model && session.mode === kind) session.model = list[0] ?? ''
+      },
+      (cause) => {
+        if (ac.signal.aborted) return
+        modelsError = plainError(cause)
+        modelsLoading = false
+      },
     )
+    return () => ac.abort()
   })
 
-  // Keep the newest turn in view as it streams. Reading `turns` here makes the
-  // effect re-run on every delta, which is exactly when the log grows.
-  $effect(() => {
-    void turns.length
-    void turns[turns.length - 1]?.content
-    const el = logEl
-    if (el) el.scrollTop = el.scrollHeight
-  })
-
-  function message(e: unknown): string {
-    return e instanceof Error ? e.message : String(e)
+  async function save(target: Session) {
+    if (target.messages.length === 0) return
+    target.updatedAt = Date.now()
+    if (!sessions.some((s) => s.id === target.id)) sessions = [target, ...sessions]
+    try {
+      await store?.put($state.snapshot(target) as Session)
+    } catch {
+      storageError = 'Saving failed: the browser storage is full or blocked.'
+    }
   }
 
-  function stop(): void {
+  function leave() {
     controller?.abort()
-    controller = null
-  }
-
-  function reset(): void {
-    if (streaming) stop()
-    if (renderTimer !== null) {
-      clearTimeout(renderTimer)
-      renderTimer = null
-    }
-    turns = []
+    text = ''
+    attachments = []
     error = ''
+    railOpen = false
   }
 
-  /**
-   * The rendered form of an assistant turn.
-   *
-   * The raw text is what the model produced and what goes back to it on the
-   * next turn; the rendered form is only ever a view of it.
-   */
-  function renderTurn(turn: Turn): void {
-    turn.html = renderMarkdown(turn.content)
+  /** On a phone the list opens above the button that asked for it, so bring it into view. */
+  async function toggleRail() {
+    railOpen = !railOpen
+    await tick()
+    if (railOpen) rail?.scrollIntoView({ block: 'nearest' })
   }
 
-  /**
-   * Re-rendering on every delta would re-parse the whole answer per token,
-   * which is quadratic on a long reply. The parse is throttled to a fixed
-   * rate instead: the reply keeps up with the stream, and the cost stays
-   * proportional to the length rather than to the number of tokens.
-   */
-  const RENDER_INTERVAL_MS = 100
-  let lastRenderAt = 0
-  let renderTimer: ReturnType<typeof setTimeout> | null = null
-
-  function scheduleRender(turn: Turn): void {
-    if (renderTimer !== null) return
-    const wait = Math.max(0, RENDER_INTERVAL_MS - (performance.now() - lastRenderAt))
-    renderTimer = setTimeout(() => {
-      renderTimer = null
-      lastRenderAt = performance.now()
-      renderTurn(turn)
-    }, wait)
+  function open(next: Session) {
+    leave()
+    session = next
   }
 
-  function flushRender(turn: Turn | undefined): void {
-    if (renderTimer !== null) {
-      clearTimeout(renderTimer)
-      renderTimer = null
+  function changeMode(next: Mode) {
+    if (next === mode) return
+    open(sessions.find((s) => s.mode === next) ?? newSession(next))
+  }
+
+  function remove(target: Session) {
+    confirming = {
+      title: 'Delete conversation',
+      message: `Delete "${target.title}" and its files from this browser?`,
+      button: 'Delete',
+      run: () => {
+        sessions = sessions.filter((s) => s.id !== target.id)
+        void store?.delete(target.id)
+        if (session.id === target.id) open(newSession(target.mode))
+      },
     }
-    if (turn) renderTurn(turn)
   }
 
-  // A pending render must not outlive the page: the timer is cleared when
-  // the component goes away.
-  $effect(() => {
-    return () => {
-      if (renderTimer !== null) {
-        clearTimeout(renderTimer)
-        renderTimer = null
+  function rename(id: string, title: string) {
+    const target = sessions.find((s) => s.id === id)
+    if (!target) return
+    target.title = title
+    void store?.put($state.snapshot(target) as Session)
+  }
+
+  /** Runs `run`, first asking when the call costs money. */
+  function billed(run: () => void) {
+    if (!BILLED.has(mode)) return run()
+    const what = { image: 'an image', tts: 'speech', video: 'a video' }[mode as 'image' | 'tts' | 'video']
+    confirming = {
+      title: 'This costs money',
+      message: `${session.model} will be asked for ${what}. The provider bills each request.`,
+      button: 'Generate',
+      run,
+    }
+  }
+
+  function send() {
+    error = ''
+    if (mode === 'chat') {
+      try {
+        parseTools(session.settings.tools)
+      } catch (cause) {
+        error = plainError(cause)
+        return
       }
     }
-  })
+    const message: Message = {
+      id: newId(),
+      role: 'user',
+      content: mode === 'stt' ? '' : text.trim(),
+      ...(attachments.length ? { attachments } : {}),
+    }
+    billed(() => {
+      if (session.messages.length === 0) session.title = titleFrom(message.content || attachments[0]?.name || session.title)
+      session.messages.push(message)
+      text = ''
+      attachments = []
+      void answer()
+    })
+  }
 
-  async function send(): Promise<void> {
-    const text = prompt.trim()
-    if (!text || !modelId.trim() || streaming) return
-
-    error = ''
-    // The history the model sees is the completed turns; the turn being sent is
-    // appended after, so an assistant placeholder never enters the payload.
-    const history = turns
-      .filter((t) => t.content.trim())
-      .map((t) => ({ role: t.role, content: t.content }))
-
-    const userTurn: Turn = { role: 'user', content: text }
-    const replyTurn: Turn = { role: 'assistant', content: '', pending: true }
-    turns = [...turns, userTurn, replyTurn]
-    prompt = ''
-    streaming = true
-    const started = performance.now()
-
+  /** Asks the model to answer the conversation as it stands. */
+  async function answer() {
+    const target = session
+    const history = target.messages.slice()
+    const question = history.findLast((m) => m.role === 'user')!
+    target.messages.push({ id: newId(), role: 'assistant', content: '' })
+    // Read back through the array so later writes are seen.
+    const reply = target.messages[target.messages.length - 1]
     const ac = new AbortController()
     controller = ac
-
+    busy = true
+    const started = performance.now()
+    const seconds = () => `${((performance.now() - started) / 1000).toFixed(1)}s`
+    void save(target)
     try {
-      const result = await api.playgroundChatStream(
-        {
-          model: modelId.trim(),
-          messages: [...history, { role: 'user', content: text }],
-          ...(keyId ? { keyId } : {}),
-        },
-        {
-          signal: ac.signal,
-          onDelta: (kind, chunk) => {
-            // Mutate the last turn through the array so Svelte sees the change;
-            // a per-token array copy would be O(n²) over a long answer.
-            const last = turns[turns.length - 1]
-            if (!last || !last.pending) return
-            if (kind === 'content') {
-              last.content += chunk
-              scheduleRender(last)
-            } else last.reasoning = (last.reasoning || '') + chunk
+      if (target.mode === 'chat') {
+        let tokens: number | null = null
+        let served = ''
+        await streamChat(
+          { model: target.model, history, settings: target.settings, keyId, signal: ac.signal },
+          (update) => {
+            reply.content = update.content
+            reply.reasoning = update.reasoning || undefined
+            if (update.toolCalls.length) reply.toolCalls = update.toolCalls.filter(Boolean).map((call) => ({ ...call }))
+            tokens = update.tokens
+            served = update.model
           },
-        },
-      )
-      const last = turns[turns.length - 1]
-      flushRender(last)
-      if (last) {
-        last.pending = false
-        last.model = result.model || modelId.trim()
-        last.tokens = result.tokens
-        last.finish = result.finish || (ac.signal.aborted ? 'stopped' : '')
-        last.ms = Math.round((performance.now() - started) / 100) / 10
-        if (ac.signal.aborted) last.note = 'Stopped'
-        if (!result.text && !result.reasoning && !last.note) last.note = 'The model returned no text.'
-      }
-    } catch (e) {
-      const last = turns[turns.length - 1]
-      flushRender(last)
-      if (ac.signal.aborted) {
-        // Stop is a user action, not a failure: keep what arrived and say so.
-        if (last) {
-          last.pending = false
-          last.finish = 'stopped'
-          last.note = 'Stopped'
-          last.ms = Math.round((performance.now() - started) / 100) / 10
-        }
+        )
+        reply.note = [served || target.model, seconds(), tokens === null ? '' : `${tokens} tokens`].filter(Boolean).join(' · ')
+        if (!reply.content && !reply.reasoning && !reply.toolCalls) reply.error = 'The model returned nothing.'
       } else {
-        error = message(e)
-        if (last) {
-          last.pending = false
-          last.note = message(e)
-        }
+        reply.result = await generate({
+          mode: target.mode,
+          model: target.model,
+          text: question.content,
+          file: question.attachments?.[0],
+          settings: target.settings,
+          keyId,
+          signal: ac.signal,
+        })
+        reply.note = `${target.model} · ${seconds()}`
+        if (reply.result.kind === 'video') await watch(reply, ac.signal)
       }
+    } catch (cause) {
+      if (ac.signal.aborted) reply.note = `Stopped · ${seconds()}`
+      else reply.error = plainError(cause)
     } finally {
-      if (controller === ac) controller = null
-      streaming = false
+      if (controller === ac) {
+        controller = null
+        busy = false
+      }
+      // A stopped or deleted conversation is not written back.
+      if (sessions.some((s) => s.id === target.id)) void save(target)
     }
   }
 
-  function onKeydown(e: KeyboardEvent): void {
-    // Enter sends, Shift+Enter is a newline — the convention every chat client
-    // uses, and the reason this is a textarea rather than an input.
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      void send()
+  /** Polls a video job until it ends, the user stops, or ten minutes pass. */
+  async function watch(message: Message, signal: AbortSignal, polls = VIDEO_POLLS) {
+    for (let i = 0; i < polls; i++) {
+      const video = message.result
+      if (video?.kind !== 'video' || video.status !== 'pending' || !video.job || !video.token) return
+      if (polls > 1) {
+        await new Promise<void>((resolve) => {
+          const done = () => (clearTimeout(timer), signal.removeEventListener('abort', done), resolve())
+          const timer = setTimeout(done, VIDEO_POLL_MS)
+          signal.addEventListener('abort', done)
+        })
+      }
+      signal.throwIfAborted()
+      message.result = await pollVideo(video.job, video.token, keyId, signal)
     }
+  }
+
+  async function checkVideo(message: Message) {
+    const ac = new AbortController()
+    controller = ac
+    busy = true
+    message.error = undefined
+    try {
+      await watch(message, ac.signal, 1)
+    } catch (cause) {
+      if (!ac.signal.aborted) message.error = plainError(cause)
+    } finally {
+      if (controller === ac) {
+        controller = null
+        busy = false
+      }
+      void save(session)
+    }
+  }
+
+  function stop() {
+    controller?.abort()
+    controller = null
+    busy = false
+  }
+
+  /** Puts a question back in the composer and drops it with everything after it. */
+  function edit(index: number) {
+    const message = session.messages[index]
+    text = message.content
+    attachments = message.attachments ?? []
+    session.messages.splice(index)
+    void save(session)
+  }
+
+  function retry(index: number) {
+    billed(() => {
+      session.messages.splice(index)
+      void answer()
+    })
   }
 </script>
 
-<div class="flex flex-col gap-4 {classes}">
-  <p class="text-xs text-text-subtle">
-    A conversation with any model the gateway routes, from this dashboard session. No engine key
-    needed — each turn goes through the same dispatch path a client's request takes, and the reply
-    is the gateway's own answer. Nothing is stored: the conversation ends with this page.
-  </p>
+<div class="grid min-w-0 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
+  <aside bind:this={rail} class="min-w-0 {railOpen ? '' : 'hidden'} lg:block" aria-label="Saved conversations">
+    <SessionRail {sessions} activeId={session.id} onselect={(id) => open(sessions.find((s) => s.id === id)!)} onnew={() => open(newSession(mode))} onrename={rename} ondelete={remove} />
+  </aside>
 
-  <div class="flex flex-wrap items-end gap-3">
-    <label class="block space-y-1.5">
-      <span class="text-xs text-text-muted">API key (optional)</span>
-      <select
-        bind:value={keyId}
-        aria-label="API key to bill the turn to"
-        class="min-w-[200px] px-3 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs outline-none focus:border-brand-500 cursor-pointer"
-      >
-        <option value="">Global scope — no key</option>
-        {#each keys as k (k.id)}
-          <option value={k.id}>{k.name || k.keyDisplay || k.id}</option>
-        {/each}
-      </select>
-    </label>
+  <div class="flex min-w-0 flex-col gap-3">
+    <ModeTabs {mode} onchange={changeMode} />
 
-    <label class="block space-y-1.5">
-      <span class="text-xs text-text-muted">Model</span>
-      <input
-        type="text"
-        bind:value={modelId}
-        list="playground-model-catalog"
-        placeholder="deepseek/deepseek-chat"
-        aria-label="Model to chat with"
-        class="min-w-[240px] px-3 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs font-code placeholder:text-text-subtle outline-none focus:border-brand-500"
-      />
-    </label>
-    <datalist id="playground-model-catalog">
-      {#each catalog as m (m)}
-        <option value={m}></option>
-      {/each}
-    </datalist>
-
-    {#if turns.length > 0}
-      <!-- One control for one decision: whether a reply is read as the model
-           wrote it or as the markdown it wrote it in. Raw is kept because the
-           markdown view is a rendering of the text, not the text. -->
-      <div
-        class="flex gap-1 rounded-[8px] border border-border-subtle bg-surface-2 p-0.5"
-        role="group"
-        aria-label="Reply view"
-      >
-        {#each REPLY_VIEWS as option (option.value)}
-          <button
-            type="button"
-            aria-pressed={replyView === option.value}
-            onclick={() => (replyView = option.value)}
-            class="rounded-[6px] px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer {replyView ===
-            option.value
-              ? 'bg-surface text-text-main shadow-sm'
-              : 'text-text-muted hover:text-text-main'}"
-          >
-            {option.label}
-          </button>
-        {/each}
+    <div class="flex flex-wrap items-end gap-3">
+      <div class="lg:hidden">
+        <Button variant="secondary" size="sm" icon="history" onclick={() => void toggleRail()}>Saved ({sessions.length})</Button>
       </div>
+      {#if !client}
+        <label class="flex min-w-0 flex-col gap-1 text-xs text-text-muted">
+          API key
+          <select bind:value={keyId} class="h-10 max-w-full cursor-pointer rounded-[10px] border border-border-subtle bg-surface-2 px-3 text-xs text-text-main outline-none focus:border-brand-500 sm:h-8">
+            <option value="">No key (global)</option>
+            {#each keys as key (key.id)}
+              <option value={key.id}>{key.name || key.keyDisplay || key.id}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
+      <label class="flex min-w-0 flex-1 basis-56 flex-col gap-1 text-xs text-text-muted">
+        Model
+        <input bind:value={session.model} list="playground-models" placeholder={modelsLoading ? 'Loading models…' : 'Pick or type a model'} class="h-10 w-full rounded-[10px] border border-border-subtle bg-surface-2 px-3 font-code text-xs text-text-main outline-none focus:border-brand-500 sm:h-8" />
+      </label>
+      <datalist id="playground-models">
+        {#each models as model (model)}<option value={model}></option>{/each}
+      </datalist>
+      {#if mode === 'chat' && session.messages.length}
+        <Button variant="ghost" size="sm" onclick={() => (raw = !raw)}>{raw ? 'Show formatted' : 'Show raw'}</Button>
+      {/if}
+    </div>
 
-      <Button variant="ghost" size="sm" onclick={reset} icon="add" title="Start a new conversation">
-        New
-      </Button>
-    {/if}
-  </div>
-
-  {#if turns.length > 0}
-    <div
-      bind:this={logEl}
-      class="flex max-h-[420px] flex-col gap-3 overflow-y-auto rounded-[14px] border border-border-subtle bg-surface p-3"
-      aria-label="Conversation"
-      role="log"
-    >
-      {#each turns as turn, i (i)}
-        <div class="flex flex-col gap-1">
-          <div class="flex items-center gap-2 text-[11px] text-text-subtle">
-            <span class="font-semibold uppercase tracking-wider text-text-muted">
-              {turn.role === 'user' ? 'You' : 'Reply'}
-            </span>
-            {#if turn.role === 'assistant' && turn.model}
-              <span class="font-code">{turn.model}</span>
-            {/if}
-            {#if turn.role === 'assistant' && turn.pending}
-              <span class="text-brand-500">streaming…</span>
-            {/if}
-            {#if turn.role === 'assistant' && !turn.pending}
-              <span class="ml-auto">
-                {turn.ms != null ? `${turn.ms}s` : ''}{turn.tokens != null
-                  ? ` · ${turn.tokens} tok`
-                  : ''}{turn.finish ? ` · ${turn.finish}` : ''}
-              </span>
-            {/if}
-          </div>
-          {#if turn.role === 'user'}
-            <p class="text-sm whitespace-pre-wrap break-words text-text-main">{turn.content}</p>
-          {:else if replyView === 'markdown'}
-            <!-- The rendered form. `turn.html` is the sanitized parse of
-                 `turn.content`, produced by the markdown renderer; it is
-                 never the model's own HTML. -->
-            <div class="markdown-body text-sm break-words text-text-main">
-              {@html turn.html ?? ''}
-            </div>
-          {:else}
-            <p class="text-sm whitespace-pre-wrap break-words text-text-main">{turn.content}</p>
-          {/if}
-          {#if turn.reasoning}
-            <details class="text-xs text-text-muted">
-              <summary class="cursor-pointer select-none">Reasoning</summary>
-              <p class="mt-1 whitespace-pre-wrap break-words font-code text-text-subtle">
-                {turn.reasoning}
-              </p>
-            </details>
-          {/if}
-          {#if turn.note}
-            <p class="text-xs text-warning">{turn.note}</p>
-          {/if}
-        </div>
-      {/each}
-      </div>
-  {/if}
-
-  <label class="block space-y-1.5">
-    <span class="text-xs text-text-muted">Prompt</span>
-    <textarea
-      bind:value={prompt}
-      onkeydown={onKeydown}
-      rows="3"
-      aria-label="Prompt to send"
-      placeholder="Ask anything — Enter sends, Shift+Enter adds a line."
-      class="w-full px-3 py-2 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-sm font-code placeholder:text-text-subtle outline-none focus:border-brand-500 resize-y"
-    ></textarea>
-  </label>
-
-  <div class="flex items-center gap-3">
-    {#if streaming}
-      <Button variant="danger" size="sm" onclick={stop} icon="stop">
-        Stop
-      </Button>
-    {:else}
-      <Button
-        variant="primary"
-        size="sm"
-        onclick={() => void send()}
-        disabled={!modelId.trim() || !prompt.trim()}
-        icon="send"
-      >
-        Send
-      </Button>
-    {/if}
-    {#if error}
-      <p class="text-xs text-error">{error}</p>
-    {/if}
-    {#if turns.length === 0 && !streaming}
-      <p class="text-xs text-text-subtle">
-        Pick a model and send — the reply streams in as the provider produces it, with the model
-        the gateway resolved, the token count and the finish reason.
+    {#if modelsError}
+      <p class="text-xs text-danger" role="alert">{modelsError}</p>
+    {:else if !modelsLoading && models.length === 0}
+      <p class="text-xs text-warning">
+        No {MODES.find((m) => m.mode === mode)?.label.toLowerCase()} model is available{client || keyId ? ' to this key' : ''}. Connect a provider that serves one.
       </p>
     {/if}
+    {#if storageError}<p class="text-xs text-warning">{storageError}</p>{/if}
+
+    {#if session.messages.length}
+      <MessageList messages={session.messages} {busy} {raw} onedit={edit} onretry={retry} ontoolresults={() => void answer()} oncheckvideo={checkVideo} />
+    {/if}
+
+    <Composer {mode} bind:text bind:attachments settings={session.settings} {busy} ready={!!session.model.trim()} {error} onsend={send} onstop={stop} />
   </div>
 </div>
+
+<ConfirmModal
+  isOpen={!!confirming}
+  title={confirming?.title}
+  message={confirming?.message}
+  confirmText={confirming?.button}
+  variant={confirming?.button === 'Delete' ? 'danger' : 'primary'}
+  onClose={() => (confirming = null)}
+  onConfirm={() => {
+    const run = confirming?.run
+    confirming = null
+    run?.()
+  }}
+/>

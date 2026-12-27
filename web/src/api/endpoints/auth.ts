@@ -10,6 +10,55 @@ import type {
 } from '../types'
 import { request } from '../runtime'
 
+async function postLogin(body: Record<string, string>): Promise<LoginResponse> {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (res.ok) {
+    const data = await res.json()
+    // The server sets the httpOnly auth_token cookie; this flag only drives
+    // the client-side gate (isAuthenticated) since JS cannot read it.
+    sessionStorage.setItem('9router_auth', 'true')
+    localStorage.setItem('9router_auth', 'true')
+    return {
+      success: true,
+      mustChangePassword: !!data.mustChangePassword,
+      role: data.role,
+      clientEmail: data.clientEmail,
+      apiKey: data.apiKey,
+    }
+  }
+  let errText = 'Invalid password'
+  let retryAfter: number | undefined
+  let resetHint: string | undefined
+  let remainingBeforeLock: number | undefined
+  let mustChangePassword = false
+  let totpRequired = false
+  try {
+    const errJson = await res.json()
+    errText = errJson.error?.message || errJson.error || errJson.message || errText
+    if (typeof errJson.retryAfter === 'number') retryAfter = errJson.retryAfter
+    else if (typeof errJson.retryAfter === 'string') retryAfter = Number(errJson.retryAfter) || undefined
+    if (typeof errJson.resetHint === 'string') resetHint = errJson.resetHint
+    if (typeof errJson.remainingBeforeLock === 'number') remainingBeforeLock = errJson.remainingBeforeLock
+    if (errJson.mustChangePassword === true) mustChangePassword = true
+    if (errJson.totpRequired === true) totpRequired = true
+  } catch {}
+  const err = new Error(errText) as Error &
+    Pick<
+      LoginResponse,
+      'retryAfter' | 'resetHint' | 'remainingBeforeLock' | 'mustChangePassword' | 'totpRequired'
+    >
+  err.retryAfter = retryAfter
+  err.resetHint = resetHint
+  err.remainingBeforeLock = remainingBeforeLock
+  err.mustChangePassword = mustChangePassword
+  err.totpRequired = totpRequired
+  throw err
+}
+
 const authEndpoints = {
   // Auth
   checkRequireLogin: async (): Promise<RequireLoginResponse> => {
@@ -23,6 +72,7 @@ const authEndpoints = {
           tunnelUrl: data.tunnelUrl,
           tailscaleUrl: data.tailscaleUrl,
           authenticated: !!data.authenticated,
+          clientEmail: data.clientEmail || null,
         }
       }
     } catch {}
@@ -92,52 +142,17 @@ const authEndpoints = {
     } catch {}
     return { success: false, error: errText }
   },
-  login: async (password: string, newPassword?: string, totpCode?: string): Promise<LoginResponse> => {
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        password,
-        ...(newPassword ? { newPassword } : {}),
-        ...(totpCode ? { totpCode } : {}),
-      }),
-    })
-    if (res.ok) {
-      const data = await res.json()
-      // The server sets the httpOnly auth_token cookie; this flag only drives
-      // the client-side gate (isAuthenticated) since JS cannot read it.
-      sessionStorage.setItem('9router_auth', 'true')
-      localStorage.setItem('9router_auth', 'true')
-      return { success: true, mustChangePassword: !!data.mustChangePassword }
-    }
-    let errText = 'Invalid password'
-    let retryAfter: number | undefined
-    let resetHint: string | undefined
-    let remainingBeforeLock: number | undefined
-    let mustChangePassword = false
-    let totpRequired = false
-    try {
-      const errJson = await res.json()
-      errText = errJson.error?.message || errJson.error || errJson.message || errText
-      if (typeof errJson.retryAfter === 'number') retryAfter = errJson.retryAfter
-      else if (typeof errJson.retryAfter === 'string') retryAfter = Number(errJson.retryAfter) || undefined
-      if (typeof errJson.resetHint === 'string') resetHint = errJson.resetHint
-      if (typeof errJson.remainingBeforeLock === 'number') remainingBeforeLock = errJson.remainingBeforeLock
-      if (errJson.mustChangePassword === true) mustChangePassword = true
-      if (errJson.totpRequired === true) totpRequired = true
-    } catch {}
-    const err = new Error(errText) as Error &
-      Pick<
-        LoginResponse,
-        'retryAfter' | 'resetHint' | 'remainingBeforeLock' | 'mustChangePassword' | 'totpRequired'
-      >
-    err.retryAfter = retryAfter
-    err.resetHint = resetHint
-    err.remainingBeforeLock = remainingBeforeLock
-    err.mustChangePassword = mustChangePassword
-    err.totpRequired = totpRequired
-    throw err
-  },
+  login: (password: string, newPassword?: string, totpCode?: string, email?: string): Promise<LoginResponse> =>
+    postLogin({
+      password,
+      ...(newPassword ? { newPassword } : {}),
+      ...(totpCode ? { totpCode } : {}),
+      // An email makes it a client sign-in; without one the master password is tried first.
+      ...(email ? { email, mode: 'client' } : {}),
+    }),
+  /** Creates a client account (an API key) with the master password and signs in as it. */
+  signup: (masterPassword: string, clientEmail: string, keyName: string, totpCode?: string): Promise<LoginResponse> =>
+    postLogin({ mode: 'signup', masterPassword, clientEmail, keyName, ...(totpCode ? { totpCode } : {}) }),
   // TOTP second factor (issue #2663): state read + setup/enable/disable. The
   // endpoints are always-protected server-side; an anonymous caller gets the
   // disabled default rather than an error so cards render everywhere.

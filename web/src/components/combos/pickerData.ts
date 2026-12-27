@@ -423,8 +423,8 @@ export function resolveFilteredCombos(
       // Upstream parity (page.js fetchData): webSearch/webFetch combos live
       // under media-providers/web. search-combo is excluded even when its kind
       // field is missing (older rows predate the kind column).
-      if (c.kind && c.kind !== 'llm') return false
-      if (c.name === 'search-combo' || c.name.startsWith('search-combo-')) return false
+      if (target !== 'key' && c.kind && c.kind !== 'llm') return false
+      if (target !== 'key' && (c.name === 'search-combo' || c.name.startsWith('search-combo-'))) return false
       if (currentComboName && c.name === currentComboName) return false
       return true
     })
@@ -433,8 +433,8 @@ export function resolveFilteredCombos(
     // Upstream parity (page.js fetchData): webSearch/webFetch combos live
     // under media-providers/web. search-combo is excluded even when its kind
     // field is missing (older rows predate the kind column).
-    if (c.kind && c.kind !== 'llm') return false
-    if (c.name === 'search-combo' || c.name.startsWith('search-combo-')) return false
+    if (target !== 'key' && c.kind && c.kind !== 'llm') return false
+    if (target !== 'key' && (c.name === 'search-combo' || c.name.startsWith('search-combo-'))) return false
     if (currentComboName && c.name === currentComboName) return false
     return matchesSearch(c.name, parsed)
   })

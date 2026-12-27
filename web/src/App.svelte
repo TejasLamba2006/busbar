@@ -14,6 +14,10 @@
   import CliToolsView from './components/CliToolsView.svelte'
   import CombosView from './components/combos/CombosView.svelte'
   import ConnectionsView from './components/connections/ConnectionsView.svelte'
+  import ClientProviders from './components/client/ClientProviders.svelte'
+  import ClientQuota from './components/client/ClientQuota.svelte'
+  import ClientTokenSaver from './components/client/ClientTokenSaver.svelte'
+  import ClientUsage from './components/client/ClientUsage.svelte'
   import ModelsView from './components/ModelsView.svelte'
   import AddProviderFromLinkModal from './components/connections/AddProviderFromLinkModal.svelte'
   import ImportProviderModal from './components/connections/ImportProviderModal.svelte'
@@ -38,7 +42,7 @@
   import type { SystemVersionInfo } from './api/client'
   import Toasts from './lib/ui/Toasts.svelte'
   import { notifications } from './lib/notifications'
-  import TerminalView from './components/TerminalView.svelte'
+  import LogsView from './components/logs/LogsView.svelte'
   import TokenSaverView from './components/TokenSaverView.svelte'
   import JailbreakView from './components/JailbreakView.svelte'
   import TopBar from './components/TopBar.svelte'
@@ -46,7 +50,9 @@
   import { parseMediaProvider, parseProviderId, pathToTab, providerPath, mediaProviderPath, TAB_ROUTES, type ActiveTab, type MediaProviderRoute } from './lib/router'
   import { PROVIDER_CATALOG, loadProviderCatalog } from './lib/providers'
   import { getIconPath } from './components/connections/types'
-  import { isNavHidden, NAV_ORDER, normalizeHiddenNav, normalizeNavOrder } from './lib/nav'
+  import { isClientTab, isNavHidden, NAV_ORDER, normalizeHiddenNav, normalizeNavOrder } from './lib/nav'
+  import { DEFAULT_BRAND } from './lib/brand'
+  import { formatRequestErrorToast, requestErrorPoller } from './lib/requestErrorToast'
   import { setHiddenNavEntries } from './lib/navVisibility.svelte'
   import { loadPinnedNavEntries } from './lib/navFavorites.svelte'
   import { setDisplayCurrency } from './lib/currency.svelte'
@@ -103,6 +109,15 @@
   let pendingAddLinks = $state<ProviderShareLink[]>([])
   let isImportOpen = $state(false)
   let requireLogin = $state(false)
+  // The email of a client session; null for the owner.
+  let clientEmail = $state<string | null>(null)
+  // The server refuses a client every other API and redirects other pages; this keeps in-app
+  // navigation on the same five pages.
+  $effect(() => {
+    if (clientEmail && activeTab !== 'login' && !isClientTab(activeTab)) {
+      navigate('connections', true)
+    }
+  })
   let isCreateComboOpen = $state(false)
   let isMobileMenuOpen = $state(false)
   // The global search palette. Ctrl+K / Cmd+K anywhere in the dashboard opens
@@ -146,6 +161,8 @@
       } else {
         window.history.pushState(snapshot, '', path)
       }
+      // A page with sub-routes (Logs) re-reads the path; pushState fires no event.
+      window.dispatchEvent(new Event('app:navigate'))
     }
   }
 
@@ -177,6 +194,12 @@
     } catch (err) {
       console.error('provider catalog failed to load', err)
     }
+    // A client's pages read their own data; every list below belongs to the owner.
+    if (clientEmail) {
+      settingsLoaded = true
+      isLoading = false
+      return
+    }
     try {
       const [connsRes, nodesRes, combosRes, keysRes, settingsRes] = await Promise.all([
         api.getConnections().catch(() => []),
@@ -203,6 +226,7 @@
     try {
       const authStatus = await api.checkRequireLogin()
       requireLogin = !!authStatus.requireLogin
+      clientEmail = authStatus.clientEmail || null
       if (requireLogin) {
         // When login is required, only the server-verified session cookie is authoritative.
         isAuthenticatedState = !!authStatus.authenticated
@@ -248,11 +272,21 @@
     function handlePaletteShortcut(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        isPaletteOpen = !isPaletteOpen
+        if (!clientEmail) isPaletteOpen = !isPaletteOpen
       }
     }
     window.addEventListener('keydown', handlePaletteShortcut)
+    // The owner is told of failed upstream requests with the provider's own status and text.
+    const pollErrors = requestErrorPoller((event) => {
+      const { title, message } = formatRequestErrorToast(event)
+      notifications.addNotification({ type: 'error', title, message, duration: 12000 })
+    })
+    const errorInterval = setInterval(() => {
+      if (document.hidden || isAuthChecking || clientEmail || (requireLogin && !isAuthenticatedState)) return
+      pollErrors().catch(() => {})
+    }, 2000)
     const unsubscribeUnauthorized = onUnauthorized(() => {
+      clientEmail = null
       isAuthenticatedState = false
       requireLogin = true
       if (activeTab !== 'login') {
@@ -308,7 +342,7 @@
       // A tab that does not draw these lists gets them from the navigation
       // that leaves it: `loadData()` runs on the way in, so the poll only has
       // to keep an already-visible list fresh.
-      if (!READS_CONNECTIONS.includes(activeTab)) return
+      if (clientEmail || !READS_CONNECTIONS.includes(activeTab)) return
       try {
         const [connsRes, nodesRes] = await Promise.all([
           api.getConnections().catch(() => null),
@@ -323,6 +357,7 @@
 
     return () => {
       clearInterval(interval)
+      clearInterval(errorInterval)
       window.removeEventListener('popstate', handlePopState)
       window.removeEventListener('keydown', handlePaletteShortcut)
       unsubscribeUnauthorized()
@@ -360,9 +395,9 @@
     }
   })
   const pageMeta: Record<ActiveTab, { title: string; description: string }> = {
-    login: { title: 'Login', description: 'Authenticate to access 9router-go' },
+    login: { title: 'Login', description: `Authenticate to access ${DEFAULT_BRAND}` },
     endpoint: { title: 'Endpoint & Key', description: 'API endpoint and key configuration' },
-    playground: { title: 'Playground', description: 'One chat turn through the gateway, no key needed' },
+    playground: { title: 'Playground', description: 'Try chat, images, speech, transcription, embeddings and video through the gateway' },
     chaos: { title: 'Chaos Mode', description: 'Send one task to many providers and compare the answers' },
     connections: { title: 'Providers & Endpoints', description: 'Manage your AI provider connections' },
     models: { title: 'Models', description: 'Choose which models /v1/models publishes' },
@@ -385,8 +420,8 @@
     'proxy-pools': { title: 'Proxy Pools', description: 'Manage your proxy pool configurations' },
     'model-breakers': { title: 'Model Breakers', description: 'Per-model circuit breakers — see which model is being held back and lift it' },
     skills: { title: 'Agent Skills', description: 'Copy a link and paste to your AI to use 9router-go — no install needed' },
-    'console-log': { title: 'Console Log', description: 'Live server console output' },
-    terminal: { title: 'Console Log', description: 'Live server console output' },
+    'console-log': { title: 'Logs', description: 'Server console, requests, activity and proxy attempts' },
+    terminal: { title: 'Logs', description: 'Server console, requests, activity and proxy attempts' },
     settings: { title: 'Settings', description: 'Manage your preferences and configuration' },
     security: {
       title: 'Security',
@@ -413,7 +448,9 @@
   </div>
 {:else if (requireLogin && !isAuthenticatedState) || activeTab === 'login'}
   <LoginView
-    onSuccess={() => {
+    onSuccess={async () => {
+      // Who signed in decides the pages shown.
+      await checkAuth()
       isAuthenticatedState = true
       loadData()
       if (activeTab === 'login') {
@@ -500,6 +537,7 @@
         navOrder={navOrder}
         brandName={settings.appName || ''}
         brandLogo={settings.appLogoUrl || ''}
+        {clientEmail}
       />
     </div>
 
@@ -537,11 +575,13 @@
         onBackToProviders={() => navigate('connections', false, null)}
         onMenuClick={() => (isMobileMenuOpen = !isMobileMenuOpen)}
         onLogout={() => {
+          clientEmail = null
           isAuthenticatedState = false
           navigate('login')
         }}
         onOpenSearch={() => (isPaletteOpen = true)}
-        requireLogin={requireLogin}
+        requireLogin={requireLogin || !!clientEmail}
+        client={!!clientEmail}
       />
 
       <!-- Canvas padding steps down on a phone: p-6/p-10 is a desktop
@@ -556,13 +596,21 @@
           {#if isLoading}
             <div class="flex flex-col items-center justify-center h-[70vh] gap-3 text-text-muted">
               <Loader2 class="w-7 h-7 animate-spin text-brand-500" />
-              <span class="font-code text-xs">Connecting to 9router-go Localhost Gateway (:20130)...</span>
+              <span class="font-code text-xs">Connecting to {DEFAULT_BRAND} Localhost Gateway (:20130)...</span>
             </div>
           {:else}
-            {#if activeTab === 'endpoint'}
+            {#if clientEmail && activeTab === 'connections'}
+              <ClientProviders />
+            {:else if clientEmail && activeTab === 'quota'}
+              <ClientQuota />
+            {:else if clientEmail && activeTab === 'token-saver'}
+              <ClientTokenSaver />
+            {:else if clientEmail && activeTab !== 'playground'}
+              <ClientUsage />
+            {:else if activeTab === 'endpoint'}
               <EndpointView {apiKeys} {settings} onRefresh={loadData} navigate={(tab) => navigate(tab)} />
             {:else if activeTab === 'playground'}
-              <PlaygroundView />
+              <PlaygroundView client={!!clientEmail} />
             {:else if activeTab === 'chaos'}
               <ChaosView />
             {:else if activeTab === 'connections'}
@@ -768,7 +816,7 @@
             {:else if activeTab === 'skills'}
               <SkillsView />
             {:else if activeTab === 'console-log' || activeTab === 'terminal'}
-              <TerminalView />
+              <LogsView />
             {:else if activeTab === 'settings'}
               <ProfileSettingsView {settings} onRefresh={loadData} />
             {:else if activeTab === 'security'}
