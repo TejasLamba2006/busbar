@@ -9,10 +9,13 @@ on:
         description: Publish the packages to npm under the next tag (platform packages first, busbar-ai last)
         type: boolean
         default: false
-  pull_request:
-    paths:
+  push:
+    branches: ['**']
+    paths: &paths
       - npm/**
       - .github/workflows/npm.yml
+  pull_request:
+    paths: *paths
 
 permissions:
   contents: read
@@ -40,11 +43,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The window binary links the runner's glibc: an old runner keeps older systems working.
           - platform: linux-x64
-            runner: ubuntu-latest
+            runner: ubuntu-22.04
             target: x86_64-unknown-linux-musl
           - platform: linux-arm64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-22.04-arm
             target: aarch64-unknown-linux-musl
           - platform: darwin-x64
             runner: macos-15-intel
@@ -64,7 +68,7 @@ jobs:
           targets: ${{ matrix.target }}
       - name: Install musl toolchain
         if: contains(matrix.target, 'musl')
-        run: sudo apt-get update && sudo apt-get install -y musl-tools
+        run: sudo apt-get update && sudo apt-get install -y musl-tools lld
       - name: Build
         run: cargo build --release --locked -p nr-server --target ${{ matrix.target }}
         env:
@@ -92,10 +96,16 @@ jobs:
           cat "$data/serve.log"
           [ -n "$ok" ] || { echo "GET /api/health never answered"; exit 1; }
           [ "$status" -eq 0 ] || { echo "gateway exited with $status after SIGTERM"; exit 1; }
+      # Not built for musl: a static binary cannot load the system's web engine.
+      - name: Build the desktop window
+        run: |
+          cargo build --release --locked -p busbar-app
+          mkdir native
+          cp "target/${{ matrix.target }}/release/rs-router" target/release/busbar-app native/
       - uses: actions/upload-artifact@v4
         with:
           name: native-${{ matrix.platform }}
-          path: target/${{ matrix.target }}/release/rs-router
+          path: native
           if-no-files-found: error
 
   package:
@@ -110,10 +120,10 @@ jobs:
       - name: Build and pack
         run: |
           node npm/build.mjs dist \
-            linux-x64=native/native-linux-x64/rs-router \
-            linux-arm64=native/native-linux-arm64/rs-router \
-            darwin-x64=native/native-darwin-x64/rs-router \
-            darwin-arm64=native/native-darwin-arm64/rs-router
+            linux-x64=native/native-linux-x64 \
+            linux-arm64=native/native-linux-arm64 \
+            darwin-x64=native/native-darwin-x64 \
+            darwin-arm64=native/native-darwin-arm64
           mkdir tarballs
           for dir in dist/*; do (cd "$dir" && npm pack --ignore-scripts --pack-destination ../../tarballs); done
       - run: node --test npm/

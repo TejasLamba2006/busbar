@@ -68,15 +68,17 @@ fn meta_json(provider: &nr_providers::category::ResolvedProviderMeta) -> Value {
 }
 
 async fn provider_catalog() -> impl IntoResponse {
+    Json(catalog())
+}
+
+fn catalog() -> Value {
     let categories = nr_providers::registry::CATEGORY_ORDER;
     let by_category = nr_providers::category::get_catalog_by_category();
     let sections = categories.iter().map(|category| {
         let providers = by_category.get(category).into_iter().flatten().map(meta_json).collect::<Vec<_>>();        json!({"key": category, "label": nr_providers::category::category_label(*category), "count": providers.len(), "providers": providers})
     }).collect::<Vec<_>>();
     let no_auth = nr_providers::category::no_auth_providers().iter().map(meta_json).collect::<Vec<_>>();    let reserved = nr_providers::aliases::reserved_provider_prefixes();
-    Json(
-        json!({"sections":sections,"noAuth":no_auth,"kinds":nr_providers::category::service_kind_labels(),"categories":categories,"reservedPrefixes":reserved}),
-    )
+    json!({"sections":sections,"noAuth":no_auth,"kinds":nr_providers::category::service_kind_labels(),"categories":categories,"reservedPrefixes":reserved})
 }
 
 fn invalid_model_id_reason(id: &str) -> Option<&'static str> {
@@ -808,4 +810,21 @@ async fn auto_disable_models(
 
 async fn model_inventory(State(state): State<ApiState>) -> impl IntoResponse {
     Json(json!({"providers": nr_chat::model_list::model_inventory(&state.chat)}))
+}
+
+#[cfg(test)]
+mod catalog_fixture {
+    #[test]
+    fn the_dashboard_tests_use_the_served_catalog() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/src/lib/provider-catalog.fixture.json");
+        let served = super::catalog();
+        if std::env::var_os("UPDATE_FIXTURES").is_some() {
+            std::fs::write(path, serde_json::to_string_pretty(&served).unwrap() + "\n").unwrap();
+        }
+        let stored: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert!(
+            stored == served,
+            "the registry changed: run UPDATE_FIXTURES=1 cargo test -p nr-api --lib catalog_fixture"
+        );
+    }
 }

@@ -2,7 +2,7 @@
 //   node --test npm/
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { promisify } from "node:util";
@@ -59,7 +59,8 @@ describe("busbar-ai launcher", { skip: !KEYS.includes(key) && `no platform packa
 
   before(() => {
     const stub = join(work, "stub");
-    writeFileSync(stub, STUB, { mode: 0o755 });
+    mkdirSync(stub);
+    for (const name of ["rs-router", "busbar-app"]) writeFileSync(join(stub, name), STUB);
     const out = join(work, "pkgs");
     mkdirSync(join(work, "tgz"));
     execFileSync("node", [join(root, "npm/build.mjs"), out, ...KEYS.map((k) => `${k}=${stub}`)]);
@@ -87,6 +88,11 @@ describe("busbar-ai launcher", { skip: !KEYS.includes(key) && `no platform packa
   test("installs only the matching platform package", () => {
     const installed = readdirSync(join(full, "node_modules")).filter((n) => n.startsWith("busbar-ai-native-"));
     assert.deepEqual(installed, [`busbar-ai-native-${key}`]);
+  });
+
+  test("the desktop window is installed next to the gateway", () => {
+    const native = join(full, "node_modules", `busbar-ai-native-${key}`, "native");
+    for (const name of ["busbar", "busbar-app"]) accessSync(join(native, name), constants.X_OK);
   });
 
   test("packages carry the license, no install scripts and one pinned version", () => {

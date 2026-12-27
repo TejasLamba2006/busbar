@@ -109,6 +109,7 @@ pub enum ServiceKind {
 #[serde(rename_all = "camelCase")]
 pub struct Fetcher {
     pub url: &'static str,
+    #[serde(rename = "type")]
     pub kind: FetcherKind,
 }
 
