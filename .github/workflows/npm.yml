@@ -126,7 +126,7 @@ jobs:
             darwin-arm64=native/native-darwin-arm64
           mkdir tarballs
           for dir in dist/*; do (cd "$dir" && npm pack --ignore-scripts --pack-destination ../../tarballs); done
-      - run: node --test npm/
+      - run: node --test npm/launcher.test.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: tarballs
