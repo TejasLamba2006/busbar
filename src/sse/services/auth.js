@@ -410,6 +410,10 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
     log.warn("AUTH", `Skipping account lock for ${connectionId.slice(0, 8)}: transient transport/stream drop (${status})`);
     return { shouldFallback: true, cooldownMs: 0 };
   }
+  // Only the user viewing an ad clears this: no cooldown and no next-account retry.
+  if (provider === "freepi" && Number(status) === 403 && /ads_required/.test(String(errorText))) {
+    return { shouldFallback: false, cooldownMs: 0 };
+  }
   const connections = await getProviderConnections({ provider });
   const conn = connections.find(c => c.id === connectionId);
   const backoffLevel = conn?.backoffLevel || 0;

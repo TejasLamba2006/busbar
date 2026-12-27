@@ -1,5 +1,6 @@
 import { getProviderConnectionById, updateProviderConnection } from "@/lib/localDb";
 import { emitRequestError } from "@/lib/usageDb";
+import { freepiUserAgent } from "open-sse/services/freepiModels.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { testProxyUrl } from "@/lib/network/proxyTest";
 import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
@@ -129,7 +130,7 @@ const OAUTH_TEST_CONFIG = {
     refreshable: false,
   },
   freebuff: { url: "https://www.codebuff.com/api/v1/me?fields=email", method: "GET", authHeader: "Authorization", authPrefix: "Bearer ", refreshable: false },
-  freepi: { url: "https://api.freepi.ai/me", method: "GET", authHeader: "Authorization", authPrefix: "Bearer ", refreshable: false },
+  freepi: { url: "https://api.freepi.ai/me", method: "GET", authHeader: "Authorization", authPrefix: "Bearer ", refreshable: false, get extraHeaders() { return { "User-Agent": freepiUserAgent() }; } },
   // Grok CLI / Grok Build — probe /v1/user (no inference quota). Headers mirror official CLI.
   "grok-cli": {
     url: PROVIDERS["grok-cli"]?.userUrl || "https://cli-chat-proxy.grok.com/v1/user",
@@ -833,7 +834,7 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
         return { valid: res.ok, error: res.ok ? null : "Invalid or expired Freebuff token" };
       }
       case "freepi": {
-        const res = await fetchWithConnectionProxy("https://api.freepi.ai/me", { headers: { Authorization: `Bearer ${connection.apiKey || connection.accessToken}` } }, effectiveProxy);
+        const res = await fetchWithConnectionProxy("https://api.freepi.ai/me", { headers: { Authorization: `Bearer ${connection.apiKey || connection.accessToken}`, "User-Agent": freepiUserAgent() } }, effectiveProxy);
         return { valid: res.ok, error: res.ok ? null : "Invalid or expired FreePi token" };
       }
       case "deepseek": {

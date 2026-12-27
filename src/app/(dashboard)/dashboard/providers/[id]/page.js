@@ -26,6 +26,7 @@ import ModelRow from "./ModelRow";
 import PassthroughModelsSection from "./PassthroughModelsSection";
 import CompatibleModelsSection from "./CompatibleModelsSection";
 import ConnectionRow from "./ConnectionRow";
+import FreePiAdBanner from "./FreePiAdBanner";
 import AddApiKeyModal from "./AddApiKeyModal";
 import EditCompatibleNodeModal from "./EditCompatibleNodeModal";
 import AddCustomModelModal from "./AddCustomModelModal";
@@ -1607,6 +1608,10 @@ export default function ProviderDetailPage() {
             </div>
           </div>
         </Card>
+      )}
+
+      {providerId === "freepi" && connections.some((c) => c.isActive !== false) && (
+        <FreePiAdBanner connectionId={connections.find((c) => c.isActive !== false).id} />
       )}
 
       {/* Connections */}

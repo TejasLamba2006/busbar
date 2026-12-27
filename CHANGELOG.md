@@ -1,7 +1,9 @@
 # Unreleased
 
 ## Fixes
-- **FreePi free-unlimited access**: FreePi's sponsored-decision gate only grants the free-unlimited tier when the request looks like its own CLI. Requests now send the CLI's identity headers (`User-Agent: pi/1.12.0 (<os>; node/<v>; <arch>)`, the OpenAI SDK `x-stainless-*` headers, `x-session-id`, and no extra session/opt-out headers), the Gravity-shaped `x-gravity-context`, and — the deciding check — prepend free-pi-cli's system preamble plus `<tools>`/`<rules>` markers as the first system message. Without that prompt signature FreePi answers `429 daily_cap` even for `Particle-1`/`DeepSeek V4.1 Flash` on an account that works in free-pi-cli.
+- **FreePi identifies Busbar as a FreePi client**: every request to FreePi now sends `User-Agent: free-pi-cli/<version>`.
+- **FreePi ads are only counted when you see them**: Busbar no longer fetches or reports ads in the background while serving requests. A **Sponsored** banner on the FreePi provider page shows one ad, and it counts after at least half of it has been on screen, in a visible tab, for one second.
+- **When FreePi asks for an ad view**, the request now fails with a message telling you to open the FreePi provider page and view the ad there, instead of Busbar retrying on its own. The account is not put on cooldown.
 
 # 1.0.80 (2026-12-27)
 
