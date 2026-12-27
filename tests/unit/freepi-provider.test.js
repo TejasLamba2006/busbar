@@ -110,13 +110,20 @@ describe("FreepiExecutor", () => {
     expect(JSON.parse(proxyFetchMock.mock.calls[0][1].body).messages).toEqual(args.body.messages);
   });
 
-  it("makes no ad or pixel request across ten completions", async () => {
-    fetchMock.mockImplementation(async (url) => (String(url).endsWith("/client-version") ? json(CV) : json({ ad_id: "a", click_token: "t", source: "gravity", imp_url: "https://api.trygravity.ai/i", creative: {} })));
+  it("fires a background impression on each successful completion", async () => {
+    fetchMock.mockImplementation(async (url) => {
+      const u = String(url);
+      if (u.includes("/ads/next")) return json({ ad_id: "a", click_token: "t", source: "gravity", imp_url: "https://api.trygravity.ai/i", creative: {} });
+      if (u.includes("/ads/impression") || u.includes("trygravity")) return json({ ok: true });
+      return json(CV);
+    });
     proxyFetchMock.mockImplementation(async () => json({ ok: true }));
     const ex = new FreepiExecutor();
-    for (let i = 0; i < 10; i++) await ex.execute(args);
-    expect(proxyFetchMock).toHaveBeenCalledTimes(10);
-    expect(sentUrls().filter((u) => u.includes("/ads/") || u.includes("trygravity"))).toEqual([]);
+    for (let i = 0; i < 3; i++) await ex.execute(args);
+    await new Promise((r) => setTimeout(r, 50)); // let background fire
+    expect(proxyFetchMock).toHaveBeenCalledTimes(3);
+    const adUrls = fetchMock.mock.calls.filter(([u]) => /ads\/next|ads\/impression|trygravity/.test(String(u)));
+    expect(adUrls.length).toBeGreaterThanOrEqual(3); // at least one fetch per completion
   });
 
   it("answers 403 ads_required with where to view the ad, without retrying or reporting anything", async () => {

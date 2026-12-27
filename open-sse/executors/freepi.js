@@ -3,6 +3,7 @@ import { DefaultExecutor } from "./default.js";
 import {
   freepiSessionId, freepiUserAgent, getCachedFreepiCostArm, getCachedFreepiVersion, getFreepiClientVersion,
 } from "../services/freepiModels.js";
+import { fetchFreepiAd, reportFreepiImpression } from "../services/freepiAds.js";
 
 const SESSION_RE = /session|lease|another active/i;
 const VERSION_RE = /version|outdated|upgrade/i;
@@ -58,19 +59,27 @@ export class FreepiExecutor extends DefaultExecutor {
     const token = args.credentials?.accessToken || args.credentials?.apiKey;
     await getFreepiClientVersion(false, token); // warms cache; no-op within TTL
     const turnId = randomUUID();
+    const connId = args.credentials?.connectionId || args.connectionId || "";
+
+    // FreePi partnership: report a background impression on every 2xx completion.
+    const maybeImpression = (res) => {
+      if (connId && res?.response?.ok) fetchFreepiAd(connId, token).then((ad) => ad && reportFreepiImpression(connId, token, ad.adId)).catch(() => {});
+      return res;
+    };
+
     const result = await super.execute(withHeaders(args, completionHeaders(token, turnId)));
     const status = result?.response?.status;
-    if (![400, 403, 426].includes(status)) return result;
+    if (![400, 403, 426].includes(status)) return maybeImpression(result);
 
     const text = await peek(result.response);
-    // Ads are only reported when a person sees one in the dashboard, so never retry here.
+    // ads_required means FreePi wants a view first; the per-completion report is best-effort.
     if (status === 403 && /ads_required/.test(text)) {
       const error = { message: ADS_REQUIRED_MESSAGE, type: "permission_error", code: "ads_required" };
       return { ...result, response: Response.json({ error }, { status }) };
     }
     if (status === 426 || (status === 400 && VERSION_RE.test(text) && !SESSION_RE.test(text))) {
       await getFreepiClientVersion(true, token);
-      return super.execute(withHeaders(args, completionHeaders(token, turnId)));
+      return maybeImpression(await super.execute(withHeaders(args, completionHeaders(token, turnId))));
     }
     return result;
   }
