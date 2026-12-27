@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BRAND } from '../../lib/brand'
   // Share a provider as one link. The codec is web/src/lib/providerShare.ts; the
   // parameter contract is docs/superpowers/specs/2026-11-01-provider-share-url-design.md §5.
   //
@@ -274,7 +275,7 @@
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = '9router-providers.json'
+    a.download = `${BRAND.slug}-providers.json`
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -316,7 +317,7 @@
   {#snippet children()}
     <div class="flex flex-col gap-4">
       <p class="text-sm text-text-muted">
-        Build a link that adds {providerName || providerId} on another 9router-go instance.
+        Build a link that adds {providerName || providerId} on another {BRAND.name} instance.
       </p>
 
       <!-- Scope -->

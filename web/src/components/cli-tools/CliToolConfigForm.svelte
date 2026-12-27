@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BRAND } from '../../lib/brand'
   import { onMount } from 'svelte'
   import {
     AlertCircle,
@@ -100,7 +101,7 @@
   })
 
   let manualApiKey = $derived(
-    effectiveApiKey || (hasStoredApiKey ? 'stored-token' : apiKeys[0]?.key || 'your-9router-api-key')
+    effectiveApiKey || (hasStoredApiKey ? 'stored-token' : apiKeys[0]?.key || `your-${BRAND.slug}-api-key`)
   )
 
   async function loadData() {
@@ -266,7 +267,7 @@
   }
 
   async function handleReset() {
-    if (!confirm(`Are you sure you want to disconnect 9Router and reset ${toolName} settings?`)) {
+    if (!confirm(`Are you sure you want to disconnect ${BRAND.appName} and reset ${toolName} settings?`)) {
       return
     }
 
@@ -425,7 +426,7 @@
 
         <div class="space-y-1">
           <div class="text-xs font-bold text-text-main flex items-center justify-between">
-            <span>9Router API Key</span>
+            <span>{BRAND.appName} API Key</span>
           </div>
           {#if apiKeys.length > 0}
             <div class="flex gap-1.5">
@@ -448,7 +449,7 @@
               <input
                 type="password"
                 bind:value={customApiKey}
-                placeholder="sk-9router-..."
+                placeholder={`sk-${BRAND.slug}-...`}
                 class="w-full mt-1.5 px-3 py-1.5 rounded-lg bg-surface-2 border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
               />
             {/if}
@@ -459,7 +460,7 @@
             <input
               type="password"
               bind:value={customApiKey}
-              placeholder={hasStoredApiKey ? "Leave empty to keep saved token..." : "sk-9router-..."}
+              placeholder={hasStoredApiKey ? "Leave empty to keep saved token..." : `sk-${BRAND.slug}-...`}
               class="w-full px-3 py-1.5 rounded-lg bg-surface-2 border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
             />
           {/if}
@@ -638,7 +639,7 @@
             class="w-full px-3 py-1.5 rounded-lg bg-surface border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
           />
           <p class="text-[11px] text-text-muted">
-            Select a combo or model ID configured in 9Router. Writes to the client's official config file.
+            Select a combo or model ID configured in {BRAND.appName}. Writes to the client's official config file.
           </p>
         </div>
 

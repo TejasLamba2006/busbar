@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BRAND } from '../../lib/brand'
   /**
    * Hermes per-profile configuration card.
    *
@@ -195,7 +196,7 @@
     if (!isKnown9RouterEndpoint(effectiveEndpoint, endpointContext)) {
       message = {
         type: 'error',
-        text: `"${effectiveEndpoint}" is not a 9router endpoint. Select the local, tunnel, Tailscale or a saved 9router endpoint before applying to all profiles.`,
+        text: `"${effectiveEndpoint}" is not a ${BRAND.slug} endpoint. Select the local, tunnel, Tailscale or a saved ${BRAND.slug} endpoint before applying to all profiles.`,
       }
       return
     }
@@ -421,7 +422,7 @@
             type="button"
             onclick={handleApplyAll}
             disabled={applyingAll}
-            title="Set the endpoint and API key on every profile that routes through 9router. Each profile keeps its own model."
+            title={`Set the endpoint and API key on every profile that routes through ${BRAND.slug}. Each profile keeps its own model.`}
             class="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-surface-2 hover:bg-surface-3 text-text-main border border-border font-semibold text-xs disabled:opacity-50 cursor-pointer"
           >
             <Layers class="w-3.5 h-3.5" />Apply to All Profiles

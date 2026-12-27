@@ -3,7 +3,7 @@
   import { copyToClipboard } from '../lib/clipboard'
   import { TAB_ROUTES, type ActiveTab } from '../lib/router'
   import { CLIENT_NAV_GROUPS, isNavLinkActive, NAV_GROUPS, orderedNavGroups } from '../lib/nav'
-  import { DEFAULT_BRAND } from '../lib/brand'
+  import { DEFAULT_BRAND, BRAND } from '../lib/brand'
   import { navBadgeFor } from '../lib/navBadges'
   import {
     isFavoritesEnabled,
@@ -55,7 +55,7 @@
   // opens that card sees exactly what the sidebar showed before.
   const displayBrandName = $derived(brandName || DEFAULT_BRAND)
   const displayBrandLogo = $derived(brandLogo || '/favicon.svg')
-  const INSTALL_CMD = '9router-go update'
+  const INSTALL_CMD = BRAND.updateCommand
   let copied = $state(false)
 
   // Which accordions are open, by id, and which labelled groups are collapsed.
@@ -233,7 +233,7 @@
     </div>
   {/if}
 
-  <!-- Brand header: 9router-go with official favicon.svg logo -->
+  <!-- Brand header: product name with official favicon.svg logo -->
   <div class="{iconRail ? 'px-2 py-4' : 'px-6 py-4'} flex flex-col gap-2 shrink-0">
     <a
       href={TAB_ROUTES[clientEmail ? 'connections' : 'endpoint']}

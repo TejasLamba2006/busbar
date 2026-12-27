@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BRAND } from '../lib/brand'
   import { onDestroy, onMount } from 'svelte'
   import { Check, Download, Laptop, Loader2, RefreshCw, Save, Shield, Sliders, Upload, User, Zap } from 'lucide-svelte'
   import Card from '../lib/ui/Card.svelte'
@@ -529,7 +530,7 @@
       const a = document.createElement('a')
       const stamp = new Date().toISOString().replace(/[.:]/g, '-')
       a.href = url
-      a.download = `9router-backup-${stamp}.json`
+      a.download = `${BRAND.slug}-backup-${stamp}.json`
       document.body.appendChild(a)
       a.click()
       setTimeout(() => {
@@ -760,13 +761,13 @@
             Default Database Location
           </div>
           <div class="font-mono text-xs text-text-main font-semibold">
-            ~/.9router/db/data.sqlite
+            {BRAND.databasePath}
           </div>
           <div class="text-[11px] text-text-muted pt-1">
-            The Go server opens the configured SQLite database in WAL mode. DB_PATH or DATA_DIR may select a different location.
+            DB_PATH or DATA_DIR selects a different location.
           </div>
           <div class="text-[11px] text-text-subtle pt-1">
-            The native server does not run upstream's versioned schema migration. A new empty database must be initialized with a compatible upstream schema before use.
+            A new database is created on first start, and an older one gets the missing tables and columns.
           </div>
           <div class="text-[11px] text-text-subtle pt-1">
             Backups are dashboard-data payloads, not a byte-for-byte copy of the live SQLite file.

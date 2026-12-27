@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BRAND, IS_BUSBAR, UPSTREAM } from '../lib/brand'
   import { copyToClipboard } from '../lib/clipboard'
   import { api, type FeaturedSkill, type SkillSearchHit } from '../api/client'
 
@@ -11,17 +12,17 @@
     isEntry?: boolean
   }
 
-  const repo = 'luqman-v1/9router-go'
+  const repo = BRAND.repository
+  // Busbar's repository has no video skill, so that one stays on the upstream copy.
+  const repoOf = (id: string) => (IS_BUSBAR && id === '9router-video' ? UPSTREAM.repository : repo)
   const branch = 'main'
   const baseFolder = 'skills'
-  const githubRepoUrl = `https://github.com/${repo}`
-  const rawBaseUrl = `https://raw.githubusercontent.com/${repo}/refs/heads/${branch}/${baseFolder}`
-  const blobBaseUrl = `https://github.com/${repo}/blob/${branch}/${baseFolder}`
+  const githubRepoUrl = BRAND.repositoryUrl
 
   const skills: Skill[] = [
     {
       id: '9router',
-      name: '9router-go (Entry)',
+      name: `${BRAND.name} (Entry)`,
       description:
         'Setup + index of all capabilities. Start here — covers base URL, auth, model discovery, and links to every capability skill.',
       endpoint: null,
@@ -127,11 +128,11 @@
   }
 
   function getSkillRawUrl(id: string): string {
-    return `${rawBaseUrl}/${id}/SKILL.md`
+    return `https://raw.githubusercontent.com/${repoOf(id)}/refs/heads/${branch}/${baseFolder}/${id}/SKILL.md`
   }
 
   function getSkillBlobUrl(id: string): string {
-    return `${blobBaseUrl}/${id}/SKILL.md`
+    return `https://github.com/${repoOf(id)}/blob/${branch}/${baseFolder}/${id}/SKILL.md`
   }
 
   async function handleCopy(key: string, text: string) {

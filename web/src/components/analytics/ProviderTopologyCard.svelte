@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DEFAULT_BRAND } from '../../lib/brand'
   import { onMount } from 'svelte'
   import type { ActiveRequestItem } from './types'
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
@@ -390,13 +391,13 @@
     >
       <img
         src="/favicon.svg"
-        alt="9router-go"
+        alt={DEFAULT_BRAND}
         class="w-6 h-6 mr-2 object-contain {activeCount > 0 ? 'topology-router-icon' : ''}"
         loading="lazy"
         decoding="async"
       />
       <span class="text-sm font-bold {activeCount > 0 ? 'topology-router-label text-yellow-300' : 'text-primary'}">
-        9router-go
+        {DEFAULT_BRAND}
       </span>
       {#if activeCount > 0}
         <span class="ml-2 px-1.5 py-0.5 rounded-full bg-yellow-400 text-black text-xs font-bold topology-router-badge">

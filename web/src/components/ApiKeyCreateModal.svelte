@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BRAND } from '../lib/brand'
   import { Check, CloudUpload, Copy, Loader2, X } from 'lucide-svelte'
   import { api, type APIKey } from '../api/client'
   import { copyToClipboard } from '../lib/clipboard'
@@ -210,7 +211,7 @@
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = '9router-api-keys.txt'
+    a.download = `${BRAND.slug}-api-keys.txt`
     a.click()
     URL.revokeObjectURL(url)
   }

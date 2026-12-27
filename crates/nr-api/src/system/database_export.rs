@@ -94,10 +94,10 @@ async fn export_database(
         selected.insert("scope".into(), Value::Object(scope));
         output = Value::Object(selected);
     }
-    export_response(output)
+    export_response(output, state.config.busbar)
 }
 
-fn export_response(output: Value) -> Response {
+fn export_response(output: Value, busbar: bool) -> Response {
     let body = match serde_json::to_vec_pretty(&output) {
         Ok(body) => body,
         Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error":"Failed to export database"}))).into_response(),
@@ -105,7 +105,7 @@ fn export_response(output: Value) -> Response {
     let mut response = (StatusCode::OK, body).into_response();
     response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
     let date = chrono::Utc::now().format("%Y-%m-%d");
-    response.headers_mut().insert(header::CONTENT_DISPOSITION, HeaderValue::from_str(&format!("attachment; filename=\"9router-backup-{date}.json\"")).expect("valid header"));
+    response.headers_mut().insert(header::CONTENT_DISPOSITION, HeaderValue::from_str(&format!("attachment; filename=\"{}-backup-{date}.json\"", if busbar { "busbar" } else { "9router" })).expect("valid header"));
     response
 }
 
@@ -1299,6 +1299,25 @@ mod tests {
     fn rules(state: &crate::ApiState, id: &str) -> Vec<serde_json::Value> {
         let key = state.repo.get_api_key_by_id(id).unwrap().unwrap();
         RULES.iter().map(|column| key.extra[*column].clone()).collect()
+    }
+
+    #[tokio::test]
+    async fn download_names_follow_the_brand() {
+        use tower::ServiceExt;
+        let (_dir, mut state) = crate::admin::test_support::test_state();
+        for (busbar, slug) in [(false, "9router"), (true, "busbar")] {
+            std::sync::Arc::make_mut(&mut state.config).busbar = busbar;
+            for (uri, kind) in [("/api/settings/database", "backup"), ("/api/translator/console-logs/export", "console-logs")] {
+                let request = axum::http::Request::builder()
+                    .uri(uri)
+                    .header(nr_auth::CLI_TOKEN_HEADER, state.auth.cli_token.as_ref())
+                    .body(axum::body::Body::empty())
+                    .unwrap();
+                let response = crate::routes().dashboard.with_state(state.clone()).oneshot(request).await.unwrap();
+                let name = response.headers()[axum::http::header::CONTENT_DISPOSITION].to_str().unwrap();
+                assert!(name.starts_with(&format!("attachment; filename=\"{slug}-{kind}-")), "{name}");
+            }
+        }
     }
 
     /// A restore must never hand a restricted key back without its restriction.

@@ -6,6 +6,7 @@
 // went through the logger — captured stdout, a panic dump, a library printing
 // straight to the process — where no level was ever recorded.
 
+import { BRAND } from './brand'
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
 export interface ConsoleEntry {
@@ -157,5 +158,5 @@ export function toPlainText(entries: ConsoleEntry[]): string {
 }
 
 export function downloadFilename(when = new Date()): string {
-  return `9router-console-${when.getFullYear()}${pad(when.getMonth() + 1)}${pad(when.getDate())}-${pad(when.getHours())}${pad(when.getMinutes())}${pad(when.getSeconds())}.log`
+  return `${BRAND.slug}-console-${when.getFullYear()}${pad(when.getMonth() + 1)}${pad(when.getDate())}-${pad(when.getHours())}${pad(when.getMinutes())}${pad(when.getSeconds())}.log`
 }

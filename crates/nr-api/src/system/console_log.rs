@@ -353,7 +353,8 @@ async fn export_logs(State(state): State<ApiState>, Query(filter): Query<LogFilt
     response.headers_mut().insert(
         header::CONTENT_DISPOSITION,
         HeaderValue::from_str(&format!(
-            "attachment; filename=\"9router-console-logs-{stamp}.json\""
+            "attachment; filename=\"{}-console-logs-{stamp}.json\"",
+            if state.config.busbar { "busbar" } else { "9router" }
         ))
         .expect("valid header"),
     );

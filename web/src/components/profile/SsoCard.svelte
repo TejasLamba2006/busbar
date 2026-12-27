@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BRAND } from '../../lib/brand'
   import { Key } from 'lucide-svelte'
   import Card from '../../lib/ui/Card.svelte'
 
@@ -111,7 +112,7 @@
                 id="saml-issuer"
                 type="text"
                 bind:value={samlIssuer}
-                placeholder="https://9router.local"
+                placeholder={`https://${BRAND.slug}.local`}
                 class="w-full px-3 py-1.5 rounded-lg bg-bg border border-border text-xs font-mono text-text-main"
               />
             </div>

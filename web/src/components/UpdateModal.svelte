@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BRAND, IS_BUSBAR } from '../lib/brand'
   import { api, type SystemVersionInfo } from '../api/client'
   import { marked } from 'marked'
   import { copyToClipboard } from '../lib/clipboard'
@@ -7,11 +8,9 @@
   let {
     isOpen = $bindable(false),
     updateInfo = null,
-    currentVersion = '',
   }: {
     isOpen?: boolean
     updateInfo?: SystemVersionInfo | null
-    currentVersion?: string
   } = $props()
 
   let isUpdating = $state(false)
@@ -29,7 +28,7 @@
   // operation was cancelled and must not act.
   let shutdownToken = 0
 
-  const INSTALL_CMD = '9router-go update'
+  const INSTALL_CMD = BRAND.updateCommand
 
   marked.setOptions({ gfm: true, breaks: true })
 
@@ -192,10 +191,10 @@
           </div>
           <div>
             <h2 class="text-base font-semibold text-text-main">
-              Update 9router-go{updateInfo?.latestVersion ? ` to v${updateInfo.latestVersion}` : ''}
+              Update {BRAND.name}{updateInfo?.latestVersion ? ` to v${updateInfo.latestVersion}` : ''}
             </h2>
             <p class="text-xs text-text-muted">
-              Current version: v{currentVersion || '1.9.1'}
+              {#if updateInfo?.currentVersion}Current version: v{updateInfo.currentVersion}{/if}
             </p>
           </div>
         </div>
@@ -281,6 +280,8 @@
         >
           {shutdownCountdown > 0 ? `Stopping in ${shutdownCountdown}s...` : 'Copy & Shutdown'}
         </button>
+        <!-- The server refuses to replace an npm install, so Busbar has no button for it. -->
+        {#if !IS_BUSBAR}
         <button
           type="button"
           onclick={handleAutoUpdate}
@@ -290,6 +291,7 @@
           <span class="material-symbols-outlined text-[16px]">autorenew</span>
           <span>{isUpdating ? 'Updating...' : 'Auto Update'}</span>
         </button>
+        {/if}
       </div>
     </div>
   </div>
@@ -304,7 +306,7 @@
       </div>
       <h2 class="text-lg font-semibold text-text-main mb-1">Server Stopped</h2>
       <p class="text-xs text-text-muted mb-4">
-        Now run <code class="px-1.5 py-0.5 rounded bg-surface-2 font-mono text-amber-500">9router-go update</code> in your terminal.
+        Now run <code class="px-1.5 py-0.5 rounded bg-surface-2 font-mono text-amber-500">{INSTALL_CMD}</code> in your terminal.
       </p>
       <button
         type="button"

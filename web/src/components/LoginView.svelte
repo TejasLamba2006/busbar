@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { api } from '../api/client'
-  import { DEFAULT_BRAND } from '../lib/brand'
+  import { DEFAULT_BRAND, IS_BUSBAR } from '../lib/brand'
   import { copyToClipboard } from '../lib/clipboard'
 
   let {
@@ -347,6 +347,8 @@
   const oidcAvailable = $derived(isSsoEnabled && activeSsoType === 'oidc' && oidcConfigured)
   const ssoAvailable = $derived(samlAvailable || oidcAvailable)
   const passwordAvailable = $derived(authMode === 'password' || authMode === 'both' || !ssoAvailable)
+  // SSO-only turns off the owner's password, not client keys: the server still accepts those.
+  const clientKeyOnly = $derived(IS_BUSBAR && !passwordAvailable)
 </script>
 
 <div class="min-h-screen flex items-center justify-center bg-bg p-4 relative overflow-hidden">
@@ -670,7 +672,12 @@
               <div class="h-px bg-border-subtle"></div>
             {/if}
 
-            {#if passwordAvailable}
+            {#if clientKeyOnly}
+              <div class="h-px bg-border-subtle"></div>
+              <p class="text-xs text-text-muted text-center">Clients sign in with their email and API key.</p>
+            {/if}
+
+            {#if passwordAvailable || clientKeyOnly}
               <form onsubmit={handleSubmit} class="flex flex-col gap-4">
                 {#if isSsoEnabled && !ssoAvailable}
                   <p class="text-xs text-amber-600 dark:text-amber-400 text-center">
@@ -690,19 +697,20 @@
                     id="login-email"
                     type="email"
                     autocomplete="email"
-                    placeholder="Leave empty if you are the owner"
+                    required={clientKeyOnly}
+                    placeholder={clientKeyOnly ? 'client@email.com' : 'Leave empty if you are the owner'}
                     bind:value={email}
                     class={inputClass}
                   />
                 </div>
 
                 <div class="flex flex-col gap-2">
-                  <label for="login-password" class="text-sm font-medium text-text-main">Password</label>
+                  <label for="login-password" class="text-sm font-medium text-text-main">{clientKeyOnly ? 'API key' : 'Password'}</label>
                   <div class="relative">
                     <input
                       id="login-password"
                       type={showPassword ? 'text' : 'password'}
-                      placeholder={email ? 'sk-... API key' : 'Master password or sk-... API key'}
+                      placeholder={email || clientKeyOnly ? 'sk-... API key' : 'Master password or sk-... API key'}
                       bind:value={password}
                       required
                       data-login-focus
@@ -761,6 +769,7 @@
                   {/if}
                 </button>
 
+                {#if !clientKeyOnly}
                 <p class="text-xs text-center text-text-muted mt-2">
                   Clients use their email and <code class="bg-surface-2 px-1.5 py-0.5 rounded text-text-main font-mono">sk-...</code> API key.
                 </p>
@@ -771,6 +780,7 @@
                   <p class="text-xs text-center text-amber-600 dark:text-amber-400">
                     Security risk: no password set. You will be asked to set one when logging in remotely.
                   </p>
+                {/if}
                 {/if}
               </form>
             {:else if errorMessage}

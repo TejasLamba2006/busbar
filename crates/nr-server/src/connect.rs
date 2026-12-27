@@ -11,6 +11,8 @@ use std::{collections::BTreeMap, io::Write, sync::Arc};
 
 use nr_api::media::clientconfig::{self, ALL, Options, Tool, with_v1};
 
+use crate::cmd::binary_name;
+
 pub mod api;
 pub mod errors;
 pub mod password;
@@ -297,7 +299,7 @@ async fn connect(
     let args = parse_connect_args(argv)?;
     let dry_run = opts.dry_run || args.dry_run;
     if args.url.is_empty() && !args.reset {
-        return Err(ConnectError::new(Kind::InvalidUrl, "9router connect <server-url>"));
+        return Err(ConnectError::new(Kind::InvalidUrl, format!("{} connect <server-url>", binary_name())));
     }
 
     let names = if args.tools.is_empty() {
@@ -468,7 +470,7 @@ pub async fn run_with(
     seams: CliSeams<'_>,
 ) -> anyhow::Result<()> {
     if has_flag(argv, "help") || has_flag(argv, "h") {
-        write!(out, "9router connect <server-url> [options]\n\n{USAGE}")?;
+        write!(out, "{} connect <server-url> [options]\n\n{USAGE}", binary_name())?;
         return Ok(());
     }
     let opts = ConnectOptions {
@@ -492,7 +494,8 @@ pub async fn run_with(
     }
     writeln!(
         out,
-        "   Undo with: 9router connect --reset --tools {}",
+        "   Undo with: {} connect --reset --tools {}",
+        binary_name(),
         flag_value(argv, "tools", "claude")
     )?;
     Ok(())

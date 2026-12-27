@@ -419,7 +419,7 @@
     'media-web': { title: 'Web Fetch & Search', description: 'Configure web search and scrape tools' },
     'proxy-pools': { title: 'Proxy Pools', description: 'Manage your proxy pool configurations' },
     'model-breakers': { title: 'Model Breakers', description: 'Per-model circuit breakers — see which model is being held back and lift it' },
-    skills: { title: 'Agent Skills', description: 'Copy a link and paste to your AI to use 9router-go — no install needed' },
+    skills: { title: 'Agent Skills', description: `Copy a link and paste to your AI to use ${DEFAULT_BRAND} — no install needed` },
     'console-log': { title: 'Logs', description: 'Server console, requests, activity and proxy attempts' },
     terminal: { title: 'Logs', description: 'Server console, requests, activity and proxy attempts' },
     settings: { title: 'Settings', description: 'Manage your preferences and configuration' },
@@ -434,7 +434,6 @@
 
   let isUpdateModalOpen = $state(false)
   let systemUpdateInfo = $state<SystemVersionInfo | null>(null)
-  let systemVersion = $state(typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '')
 </script>
 
 {#if isOAuthCallback}
@@ -545,7 +544,6 @@
     <UpdateModal
       bind:isOpen={isUpdateModalOpen}
       updateInfo={systemUpdateInfo}
-      currentVersion={systemVersion}
     />
     <!-- Global search: Ctrl+K / Cmd+K, or the button in the top bar. -->
     <CommandPalette

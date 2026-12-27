@@ -335,7 +335,9 @@ fn parse(args: Vec<String>, busbar: bool) -> Result<(Cli, OldFlags), anyhow::Err
     let name = cmd::binary_name();
     let mut command = Cli::command().name(name).bin_name(name);
     if busbar {
-        command = command.args(old_args());
+        command = command
+            .args(old_args())
+            .mut_subcommand("connect", |c| c.about("Point the local CLI tools at a Busbar server"));
     }
     let matches = match command.try_get_matches_from(args) {
         Ok(m) => m,

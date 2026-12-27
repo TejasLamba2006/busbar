@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BRAND } from '../../lib/brand'
   import { onMount, onDestroy } from 'svelte'
   import { api, type Settings } from '../../api/client'
   import { copyToClipboard } from '../../lib/clipboard'
@@ -429,11 +430,11 @@
 
     {#if headroomStatus.installed && headroomExpanded}
       <div class="mb-3 ml-1 pl-3 pb-4 border-l-2 border-border">
-        <!-- Autostart with 9router -->
+        <!-- Autostart with the gateway -->
         <div class="flex items-center justify-between gap-4 py-2 border-b border-border/50 mb-3 max-w-lg">
           <div>
-            <p class="text-xs font-medium text-text-main">Autostart with 9router</p>
-            <p class="text-[11px] text-text-muted">Automatically launch local Headroom proxy when 9router-go boots</p>
+            <p class="text-xs font-medium text-text-main">Autostart with {BRAND.slug}</p>
+            <p class="text-[11px] text-text-muted">Automatically launch local Headroom proxy when {BRAND.name} boots</p>
           </div>
           <Toggle
             size="sm"
@@ -609,11 +610,11 @@
 
     <div class="flex items-center justify-between py-2 border-t border-border">
       <div>
-        <p class="text-sm font-medium text-text-main">Autostart with 9router</p>
+        <p class="text-sm font-medium text-text-main">Autostart with {BRAND.slug}</p>
         <p class="text-xs text-text-muted">
           {!headroomStatus?.installed
             ? 'Requires Headroom to be installed first'
-            : 'Launch local Headroom proxy on 9router-go startup'}
+            : `Launch local Headroom proxy on ${BRAND.name} startup`}
         </p>
       </div>
       <Toggle

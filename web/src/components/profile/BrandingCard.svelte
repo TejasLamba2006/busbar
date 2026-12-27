@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BRAND } from '../../lib/brand'
   import { Sliders, Upload } from 'lucide-svelte'
   import Card from '../../lib/ui/Card.svelte'
   import Input from '../../lib/ui/Input.svelte'
@@ -67,11 +68,11 @@
         <h2 class="text-sm font-bold text-text-main">White-label branding</h2>
       </div>
       <p class="text-xs text-text-muted">
-        Customize the name and logo shown in the dashboard sidebar. Leave blank to use the 9router-go defaults.
+        Customize the name and logo shown in the dashboard sidebar. Leave blank to use the {BRAND.name} defaults.
       </p>
       <label class="block space-y-1">
         <span class="text-xs font-medium text-text-main">Application name</span>
-        <Input bind:value={appName} placeholder="9router-go" />
+        <Input bind:value={appName} placeholder={BRAND.name} />
       </label>
       <label class="block space-y-1">
         <span class="text-xs font-medium text-text-main">Logo URL</span>
@@ -130,7 +131,7 @@
       </label>
       <label class="block space-y-1">
         <span class="text-xs font-medium text-text-main">Tray app name</span>
-        <Input bind:value={trayAppName} placeholder="9router-go" />
+        <Input bind:value={trayAppName} placeholder={BRAND.name} />
         <span class="text-[11px] text-text-subtle">Name shown in the system tray companion.</span>
       </label>
       <label class="block space-y-1">

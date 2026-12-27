@@ -539,7 +539,8 @@ pub(crate) async fn static_asset(uri: axum::http::Uri, headers: axum::http::Head
             &headers,
         );
     }
-    let mut response=(StatusCode::SERVICE_UNAVAILABLE, "<!doctype html><html><head><title>9Router dashboard unavailable</title></head><body><h1>Dashboard assets unavailable</h1><p>Build the dashboard with <code>cd web &amp;&amp; bun run build</code>, then restart rs-router.</p></body></html>").into_response();
+    let page = assets_missing_page(nr_core::config::is_busbar());
+    let mut response = (StatusCode::SERVICE_UNAVAILABLE, page).into_response();
     response.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("text/html; charset=utf-8"),
@@ -548,6 +549,15 @@ pub(crate) async fn static_asset(uri: axum::http::Uri, headers: axum::http::Head
         .headers_mut()
         .insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
     response
+}
+
+/// Served when the binary carries no dashboard build.
+fn assets_missing_page(busbar: bool) -> &'static str {
+    if busbar {
+        "<!doctype html><html><head><title>Busbar dashboard unavailable</title></head><body><h1>Dashboard assets unavailable</h1><p>Reinstall with <code>npm install -g busbar-ai@next</code>, then run <code>busbar restart</code>.</p></body></html>"
+    } else {
+        "<!doctype html><html><head><title>9Router dashboard unavailable</title></head><body><h1>Dashboard assets unavailable</h1><p>Build the dashboard with <code>cd web &amp;&amp; bun run build</code>, then restart rs-router.</p></body></html>"
+    }
 }
 
 /// The bundle is built as 9router-go. Running as Busbar, the same build serves Busbar's name,
@@ -600,6 +610,13 @@ pub fn dashboard_page_routes(state: AppState) -> axum::Router<AppState> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_missing_assets_page_names_the_running_product() {
+        let busbar = assets_missing_page(true);
+        assert!(busbar.contains("busbar restart") && !busbar.contains("9Router") && !busbar.contains("rs-router"));
+        assert!(assets_missing_page(false).contains("restart rs-router"));
+    }
 
     #[test]
     fn busbar_serves_its_own_name_logo_and_manifest() {

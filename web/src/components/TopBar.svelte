@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BRAND, IS_BUSBAR, UPSTREAM } from '../lib/brand'
   import { api } from '../api/client'
   import ProviderIcon from './connections/ProviderIcon.svelte'
   import ChangelogModal from './ChangelogModal.svelte'
@@ -32,10 +33,10 @@
     client?: boolean
   } = $props()
 
-  // The group invite rotates. Everything user-facing points at the redirect
-  // page instead, so a revoked link is repaired by editing site/tg.html alone
-  // and every already-installed dashboard follows the new one.
-  const TELEGRAM_GROUP_URL = 'https://luqman-v1.github.io/9router-go/tg'
+  const SUPPORT_CHANNELS = [
+    { label: 'PayPal', description: 'paypal.me/tejaslamba', icon: 'payments', url: 'https://www.paypal.com/paypalme/tejaslamba' },
+    { label: 'GitHub Sponsors', description: 'github.com/sponsors/TejasLamba2006', icon: 'favorite', url: 'https://github.com/sponsors/TejasLamba2006' },
+  ]
 
   // Theme state
   let isDark = $state(true)
@@ -185,7 +186,7 @@
     },
     skills: {
       title: 'Agent Skills',
-      description: 'Copy a link and paste to your AI to use 9router-go — no install needed',
+      description: `Copy a link and paste to your AI to use ${BRAND.name} — no install needed`,
       icon: 'extension',
     },
     'console-log': {
@@ -374,7 +375,7 @@
       <div class="flex items-center justify-between pb-3 border-b border-border-subtle">
         <h2 class="text-lg font-semibold text-text-main flex items-center gap-2">
           <span class="material-symbols-outlined text-pink-500">volunteer_activism</span>
-          Support 9router-go
+          Support {BRAND.name}
         </h2>
         <button
           type="button"
@@ -386,8 +387,38 @@
         </button>
       </div>
 
+      {#if IS_BUSBAR}
+      <!-- What Busbar's own dashboard offers under Donate. -->
       <p class="text-sm text-text-muted leading-relaxed">
-        9router-go is a fast, lightweight and open-source high-throughput AI gateway in Go. If 9router-go saves you time and tokens, consider supporting the project!
+        Busbar is free and open source. Made by
+        <a href="https://tejas.is-a.dev/" target="_blank" rel="noopener noreferrer" class="underline">Tejas Lamba</a>.
+        If it saves you time, you can support it here.
+      </p>
+      <div class="flex flex-col gap-2.5">
+        {#each SUPPORT_CHANNELS as channel (channel.url)}
+          <a
+            href={channel.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="flex items-center gap-3 p-3.5 rounded-xl border border-border-subtle bg-surface-2 hover:border-pink-500/40 transition-colors"
+          >
+            <div class="size-10 rounded-full flex items-center justify-center bg-pink-500/10 text-pink-500">
+              <span class="material-symbols-outlined text-[22px]">{channel.icon}</span>
+            </div>
+            <div class="min-w-0">
+              <div class="text-sm font-semibold text-text-main">{channel.label}</div>
+              <div class="text-xs text-text-muted">{channel.description}</div>
+            </div>
+          </a>
+        {/each}
+      </div>
+      <p class="text-xs text-text-muted">
+        Busbar is built on
+        <a href={UPSTREAM.url} target="_blank" rel="noopener noreferrer" class="underline">{UPSTREAM.name}</a>.
+      </p>
+      {:else}
+      <p class="text-sm text-text-muted leading-relaxed">
+        {BRAND.name} is a fast, lightweight and open-source high-throughput AI gateway in Go. If {BRAND.name} saves you time and tokens, consider supporting the project!
       </p>
 
       <!-- Three destinations, stacked rather than tiled: a 2-column grid leaves
@@ -395,7 +426,7 @@
            reads as a list, which is what these are. -->
       <div class="flex flex-col gap-2.5">
         <a
-          href="https://github.com/luqman-v1/9router-go"
+          href={BRAND.repositoryUrl}
           target="_blank"
           rel="noopener noreferrer"
           class="flex items-center gap-3 p-3.5 rounded-xl border border-border-subtle bg-surface-2 hover:border-brand-500/40 transition-colors group"
@@ -412,7 +443,7 @@
         </a>
 
         <a
-          href="https://github.com/luqman-v1/9router-go/releases"
+          href={BRAND.releasesUrl}
           target="_blank"
           rel="noopener noreferrer"
           class="flex items-center gap-3 p-3.5 rounded-xl border border-border-subtle bg-surface-2 hover:border-pink-500/40 transition-colors group"
@@ -428,11 +459,12 @@
           </div>
         </a>
 
+        {#if BRAND.telegramUrl}
         <!-- Points at the redirect page, not the invite, so a rotated or revoked
              group link is fixed in site/tg.html without shipping a new binary to
              everyone already running one. -->
         <a
-          href={TELEGRAM_GROUP_URL}
+          href={BRAND.telegramUrl}
           target="_blank"
           rel="noopener noreferrer"
           class="flex items-center gap-3 p-3.5 rounded-xl border border-border-subtle bg-surface-2 hover:border-sky-600/50 dark:hover:border-sky-400/50 transition-colors group"
@@ -447,7 +479,10 @@
             <div class="text-xs text-text-muted">Release notes, questions, provider issues</div>
           </div>
         </a>
+        {/if}
       </div>
+
+      {/if}
 
       <div class="flex justify-end pt-2">
         <button

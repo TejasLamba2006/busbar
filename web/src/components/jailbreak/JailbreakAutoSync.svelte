@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BRAND, IS_BUSBAR } from '../../lib/brand'
   import { onMount } from 'svelte'
   import { api, type JailbreakSyncSource } from '../../api/client'
   import { syncLabel, syncPassSummary, syncRelTime, syncSummaryText } from '../../lib/presetSync'
@@ -164,7 +165,7 @@
         <input
           type="text"
           bind:value={newSyncTarget}
-          placeholder="decolua/9router or https://github.com/…/tree/main/prompts"
+          placeholder={IS_BUSBAR ? 'owner/repo or https://github.com/…/tree/main/prompts' : `decolua/${BRAND.slug} or https://github.com/…/tree/main/prompts`}
           class="w-full px-3 py-2 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-sm font-code outline-none focus:border-brand-500"
         />
       </label>

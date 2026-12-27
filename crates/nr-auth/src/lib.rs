@@ -1459,7 +1459,10 @@ fn totp_code_from_bytes(secret: &str, timestamp: u64) -> Option<String> {
     Some(format!("{:06}", code % 1_000_000))
 }
 
-const TOTP_ISSUER: &str = "9Router";
+/// The name an authenticator app shows for a new enrolment.
+fn totp_issuer(busbar: bool) -> &'static str {
+    if busbar { "Busbar" } else { "9Router" }
+}
 const BACKUP_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 /// A fresh 20-byte RFC 4648 base32 secret (32 characters).
@@ -1516,17 +1519,22 @@ pub fn backup_code_hash(code: &str) -> String {
 /// The `otpauth://` URI an authenticator app scans (SHA1, 6 digits, 30 s). An empty account
 /// defaults to the issuer.
 pub fn otpauth_url(secret: &str, account: &str) -> String {
+    otpauth_url_as(nr_core::config::is_busbar(), secret, account)
+}
+
+fn otpauth_url_as(busbar: bool, secret: &str, account: &str) -> String {
+    let issuer = totp_issuer(busbar);
     let account = if account.is_empty() {
-        TOTP_ISSUER
+        issuer
     } else {
         account
     };
     let path = |value: &str| urlencoding_path(value);
     format!(
         "otpauth://totp/{}:{}?secret={secret}&issuer={}&algorithm=SHA1&digits=6&period=30",
-        path(TOTP_ISSUER),
+        path(issuer),
         path(account),
-        url::form_urlencoded::byte_serialize(TOTP_ISSUER.as_bytes()).collect::<String>()
+        url::form_urlencoded::byte_serialize(issuer.as_bytes()).collect::<String>()
     )
 }
 
@@ -1765,5 +1773,19 @@ mod tests {
             &derive_cli_token("machine", "secret"),
             &derive_cli_token("machine", "secret")
         ));
+    }
+}
+
+#[cfg(test)]
+mod totp_issuer_tests {
+    use super::otpauth_url_as;
+
+    #[test]
+    fn a_new_enrolment_names_the_running_product() {
+        for (busbar, issuer) in [(false, "9Router"), (true, "Busbar")] {
+            let url = otpauth_url_as(busbar, "SECRET", "");
+            assert!(url.starts_with(&format!("otpauth://totp/{issuer}:{issuer}?")), "{url}");
+            assert!(url.contains(&format!("issuer={issuer}&")), "{url}");
+        }
     }
 }
