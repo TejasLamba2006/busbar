@@ -8,8 +8,8 @@ dashboard sessions stay signed in.
 **Coming from Busbar, check these first.**
 
 - Providers: Busbar's are served, except `qwen-web`, `muse-web` and `chatgpt-web` (they need a browser page), the
-  `selfhosted-*` media providers, and eleven whose address names no chat endpoint in Busbar either. The full list with
-  reasons is printed by `node scripts/busbar_providers.mjs`.
+  `selfhosted-*` media providers and `snowflake` (its address needs an account name). The full list with reasons is
+  printed by `node scripts/busbar_providers.mjs`.
 - Bring the SQLite file, not a JSON backup. Busbar's JSON backup leaves out client accounts, budgets and request limits.
   If one is restored where the keys are unknown, the answer lists a warning per key, and keys that may belong to a
   client come back inactive.

@@ -375,6 +375,17 @@
       "systemone": null
     },
     {
+      "id": "databricks",
+      "url": "https://adb-0000000000000000.0.azuredatabricks.net/serving-endpoints",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
       "id": "deepinfra",
       "url": "https://api.deepinfra.com/v1/openai/chat/completions",
       "authHeader": "Authorization",
@@ -507,6 +518,17 @@
       "systemone": null
     },
     {
+      "id": "free-ai",
+      "url": "https://api.free.ai/v1/chat/",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
       "id": "freeaiapikey",
       "url": "https://api.freeaiapikey.com/v1/chat/completions",
       "authHeader": "Authorization",
@@ -578,6 +600,65 @@
       "authHeader": "Authorization",
       "authValue": "Bearer sk-probe-0000",
       "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "gigachat",
+      "url": "https://gigachat.devices.sberbank.ru/api/v1",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "gitlawb",
+      "url": "https://opengateway.gitlawb.com/v1/xiaomi-mimo",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [
+        [
+          "User-Agent",
+          "OpenClaude/1.0 (linux; x86_64)"
+        ],
+        [
+          "X-Title",
+          "OpenClaude CLI"
+        ],
+        [
+          "HTTP-Referer",
+          "https://github.com/Gitlawb/openclaude"
+        ]
+      ],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "gitlawb-gmi",
+      "url": "https://opengateway.gitlawb.com/v1/gmi-cloud",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [
+        [
+          "User-Agent",
+          "OpenClaude/1.0 (linux; x86_64)"
+        ],
+        [
+          "X-Title",
+          "OpenClaude CLI"
+        ],
+        [
+          "HTTP-Referer",
+          "https://github.com/Gitlawb/openclaude"
+        ]
+      ],
       "dedicated": false,
       "claude": null,
       "responses": null,
@@ -839,6 +920,17 @@
       "systemone": null
     },
     {
+      "id": "maritalk",
+      "url": "https://chat.maritaca.ai/api",
+      "authHeader": "key",
+      "authValue": "sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
       "id": "meganova-ai",
       "url": "https://api.meganova.ai/v1/chat/completions",
       "authHeader": "Authorization",
@@ -955,6 +1047,17 @@
       "systemone": null
     },
     {
+      "id": "nlpcloud",
+      "url": "https://api.nlpcloud.io/v1/gpu",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
       "id": "novita",
       "url": "https://api.novita.ai/openai/v1/chat/completions",
       "authHeader": "Authorization",
@@ -1014,6 +1117,17 @@
       "url": "https://ollama.com/v1/chat/completions",
       "authHeader": "Authorization",
       "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "oneminai",
+      "url": "https://api.1min.ai/api/chat-with-ai",
+      "authHeader": "api-key",
+      "authValue": "sk-probe-0000",
       "headers": [],
       "dedicated": false,
       "claude": null,
@@ -1422,6 +1536,17 @@
       "systemone": null
     },
     {
+      "id": "uc-direct",
+      "url": "https://api.uncensored.com/api/v1",
+      "authHeader": "x-api-key",
+      "authValue": "sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
       "id": "unorouter",
       "url": "https://api.unorouter.com/v1/chat/completions",
       "authHeader": "Authorization",
@@ -1556,6 +1681,17 @@
     {
       "id": "x5lab",
       "url": "https://api.x5lab.dev/v1/chat/completions",
+      "authHeader": "Authorization",
+      "authValue": "Bearer sk-probe-0000",
+      "headers": [],
+      "dedicated": false,
+      "claude": null,
+      "responses": null,
+      "systemone": null
+    },
+    {
+      "id": "xiaomi-mimo-token-plan",
+      "url": "https://token-plan-sgp.xiaomimimo.com/v1",
       "authHeader": "Authorization",
       "authValue": "Bearer sk-probe-0000",
       "headers": [],

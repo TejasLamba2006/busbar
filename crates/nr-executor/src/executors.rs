@@ -310,7 +310,9 @@ async fn execute_inner(
                 });
             }
             if req.client_format != ClientFormat::Responses {
-                body = crate::chat_request_to_responses(&body);
+                body = crate::client_wire::responses_body(&req)?;
+                // The converter always asks for a stream, the reply below is read as the client asked.
+                body["stream"] = json!(req.stream);
             }
         }
         ExecutorMode::Gemini => {
@@ -468,8 +470,16 @@ async fn execute_inner(
             capabilities.max_output,
         );
     }
-    if req.stream {
+    // Gemini's native API picks streaming by URL and rejects the field.
+    if req.stream && !is_gemini {
         body["stream"] = json!(true);
+        // Without it a chat stream reports no token counts, so usage and budgets would read zero.
+        if mode == ExecutorMode::OpenAi
+            && req.upstream.format == ProviderFormat::OpenAi
+            && (req.provider == "openai" || req.provider.starts_with("openai-compatible-"))
+        {
+            crate::output_budget::include_stream_usage(&mut body);
+        }
     }
     if mode == ExecutorMode::OpenAi
         && req.upstream.format == ProviderFormat::OpenAi

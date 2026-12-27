@@ -1809,6 +1809,30 @@ async fn zen_responses(lane: &Lane, clean: &str) -> Result<ExecResponse> {
     Ok(finish(tailed, &post_ctx, lane.req.client_format))
 }
 
+/// The shaping step adds tools and a tool choice in the Chat Completions shape, which the Messages
+/// API refuses.
+fn messages_tools(body: Vec<u8>) -> Vec<u8> {
+    let Ok(mut value) = serde_json::from_slice::<Value>(&body) else {
+        return body;
+    };
+    let choice = value["tool_choice"].as_str().map(|choice| match choice {
+        "required" => json!({"type": "any"}),
+        other => json!({"type": other}),
+    });
+    let mut changed = choice.is_some();
+    if let Some(choice) = choice {
+        value["tool_choice"] = choice;
+    }
+    for tool in value.get_mut("tools").and_then(Value::as_array_mut).into_iter().flatten() {
+        let declared = tool.get("function").unwrap_or(tool);
+        if let Some(schema) = declared.get("parameters").cloned() {
+            *tool = json!({"name": declared["name"], "description": declared["description"], "input_schema": schema});
+            changed = true;
+        }
+    }
+    if changed { value.to_string().into_bytes() } else { body }
+}
+
 async fn zen_messages(lane: &Lane, clean: &str) -> Result<ExecResponse> {
     let claude_native = lane.req.client_format == ClientFormat::Claude
         && target_format("opencode-zen", clean, ClientFormat::Chat) == WireFormat::Claude;
@@ -1836,6 +1860,7 @@ async fn zen_messages(lane: &Lane, clean: &str) -> Result<ExecResponse> {
     } else {
         plan
     };
+    let body = messages_tools(body);
     let stream = lane.req.stream;
     let hint = session::hint(&lane.session_req(), free);
     let static_headers: HashMap<String, String> =
@@ -2277,6 +2302,21 @@ mod opencode_batch_tests {
         let Error::Upstream { status, body } = error else { panic!("expected local 400 upstream error, got {error}") };
         assert_eq!(status, 400);
         assert!(body.contains("invalid tool choice"), "error should identify invalid allowed_tools: {body}");
+    }
+
+    #[test]
+    fn tools_added_for_the_messages_lane_use_its_shape() {
+        let added = json!({"messages": [], "tool_choice": "none", "tools": [
+            {"name": "mine", "description": "d", "input_schema": {"type": "object"}},
+            {"type": "function", "function": {"name": "read", "description": "x", "parameters": {"type": "object"}}},
+            {"type": "function", "name": "glob", "description": "y", "parameters": {"type": "object"}},
+        ]});
+        let body: Value = serde_json::from_slice(&messages_tools(added.to_string().into_bytes())).unwrap();
+        assert_eq!(body["tool_choice"], json!({"type": "none"}));
+        for (tool, name) in body["tools"].as_array().unwrap().iter().zip(["mine", "read", "glob"]) {
+            assert_eq!(tool["name"], name);
+            assert!(tool["input_schema"].is_object() && tool.get("function").is_none() && tool.get("parameters").is_none(), "{tool}");
+        }
     }
 
     // go: internal/proxy/executor/opencode_zen_missing_role_test.go::TestZenChatLaneBodyMissingRoleStatus

@@ -222,7 +222,11 @@ impl ModelAttempt for ExecutorAttempt {
                 .and_then(Value::as_str),
         ));
         let credential = normalize_provider_token(&self.connection.provider, &credential);
-        let provider = self.connection.provider.as_str();
+        // Busbar stores some connections under a name that is an alias here (`qwen-cloud`).
+        let provider = match self.connection.provider.as_str() {
+            id if registry::get(id).is_some() => id,
+            id => registry::resolve_alias(id),
+        };
         // Go `tryForwardWithConnection`: nothing leaves the gateway unauthenticated.
         if credential.is_empty()
             && !crate::conn_data::parse_connection_data(&self.connection.data)
@@ -386,6 +390,12 @@ impl ModelAttempt for ExecutorAttempt {
                 crate::resolution::wire_model_for_node(provider, self.node.as_ref(), model)
         {
             body["model"] = Value::String(wire_model);
+        }
+        // Perch maps its own ids.
+        if provider != "perch"
+            && let Some(model) = body.get("model").and_then(Value::as_str)
+        {
+            body["model"] = Value::String(nr_providers::models::provider_model_upstream_id(provider, model));
         }
         // Strict pattern validation runs on every non-Claude wire; Gemini's OpenAI-compatible
         // endpoint also gets the structural tool-schema cleanup (Go `fallback_forward.go`).
@@ -726,7 +736,7 @@ impl ModelAttempt for ExecutorAttempt {
             conn_data.insert("stallTimeoutMs".into(), Value::from(bound.as_millis() as u64));
         }
         let exec_request = ExecRequest {
-            provider: self.connection.provider.clone(),
+            provider: provider.to_owned(),
             model: request.model.clone(),
             upstream,
             credential,
@@ -787,7 +797,8 @@ impl ModelAttempt for ExecutorAttempt {
             executor_for(provider).execute(exec_request).await
         }
         });
-        let mut response = nr_executor::proxy_log::attempt(route, &self.connection.id, dispatch).await?;
+        let response = nr_executor::proxy_log::attempt(route, &self.connection.id, dispatch).await?;
+        let mut response = nr_executor::fit_client_wire(response, request_client_format, provider, &request.model)?;
         if request_client_format == ClientFormat::Claude && format != ProviderFormat::Claude {
             stamp_translated_claude_usage_cost(&mut response, provider, &request.model);
         }

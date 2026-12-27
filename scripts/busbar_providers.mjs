@@ -87,7 +87,6 @@ const BROWSER_ONLY = {
 };
 const sortedHeaders = (headers) => headers.filter(([name]) => name.toLowerCase() !== "anthropic-version")
   .map(([name, value]) => [name.toLowerCase(), value]).sort(([a], [b]) => (a < b ? -1 : 1));
-const WIRE_PATH = { openai: "/chat/completions", claude: "/messages", "openai-responses": "/responses" };
 
 // What Busbar's DefaultExecutor sends for one wire of a provider: `lane` is a transports[] entry, none = the default transport.
 function wireRequest(entry, lane) {
@@ -104,10 +103,6 @@ function wireRequest(entry, lane) {
   if (!auth.combined || auth.hooks?.length) return { reason: "credential header is computed per request" };
   const authValue = auth.scheme === "bearer" ? `Bearer ${PROBE}` : PROBE;
   if (built[auth.header] !== authValue) return { reason: `auth header ${auth.header} is not what Busbar's executor sends` };
-  const path = new URL(url.replace("{accountId}", "x")).pathname.replace(/\/$/, "");
-  if (!path.endsWith(WIRE_PATH[format])) {
-    return { reason: `base URL ${url} names no ${format} endpoint (${WIRE_PATH[format]}); Busbar posts the request body to it unchanged` };
-  }
   if (/\{(?!accountId\})/.test(url)) return { reason: `base URL ${url} has a placeholder Rust does not fill` };
   // nr-chat adds anthropic-version itself on a Messages lane.
   const headers = Object.entries(built).filter(([name]) => name !== auth.header && name.toLowerCase() !== "content-type" && !(format === "claude" && name.toLowerCase() === "anthropic-version"));
@@ -326,6 +321,12 @@ for (const { entry } of generated) {
   if (formats.length) modelFormats.push(`    (${lit(entry.id)}, &[${formats.join(", ")}]),`);
   if (upstream.length) upstreamIds.push(`    (${lit(entry.id)}, &[${upstream.join(", ")}]),`);
   if (kinds.length) modelKinds.push(`    (${lit(entry.id)}, &[${kinds.map(([id, kind]) => `(${lit(id)}, ${lit(kind)})`).join(", ")}]),`);
+}
+
+// Hand-written Rust rows whose model ids Busbar renames on the way out.
+for (const entry of REGISTRY.filter(({ id }) => ["blackbox", "deepseek", "xiaomi-mimo"].includes(id))) {
+  const renamed = entry.models.filter((model) => model.upstreamModelId && model.upstreamModelId !== model.id);
+  upstreamIds.push(`    (${lit(entry.id)}, &[${renamed.map((model) => `(${lit(model.id)}, ${lit(model.upstreamModelId)})`).join(", ")}]),`);
 }
 
 const providerRows = generated.map(configRow);

@@ -43,6 +43,14 @@ impl Executor for CodexExecutor {
     async fn execute(&self, mut req: ExecRequest) -> Result<ExecResponse> {
         let auto_web_search = req.body.get("_autoCodexWebSearch").cloned();
         if req.client_format != nr_core::ClientFormat::Responses {
+            if req.client_format == nr_core::ClientFormat::Claude {
+                // Set for the upstream by the account's fast switch, so not part of the Messages wire.
+                let tier = req.body.get("service_tier").cloned();
+                req.body = crate::client_wire::chat_body(&req)?;
+                if let Some(tier) = tier {
+                    req.body["service_tier"] = tier;
+                }
+            }
             req.body = crate::openai_response::normalize_responses_tool_history(&req.body);
             req.body = crate::chat_request_to_responses(&req.body);
             if let Some(flag) = auto_web_search {

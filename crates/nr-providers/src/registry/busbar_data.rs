@@ -300,6 +300,15 @@ pub(super) static PROVIDERS: &[(&str, ProviderConfig)] = &[
         },
     ),
     (
+        "databricks",
+        ProviderConfig {
+            base_url: Some("https://adb-0000000000000000.0.azuredatabricks.net/serving-endpoints"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
         "deepinfra",
         ProviderConfig {
             base_url: Some("https://api.deepinfra.com/v1/openai/chat/completions"),
@@ -417,6 +426,16 @@ pub(super) static PROVIDERS: &[(&str, ProviderConfig)] = &[
         },
     ),
     (
+        "free-ai",
+        ProviderConfig {
+            base_url: Some("https://api.free.ai/v1/chat/"),
+            validate_url: Some("https://api.free.ai/v1/models"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
         "freeaiapikey",
         ProviderConfig {
             base_url: Some("https://api.freeaiapikey.com/v1/chat/completions"),
@@ -482,6 +501,43 @@ pub(super) static PROVIDERS: &[(&str, ProviderConfig)] = &[
             validate_url: Some("https://api.getgoapi.com/v1/models"),
             auth_header: Some("Authorization"),
             auth_scheme: Some(AuthScheme::Bearer),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
+        "gigachat",
+        ProviderConfig {
+            base_url: Some("https://gigachat.devices.sberbank.ru/api/v1"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
+        "gitlawb",
+        ProviderConfig {
+            base_url: Some("https://opengateway.gitlawb.com/v1/xiaomi-mimo"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            static_headers: &[
+                ("User-Agent", "OpenClaude/1.0 (linux; x86_64)"),
+                ("X-Title", "OpenClaude CLI"),
+                ("HTTP-Referer", "https://github.com/Gitlawb/openclaude"),
+            ],
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
+        "gitlawb-gmi",
+        ProviderConfig {
+            base_url: Some("https://opengateway.gitlawb.com/v1/gmi-cloud"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            static_headers: &[
+                ("User-Agent", "OpenClaude/1.0 (linux; x86_64)"),
+                ("X-Title", "OpenClaude CLI"),
+                ("HTTP-Referer", "https://github.com/Gitlawb/openclaude"),
+            ],
             ..ProviderConfig::EMPTY
         },
     ),
@@ -711,6 +767,15 @@ pub(super) static PROVIDERS: &[(&str, ProviderConfig)] = &[
         },
     ),
     (
+        "maritalk",
+        ProviderConfig {
+            base_url: Some("https://chat.maritaca.ai/api"),
+            auth_header: Some("key"),
+            auth_scheme: Some(AuthScheme::Raw),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
         "meganova-ai",
         ProviderConfig {
             base_url: Some("https://api.meganova.ai/v1/chat/completions"),
@@ -813,6 +878,15 @@ pub(super) static PROVIDERS: &[(&str, ProviderConfig)] = &[
         },
     ),
     (
+        "nlpcloud",
+        ProviderConfig {
+            base_url: Some("https://api.nlpcloud.io/v1/gpu"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
         "novita",
         ProviderConfig {
             base_url: Some("https://api.novita.ai/openai/v1/chat/completions"),
@@ -868,6 +942,15 @@ pub(super) static PROVIDERS: &[(&str, ProviderConfig)] = &[
             validate_url: Some("https://ollama.com/api/tags"),
             auth_header: Some("Authorization"),
             auth_scheme: Some(AuthScheme::Bearer),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
+        "oneminai",
+        ProviderConfig {
+            base_url: Some("https://api.1min.ai/api/chat-with-ai"),
+            auth_header: Some("api-key"),
+            auth_scheme: Some(AuthScheme::Raw),
             ..ProviderConfig::EMPTY
         },
     ),
@@ -1217,6 +1300,15 @@ pub(super) static PROVIDERS: &[(&str, ProviderConfig)] = &[
         },
     ),
     (
+        "uc-direct",
+        ProviderConfig {
+            base_url: Some("https://api.uncensored.com/api/v1"),
+            auth_header: Some("x-api-key"),
+            auth_scheme: Some(AuthScheme::Raw),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
         "unorouter",
         ProviderConfig {
             base_url: Some("https://api.unorouter.com/v1/chat/completions"),
@@ -1337,6 +1429,15 @@ pub(super) static PROVIDERS: &[(&str, ProviderConfig)] = &[
         ProviderConfig {
             base_url: Some("https://api.x5lab.dev/v1/chat/completions"),
             validate_url: Some("https://api.x5lab.dev/v1/models"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
+        "xiaomi-mimo-token-plan",
+        ProviderConfig {
+            base_url: Some("https://token-plan-sgp.xiaomimimo.com/v1"),
             auth_header: Some("Authorization"),
             auth_scheme: Some(AuthScheme::Bearer),
             ..ProviderConfig::EMPTY
@@ -1846,6 +1947,20 @@ pub(super) static META: &[ProviderMeta] = &[
         ..ProviderMeta::EMPTY
     },
     ProviderMeta {
+        id: "databricks",
+        name: "Databricks",
+        alias: "databricks",
+        category: Category::ApiKey,
+        auth_type: Some(AuthType::ApiKey),
+        color: Some("#F97316"),
+        icon: Some("table_chart"),
+        auth_modes: &[AuthMode::ApiKey],
+        service_kinds: &[ServiceKind::Llm],
+        website: Some("https://www.databricks.com"),
+        notice: Some(Notice { text: None, api_key_url: Some("https://www.databricks.com"), signup_url: None }),
+        ..ProviderMeta::EMPTY
+    },
+    ProviderMeta {
         id: "deepinfra",
         name: "DeepInfra",
         alias: "deepinfra",
@@ -2029,6 +2144,22 @@ pub(super) static META: &[ProviderMeta] = &[
         ..ProviderMeta::EMPTY
     },
     ProviderMeta {
+        id: "free-ai",
+        name: "Free.ai",
+        alias: "free-ai",
+        category: Category::FreeTier,
+        auth_type: Some(AuthType::ApiKey),
+        color: Some("#16A34A"),
+        icon: Some("hub"),
+        auth_modes: &[AuthMode::ApiKey],
+        passthrough_models: true,
+        service_kinds: &[ServiceKind::Llm],
+        website: Some("https://free.ai"),
+        notice: Some(Notice { text: Some("30,000 tokens/day cover self-hosted models after email verification. Usage beyond the pool can bill at raw cost, and premium external models are paid."), api_key_url: Some("https://free.ai"), signup_url: None }),
+        models_fetcher: Some(Fetcher { url: "https://api.free.ai/v1/models", kind: FetcherKind::Openai }),
+        ..ProviderMeta::EMPTY
+    },
+    ProviderMeta {
         id: "freeaiapikey",
         name: "FreeAIAPIKey",
         alias: "freeaiapikey",
@@ -2134,6 +2265,49 @@ pub(super) static META: &[ProviderMeta] = &[
         website: Some("https://api.getgoapi.com"),
         notice: Some(Notice { text: None, api_key_url: Some("https://api.getgoapi.com"), signup_url: None }),
         models_fetcher: Some(Fetcher { url: "https://api.getgoapi.com/v1/models", kind: FetcherKind::Openai }),
+        ..ProviderMeta::EMPTY
+    },
+    ProviderMeta {
+        id: "gigachat",
+        name: "GigaChat (Sber)",
+        alias: "gigachat",
+        category: Category::ApiKey,
+        auth_type: Some(AuthType::ApiKey),
+        color: Some("#10B981"),
+        icon: Some("lock_person"),
+        auth_modes: &[AuthMode::ApiKey],
+        service_kinds: &[ServiceKind::Llm],
+        website: Some("https://developers.sber.ru"),
+        notice: Some(Notice { text: None, api_key_url: Some("https://developers.sber.ru"), signup_url: None }),
+        ..ProviderMeta::EMPTY
+    },
+    ProviderMeta {
+        id: "gitlawb",
+        name: "Gitlawb Opengateway (MiMo)",
+        alias: "gitlawb",
+        category: Category::FreeTier,
+        auth_type: Some(AuthType::ApiKey),
+        color: Some("#10B981"),
+        icon: Some("hub"),
+        auth_modes: &[AuthMode::ApiKey],
+        service_kinds: &[ServiceKind::Llm],
+        website: Some("https://opengateway.gitlawb.com"),
+        notice: Some(Notice { text: Some("Free MiMo (xiaomi/mimo-v2.5) revoked 2026-05, Opengateway is now a pay-as-you-go credit gateway; no recurring free model."), api_key_url: Some("https://opengateway.gitlawb.com"), signup_url: None }),
+        ..ProviderMeta::EMPTY
+    },
+    ProviderMeta {
+        id: "gitlawb-gmi",
+        name: "Gitlawb Opengateway (GMI Cloud)",
+        alias: "gitlawb-gmi",
+        category: Category::FreeTier,
+        auth_type: Some(AuthType::ApiKey),
+        color: Some("#10B981"),
+        icon: Some("hub"),
+        auth_modes: &[AuthMode::ApiKey],
+        passthrough_models: true,
+        service_kinds: &[ServiceKind::Llm],
+        website: Some("https://opengateway.gitlawb.com"),
+        notice: Some(Notice { text: Some("Free Nemotron promo ended 2026-06, the GMI Cloud route is now pay-as-you-go credit only."), api_key_url: Some("https://opengateway.gitlawb.com"), signup_url: None }),
         ..ProviderMeta::EMPTY
     },
     ProviderMeta {
@@ -2468,6 +2642,20 @@ pub(super) static META: &[ProviderMeta] = &[
         ..ProviderMeta::EMPTY
     },
     ProviderMeta {
+        id: "maritalk",
+        name: "Maritalk",
+        alias: "maritalk",
+        category: Category::ApiKey,
+        auth_type: Some(AuthType::ApiKey),
+        color: Some("#1D4ED8"),
+        icon: Some("translate"),
+        auth_modes: &[AuthMode::ApiKey],
+        service_kinds: &[ServiceKind::Llm],
+        website: Some("https://www.maritaca.ai"),
+        notice: Some(Notice { text: None, api_key_url: Some("https://www.maritaca.ai"), signup_url: None }),
+        ..ProviderMeta::EMPTY
+    },
+    ProviderMeta {
         id: "meganova-ai",
         name: "MegaNova AI",
         alias: "meganova-ai",
@@ -2624,6 +2812,20 @@ pub(super) static META: &[ProviderMeta] = &[
         ..ProviderMeta::EMPTY
     },
     ProviderMeta {
+        id: "nlpcloud",
+        name: "NLP Cloud",
+        alias: "nlpcloud",
+        category: Category::FreeTier,
+        auth_type: Some(AuthType::ApiKey),
+        color: Some("#2196F3"),
+        icon: Some("psychology"),
+        auth_modes: &[AuthMode::ApiKey],
+        service_kinds: &[ServiceKind::Llm],
+        website: Some("https://docs.nlpcloud.com"),
+        notice: Some(Notice { text: Some("Trial credits for new accounts"), api_key_url: Some("https://docs.nlpcloud.com"), signup_url: None }),
+        ..ProviderMeta::EMPTY
+    },
+    ProviderMeta {
         id: "novita",
         name: "Novita AI",
         alias: "novita",
@@ -2714,6 +2916,21 @@ pub(super) static META: &[ProviderMeta] = &[
         website: Some("https://ollama.com/settings/keys"),
         notice: Some(Notice { text: None, api_key_url: Some("https://ollama.com/settings/keys"), signup_url: None }),
         models_fetcher: Some(Fetcher { url: "https://ollama.com/api/tags", kind: FetcherKind::Openai }),
+        ..ProviderMeta::EMPTY
+    },
+    ProviderMeta {
+        id: "oneminai",
+        name: "1min.AI",
+        alias: "oneminai",
+        category: Category::ApiKey,
+        auth_type: Some(AuthType::ApiKey),
+        color: Some("#6366F1"),
+        icon: Some("hub"),
+        auth_modes: &[AuthMode::ApiKey],
+        passthrough_models: true,
+        service_kinds: &[ServiceKind::Llm],
+        website: Some("https://1min.ai"),
+        notice: Some(Notice { text: None, api_key_url: Some("https://1min.ai"), signup_url: None }),
         ..ProviderMeta::EMPTY
     },
     ProviderMeta {
@@ -3244,6 +3461,20 @@ pub(super) static META: &[ProviderMeta] = &[
         ..ProviderMeta::EMPTY
     },
     ProviderMeta {
+        id: "uc-direct",
+        name: "UC Direct (uncensored.com)",
+        alias: "uc-direct",
+        category: Category::ApiKey,
+        auth_type: Some(AuthType::ApiKey),
+        color: Some("#111827"),
+        icon: Some("auto_awesome"),
+        auth_modes: &[AuthMode::ApiKey],
+        service_kinds: &[ServiceKind::Llm],
+        website: Some("https://uncensored.com"),
+        notice: Some(Notice { text: None, api_key_url: Some("https://uncensored.com"), signup_url: None }),
+        ..ProviderMeta::EMPTY
+    },
+    ProviderMeta {
         id: "unorouter",
         name: "UnoRouter",
         alias: "unorouter",
@@ -3439,6 +3670,20 @@ pub(super) static META: &[ProviderMeta] = &[
         ..ProviderMeta::EMPTY
     },
     ProviderMeta {
+        id: "xiaomi-mimo-token-plan",
+        name: "Xiaomi MiMo Token Plan",
+        alias: "xiaomi-mimo-token-plan",
+        category: Category::ApiKey,
+        auth_type: Some(AuthType::ApiKey),
+        color: Some("#EA580C"),
+        icon: Some("devices"),
+        auth_modes: &[AuthMode::ApiKey],
+        service_kinds: &[ServiceKind::Llm],
+        website: Some("https://mimo.mi.com"),
+        notice: Some(Notice { text: None, api_key_url: Some("https://mimo.mi.com"), signup_url: None }),
+        ..ProviderMeta::EMPTY
+    },
+    ProviderMeta {
         id: "xkiro",
         name: "xKiro",
         alias: "xkiro",
@@ -3548,6 +3793,7 @@ pub(super) static META: &[ProviderMeta] = &[
 
 // alias -> provider id
 pub(super) static ALIASES: &[(&str, &str)] = &[
+    ("1min", "oneminai"),
     ("agnescn", "agnes-cn"),
     ("aiml", "aimlapi"),
     ("ali-cn", "alibaba-cn"),
@@ -3558,6 +3804,8 @@ pub(super) static ALIASES: &[(&str, &str)] = &[
     ("friendli", "friendliai"),
     ("fta", "freetheai"),
     ("ggo", "getgoapi"),
+    ("glb", "gitlawb"),
+    ("glb-gmi", "gitlawb-gmi"),
     ("inet", "inference-net"),
     ("jev", "typesafe"),
     ("kmca", "kimi-coding-apikey"),
@@ -3567,8 +3815,10 @@ pub(super) static ALIASES: &[(&str, &str)] = &[
     ("llmkiwi", "llm-kiwi"),
     ("mdl", "modal"),
     ("meta", "meta-llama"),
+    ("mimotp", "xiaomi-mimo-token-plan"),
     ("ms", "modelscope"),
     ("nanogpt", "nano-gpt"),
+    ("nlpc", "nlpcloud"),
     ("odg", "opendesign-go"),
     ("of", "openference"),
     ("ofa", "openference-api"),
@@ -3582,6 +3832,7 @@ pub(super) static ALIASES: &[(&str, &str)] = &[
     ("ska", "seekai"),
     ("tk", "token-kiosk"),
     ("ts", "typesafe"),
+    ("ucd", "uc-direct"),
     ("ut", "utim"),
     ("v0", "v0-vercel"),
     ("veap", "volcengine-agent-plan"),
@@ -3620,6 +3871,7 @@ pub(crate) static MODELS: &[(&str, &[&str])] = &[
     ("coze", &["claude-3-7-sonnet-20250514"]),
     ("crof", &["deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v4-flash-0731", "deepseek-v3.2", "kimi-k2.6", "kimi-k2.7-code", "kimi-k3", "kimi-k3-eco", "glm-5.1", "glm-5.2", "mimo-v2.5-pro", "gemma-4-31b-it", "qwen3.6-27b", "qwen3.5-397b-a17b", "qwen3.5-9b"]),
     ("crowllm", &["crow-uncensored:free", "crow-limitless:free", "crow-code-limitless:free", "agnes-2.5-flash:free", "agnes-3.0-flash:free", "qwen-3.5-397b-a17b:free", "qwen-3.6-27b:free", "qwen-3.6-plus:free", "qwen-3.8-27b:free", "qwen-3.8-max:free", "qwen3-8-omni-flash:free", "qwen3.8-27b-uncensored:free", "ernie-5.5-flash-preview:free", "laguna-s-2.1:free", "laguna-xs-2.1:free", "nvidia/laguna-xs-2.1:free", "deepseek-v4-flash-0731-thinking:free", "deepseek-v4-flash-0731:free", "deepseek-v4-flash-uncensored:free", "deepseek-v4-flash:free", "deepseek-v4.1-flash-uncensored:free", "deepseek-v4.1-flash:free", "gemini-2.0-flash:free", "gemini-2.5-pro:free", "gemini-3-flash:free", "gemini-3-pro:free", "gemini-3.1-pro:free", "gemini-3.5-flash:free", "gemini-3.7-flash:free", "gemini-3.8-flash:free", "gemma-4-31b-it:free", "muse-spark-1.1:free", "llama-3.3-70b-instruct:free", "llama-3.3-70b:free", "minimax-m2.5:free", "nvidia/minimax-m3.1-flash:free", "mistral-medium-3.5:free", "nvidia/mistral-large-4-1t-a52b:free", "runpod/kimi-k3", "nemotron-3-ultra-550b-a55b:free", "nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-bolt-e4b:free", "nvidia/nemotron-3.5-super-vl-120b-a12b:free", "beam-1.0:free", "crouton-alpha:free", "dots-3-note-preview:free", "flint-v1.0:free", "gpt-4.1-mini:free", "gpt-4o-mini:free", "gpt-4o:free", "gpt-5.6-sol:free", "jais-3-mova-36b-a4b:free", "k2-horizon-375b-a23b:free", "liquid/lfm-2.5-2.6b-thinking:free", "liquid/lfm-2.5-2.6b:free", "longcat-2.5:free", "MiniCPM-V-4.7-1B:free", "MiniCPM5-2B:free", "o3:free", "o4-mini:free", "openai/gpt-oss-20b:free", "openai/gpt-oss-safeguard-20b:free", "openbmb/MiniCPM-V-4.7-35B-A3B-thinking:free", "openbmb/MiniCPM-V-4.7-35B-A3B:free", "typhoon-v2.5-30b-a3b-instruct", "xing4.0-29b-a4b:free", "hy3:free", "hy4:free", "solar-mini4:free", "grok-4.7-fast:free", "grok-4.7:free", "mimo-v2.6-flash:free", "caw/glm-5.3-flash-thinking:free", "caw/glm-5.3-flash:free", "glm-4.6v-flash:free", "glm-4.7-flash:free", "glm-5.3-flash:free"]),
+    ("databricks", &["databricks-gpt-5", "databricks-meta-llama-3-3-70b-instruct", "databricks-claude-sonnet-4", "databricks-gemini-2-5-pro"]),
     ("deepinfra", &["anthropic/claude-4-opus", "anthropic/claude-4-sonnet", "openai/gpt-oss-120b", "openai/gpt-oss-20b", "google/gemma-4-31B-it", "google/gemma-4-26B-A4B-it", "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B", "nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning", "meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8", "meta-llama/Llama-4-Scout-17B-16E-Instruct", "meta-llama/Llama-3.3-70B-Instruct-Turbo", "NousResearch/Hermes-3-Llama-3.1-405B", "deepseek-ai/DeepSeek-V4-Pro", "deepseek-ai/DeepSeek-V4-Flash", "zai-org/GLM-5.1", "moonshotai/Kimi-K2.6", "MiniMaxAI/MiniMax-M2.5", "Qwen/Qwen3.6-35B-A3B", "Qwen/Qwen3.5-397B-A17B", "Qwen/Qwen3.5-122B-A10B", "XiaomiMiMo/MiMo-V2.5-Pro", "XiaomiMiMo/MiMo-V2.5"]),
     ("dgrid", &["dgridai/free"]),
     ("dit", &["gpt-5.4", "claude-sonnet-4-6"]),
@@ -3632,6 +3884,9 @@ pub(crate) static MODELS: &[(&str, &[&str])] = &[
     ("freetheai", &["gpt-4o-mini", "llama-3.3-70b-instruct", "deepseek-chat"]),
     ("friendliai", &["meta-llama-3.1-70b-instruct", "meta-llama-3.1-8b-instruct"]),
     ("galadriel", &["galadriel-latest"]),
+    ("gigachat", &["GigaChat-2-Max", "GigaChat-2-Pro", "GigaChat-2-Lite"]),
+    ("gitlawb", &["mimo-v2.5-pro", "mimo-v2.5", "mimo-v2-pro", "mimo-v2-omni", "mimo-v2-flash"]),
+    ("gitlawb-gmi", &["XiaomiMiMo/MiMo-V2.5-Pro", "XiaomiMiMo/MiMo-V2.5", "openai/gpt-5.5", "openai/gpt-5.4-pro", "openai/gpt-5.4", "openai/gpt-5.4-mini", "openai/gpt-5.4-nano", "openai/gpt-5.3-codex", "openai/gpt-5.2-codex", "openai/gpt-5.2", "openai/gpt-5.1", "openai/gpt-5", "openai/gpt-4o", "openai/gpt-4o-mini", "anthropic/claude-opus-4.7", "anthropic/claude-opus-4.6", "anthropic/claude-opus-4.5", "anthropic/claude-opus-4.1", "anthropic/claude-sonnet-4.6", "anthropic/claude-sonnet-4.5", "anthropic/claude-sonnet-4", "anthropic/claude-haiku-4.5", "deepseek-ai/DeepSeek-V4-Pro", "deepseek-ai/DeepSeek-V4-Flash", "deepseek-ai/DeepSeek-R1-0528", "deepseek-ai/DeepSeek-V3.2", "google/gemini-3.1-pro-preview", "google/gemini-3.1-flash-lite-preview", "google/gemini-3-flash-preview", "zai-org/GLM-5.1-FP8", "zai-org/GLM-5-FP8", "moonshotai/Kimi-K2.6", "moonshotai/Kimi-K2.5", "MiniMaxAI/MiniMax-M2.7", "MiniMaxAI/MiniMax-M2.5", "Qwen/Qwen3.6-Max-Preview", "Qwen/Qwen3.6-Plus", "Qwen/Qwen3.5-397B-A17B", "Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8", "nvidia/NVIDIA-Nemotron-3-Nano-Omni"]),
     ("heroku", &["claude-opus-4-7", "claude-4-6-sonnet", "claude-4-5-haiku", "glm-4-7", "kimi-k2-5", "minimax-m2-1", "deepseek-v3-2", "qwen3-coder-480b", "qwen3-235b", "gpt-oss-120b", "nova-pro", "nova-2-lite"]),
     ("iflytek", &["4.0Ultra", "generalv3.5", "max-32k", "generalv3", "pro-128k", "lite"]),
     ("inceptionlabs", &["mercury-2", "mercury-2.5", "mercury-decide", "mercury-3"]),
@@ -3644,16 +3899,19 @@ pub(crate) static MODELS: &[(&str, &[&str])] = &[
     ("llamagate", &["qwen2.5-coder-7b", "deepseek-coder-6.7b", "qwen3-vl-8b"]),
     ("llm-kiwi", &["auto", "hrLLM"]),
     ("longcat", &["LongCat-2.0"]),
+    ("maritalk", &["sabia-4", "sabia-4-thinking", "sabiazinho-4"]),
     ("meta-llama", &["Llama-4-Maverick-17B-128E-Instruct-FP8", "Llama-4-Scout-17B-16E-Instruct-FP8", "Llama-3.3-70B-Instruct", "Llama-3.3-8B-Instruct"]),
     ("mixlayer", &["qwen/qwen3.5-4b-free"]),
     ("modal", &["google/gemini-2.0-flash"]),
     ("nano-gpt", &["chatgpt-4o-latest", "claude-3.5-sonnet", "gpt-4o-mini", "fireworks/ember-1", "prism-ml/ternary-bonsai-2-27b", "unbiased/pareto-26.10-preview", "unbiased/pareto", "google/gemma4-31b-splituntied", "llmtech/decider-0.8b-fp8", "llmtech/decider-2b-fp8", "llmtech/decider-4b-nvfp4", "perplexity/pplx-decider-v1.1-27b", "cloudflare/clef", "cloudflare/clef-flash", "liquid/d1", "typesafe/jev-1.13", "typesafe/jev-latest", "inference-net/schematron-v2-small", "inference-net/schematron-v2-turbo", "mistralai/mistral-small-24b-instruct-2501", "lightonai/LightOnOCR-2-1B", "meta/muse-spark-1.3", "meta/muse-spark-1.3-contributor", "inception/mercury-2.5-preview", "ibm-granite/granite-4.2-8b", "tencent/hy4-preview", "z-ai/glm-5.3-flash", "qwen/qwen3.8-max-prime", "google/diffusiongemma", "qwen/qwen3.8-27b-cybersecurity", "google/gemma-4-26b-a4b-it-cybersecurity", "z-ai/glm-5.3-flash-cybersecurity", "z-ai/glm-5.3-flash-apex", "z-ai/glm-5.3-flash-apex-abliterated", "nvidia/nemotron-3.5-content-safety", "TheDrummer/Artemis-v1.1", "z-ai/glm-5.3-flash-uncensored", "z-ai/glm-5.3-uncensored", "qwen/qwen3.8-27b-uncensored", "qwen/qwen3.8-27b-queen", "qwen/qwen3.8-27b-hemmingway", "qwen/qwen3.8-27b-antislop", "qwen/qwen3.8-27b-darkidol", "qwen/qwen3.8-27b-fimi", "qwen/qwen3.8-27b-kimiko", "qwen/qwen3.8-27b-kiwen", "qwen/qwen3.8-27b-novelist", "qwen/qwen3.8-27b-swift", "qwen/qwen3.8-27b-synthia", "gemma-4-12b-it-semancer", "gemma-4-12b-it-station-keeper", "qwen/qwen3.8-27b-fable", "qwen/qwen3.8-27b-uncensored:thinking", "qwen/qwen3.8-27b-obliterated", "qwen/qwen3.8-27b-obliterated:thinking", "Gemma-4-31B-MeroMero-v2", "Gemma-4-31B-MeroMero-v2:thinking", "Gemma-4-26B-A4B-MeroMero", "Gemma-4-26B-A4B-MeroMero:thinking", "gemma-4-26b-a4b-it-musica", "gemma-4-26b-a4b-it-shadowsiren", "gemma-4-26b-a4b-it-chimerax", "gemma-4-26b-a4b-it-chimeraxheretic", "gemma-4-26b-a4b-it-luminous", "gemma-4-26b-a4b-it-darksoul", "gemma-4-26b-a4b-it-moonlight", "gemma-4-26b-a4b-it-opusdistill", "gemma-4-31b-it-fabled", "gemma-4-31b-it-darkidol", "gemma-4-31b-it-garnet", "gemma-4-31b-it-novelist", "gemma-4-31b-it-isometry", "gemma-4-31b-it-gembrain", "gemma-4-31b-it-gemsicle", "gemma-4-31b-it-scarlet", "ornith-ai/ornith-1.5-35b-a3b", "ornith-ai/ornith-1.5-35b-a3b:thinking", "qwen/qwen3.8-27b", "qwen/qwen3.8-27b:thinking", "gemma-4-12b-it", "celeris-1", "heabsy/cyberheabsy", "xiaomi/mimo-v2.6-flash-uncensored", "xiaomi/mimo-v2.6-flash-uncensored:thinking", "xiaomi/mimo-v2.6-flash-abliterated", "pokee-isaac", "abliteration-ai/abliterated-model", "abliteration-ai/abliterated-model-large", "abliteration-ai/abliterated-model-large-v2", "poolside/laguna-s-2.1", "poolside/laguna-s-2.1:thinking", "nvidia/nemotron-3.5-lightning", "nvidia/nemotron-3.5-lightning:thinking", "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3-ultra-550b-a55b:thinking", "TEE/qwen3.8-27b", "TEE/qwen3.6-27b", "liquid/lfm-2.5-2.6b", "meta/muse-glimmer-30b", "meta/muse-spark-1.2-contributor"]),
     ("nara", &["agnes-2.0-flash", "agnes-2.5-flash", "laguna-s-2.1", "minimax-m3-free", "mistral-large", "mistral-medium-3-5", "qwen3.8-27b", "stepfun-3.7-flash", "claude-sonnet-4.5", "claude-fable-5", "claude-opus-4.7", "claude-opus-4.8", "claude-sonnet-4.6", "claude-sonnet-5", "glm-5.1", "glm-5.2", "gpt-5.4", "gpt-5.5", "kimi-k2.6", "kimi-k2.7-code", "mimo-v2.5", "mimo-v2.5-hermes", "mimo-v2.5-pro-hermes", "mimo-v2.5-pro-ultraspeed", "minimax-m3", "claude-haiku-4.5", "deepseek-v4-flash", "deepseek-v4-pro", "qwen3.7-max", "mimo-v2.5-pro", "agnes-video-v2.0", "claude-fable-5.1", "claude-opus-4.7-promo", "claude-opus-5", "claude-opus-5-promo", "deepseek-v4-flash-alibaba", "deepseek-v4-flash-vision-exp", "deepseek-v4-pro-alibaba", "deepseek-v4.1-flash", "deepseek-v4.1-flash-free", "gemini-3.8-flash-high", "glm-5.3", "glm-5.3-flash", "glm-5.3-free", "gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-6-astra", "grok-4.6", "kimi-k3", "ling-3.0-flash-fin-free", "muse-spark-1.2", "muse-spark-1.2-contributor", "muse-spark-1.3", "muse-spark-1.3-contributor", "muse-spark-1.3-contributor-free", "nemotron-3.5-lightning-free", "qwen3.7-flash", "qwen3.8-2.4t", "qwen3.8-flash", "qwen3.8-flash-free", "qwen3.8-max", "qwen3.8-max-alibaba", "tencent-hy4-preview", "agnes-3-flash", "claude-opus-5.5", "claude-sonnet-5.5", "exo-stealh", "gemini-3.1-pro-high", "gpt-6-luna", "gpt-6-sol", "gpt-6.1-sol", "jev", "ling-3.0-flash-sante-free", "mimo-v2.6-flash", "mimo-v2.6-flash-free", "mimo-v2.6-pro", "nemotron-3-super-free", "nemotron-3-ultra-free", "step-5-preview", "claude-haiku-5.5", "jev-1.14.0", "minimax-m3.1-flash", "minimax-m3.1-flash:free", "deepseek-v4.1-flash-fast", "muse-wonder-1.0"]),
     ("navy", &["llama-3.3-70b-instruct", "gemma-4-31b-it", "deepseek-v4-flash", "deepseek-chat", "mistral-small-latest", "llama-4-scout", "schizogpt", "gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4", "claude-opus-5", "claude-opus-4.8", "claude-opus-4.7", "claude-opus-4.6", "claude-opus-4.5", "claude-sonnet-5", "claude-sonnet-4.6", "claude-sonnet-4.5", "claude-haiku-4.5", "gemini-3.8-flash", "gemini-3.8-flash-thinking", "gemini-3.7-flash", "gemini-3.7-flash-thinking", "gemini-3.6-flash", "gemini-3.6-flash-thinking", "gemini-3.5-flash", "gemini-3.5-flash-thinking", "gemini-3.5-flash-lite", "gemini-3.5-flash-lite-thinking", "gemini-3.1-pro-preview", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite-thinking", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image", "gemini-3-pro-image", "gemini-3-flash-preview", "gemini-3-flash-preview-thinking", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-thinking", "gemini-2.5-flash-lite", "gemini-2.5-flash-image", "gemma-4-26b-a4b-it", "llama-3.1-8b-ludicrous", "deepseek-v4-flash-0731", "deepseek-v4-pro-0813", "deepseek-v4-pro", "deepseek-reasoner", "deepseek-v3.2", "grok-4.6", "grok-4.5", "grok-4.3", "grok-4.20-reasoning", "grok-4.20-non-reasoning", "grok-4.1-fast-reasoning", "grok-4.1-fast-non-reasoning", "grok-code-fast-1", "grok-4", "grok-4-fast-reasoning", "grok-4-fast-non-reasoning", "codestral-2508", "codestral-latest", "mistral-small-2603", "mistral-medium-3-5", "mistral-medium-2508", "mistral-medium-latest", "mistral-large-2512", "mistral-large-latest", "sonar", "sonar-pro", "sonar-reasoning-pro", "sonar-deep-research", "command-a-plus", "command-a", "command-a-vision", "command-a-reasoning", "command-r-7b", "command-r", "command-r-plus", "c4ai-aya-expanse-32b", "c4ai-aya-vision-32b", "gpt-oss-20b", "gpt-oss-120b", "kimi-k3", "kimi-k2.7-code", "kimi-k2.6", "mimo-v2.5", "mimo-v2.5-pro", "minimax-m3", "minimax-m2.7", "glm-5.3", "glm-5.3-flash", "glm-5.2", "glm-5.1", "qwen3.8-27b", "qwen3.6-27b", "qwen3.5-397b-a17b"]),
+    ("nlpcloud", &["chatdolphin", "dolphin", "finetuned-llama-3-70b", "llama-3-1-405b", "llama-3-8b-instruct"]),
     ("novita", &["deepseek/deepseek-v4-pro", "deepseek/deepseek-v4-flash", "deepseek/deepseek-v3.2", "moonshotai/kimi-k3", "moonshotai/kimi-k2.7-code", "moonshotai/kimi-k2.6", "zai-org/glm-5.2", "zai-org/glm-5.1", "zai-org/glm-4.7", "minimax/minimax-m3", "minimax/minimax-m2.7", "qwen/qwen3.7-max", "qwen/qwen3.6-plus", "qwen/qwen3.5-397b-a17b", "qwen/qwen3-coder-480b-a35b-instruct", "xiaomimimo/mimo-v2.5-pro", "openai/gpt-oss-120b", "google/gemma-4-31b-it", "meta-llama/llama-3.1-8b-instruct"]),
     ("nscale", &["moonshotai/Kimi-K2.5", "Qwen/Qwen3-235B-A22B-Instruct-2507", "openai/gpt-oss-120b", "openai/gpt-oss-20b", "meta-llama/Llama-4-Scout-17B-16E-Instruct", "meta-llama/Llama-3.3-70B-Instruct"]),
     ("numes", &["z-ai/glm-5.3-flash:free", "z-ai/glm-5.3:free", "deepseek/deepseek-v4.1-flash-1017:free", "moonshotai/kimi-k3.1-pro:free", "dealignai/glm-5.3-flash-uncensored-fp8:free", "dealignai/glm-5.3-uncensored-fp8:free", "deepseek/deepseek-v4.1-flash-1017-uncensored:free", "uniboshi/kimi-k3-abliterated-v1:free", "amazon/nova-2-lite-v1", "amazon/nova-lite-v1", "amazon/nova-micro-v1", "amazon/nova-premier-v1", "amazon/nova-pro-v1", "anthropic/claude-fable-5", "anthropic/claude-fable-5.1", "anthropic/claude-fable-5.2", "anthropic/claude-haiku-4.5", "anthropic/claude-haiku-5.5", "anthropic/claude-opus-4.1", "anthropic/claude-opus-4.5", "anthropic/claude-opus-4.6", "anthropic/claude-opus-4.7", "anthropic/claude-opus-4.8", "anthropic/claude-opus-5", "anthropic/claude-opus-5.5", "anthropic/claude-sonnet-4.5", "anthropic/claude-sonnet-4.6", "anthropic/claude-sonnet-5", "anthropic/claude-sonnet-5.5", "baichuan/baichuan-m2-32b", "baidu/ernie-5.5-flash-preview", "baidu/ernie-light-dt-1.0-intl", "bytedance-seed/seed-2-1-turbo", "bytedance-seed/seed-2.0-lite", "bytedance/seed-1.8", "bytedance/seed-2.0-code", "bytedance/seed-2.0-mini", "bytedance/seed-2.0-pro", "bytedance/ui-tars-1.5-7b", "cohere/command-a", "cohere/command-a-plus", "cohere/command-r-08-2024", "cohere/command-r-plus-08-2024", "cohere/command-r7b-12-2024", "cohere/north-mini-code", "dealignai/deepseek-v4.1-flash-1017-uncensored", "deepseek/deepseek-chat", "deepseek/deepseek-chat-v3-0324", "deepseek/deepseek-chat-v3.1", "deepseek/deepseek-ocr-2", "deepseek/deepseek-r1-0528", "deepseek/deepseek-r1-0528-qwen3-8b", "deepseek/deepseek-r1-turbo", "deepseek/deepseek-v3.1-terminus", "deepseek/deepseek-v3.2", "deepseek/deepseek-v3.2-exp", "deepseek/deepseek-v4-flash", "deepseek/deepseek-v4-flash-0731", "deepseek/deepseek-v4-flash-vision-exp", "deepseek/deepseek-v4-pro", "deepseek/deepseek-v4-pro-0813", "deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash-1017-ultrafast", "deepseek/deepseek-v4.1-flash:e2ee", "google/gemini-2.5-flash", "google/gemini-2.5-flash-lite", "google/gemini-2.5-pro", "google/gemini-2.5-pro-preview", "google/gemini-3-flash-preview", "google/gemini-3.1-flash-lite", "google/gemini-3.1-flash-lite-preview", "google/gemini-3.1-pro", "google/gemini-3.1-pro-preview", "google/gemini-3.1-pro-preview-customtools", "google/gemini-3.5-flash", "google/gemini-3.5-flash-lite", "google/gemini-3.6-flash", "google/gemini-3.7-flash", "google/gemini-3.8-flash", "google/gemini-4-argon", "google/gemini-4-carbon", "google/gemini-4-hydrogen", "google/gemma-2-27b-it", "google/gemma-3-12b-it", "google/gemma-3-27b-it", "google/gemma-3-4b-it", "google/gemma-4-26b-a4b-it", "google/gemma-4-31b-it", "google/gemma-4-31b-it-turbo", "google/gemma-4-31b-it-ultra", "google/gemma-4-31b-it:e2ee", "gryphe/mythomax-l2-13b", "ibm-granite/granite-4.2-8b", "inclusionai/ling-3.0-flash", "inclusionai/ling-3.0-flash-fin", "inclusionai/ling-3.0-flash-sante", "inclusionai/ling-3.0-flash-vl", "inclusionai/ling-3.0-tiny", "inclusionai/ling-3.1-flash", "inclusionai/ling-3.2-flash", "liquid/lfm-2.5-24b-a2b", "liquid/lfm-3-1.7b", "meituan/longcat-2.0", "meta-llama/llama-3.1-70b-instruct", "meta-llama/llama-3.1-8b-instruct", "meta-llama/llama-3.2-1b-instruct", "meta-llama/llama-3.2-3b-instruct", "meta-llama/llama-3.3-70b-instruct", "meta-llama/llama-4-scout", "meta-llama/llama-guard-4-12b", "meta-llama/meta-llama-3.1-8b-instruct-turbo", "meta/muse-ember", "meta/muse-glimmer-30b", "meta/muse-spark-1.1", "meta/muse-spark-1.2", "meta/muse-spark-1.2-contributor", "meta/muse-spark-1.3", "meta/muse-spark-1.3-contributor", "meta/muse-spark-open", "meta/muse-wonder", "microsoft/phi-4", "microsoft/wizardlm-2-8x22b", "mindai/macaron-v1-tall", "mindai/macaron-v1-venti", "minimax/minimax-m2.5", "minimax/minimax-m2.7", "minimax/minimax-m3", "minimax/minimax-m3.1-flash", "mistralai/codestral-2508", "mistralai/devstral-2512", "mistralai/ministral-14b-2512", "mistralai/ministral-3b-2512", "mistralai/ministral-8b-2512", "mistralai/mistral-large", "mistralai/mistral-large-2407", "mistralai/mistral-large-2512", "mistralai/mistral-large-4-0", "mistralai/mistral-medium-3", "mistralai/mistral-medium-3-5", "mistralai/mistral-medium-3.1", "mistralai/mistral-nemo", "mistralai/mistral-saba", "mistralai/mistral-small-24b-instruct-2501", "mistralai/mistral-small-2603", "mistralai/mistral-small-3.1-24b-instruct", "mistralai/mistral-small-3.2-24b-instruct", "mistralai/mixtral-8x22b-instruct", "mistralai/voxtral-small-24b-2507", "moonshotai/kimi-k2", "moonshotai/kimi-k2-0905", "moonshotai/kimi-k2-instruct", "moonshotai/kimi-k2-thinking", "moonshotai/kimi-k2.5", "moonshotai/kimi-k2.6", "moonshotai/kimi-k2.7-code", "moonshotai/kimi-k3", "moonshotai/kimi-k3.1-pro", "moonshotai/kimi-k3.1-pro-highspeed", "moonshotai/kimi-k3.1-pro:e2ee", "nex-agi/nex-n2.5-mini", "nex-agi/nex-n2.5-pro", "nex-agi/nex-n2.6", "nousresearch/hermes-2-pro-llama-3-8b", "nousresearch/hermes-4-405b", "nvidia/nemotron-3-nano-30b-a3b", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "nvidia/nemotron-3-super-120b-a12b", "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-content-safety", "nvidia/nemotron-3.5-lightning", "nvidia/nemotron-3.5-super-vl", "openai/gpt-3.5-turbo-0613", "openai/gpt-3.5-turbo-16k", "openai/gpt-4", "openai/gpt-4.1", "openai/gpt-4.1-mini", "openai/gpt-4.1-nano", "openai/gpt-4o", "openai/gpt-4o-2024-05-13", "openai/gpt-4o-2024-08-06", "openai/gpt-4o-2024-11-20", "openai/gpt-4o-mini", "openai/gpt-4o-mini-2024-07-18", "openai/gpt-5", "openai/gpt-5-image", "openai/gpt-5-image-mini", "openai/gpt-5-mini", "openai/gpt-5-nano", "openai/gpt-5-pro", "openai/gpt-5.1", "openai/gpt-5.1-codex", "openai/gpt-5.1-codex-max", "openai/gpt-5.1-codex-mini", "openai/gpt-5.2", "openai/gpt-5.2-chat", "openai/gpt-5.2-codex", "openai/gpt-5.2-pro", "openai/gpt-5.3-codex", "openai/gpt-5.4", "openai/gpt-5.4-image-2", "openai/gpt-5.4-mini", "openai/gpt-5.4-nano", "openai/gpt-5.4-pro", "openai/gpt-5.5", "openai/gpt-5.5-pro", "openai/gpt-5.6-luna", "openai/gpt-5.6-luna-pro", "openai/gpt-5.6-sol", "openai/gpt-5.6-sol-pro", "openai/gpt-5.6-terra", "openai/gpt-5.6-terra-pro", "openai/gpt-6-astra", "openai/gpt-6-astra-pro", "openai/gpt-6-luna", "openai/gpt-6-luna-pro", "openai/gpt-6-sol", "openai/gpt-6-sol-pro", "openai/gpt-6.1-sol", "openai/gpt-6.1-sol-pro", "openai/gpt-6.1-terra", "openai/gpt-6.1-terra-pro", "openai/gpt-6.2-astra", "openai/gpt-6.2-astra-pro", "openai/gpt-6.2-sol", "openai/gpt-6.2-sol-pro", "openai/gpt-audio", "openai/gpt-audio-mini", "openai/gpt-chat-latest", "openai/gpt-oss-120b", "openai/gpt-oss-120b:e2ee", "openai/gpt-oss-20b", "openai/gpt-oss-safeguard-20b", "openai/o3", "openai/o3-pro", "paddlepaddle/paddleocr-vl", "perplexity/sonar", "perplexity/sonar-deep-research", "perplexity/sonar-pro", "perplexity/sonar-pro-search", "perplexity/sonar-reasoning-pro", "qwen/qwen-2.5-72b-instruct", "qwen/qwen-2.5-coder-32b-instruct", "qwen/qwen-mt-plus", "qwen/qwen-plus", "qwen/qwen2.5-vl-72b-instruct", "qwen/qwen3-14b", "qwen/qwen3-235b-a22b-2507", "qwen/qwen3-235b-a22b-thinking-2507", "qwen/qwen3-30b-a3b", "qwen/qwen3-30b-a3b-instruct-2507", "qwen/qwen3-32b", "qwen/qwen3-coder", "qwen/qwen3-coder-30b-a3b-instruct", "qwen/qwen3-coder-flash", "qwen/qwen3-coder-next", "qwen/qwen3-next-80b-a3b-instruct", "qwen/qwen3-omni-30b-a3b-thinking", "qwen/qwen3-vl-235b-a22b-instruct", "qwen/qwen3-vl-30b-a3b-instruct", "qwen/qwen3-vl-8b-instruct", "qwen/qwen3.5-122b-a10b", "qwen/qwen3.5-27b", "qwen/qwen3.5-35b-a3b", "qwen/qwen3.5-397b-a17b", "qwen/qwen3.5-9b", "qwen/qwen3.5-flash-02-23", "qwen/qwen3.5-plus-02-15", "qwen/qwen3.5-plus-20260420", "qwen/qwen3.6-27b", "qwen/qwen3.6-35b-a3b", "qwen/qwen3.6-flash", "qwen/qwen3.6-plus", "qwen/qwen3.7-flash", "qwen/qwen3.7-max", "qwen/qwen3.7-plus", "qwen/qwen3.8-2.4t-a95b", "qwen/qwen3.8-27b", "qwen/qwen3.8-flash", "qwen/qwen3.8-max", "qwen/qwen3.8-max-0902", "qwen/qwen3.8-max-prime", "qwen/qwen3.8-omni-flash", "qwen/qwen4-max", "sakana/fugu-max", "sakana/fugu-ultra", "sakana/fugu-ultra-v2", "sakana/sakana-namazu", "sao10k/l3-70b-euryale-v2.1", "sao10k/l3-lunaris-8b", "sao10k/l3.1-euryale-70b", "stepfun/step-3.7-flash", "stepfun/step-5-preview", "tencent/hy-mt2-1.8b", "tencent/hy-mt2-30b-a3b", "tencent/hy-mt2-7b", "tencent/hy3", "tencent/hy3-preview", "tencent/hy4", "tencent/hy4-flash", "tencent/hy4-preview", "thinkingmachines/inkling", "thinkingmachines/inkling-2-small", "thinkingmachines/inkling-small", "upstage/solar-mini4", "upstage/solar-pro4", "writer/palmyra-x5", "x-ai/grok-4.20", "x-ai/grok-4.20-multi-agent", "x-ai/grok-4.3", "x-ai/grok-4.5", "x-ai/grok-4.6", "x-ai/grok-4.7", "x-ai/grok-build-0.1", "xiaomi/mimo-v2.5", "xiaomi/mimo-v2.5-pro", "xiaomi/mimo-v2.6-flash", "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-pro-ultraspeed", "z-ai/glm-4.5", "z-ai/glm-4.5-air", "z-ai/glm-4.5v", "z-ai/glm-4.6", "z-ai/glm-4.6v", "z-ai/glm-4.7", "z-ai/glm-4.7-flash", "z-ai/glm-5", "z-ai/glm-5-turbo", "z-ai/glm-5.1", "z-ai/glm-5.2", "z-ai/glm-5.3-flash", "z-ai/glm-5.3-flash:e2ee", "z-ai/glm-5.3-flashx", "z-ai/glm-5.3-flashx-legal", "z-ai/glm-5.3-prime", "z-ai/glm-5.3:e2ee", "z-ai/glm-5v-turbo", "zai-org/autoglm-phone-9b-multilingual"]),
     ("ollama-cloud", &["gpt-oss:20b", "gpt-oss:120b", "deepseek-v4-pro", "deepseek-v4-flash", "kimi-k2.6", "glm-5.1", "glm-5.2", "minimax-m3", "minimax-m2.7", "gemma4:31b", "nemotron-3-super", "qwen3.5:397b"]),
+    ("oneminai", &["gpt-4o-mini"]),
     ("opendesign-go", &["deepseek-v4.1-flash", "deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "glm-5.3-flashx", "glm-5.3-flash", "glm-5.2", "kimi-k3", "kimi-k2.7-code", "mimo-v2.6-flash", "mimo-v2.6-pro", "qwen3.7-max", "hy4-preview", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-astra", "gpt-6-luna", "gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.6-luna", "claude-opus-5.5", "claude-opus-5", "claude-opus-4.8", "claude-sonnet-5.5", "claude-sonnet-5", "claude-haiku-5.5", "claude-fable-5.1", "claude-fable-5", "gemini-3.8-flash", "gemini-3.7-flash", "grok-4.7", "grok-4.6", "grok-4.5"]),
     ("openference", &["GLM-5.2", "Qwen3.8 27b", "Llama 3.2 3B"]),
     ("openference-api", &["GLM-5.2", "Qwen3.8 27b", "Llama 3.2 3B"]),
@@ -3682,6 +3940,7 @@ pub(crate) static MODELS: &[(&str, &[&str])] = &[
     ("tukenku", &["myt/gpt-5-mini", "myt/gpt-5", "myt/gpt-5.1", "myt/gpt-5.2", "myt/gpt-5.4-mini", "myt/gpt-5.4", "myt/gpt-5.4-nano", "myt/gpt-5.5", "myt/gpt-5.6-luna", "myt/gpt-5.6-terra", "myt/gpt-5.6-sol", "myt/claude-haiku-4-5", "myt/claude-sonnet-4-5", "myt/claude-opus-4-5", "myt/claude-opus-4-6", "myt/claude-sonnet-4-6", "myt/claude-opus-4-7", "myt/claude-opus-4-8", "myt/claude-opus-5", "myt/claude-sonnet-5", "myt/claude-fable-5", "myt/gemini-3-flash-preview", "myt/gemini-3.1-flash-lite", "myt/gemini-3.1-pro-preview", "myt/gemini-3.5-flash-lite", "myt/gemini-3.5-flash", "myt/gemini-3.6-flash", "myt/grok-4.20-reasoning", "myt/grok-4.20-non-reasoning", "myt/grok-4.20-multi-agent", "myt/grok-4.3", "myt/grok-4.5", "myt/kimi-k2.7-code", "myt/kimi-k3", "myt/glm-5.2", "myt/DeepSeek-V4-Flash-0731", "myt/GLM-5.2-Fast", "myt/grok-imagine-video-1.5", "myt/doubao-seedance-2-0-260128", "myt/deepseek-v4-pro-0813", "myt/qwen-mt-flash", "myt/qwen-mt-flash-sp", "qwen3-max", "myt/qwen3-max-preview", "myt/qwen3-vl-plus", "myt/qwen3.5-plus", "myt/qwen3.5-35b-a3b", "myt/qwen3.6-plus", "myt/qwen3.6-flash", "myt/qwen3.6-35b-a3b", "myt/qwen3.6-max-preview", "myt/qwen3.7-plus", "myt/qwen3.7-flash", "myt/qwen3.8-max", "myt/deepseek-v4-flash-0731", "myt/deepseek-v4-flash", "myt/glm-5.1", "myt/glm-5-turbo", "myt/glm-5", "myt/glm-4.7", "myt/kimi-k2.5", "myt/kimi-k2-thinking", "myt/MiniMax-M2.1", "myt/MiniMax-M2.5", "myt/MiniMax-M2.7", "myt/MiniMax-M3", "myt/kling-v2-5-turbo", "myt/kling-v2-6", "myt/kling-v3", "myt/happyhorse-1.0-t2v", "myt/glm-5.3", "grok-4.6", "deepseek-v4-pro", "gemini-3.5-flash", "gpt-5.6-sol", "kimi-k3", "claude-opus-4-8", "mimo-v2.5", "myt/glm-5.3-flash", "deepseek-ai/DeepSeek-V4.1-Flash", "myt/qwen3.8-flash", "myt/deepseek-v4-flash-vision-exp", "myt/claude-fable-5-1", "myt/gemini-3.8-flash", "myt/qwen3-max", "myt/grok-4.6-free", "myt/gemini-3.5-flash-free", "myt/claude-opus-4-8-free", "myt/glm-5.3-free", "myt/MiniMax-M3-free", "myt/qwen3.8-max-free", "myt/mimo-v2.5-free", "myt/gemini-3.7-flash"]),
     ("typesafe", &["jev-latest", "jev-preview", "jev-1.14.0", "jev-1.13.0"]),
     ("typhoon", &["typhoon-v2.5-30b-a3b-instruct"]),
+    ("uc-direct", &["claude-opus-5", "claude-opus-5-fast", "claude-fable-5", "claude-opus-4.8", "claude-opus-4.5", "claude-sonnet-4.5", "claude-haiku-4.5", "claude-opus-4.7", "claude-opus-4.6", "claude-sonnet-4.6", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-4o", "gpt-4o-mini", "gpt-5.2", "gpt-5.2-codex", "gpt-5.3-codex", "gpt-5.4", "gpt-5.4-mini", "gpt-5.4-pro", "gpt-5.4-nano", "gpt-5.5", "gpt-5.5-pro", "gpt-5-mini", "gpt-5-nano", "openai-gpt-oss-120b", "gemini-3-6-flash", "gemini-3-flash-preview", "gemini-3.1-pro-preview", "gemini-3.1-flash-lite", "gemini-2.5-pro", "gemini-2.5-flash", "gemma-3-27b-it", "grok-4-6", "grok-4.5", "grok-4.20-beta", "grok-4.3", "deepseek-v4-flash-0731", "deepseek-v3.2", "deepseek-v4-pro", "deepseek-v4-flash", "deepseek-r1", "qwen-3-8-2-4t-a95b", "qwen-3-8-max", "qwen-3-6-35b-a3b", "qwen3-235b-a22b-2507", "qwen3-235b-a22b-thinking-2507", "qwen3.5-397b-a17b", "qwen3.6-27b", "qwen3-30b-a3b", "qwen3-5-35b-a3b", "qwen3-5-9b", "qwen3-coder", "qwen3-next-80b-a3b-instruct", "qwen3-vl-235b-a22b-thinking", "qwen3-vl-30b-a3b-thinking", "qwen3.5-flash", "qwen3.5-plus", "kimi-k3", "kimi-k2", "kimi-k2.5", "kimi-k2.6", "kimi-k2-thinking", "glm-5.2", "glm-4.7-flash", "glm-5", "glm-5.1", "glm-4.7", "glm-4.6", "minimax-m2.1", "minimax-m2.5", "minimax-m2.7", "mistral-large", "mistral-small-3.2-24b-instruct", "llama-3.2-3b-instruct", "llama-3.3-70b-instruct", "nvidia-nemotron-3-5-lightning-30b-a3b", "nvidia-nemotron-3-nano-30b-a3b", "hermes-3-llama-3.1-405b", "aion-labs.aion-2-0", "inkling"]),
     ("unorouter", &["agnes-2.5-flash:free", "agnes-3.0-flash:free", "allam-2-7b:free", "beam:free", "bielik-11b-v3.0-instruct:free", "big-pickle:free", "claude-fable-5", "claude-fable-5.1", "claude-fable-5.1[1m]", "claude-fable-5[1m]", "claude-haiku-4-5-20251001", "claude-haiku-4-5-20251001[1m]", "claude-haiku-5-5", "claude-haiku-5-5[1m]", "claude-opus-4-5", "claude-opus-4-5-thinking", "claude-opus-4-5-thinking[1m]", "claude-opus-4-5[1m]", "claude-opus-4-6-thinking", "claude-opus-4-6-thinking[1m]", "claude-opus-4-7-thinking", "claude-opus-4-7-thinking[1m]", "claude-opus-4-8-thinking", "claude-opus-4-8-thinking[1m]", "claude-opus-4.6", "claude-opus-4.6[1m]", "claude-opus-4.7", "claude-opus-4.7[1m]", "claude-opus-4.8", "claude-opus-4.8[1m]", "claude-opus-5", "claude-opus-5-thinking", "claude-opus-5-thinking[1m]", "claude-opus-5.5", "claude-opus-5.5[1m]", "claude-opus-5[1m]", "claude-sonnet-4-5-thinking", "claude-sonnet-4-5-thinking[1m]", "claude-sonnet-4-5[1m]", "claude-sonnet-4-6-thinking", "claude-sonnet-4-6-thinking[1m]", "claude-sonnet-4.5", "claude-sonnet-4.6", "claude-sonnet-4.6[1m]", "claude-sonnet-5", "claude-sonnet-5-5", "claude-sonnet-5-5[1m]", "claude-sonnet-5-thinking", "claude-sonnet-5-thinking[1m]", "claude-sonnet-5[1m]", "codestral-latest:free", "cohere-command-a:free", "deepseek-r1-distill-llama-70b:free", "deepseek-r1-distill-qwen-32b:free", "deepseek-v3-0324", "deepseek-v3.1", "deepseek-v3.1-terminus", "deepseek-v4-flash", "deepseek-v4-flash-0731", "deepseek-v4-pro", "deepseek-v4-pro-0813", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "dots-3-note-preview:free", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-pro-thinking", "gemini-3-flash", "gemini-3-pro", "gemini-3-pro-preview", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite:free", "gemini-3.1-pro", "gemini-3.1-pro-preview", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash-lite:free", "gemini-3.6-flash:free", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-flash-lite-latest:free", "gemini-nano-banana-2.1", "gemini-robotics-er-2-preview:free", "gemma-4-12b:free", "gemma-4-26b-a4b-it-chimerax:free", "gemma-4-26b-a4b-it-darksoul:free", "gemma-4-26b-a4b-it-luminous:free", "gemma-4-26b-a4b-it-meromero:free", "gemma-4-26b-a4b-it-moonlight:free", "gemma-4-26b:free", "gemma-4-31b-it:free", "glm-4.5", "glm-4.5-flash:free", "glm-4.6", "glm-4.6v-flash:free", "glm-4.7", "glm-4.7-flash:free", "glm-4.7-thinking", "glm-4:free", "glm-5.1", "glm-5.2", "glm-5.3", "glm-5.3-flash", "glm-5.3-flash-search:free", "glm-5.3-flash-think-search:free", "glm-5.3-flash-thinking:free", "glm-5.3-flash:free", "gpt-4o:free", "gpt-5.5", "gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-6-astra", "gpt-6-luna", "gpt-6-sol", "gpt-6.1-sol", "gpt-oss-120b:free", "gpt-oss-20b:free", "gpt-oss-safeguard-20b:free", "granite-4.0-micro:free", "grok-4.1-fast", "grok-4.20-non-reasoning", "grok-4.20-reasoning", "grok-4.5", "grok-4.6", "grok-4.7", "grok-beta:free", "intern-s1-mini:free", "intern-s1-pro:free", "intern-s1:free", "intern-s2-preview-35b:free", "intern-s2-preview-397b:free", "intern-s2-preview:free", "intern-s2:free", "ising-calibration-1.5-31b:free", "k2-horizon:free", "kimi-k2.5", "kimi-k2.6", "kimi-k2.7-code", "kimi-k3", "kimi-k3.1-pro", "laguna-xs-2.1:free", "lfm-2.5-2.6b", "lfm-2.5-2.6b:free", "llama-3.1-8b:free", "llama-3.2-11b-vision:free", "llama-3.3-70b:free", "llama-4-scout:free", "longcat-2.0", "lucid-origin:free", "manta-mini-1.0:free", "mercury-2.5:free", "mercury-2:free", "mimo-v2.5", "mimo-v2.5-pro", "mimo-v2.6-flash", "mimo-v2.6-pro", "minicpm5-2b:free", "minimax-m2-her", "minimax-m2.5:free", "minimax-m2.7", "minimax-m3", "mistral-7b-instruct:free", "mistral-large-3", "mistral-large-4", "mistral-nemo:free", "mistral-small", "mistral-small-3.2:free", "mistral-small-4-119b-2603:free", "mistral-small:free", "mn-violet-lotus-12b:free", "muse-glimmer-30b:free", "muse-spark-1.2-contributor", "muse-spark-1.3-contributor", "muse-wonder", "nemotron-3-nano-omni-30b-a3b-reasoning:free", "nemotron-3-super-120b-a12b:free", "nemotron-3-ultra-550b-a55b:free", "nemotron-3.5-bolt-e4b:free", "nemotron-3.5-lightning-30b-a3b:free", "nemotron-3.5-super-vl:free", "nemotron-sea-lion-v4.8-120b-a12b:free", "north-mini-code:free", "or-claude-haiku-5-5", "or-claude-haiku-5-5[1m]", "or-glm-5.3", "or-kimi-k3", "or-kimi-k3.1-pro", "phoenix-1.0:free", "pllum-12b-instruct:free", "qwen-sea-lion-v4-32b-it:free", "qwen-sea-lion-v4.5-27b-it:free", "qwen2.5-coder-32b:free", "qwen2.5-vl-72b-instruct:free", "qwen2.5-vl-7b-instruct-awq:free", "qwen3-coder-plus:free", "qwen3.5-27b-derestricted:free", "qwen3.5-397b-a17b:free", "qwen3.5-4b:free", "qwen3.5-9b:free", "qwen3.6-27b:free", "qwen3.6-35b-a3b:free", "qwen3.7-max", "qwen3.8-27b:free", "qwen3.8-flash", "qwen3.8-max", "qwen3.8-omni-flash", "qwen3:free", "qwq-32b:free", "riva-translate-4b-instruct-v2:free", "sensenova-6.8-flash-lite:free", "step-5-preview", "swe-1-6-slow:free", "typhoon-v2.5-30b-a3b-instruct:free", "villanova-2b-2512-preview-apnea-ft:free", "voyage-4-large:free", "voyage-4-lite:free", "voyage-4:free", "voyage-code-2:free", "voyage-code-4:free", "voyage-finance-2:free", "voyage-law-2:free", "voyage-multilingual-2:free", "xing4.0-29b-a4b:free"]),
     ("upstage", &["solar-pro3", "solar-mini"]),
     ("utim", &["utim/deepseek-v4.1-flash", "utim/kimi-k3", "utim/glm-5.3-flash", "utim/deepseek-v4.1-flash-1017", "utim/minimax-m3", "utim/glm-5.3", "deepseek-v4.1-flash", "kimi-k3", "glm-5.3-flash", "deepseek-v4.1-flash-1017", "minimax-m3", "glm-5.3"]),
@@ -3693,6 +3952,7 @@ pub(crate) static MODELS: &[(&str, &[&str])] = &[
     ("wafer", &["DeepSeek-V4-Pro", "MiniMax-M2.7", "Qwen3.5-397B-A17B", "GLM-5.1"]),
     ("wandb", &["openai/gpt-oss-120b", "Qwen/Qwen3-Coder-480B-A35B-Instruct", "deepseek-ai/DeepSeek-V3.1"]),
     ("writer", &["palmyra-x5", "palmyra-x4"]),
+    ("xiaomi-mimo-token-plan", &["mimo-v2.5-pro", "mimo-v2.5"]),
     ("xkiro", &["qwen/qwen3-vl-plus:free", "sensenova/sensenova-6.8-flash-lite", "minimax/minimax-m2.7:free", "minimax/minimax-m2.7-highspeed:free", "minimax/minimax-m2.5:free", "minimax/minimax-m3:free", "minimax/minimax-m2.1-highspeed:free", "minimax/minimax-m2.5-highspeed:free", "minimax/minimax-m2.1:free", "minimax/minimax-m2:free", "qwen/qwen3.5-flash:free", "qwen/qwen3.6-plus:free", "qwen/qwen3.5-397b-a17b:free", "qwen/qwen3.5-omni-flash:free", "mistralai/mistral-large-2512", "mistralai/mistral-medium-3.5", "mistralai/mistral-small-2603", "mistralai/codestral-2508", "mistralai/devstral-medium", "mistralai/ministral-8b", "mistralai/ministral-3b", "deepseek/deepseek-v4-pro", "deepseek/deepseek-v3.2", "deepseek/deepseek-chat-v3.1", "qwen/qwen3.7-plus:free", "mistralai/ministral-14b", "qwen/qwen3.6-max-preview:free", "qwen/qwen3.5-plus:free", "qwen/qwen3.5-omni-plus:free", "deepseek/deepseek-v4-flash", "sensenova/sensenova-6.7-flash-lite", "qwen/qwen3.8-max:free", "qwen/qwen3.7-max:free", "qwen/qwen3.6-27b:free", "qwen/qwen3.6-35b-a3b:free", "qwen/qwen3-max:free", "qwen/qwen3-coder-plus:free", "qwen/qwen-plus-2025-07-28:free", "qwen/qwen3-omni-flash:free"]),
     ("yi", &["yi-large"]),
     ("yolo-auto", &["qwen3.6-35b-a3b"]),
@@ -3717,4 +3977,7 @@ pub(crate) static MODEL_FORMATS: &[(&str, ModelFormats)] = &[
 // provider id -> (model id, id the upstream expects) where the two differ
 pub(crate) static UPSTREAM_IDS: &[(&str, Pairs)] = &[
     ("perch", &[("deepseek-flash-starter", "openrouter-deepseek-deepseek-v4-1-flash-crusoe"), ("ernie-5.5-flash-starter", "qianfan-ernie-5-5-flash-preview"), ("glm-5.3-flash-starter", "openrouter-z-ai-glm-5-3-flash-crusoe"), ("hy4-flash-starter", "opencode-hy4-flash-free"), ("beam-1.0-starter", "openrouter-reflection-beam-1-0-501b-a23b"), ("deepseek-v4.1-flash-promo", "promo-deepseek-v4-1-flash-1017"), ("claude-opus-5.5", "anthropic-claude-opus-5-5"), ("claude-sonnet-5.5", "anthropic-claude-sonnet-5-5"), ("claude-haiku-5.5", "anthropic-claude-haiku-5-5"), ("gemini-4-hydrogen", "gemini-gemini-4-hydrogen"), ("gemini-4-carbon", "gemini-gemini-4-carbon"), ("gemini-4-argon", "gemini-gemini-4-argon"), ("gpt-6.2-sol", "azure-foundry-gpt-6-2-sol"), ("gpt-6.1-sol", "azure-foundry-gpt-6-1-sol"), ("gpt-6.1-terra", "azure-foundry-gpt-6-1-terra"), ("gpt-6-luna", "azure-foundry-gpt-6-luna"), ("kimi-3.1-pro", "openrouter-moonshotai-kimi-k3-1-pro"), ("kimi-3", "azure-foundry-fw-kimi-k3"), ("grok-4.7", "azure-foundry-grok-4-7"), ("grok-4.6", "bedrock-mantle-xai-grok-4-6"), ("glm-5.4", "openrouter-z-ai-glm-5-4-crusoe"), ("glm-5.3", "openrouter-z-ai-glm-5-3-crusoe"), ("glm-5.3-flash", "openrouter-z-ai-glm-5-3-flash-crusoe-pro"), ("deepseek-v4.1-flash-1017", "openrouter-deepseek-deepseek-v4-1-flash-crusoe-pro"), ("qwen-3.8-flash", "openrouter-qwen-qwen3-8-flash"), ("qwen-3.8-max", "openrouter-qwen-qwen3-8-max-0902"), ("hy4", "openrouter-tencent-hy4"), ("ergo-1.0", "openrouter-amazon-ergo-1-0"), ("claude-fable-5.2", "anthropic-claude-fable-5-2"), ("claude-fable-5.1", "openrouter-anthropic-claude-fable-5-1"), ("gemini-4-neon", "gemini-gemini-4-neon"), ("gpt-6.2-astra", "azure-foundry-gpt-6-2-astra"), ("gpt-6-astra", "azure-foundry-gpt-6-astra")]),
+    ("blackbox", &[("claude-fable-5", "blackboxai/anthropic/claude-fable-5"), ("claude-opus-4.8", "blackboxai/anthropic/claude-opus-4.8"), ("claude-sonnet-4.6", "blackboxai/anthropic/claude-sonnet-4.6"), ("gpt-5.5", "blackboxai/openai/gpt-5.5"), ("gpt-5.4-pro", "blackboxai/openai/gpt-5.4-pro"), ("gpt-5.4", "blackboxai/openai/gpt-5.4"), ("gpt-5.3-codex", "blackboxai/openai/gpt-5.3-codex"), ("gpt-5.4-nano", "blackboxai/openai/gpt-5.4-nano"), ("deepseek-v4-flash", "blackboxai/deepseek/deepseek-v4-flash"), ("grok-4.3", "blackboxai/x-ai/grok-4.3")]),
+    ("deepseek", &[("deepseek-v4-pro-max", "deepseek-v4-pro"), ("deepseek-v4-pro-none", "deepseek-v4-pro"), ("deepseek-v4.1-flash", "deepseek-flash")]),
+    ("xiaomi-mimo", &[("mimo-v2.6-pro", "xiaomi/mimo-v2.6-pro"), ("mimo-v2.6-flash", "xiaomi/mimo-v2.6-flash"), ("mimo-v2.6-pro-ultraspeed", "xiaomi/mimo-v2.6-pro-ultraspeed")]),
 ];

@@ -123,7 +123,9 @@ enum Peek {
 
 #[async_trait]
 impl Executor for FreePiExecutor {
-    async fn execute(&self, req: ExecRequest) -> Result<ExecResponse> {
+    async fn execute(&self, mut req: ExecRequest) -> Result<ExecResponse> {
+        req.body = crate::client_wire::chat_body(&req)?;
+        crate::openai_normalize::drop_rejected_temperature(&req.model, &mut req.body);
         if req.credential.is_empty() {
             return Err(Error::Unauthorized(
                 "free-pi: access token is required".into(),

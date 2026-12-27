@@ -59,7 +59,7 @@ impl Executor for MuseExecutor {
             req.upstream.url = format!("{base}/responses");
             req.upstream.format = ProviderFormat::OpenAiResponses;
             if req.client_format != ClientFormat::Responses {
-                req.body = crate::chat_request_to_responses(&req.body);
+                req.body = crate::client_wire::responses_body(&req)?;
             }
             req.body["model"] = Value::String(model);
             if fold {

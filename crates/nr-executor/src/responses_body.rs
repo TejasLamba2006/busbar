@@ -437,9 +437,13 @@ fn chat_dialect(body: &Value) -> Value {
             request.insert("tools".into(), Value::Array(tools));
         }
     }
-    // Carried over raw: an unknown or non-object value still passes through unchanged.
+    // Responses names the forced function directly; every other value passes through unchanged.
     if let Some(choice) = body.get("tool_choice") {
-        request.insert("tool_choice".into(), choice.clone());
+        let choice = match choice.pointer("/function/name") {
+            Some(name) => json!({"type": "function", "name": name}),
+            None => choice.clone(),
+        };
+        request.insert("tool_choice".into(), choice);
     }
     // Presence matters more than the value: the destination decides what null, "" or "fast" mean.
     if let Some(tier) = body.get("service_tier") {

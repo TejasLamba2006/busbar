@@ -50,7 +50,7 @@ impl Executor for CodeBuddyExecutor {
 
 impl CodeBuddyExecutor {
     async fn forward(&self, req: &ExecRequest) -> Result<ExecResponse> {
-        let mut body = req.body.clone();
+        let mut body = crate::client_wire::chat_body(req)?;
         transform(&mut body);
         let target = req
             .conn_data

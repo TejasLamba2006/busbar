@@ -553,6 +553,9 @@ fn client_body(req: &ExecRequest, upstream_claude: bool) -> Result<Value> {
     if upstream_claude && req.client_format == ClientFormat::Claude {
         body = normalize_claude_client_body(body, &req.model);
     }
+    if req.stream && !upstream_claude {
+        crate::output_budget::include_stream_usage(&mut body);
+    }
     Ok(body)
 }
 

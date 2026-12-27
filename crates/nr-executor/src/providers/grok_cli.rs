@@ -33,6 +33,18 @@ impl Executor for GrokCliExecutor {
                 "grok-cli requires an OAuth token".into(),
             ));
         }
+        if req.client_format != nr_core::ClientFormat::Responses {
+            req.body = crate::client_wire::responses_body(&req)?;
+        }
+        // `grok-4.5-high` is Busbar's name for grok-4.5 at that effort.
+        let model = req.body.get("model").and_then(Value::as_str).unwrap_or_default();
+        if let Some((base, effort @ ("high" | "medium" | "low"))) = model.rsplit_once('-') {
+            let (base, effort) = (base.to_owned(), effort.to_owned());
+            req.body["model"] = Value::String(base);
+            if req.body.pointer("/reasoning/effort").is_none() {
+                req.body["reasoning"]["effort"] = Value::String(effort);
+            }
+        }
         ResponsesExecutor.execute(req).await
     }
 }

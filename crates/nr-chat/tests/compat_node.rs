@@ -42,11 +42,9 @@ async fn chat_lane(
     let body = to_bytes(request.into_body(), 1 << 20)
         .await
         .unwrap_or_default();
-    let stream = serde_json::from_slice::<Value>(&body)
-        .ok()
-        .and_then(|value| value.get("stream").and_then(Value::as_bool))
-        .unwrap_or(false);
-    if stream {
+    let sent = serde_json::from_slice::<Value>(&body).unwrap_or_default();
+    if sent["stream"] == true {
+        assert_eq!(sent["stream_options"]["include_usage"], true, "{sent}");
         return ([("content-type", "text/event-stream")], "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"model\":\"mock-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"},\"finish_reason\":null}]}\n\ndata: [DONE]\n\n").into_response();
     }
     axum::Json(json!({"id":"c1","object":"chat.completion","model":"mock-model","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1}})).into_response()
@@ -57,6 +55,7 @@ async fn responses_lane(State(seen): State<Arc<Seen>>, axum::Json(body): axum::J
     assert!(body.get("input").is_some() && body.get("messages").is_none(), "{body}");
     assert_eq!(body["tools"][0]["name"], "get_time", "{body}");
     assert!(body.get("temperature").is_none(), "{body}");
+    assert_eq!(body["tool_choice"], json!({"type":"function","name":"get_time"}), "{body}");
     let item = json!({"type":"function_call","id":"fc_1","call_id":"call_1","name":"get_time","arguments":"{\"tz\":\"UTC\"}","status":"completed"});
     let done = json!({"id":"r1","object":"response","status":"completed","model":"gpt-6-luna","output":[item],"usage":{"input_tokens":3,"output_tokens":5,"total_tokens":8}});
     if body["stream"] != true {
@@ -211,11 +210,11 @@ async fn gpt_tool_requests_use_the_nodes_responses_endpoint() {
     let claude_tools = json!([{"name":"get_time","input_schema":schema}]);
 
     for stream in [false, true] {
-        for (path, tools, marker) in [
-            ("/chat/completions", &chat_tools, "tool_calls"),
-            ("/messages", &claude_tools, "tool_use"),
+        for (path, tools, choice, marker) in [
+            ("/chat/completions", &chat_tools, json!({"type":"function","function":{"name":"get_time"}}), "tool_calls"),
+            ("/messages", &claude_tools, json!({"type":"tool","name":"get_time"}), "tool_use"),
         ] {
-            let request = json!({"model":"personal/gpt-6-luna","max_tokens":100,"temperature":0,"stream":stream,"messages":messages,"tools":tools});
+            let request = json!({"model":"personal/gpt-6-luna","max_tokens":100,"temperature":0,"stream":stream,"messages":messages,"tools":tools,"tool_choice":choice});
             let response = app
                 .clone()
                 .oneshot(

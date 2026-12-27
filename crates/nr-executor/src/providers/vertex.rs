@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use base64::Engine as _;
-use nr_core::{ClientFormat, Error, Result};
+use nr_core::{Error, Result};
 use nr_providers::registry::{AuthScheme, ProviderFormat};
 use parking_lot::Mutex;
 use rsa::pkcs1::DecodeRsaPrivateKey;
@@ -364,24 +364,6 @@ impl Executor for VertexExecutor {
                 append_key(&mut target, &raw_key);
             }
             req.upstream.format = ProviderFormat::GeminiNative;
-            match req.client_format {
-                ClientFormat::Claude => {
-                    req.body = nr_translator::claude::translate_claude_to_openai_request_for(
-                        &req.body,
-                        &req.provider,
-                        &req.model,
-                    );
-                }
-                ClientFormat::Responses => {
-                    req.body = serde_json::from_slice(
-                        &nr_translator::responses::responses_to_chat_request(&serde_json::to_vec(
-                            &req.body,
-                        )?)?
-                        .body,
-                    )?;
-                }
-                _ => {}
-            }
         }
         req.upstream.url = target;
         if bearer.is_empty() {
@@ -402,6 +384,7 @@ impl Executor for VertexExecutor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nr_core::ClientFormat;
     use axum::{Router, routing::post};
     use rsa::pkcs1v15::{Signature, VerifyingKey};
     use rsa::signature::Verifier;
@@ -725,6 +708,37 @@ mod tests {
             proxy_url: None,
             started: Instant::now(),
         }
+    }
+
+    // Vertex answers 400 `Unknown name "stream"` to the Chat Completions field.
+    #[tokio::test]
+    async fn gemini_lane_streams_by_url_without_a_stream_field() {
+        let seen = std::sync::Arc::new(Mutex::new((String::new(), Value::Null)));
+        let capture = seen.clone();
+        let app = Router::new().route(
+            "/{*path}",
+            post(move |uri: axum::http::Uri, axum::Json(body): axum::Json<Value>| {
+                let capture = capture.clone();
+                async move {
+                    *capture.lock() = (uri.path().to_owned(), body);
+                    (
+                        [("content-type", "text/event-stream")],
+                        "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"hi\"}]},\"finishReason\":\"STOP\"}]}\n\n",
+                    )
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let mut req = vertex_request(&base, "AIzaKey".into());
+        req.stream = true;
+        req.body["stream"] = json!(true);
+        assert_eq!(VertexExecutor.execute(req).await.unwrap().status, 200);
+        let (path, body) = seen.lock().clone();
+        assert!(path.ends_with(":streamGenerateContent"), "{path}");
+        assert!(body.get("contents").is_some() && body.get("stream").is_none(), "{body}");
+        server.abort();
     }
 
     // A service account that only names another's `client_email` must not get its token.
