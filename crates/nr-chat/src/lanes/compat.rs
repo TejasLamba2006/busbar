@@ -78,6 +78,27 @@ pub fn compatible_node_lane(provider: &str, api_type: &str) -> &'static str {
     wire.lane
 }
 
+/// Busbar `needsResponsesForTools`: gpt-5.4 and newer refuse function tools on Chat Completions
+/// ("use /v1/responses") and reject the effort values that would lift it.
+pub fn needs_responses_for_tools(model: &str, body: &serde_json::Value) -> bool {
+    let has_tools = body
+        .get("tools")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|tools| !tools.is_empty());
+    has_tools
+        && model.to_ascii_lowercase().split('/').any(|part| {
+            let Some(version) = part.strip_prefix("gpt-") else {
+                return false;
+            };
+            let digits = |text: &str| text.bytes().take_while(u8::is_ascii_digit).count();
+            match version.as_bytes() {
+                [b'6'..=b'9', ..] => true,
+                [b'5', b'.' | b'-', minor @ b'0'..=b'9', ..] => *minor >= b'4' || digits(&version[2..]) >= 2,
+                _ => digits(version) >= 2,
+            }
+        })
+}
+
 fn is_version_prefix(segment: &str) -> bool {
     let Some(rest) = segment.strip_prefix('v') else {
         return false;

@@ -331,6 +331,17 @@ impl ModelAttempt for ExecutorAttempt {
         } else {
             format
         };
+        // The reroute stays on the configured host, so the credential never leaves it.
+        let tools_url = (format == ProviderFormat::OpenAi
+            && (provider == "openai" || wire_id.starts_with("openai-compatible-"))
+            && compat::needs_responses_for_tools(&request.model, &request.body))
+        .then(|| base_url.strip_suffix("/chat/completions"))
+        .flatten()
+        .map(|root| format!("{root}/responses"));
+        let (format, base_url) = match tools_url {
+            Some(url) => (ProviderFormat::OpenAiResponses, url),
+            None => (format, base_url),
+        };
         let mut request = request;
         request.model = self.thinking.apply(
             &mut request.body,

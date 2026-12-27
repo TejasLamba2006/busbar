@@ -34,6 +34,25 @@ fn floor_max_completion_tokens(body: &mut Value) {
     }
 }
 
+/// Busbar `paramSupport.js`: Claude models reject `temperature`, and gpt-5.6, gpt-6 and newer
+/// reject every value but 1.
+pub(crate) fn drop_rejected_temperature(model: &str, body: &mut Value) {
+    let Some(object) = body.as_object_mut() else {
+        return;
+    };
+    let Some(temperature) = object.get("temperature") else {
+        return;
+    };
+    let model = model.to_ascii_lowercase();
+    let fixed_at_one = model.split('/').filter_map(|part| part.strip_prefix("gpt-")).any(|version| {
+        version.starts_with("5.6")
+            || matches!(version.as_bytes(), [b'6'..=b'9', ..] | [b'0'..=b'9', b'0'..=b'9', ..])
+    });
+    if model.contains("claude") || (fixed_at_one && temperature.as_f64() != Some(1.0)) {
+        object.remove("temperature");
+    }
+}
+
 fn uses_max_completion_tokens(model: &str) -> bool {
     model.to_ascii_lowercase().split('/').any(|part| {
         if let Some(version) = part.strip_prefix("gpt-") {

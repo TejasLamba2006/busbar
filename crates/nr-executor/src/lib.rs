@@ -225,6 +225,6 @@ pub use providers::qoder_aliases::advertised_id as qoder_advertised_id;
 pub use proxy::{STRICT_PROXY_REQUIRED, upstream_error_text};
 pub use recovery::HoldbackBuffer;
 pub use registry::executor_for;
-pub use responses_bridge::{ResponsesToChatStream, chat_request_to_responses, responses_to_chat};
+pub use responses_bridge::{chat_request_to_responses, responses_to_chat};
 pub use retry::{RetryPolicyOverride, with_retry_policy, with_seat_budget};
 pub use types::*;

@@ -87,6 +87,30 @@ async fn elevenlabs_tts_uses_model_voice_and_output_format() {
     assert_eq!(request.json()["model_id"], "eleven_v4");
 }
 
+// A data-residency host is stored in `providerSpecificData`, where the dashboard writes it.
+#[tokio::test]
+async fn elevenlabs_tts_uses_the_host_in_provider_specific_data() {
+    let (_file, state) = state();
+    let (upstream, seen) = mock(|_| (StatusCode::OK, "a".repeat(2048))).await;
+    seed(
+        &state,
+        "c15-el-residency",
+        "elevenlabs",
+        "",
+        "sk-el",
+        json!({"providerSpecificData": {"baseUrl": format!("{upstream}/v1/")}}),
+    );
+    let (status, _, body) = audio_post(
+        &state,
+        r#"{"model":"elevenlabs/eleven_flash_v2_5","input":"Hello","voice":"voice123","output_format":"pcm_16000"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    let request = seen.lock().unwrap().pop().unwrap();
+    assert!(request.path.ends_with("/v1/text-to-speech/voice123"), "{}", request.path);
+    assert!(!request.path.contains("/v1/v1"), "{}", request.path);
+}
+
 // go: internal/handlers/media/elevenlabs_tts_test.go::TestElevenLabsTTS_BareVoiceFallback
 #[tokio::test]
 async fn elevenlabs_tts_bare_voice_uses_default_model() {

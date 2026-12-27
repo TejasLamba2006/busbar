@@ -1,4 +1,3 @@
-use nr_core::sse::SseEvent;
 use serde_json::{Value, json};
 
 /// Go `buildResponsesBody`: the body a Responses upstream accepts for a Chat Completions (or
@@ -44,69 +43,6 @@ pub fn responses_to_chat(body: &Value) -> Value {
     }
     let usage = body.get("usage").map(|usage| json!({"prompt_tokens":usage.get("input_tokens").cloned().unwrap_or(Value::from(0)),"completion_tokens":usage.get("output_tokens").cloned().unwrap_or(Value::from(0))})).unwrap_or_else(|| json!({"prompt_tokens":0,"completion_tokens":0}));
     json!({"id":body.get("id"),"object":"chat.completion","model":body.get("model"),"choices":[{"index":0,"message":message,"finish_reason":finish_reason}],"usage":usage})
-}
-
-#[derive(Default)]
-pub struct ResponsesToChatStream {
-    id: String,
-    model: String,
-    terminal: bool,
-}
-impl nr_translator::StreamTranslator for ResponsesToChatStream {
-    fn feed(&mut self, event: SseEvent) -> Vec<SseEvent> {
-        if self.terminal {
-            return Vec::new();
-        }
-        let Ok(value) = serde_json::from_str::<Value>(&event.data) else {
-            return Vec::new();
-        };
-        let kind = value
-            .get("type")
-            .and_then(Value::as_str)
-            .or(event.event.as_deref())
-            .unwrap_or_default();
-        if kind == "response.created" || kind == "response.in_progress" {
-            if let Some(response) = value.get("response") {
-                self.id = response
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned();
-                self.model = response
-                    .get("model")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned();
-            }
-            return Vec::new();
-        }
-        let delta = match kind {
-            "response.output_text.delta" => {
-                json!({"content":value.get("delta").cloned().unwrap_or(Value::Null)})
-            }
-            "response.reasoning_summary_text.delta" | "response.reasoning_text.delta" => {
-                json!({"reasoning_content":value.get("delta").cloned().unwrap_or(Value::Null)})
-            }
-            "response.function_call_arguments.delta" => {
-                json!({"tool_calls":[{"index":value.get("output_index").cloned().unwrap_or(json!(0)),"function":{"arguments":value.get("delta")}}]})
-            }
-            "response.completed" | "response.incomplete" | "response.failed" => {
-                self.terminal = true;
-                return vec![SseEvent::data("[DONE]")];
-            }
-            _ => return Vec::new(),
-        };
-        let chunk = json!({"id":self.id,"object":"chat.completion.chunk","model":self.model,"choices":[{"index":0,"delta":delta,"finish_reason":Value::Null}]});
-        vec![SseEvent::data(chunk.to_string())]
-    }
-    fn finish(&mut self) -> Vec<SseEvent> {
-        if self.terminal {
-            Vec::new()
-        } else {
-            self.terminal = true;
-            vec![SseEvent::data("[DONE]")]
-        }
-    }
 }
 
 #[cfg(test)]

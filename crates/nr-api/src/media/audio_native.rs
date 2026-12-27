@@ -411,11 +411,7 @@ pub(super) fn speech_request(
                 (None, "pcm") => ("pcm_24000", "pcm", "audio/pcm"),
                 _ => ("mp3_44100_128", "mp3", "audio/mpeg"),
             };
-            // A connection's root may be a data-residency host (`https://api.in.residency.elevenlabs.io`): residency keys
-            // are rejected by the global one. The root is given with or without its `/v1` suffix.
-            let root = base.trim_end_matches('/');
-            let root = root.strip_suffix("/text-to-speech").unwrap_or(root);
-            let root = root.strip_suffix("/v1").unwrap_or(root);
+            let root = elevenlabs_audio::connection_root(data).unwrap_or("https://api.elevenlabs.io");
             let base = format!("{root}/v1/text-to-speech");
             (
                 format!("{base}/{vid}?output_format={q}"),
@@ -717,16 +713,8 @@ pub(super) async fn transcription(
         }
         let filename = multipart_filename(body, content_type, "file").unwrap_or("audio.wav");
         let endpoint = if provider == "elevenlabs" {
-            let root = data
-                .get("baseUrl")
-                .and_then(Value::as_str)
-                .or(config.stt_url)
-                .unwrap_or("https://api.elevenlabs.io/v1/speech-to-text");
-            if root.contains("speech-to-text") {
-                root.to_owned()
-            } else {
-                format!("{}/v1/speech-to-text", root.trim_end_matches('/'))
-            }
+            let root = elevenlabs_audio::connection_root(&data).unwrap_or("https://api.elevenlabs.io");
+            format!("{root}/v1/speech-to-text")
         } else if provider == "sarvam" {
             // A connection's base URL is the chat root; only an STT URL of its own overrides the registry's.
             data.get("baseUrl")

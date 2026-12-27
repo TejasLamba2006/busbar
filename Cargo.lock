@@ -576,7 +576,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "busbar-app"
-version = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 dependencies = [
  "block2",
  "libc",
@@ -2375,7 +2375,7 @@ dependencies = [
 
 [[package]]
 name = "nr-api"
-version = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -2426,7 +2426,7 @@ dependencies = [
 
 [[package]]
 name = "nr-auth"
-version = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 dependencies = [
  "aes-gcm 0.10.3",
  "async-trait",
@@ -2464,7 +2464,7 @@ dependencies = [
 
 [[package]]
 name = "nr-chat"
-version = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -2505,7 +2505,7 @@ dependencies = [
 
 [[package]]
 name = "nr-core"
-version = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 dependencies = [
  "bytes",
  "chrono",
@@ -2520,7 +2520,7 @@ dependencies = [
 
 [[package]]
 name = "nr-db"
-version = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -2544,7 +2544,7 @@ dependencies = [
 
 [[package]]
 name = "nr-executor"
-version = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 dependencies = [
  "aes 0.8.4",
  "async-stream",
@@ -2595,7 +2595,7 @@ dependencies = [
 
 [[package]]
 name = "nr-oauth"
-version = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
@@ -2639,7 +2639,7 @@ dependencies = [
 
 [[package]]
 name = "nr-policy"
-version = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -2663,7 +2663,7 @@ dependencies = [
 
 [[package]]
 name = "nr-providers"
-version = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -2679,7 +2679,7 @@ dependencies = [
 
 [[package]]
 name = "nr-resilience"
-version = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 dependencies = [
  "async-trait",
  "axum",
@@ -2705,7 +2705,7 @@ dependencies = [
 
 [[package]]
 name = "nr-server"
-version = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -2765,7 +2765,7 @@ dependencies = [
 
 [[package]]
 name = "nr-tokensaver"
-version = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 dependencies = [
  "axum",
  "bytes",
@@ -2785,7 +2785,7 @@ dependencies = [
 
 [[package]]
 name = "nr-translator"
-version = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",

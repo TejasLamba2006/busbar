@@ -25,6 +25,26 @@ fn rename_max_tokens_body() {
     assert_eq!(body, untouched);
 }
 
+// Busbar `paramSupport.js`.
+#[test]
+fn temperature_is_dropped_only_where_the_model_rejects_it() {
+    for (model, temperature, kept) in [
+        ("gpt-6-luna", json!(0), false),
+        ("openai/gpt-5.6-sol", json!(0.7), false),
+        ("gpt-10", json!(0), false),
+        ("gpt-6-luna", json!(1), true),
+        ("gpt-5.4", json!(0), true),
+        ("gpt-4o", json!(0), true),
+        ("openai/gpt-oss-120b", json!(0), true),
+        ("claude-sonnet-5-6", json!(1), false),
+        ("gemini-2.5-flash-lite", json!(0), true),
+    ] {
+        let mut body = json!({"temperature": temperature});
+        drop_rejected_temperature(model, &mut body);
+        assert_eq!(body.get("temperature").is_some(), kept, "{model} {temperature}");
+    }
+}
+
 fn normalized(body: &str) -> Value {
     let mut value = parse(body);
     normalize_groq_gpt_oss(&mut value);

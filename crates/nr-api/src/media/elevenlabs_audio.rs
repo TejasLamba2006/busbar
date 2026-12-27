@@ -16,6 +16,22 @@ use serde_json::{Value, json};
 use super::media_error;
 use crate::ApiState;
 
+/// The API root a connection names for itself, without `/v1` or an endpoint path. The dashboard
+/// stores it in `providerSpecificData`; data-residency keys are rejected by the global host.
+pub(super) fn connection_root(data: &Value) -> Option<&str> {
+    let base = [data.get("baseUrl"), data.pointer("/providerSpecificData/baseUrl")]
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|base| base.trim().trim_end_matches('/'))
+        .find(|base| !base.is_empty())?;
+    let base = base
+        .strip_suffix("/text-to-speech")
+        .or_else(|| base.strip_suffix("/speech-to-text"))
+        .unwrap_or(base);
+    Some(base.strip_suffix("/v1").unwrap_or(base))
+}
+
 /// One failed attempt, as the client will see it if no later connection succeeds.
 enum Failure {
     /// A JSON error envelope.
@@ -180,11 +196,7 @@ async fn attempt(
             true,
         ));
     }
-    let root = data
-        .get("baseUrl")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|base| !base.is_empty())
+    let root = connection_root(&data)
         .or_else(|| {
             config
                 .base_url

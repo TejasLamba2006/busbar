@@ -400,6 +400,8 @@ async fn execute_inner(
                 && req.client_format != ClientFormat::Responses
             {
                 body = crate::chat_request_to_responses(&body);
+                // The converter always asks for a stream, the reply below is read as the client asked.
+                body["stream"] = json!(req.stream);
             }
             if req.client_format == ClientFormat::Claude
                 && req.upstream.format != ProviderFormat::Claude
@@ -427,6 +429,9 @@ async fn execute_inner(
                 translator = Some(Box::new(responses_stream(&req.model, &custom_tools)));
             }
         }
+    }
+    if mode != ExecutorMode::Gemini {
+        crate::openai_normalize::drop_rejected_temperature(&req.model, &mut body);
     }
     // Go `forwardRequest`, on the translated Chat body: Nous's reasoning dialect, then the
     // attribution tags of an authenticated request to Nous's own chat-completions endpoint.
@@ -1329,18 +1334,13 @@ async fn respond(
         && req.upstream.format == ProviderFormat::OpenAiResponses
     {
         None
-    } else if codex_stream_provider(&req.provider)
-        && req.client_format == ClientFormat::Chat
+    } else if req.client_format == ClientFormat::Chat
         && req.upstream.format == ProviderFormat::OpenAiResponses
     {
         Some(
             Box::new(crate::providers::codex_stream::CodexStream::default())
                 as Box<dyn StreamTranslator>,
         )
-    } else if req.client_format == ClientFormat::Chat
-        && req.upstream.format == ProviderFormat::OpenAiResponses
-    {
-        Some(Box::new(crate::ResponsesToChatStream::default()) as Box<dyn StreamTranslator>)
     } else if is_gemini {
         // Native Gemini frames become Chat chunks first; a Messages or Responses client then
         // reads them through its own translator.
@@ -1373,14 +1373,8 @@ async fn respond(
     {
         // Responses events become Chat chunks, which the Messages writer then reads.
         translator.take().map(|messages| {
-            // Agentastic answers with tool calls and usage, which only the full reader carries over.
-            let chat: Box<dyn StreamTranslator> = if req.provider == "agentastic" {
-                Box::new(crate::providers::codex_stream::CodexStream::default())
-            } else {
-                Box::new(crate::ResponsesToChatStream::default())
-            };
             Box::new(crate::claude_wire::Chain(vec![
-                chat,
+                Box::new(crate::providers::codex_stream::CodexStream::default()),
                 messages,
             ])) as Box<dyn StreamTranslator>
         })
