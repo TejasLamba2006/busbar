@@ -21,6 +21,13 @@ permissions:
 env:
   # The runner has no NASM; aws-lc ships the assembled objects.
   AWS_LC_SYS_PREBUILT_NASM: 1
+  # This binary is only tested, never shipped (npm.yml builds that one), so skip the slow link-time optimisation.
+  CARGO_PROFILE_RELEASE_LTO: "off"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # The dashboard is embedded into the binary from web/dist, which is not committed.
@@ -55,6 +62,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows
+          save-if: ${{ github.ref == 'refs/heads/rust-rewrite' }}
       - name: Clippy
         run: cargo clippy --locked -p nr-server -- -D warnings
       - name: Build
