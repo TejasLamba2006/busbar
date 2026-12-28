@@ -12,7 +12,10 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 use tower::ServiceExt;
 
 const REDIRECT: &str = "http://localhost:20130/callback";
@@ -81,7 +84,7 @@ async fn token_server(
 #[tokio::test]
 async fn authorize_builds_the_google_url() {
     let q = query(&[("state", "custom_state_123"), ("redirect_uri", REDIRECT)]);
-    let (status, body) = json_of(authorize(&q, 20130, &GoogleEndpoints::default())).await;
+    let (status, body) = json_of(authorize(&q, 20130, ANTIGRAVITY, &GoogleEndpoints::default())).await;
     assert_eq!(status, StatusCode::OK);
     let url = body["url"].as_str().unwrap();
     assert_eq!(
@@ -94,11 +97,15 @@ async fn authorize_builds_the_google_url() {
     assert_eq!(url_param(url, "access_type"), "offline");
     assert_eq!(
         url_param(url, "scope"),
-        "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/cclog https://www.googleapis.com/auth/experimentsandconfigs"
+        "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/cclog https://www.googleapis.com/auth/experimentsandconfigs https://www.googleapis.com/auth/aicode"
     );
+    assert_eq!(url_param(url, "code_challenge_method"), "S256");
+    assert_eq!(url_param(url, "code_challenge").len(), 43);
+    assert!(!body.to_string().contains("erifier"), "the verifier stays on the server");
     let redirect = authorize(
         &query(&[("redirect", "true")]),
         20130,
+        ANTIGRAVITY,
         &GoogleEndpoints::default(),
     );
     assert_eq!(redirect.status(), StatusCode::FOUND);
@@ -144,7 +151,7 @@ async fn a_proxied_authorize_uses_the_gateway_callback() {
         ("redirect_uri", "http://localhost:80/callback"),
         ("state", "proxy-state"),
     ]);
-    let (status, body) = json_of(authorize(&q, 20130, &GoogleEndpoints::default())).await;
+    let (status, body) = json_of(authorize(&q, 20130, ANTIGRAVITY, &GoogleEndpoints::default())).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["redirectUri"], REDIRECT);
     assert_eq!(
@@ -197,22 +204,180 @@ async fn exchange_errors() {
     }
 }
 
+const ACCESS: &str = "ya29.mock_access_token_xyz";
+
+/// Google for one account: the token endpoint checks the PKCE verifier against `challenge`, and the
+/// account answers are `user`, then `loads` (the last one repeats), then `setup`.
+#[derive(Clone, Default)]
+struct Google {
+    challenge: Arc<Mutex<String>>,
+    tokens: Value,
+    user: Value,
+    loads: Vec<Value>,
+    setup: Vec<Value>,
+    calls: Arc<Mutex<Vec<(String, Value)>>>,
+}
+
+impl Google {
+    fn new(load: Value) -> Self {
+        Self {
+            tokens: json!({"access_token": ACCESS, "refresh_token": "1//mock_refresh_token_uvw", "expires_in": 3600,
+                "token_type": "Bearer", "scope": "https://www.googleapis.com/auth/aicode"}),
+            user: json!({"id": "1234567890", "email": "antigravity-user@gmail.com", "verified_email": true}),
+            loads: vec![load],
+            ..Self::default()
+        }
+    }
+
+    async fn answer(self, request: axum::extract::Request) -> Response {
+        let (parts, body) = request.into_parts();
+        let path = parts.uri.path().to_owned();
+        let raw = axum::body::to_bytes(body, 1 << 20).await.unwrap();
+        if path == "/token" {
+            let form: HashMap<String, String> = url::form_urlencoded::parse(&raw).into_owned().collect();
+            let verifier = form.get("code_verifier").cloned().unwrap_or_default();
+            if form["redirect_uri"] != REDIRECT || super::pkce_core::sha256_base64(&verifier) != *self.challenge.lock().unwrap() {
+                return (StatusCode::BAD_REQUEST, r#"{"error":"invalid_grant","error_description":"secret-detail"}"#).into_response();
+            }
+            return axum::Json(self.tokens).into_response();
+        }
+        assert_eq!(parts.headers[header::AUTHORIZATION], format!("Bearer {ACCESS}"));
+        let sent = serde_json::from_slice(&raw).unwrap_or(Value::Null);
+        let mut calls = self.calls.lock().unwrap();
+        let earlier = |prefix: &str| calls.iter().filter(|(path, _)| path.starts_with(prefix)).count();
+        let reply = match path.as_str() {
+            "/userinfo" => self.user,
+            "/v1internal:loadCodeAssist" => self.loads[earlier("/v1internal:load").min(self.loads.len() - 1)].clone(),
+            _ => self.setup[earlier("/v1internal:onboard") + earlier("/v1internal/")].clone(),
+        };
+        calls.push((path, sent));
+        axum::Json(reply).into_response()
+    }
+
+    async fn serve(&self) -> GoogleEndpoints {
+        let google = self.clone();
+        let base = serve(Router::new().fallback(move |request: axum::extract::Request| google.clone().answer(request))).await;
+        GoogleEndpoints {
+            token_url: format!("{base}/token"),
+            user_info_url: format!("{base}/userinfo"),
+            load_url: format!("{base}/v1internal:loadCodeAssist"),
+            onboard_url: format!("{base}/v1internal:onboardUser"),
+            poll_every: std::time::Duration::from_millis(1),
+            ..GoogleEndpoints::default()
+        }
+    }
+
+    /// The whole sign-in: authorize, then the exchange the dashboard sends for its callback.
+    async fn sign_in(&self, state: &busbar_api::ApiState, endpoints: &GoogleEndpoints) -> (StatusCode, Value) {
+        let (_, started) = json_of(authorize(&query(&[("redirect_uri", REDIRECT)]), 20130, ANTIGRAVITY, endpoints)).await;
+        *self.challenge.lock().unwrap() = url_param(started["url"].as_str().unwrap(), "code_challenge");
+        let body = json!({"code": "valid_google_code_123", "redirectUri": REDIRECT, "state": started["state"]});
+        json_of(exchange(state, ANTIGRAVITY, body.to_string().as_bytes(), endpoints).await).await
+    }
+
+    fn paths(&self) -> Vec<String> {
+        self.calls.lock().unwrap().iter().map(|(path, _)| path.clone()).collect()
+    }
+}
+
+fn paid_account() -> Google {
+    Google::new(json!({"paidTier": {"id": "g1-pro-tier"}, "cloudaicompanionProject": "bold-star-12"}))
+}
+
+fn antigravity_rows(state: &busbar_api::ApiState) -> usize {
+    state.repo.get_provider_connections("antigravity", false).unwrap().len()
+}
+
+#[tokio::test]
+async fn a_sign_in_is_exchanged_once_and_only_for_its_own_callback() {
+    let google = paid_account();
+    let endpoints = google.serve().await;
+    let (state, _dir) = test_state();
+    let (_, started) = json_of(authorize(&query(&[("redirect_uri", REDIRECT)]), 20130, ANTIGRAVITY, &endpoints)).await;
+    *google.challenge.lock().unwrap() = url_param(started["url"].as_str().unwrap(), "code_challenge");
+    for (login, redirect, want) in [
+        (json!("someone-elses-state"), REDIRECT, StatusCode::BAD_REQUEST),
+        (Value::Null, REDIRECT, StatusCode::BAD_REQUEST),
+        (started["state"].clone(), "http://localhost:9999/callback", StatusCode::BAD_REQUEST),
+        (started["state"].clone(), REDIRECT, StatusCode::OK),
+        (started["state"].clone(), REDIRECT, StatusCode::BAD_REQUEST),
+    ] {
+        let body = json!({"code": "c", "redirectUri": redirect, "state": login});
+        let (status, reply) = json_of(exchange(&state, ANTIGRAVITY, body.to_string().as_bytes(), &endpoints).await).await;
+        assert_eq!(status, want, "{body} {reply}");
+    }
+}
+
+#[tokio::test]
+async fn an_account_google_does_not_accept_is_not_stored() {
+    let ready = json!({"currentTier": {"id": "free-tier"}, "cloudaicompanionProject": "bold-star-12"});
+    let base = Google::new(ready.clone());
+    let mut unverified = base.clone();
+    unverified.user["verified_email"] = json!(false);
+    let mut no_refresh = base.clone();
+    no_refresh.tokens["refresh_token"] = json!("");
+    let denied = |tier: &str| {
+        let mut load = ready.clone();
+        load["ineligibleTiers"] = json!([{"tierId": tier, "reasonCode": "UNSUPPORTED_LOCATION", "reasonMessage": "secret-detail"}]);
+        load
+    };
+    let mut moved = base.clone();
+    moved.loads.push(json!({"cloudaicompanionProject": "other-star-34"}));
+    for (name, google, want) in [
+        ("unverified email", unverified, StatusCode::FORBIDDEN),
+        ("no refresh token", no_refresh, StatusCode::BAD_GATEWAY),
+        ("own tier refused", Google::new(denied("free-tier")), StatusCode::FORBIDDEN),
+        ("project changed between lookups", moved, StatusCode::FORBIDDEN),
+        ("no plan at all", Google::new(json!({})), StatusCode::FORBIDDEN),
+        ("another tier refused", Google::new(denied("standard-tier")), StatusCode::OK),
+    ] {
+        let (state, _dir) = test_state();
+        let google = Google { calls: Arc::default(), challenge: Arc::default(), ..google };
+        let (status, reply) = google.sign_in(&state, &google.serve().await).await;
+        assert_eq!(status, want, "{name} {reply}");
+        assert!(!reply.to_string().contains("secret-detail"), "{name} {reply}");
+        assert_eq!(antigravity_rows(&state), usize::from(want == StatusCode::OK), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn an_account_without_a_project_gets_one_set_up() {
+    let mut google = Google::new(json!({"allowedTiers": [{"id": "free-tier", "isDefault": true}]}));
+    google.setup = vec![
+        json!({"done": false, "name": "operations/setup.1"}),
+        json!({"done": false, "name": "operations/setup.1"}),
+        json!({"done": true, "response": {"cloudaicompanionProject": {"id": "fresh-star-56"}}}),
+    ];
+    let (state, _dir) = test_state();
+    let (status, reply) = google.sign_in(&state, &google.serve().await).await;
+    assert_eq!(status, StatusCode::OK, "{reply}");
+    let rows = state.repo.get_provider_connections("antigravity", false).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&rows[0].data).unwrap()["projectId"], "fresh-star-56");
+    let setup = "/v1internal/operations/setup.1";
+    assert_eq!(google.paths(), ["/userinfo", "/v1internal:loadCodeAssist", "/v1internal:onboardUser", setup, setup]);
+    let calls = google.calls.lock().unwrap();
+    assert_eq!(calls[1].1["mode"], "FULL_ELIGIBILITY_CHECK");
+    assert_eq!(calls[2].1["tierId"], "free-tier");
+}
+
+#[tokio::test]
+async fn a_mail_address_that_moved_to_another_account_does_not_take_over_the_connection() {
+    let (state, _dir) = test_state();
+    let google = paid_account();
+    assert_eq!(google.sign_in(&state, &google.serve().await).await.0, StatusCode::OK);
+    let mut other = paid_account();
+    other.user["id"] = json!("999");
+    let (status, reply) = other.sign_in(&state, &other.serve().await).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{reply}");
+}
+
 // go: internal/handlers/oauth/antigravity_test.go::TestHandleAntigravityExchangeSuccess
 #[tokio::test]
 async fn a_successful_exchange_stores_the_connection_and_keeps_a_custom_project() {
-    let endpoints = token_server(
-        "valid_google_code_123",
-        "eyJhbGciOiJub25lIn0.eyJlbWFpbCI6ImFudGlncmF2aXR5LXVzZXJAZ21haWwuY29tIn0.",
-        "ya29.mock_access_token_xyz",
-        "1//mock_refresh_token_uvw",
-    )
-    .await;
+    let google = paid_account();
+    let endpoints = google.serve().await;
     let (state, _dir) = test_state();
-    let body = format!(
-        r#"{{"code":"valid_google_code_123","redirectUri":"{REDIRECT}","state":"state-123"}}"#
-    );
-    let (status, response) =
-        json_of(exchange(&state, ANTIGRAVITY, body.as_bytes(), &endpoints).await).await;
+    let (status, response) = google.sign_in(&state, &endpoints).await;
     assert_eq!(status, StatusCode::OK, "{response}");
     assert_eq!(response["success"], true);
     assert_eq!(response["connection"]["provider"], "antigravity");
@@ -243,7 +408,19 @@ async fn a_successful_exchange_stores_the_connection_and_keeps_a_custom_project(
     assert_eq!(data["accessToken"], "ya29.mock_access_token_xyz");
     assert_eq!(data["refreshToken"], "1//mock_refresh_token_uvw");
     assert_eq!(data["email"], "antigravity-user@gmail.com");
-    assert_eq!(data["projectId"], "aicode-consumers");
+    assert_eq!(data["projectId"], "bold-star-12");
+    assert_eq!(data["providerSpecificData"]["aicodeScopeGranted"], true);
+    // A sign-in from before the check: the placeholder project and no account binding.
+    data["projectId"] = json!("aicode-consumers");
+    data["providerSpecificData"] = json!({"clientProfile": "ide"});
+    let name = row.name.clone().unwrap_or_default();
+    state.repo.replace_provider_connection_payload(&id, &name, &data.to_string()).unwrap();
+    assert_eq!(google.sign_in(&state, &endpoints).await.0, StatusCode::OK);
+    let row = state.repo.get_provider_connection_by_id(&id).unwrap().expect("row");
+    let mut data: Value = serde_json::from_str(&row.data).unwrap();
+    assert_eq!(data["projectId"], "bold-star-12");
+    assert_eq!(data["providerSpecificData"]["clientProfile"], "ide");
+    assert!(data["providerSpecificData"]["antigravityAccountBinding"].is_string());
     data["projectId"] = json!("my-custom-project");
     state
         .repo
@@ -253,8 +430,7 @@ async fn a_successful_exchange_stores_the_connection_and_keeps_a_custom_project(
             &data.to_string(),
         )
         .unwrap();
-    let (status, _) =
-        json_of(exchange(&state, ANTIGRAVITY, body.as_bytes(), &endpoints).await).await;
+    let (status, _) = google.sign_in(&state, &endpoints).await;
     assert_eq!(status, StatusCode::OK, "second exchange");
     let again = state
         .repo
@@ -271,7 +447,7 @@ async fn a_successful_exchange_stores_the_connection_and_keeps_a_custom_project(
 #[tokio::test]
 async fn agy_acp_authorize_builds_the_google_url() {
     let q = query(&[("state", "acp_state_1"), ("redirect_uri", REDIRECT)]);
-    let (status, body) = json_of(authorize(&q, 20130, &GoogleEndpoints::default())).await;
+    let (status, body) = json_of(authorize(&q, 20130, AGY_ACP, &GoogleEndpoints::default())).await;
     assert_eq!(status, StatusCode::OK);
     let url = body["url"].as_str().unwrap();
     assert_eq!(
@@ -281,6 +457,8 @@ async fn agy_acp_authorize_builds_the_google_url() {
     assert_eq!(url_param(url, "redirect_uri"), REDIRECT);
     assert_eq!(body["state"], "acp_state_1");
     assert_eq!(url_param(url, "access_type"), "offline");
+    assert_eq!(url_param(url, "code_challenge"), "", "agy-acp signs in as before");
+    assert!(!url_param(url, "scope").contains("aicode"));
 }
 
 // go: internal/handlers/oauth/agy_acp_test.go::TestHandleAGYACPExchangeStoresOwnConnection

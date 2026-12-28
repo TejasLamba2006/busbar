@@ -184,8 +184,12 @@ pub(crate) fn sha256_base64(input: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(input.as_bytes()))
 }
 
+pub(crate) fn sha256_hex(input: &str) -> String {
+    hex::encode(Sha256::digest(input.as_bytes()))
+}
+
 pub(crate) fn short_hash(input: &str) -> String {
-    hex::encode(Sha256::digest(input.as_bytes()))[..12].to_owned()
+    sha256_hex(input)[..12].to_owned()
 }
 
 /// Email, else an explicit name, else the provider default.

@@ -1,9 +1,11 @@
 //! Google sign-in for Antigravity and agy-acp (Go `handlers/oauth/antigravity.go`, `agy_acp.go`).
+//! Antigravity adds PKCE and stores nothing before Google confirmed the account.
 
 use super::{
+    google_eligibility::{self, Account},
     pkce_core::{
         clean_auth_code, connection_display_name, encode_query, extract_email_from_jwt,
-        random_string, short_hash,
+        pkce_verifier, random_string, sha256_base64, short_hash,
     },
     redirect::valid_redirect_uri,
 };
@@ -17,7 +19,8 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, HashMap},
-    time::Duration,
+    sync::{LazyLock, Mutex, PoisonError},
+    time::{Duration, Instant},
 };
 
 const DEFAULT_PROJECT_ID: &str = "aicode-consumers";
@@ -32,11 +35,56 @@ const DEFAULT_SCOPES: [&str; 5] = [
     "https://www.googleapis.com/auth/experimentsandconfigs",
 ];
 
-/// Google's OAuth endpoints; replaceable so the flow can be pointed at a test issuer.
+const AICODE_SCOPE: &str = "https://www.googleapis.com/auth/aicode";
+const MAX_TOKEN_LIFETIME_S: i64 = 24 * 60 * 60;
+
+const LOGIN_TTL: Duration = Duration::from_secs(5 * 60);
+const MAX_PENDING_LOGINS: usize = 256;
+
+/// The PKCE verifier of an Antigravity sign-in and the callback it was made for. The verifier
+/// stays here, so only the answer to a sign-in this server started can be exchanged.
+struct PendingLogin {
+    verifier: String,
+    redirect_uri: String,
+    started: Instant,
+}
+
+static PENDING_LOGINS: LazyLock<Mutex<HashMap<String, PendingLogin>>> = LazyLock::new(Mutex::default);
+
+/// Remembers a sign-in and returns its code challenge; `None` when too many are waiting.
+fn start_login(state: &str, redirect_uri: &str) -> Option<String> {
+    let mut logins = PENDING_LOGINS.lock().unwrap_or_else(PoisonError::into_inner);
+    logins.retain(|_, login| login.started.elapsed() < LOGIN_TTL);
+    if logins.len() >= MAX_PENDING_LOGINS {
+        return None;
+    }
+    let verifier = pkce_verifier();
+    let challenge = sha256_base64(&verifier);
+    let login = PendingLogin { verifier, redirect_uri: redirect_uri.to_owned(), started: Instant::now() };
+    logins.insert(state.to_owned(), login);
+    Some(challenge)
+}
+
+/// The verifier of a sign-in that is still waiting for this callback. It works once.
+fn finish_login(state: &str, redirect_uri: &str) -> Option<String> {
+    let mut logins = PENDING_LOGINS.lock().unwrap_or_else(PoisonError::into_inner);
+    let login = logins.get(state)?;
+    if login.started.elapsed() >= LOGIN_TTL || login.redirect_uri != redirect_uri {
+        return None;
+    }
+    logins.remove(state).map(|login| login.verifier)
+}
+
+/// Google's endpoints; replaceable so the flow can be pointed at a test issuer.
 #[derive(Clone)]
 pub(crate) struct GoogleEndpoints {
     pub auth_url: String,
     pub token_url: String,
+    pub user_info_url: String,
+    pub load_url: String,
+    pub onboard_url: String,
+    /// Pause between two looks at a project that is being set up.
+    pub poll_every: Duration,
 }
 
 impl Default for GoogleEndpoints {
@@ -44,6 +92,10 @@ impl Default for GoogleEndpoints {
         Self {
             auth_url: "https://accounts.google.com/o/oauth2/v2/auth".into(),
             token_url: "https://oauth2.googleapis.com/token".into(),
+            user_info_url: "https://www.googleapis.com/oauth2/v2/userinfo".into(),
+            load_url: "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist".into(),
+            onboard_url: "https://cloudcode-pa.googleapis.com/v1internal:onboardUser".into(),
+            poll_every: Duration::from_secs(2),
         }
     }
 }
@@ -54,17 +106,21 @@ pub(crate) struct GoogleTarget {
     pub provider: &'static str,
     pub id_prefix: &'static str,
     pub name_prefix: &'static str,
+    /// Sign in with PKCE and check with Google that the account may use the provider.
+    pub verified: bool,
 }
 
 pub(crate) const ANTIGRAVITY: GoogleTarget = GoogleTarget {
     provider: "antigravity",
     id_prefix: "ag-",
     name_prefix: "Antigravity",
+    verified: true,
 };
 pub(crate) const AGY_ACP: GoogleTarget = GoogleTarget {
     provider: "agy-acp",
     id_prefix: "agcpy-",
     name_prefix: "Antigravity CLI",
+    verified: false,
 };
 
 fn env_or(name: &str, fallback: &str) -> String {
@@ -103,11 +159,13 @@ pub(crate) fn antigravity_redirect_uri(query: &HashMap<String, String>, port: u1
 pub(crate) fn authorize(
     query: &HashMap<String, String>,
     port: u16,
+    target: GoogleTarget,
     endpoints: &GoogleEndpoints,
 ) -> Response {
     let (client_id, _) = client_credentials();
     let redirect_uri = antigravity_redirect_uri(query, port);
     let scope = match query.get("scope").map_or("", String::as_str) {
+        "" if target.verified => format!("{} {AICODE_SCOPE}", DEFAULT_SCOPES.join(" ")),
         "" => DEFAULT_SCOPES.join(" "),
         custom => custom.to_owned(),
     };
@@ -115,7 +173,7 @@ pub(crate) fn authorize(
         "" => random_string(32),
         given => given.to_owned(),
     };
-    let params = BTreeMap::from([
+    let mut params = BTreeMap::from([
         ("client_id", client_id),
         ("redirect_uri", redirect_uri.clone()),
         ("response_type", "code".to_owned()),
@@ -124,6 +182,16 @@ pub(crate) fn authorize(
         ("prompt", "consent".to_owned()),
         ("state", state.clone()),
     ]);
+    if target.verified {
+        let Some(challenge) = start_login(&state, &redirect_uri) else {
+            return error(
+                StatusCode::TOO_MANY_REQUESTS,
+                "Too many pending Antigravity sign-ins. Try again later.",
+            );
+        };
+        params.insert("code_challenge", challenge);
+        params.insert("code_challenge_method", "S256".to_owned());
+    }
     let auth_url = format!("{}?{}", endpoints.auth_url, encode_query(&params));
     if query.get("redirect").is_some_and(|value| value == "true") {
         let mut response = StatusCode::FOUND.into_response();
@@ -147,6 +215,7 @@ pub(crate) fn authorize(
 struct ExchangeBody {
     code: Option<String>,
     redirect_uri: Option<String>,
+    state: Option<String>,
 }
 
 struct GoogleTokens {
@@ -182,11 +251,38 @@ pub(crate) async fn exchange(
     if !valid_redirect_uri(&redirect_uri) {
         return error(StatusCode::BAD_REQUEST, "missing or invalid redirectUri");
     }
-    let tokens = match request_tokens(state, target, &code, &redirect_uri, endpoints).await {
+    let mut verifier = None;
+    if target.verified {
+        verifier = finish_login(request.state.as_deref().unwrap_or_default(), &redirect_uri);
+        if verifier.is_none() {
+            return error(
+                StatusCode::BAD_REQUEST,
+                "Invalid or expired Antigravity sign-in session. Start sign-in again.",
+            );
+        }
+    }
+    let exchanged =
+        request_tokens(state, target, &code, &redirect_uri, verifier.as_deref(), endpoints).await;
+    let tokens = match exchanged {
         Ok(tokens) => tokens,
         Err(response) => return response,
     };
-    store_connection(state, target, &tokens).await
+    if !target.verified {
+        return store_connection(state, target, &tokens, None).await;
+    }
+    if tokens.refresh_token.trim().is_empty() || !(1..=MAX_TOKEN_LIFETIME_S).contains(&tokens.expires_in) {
+        return error(
+            StatusCode::BAD_GATEWAY,
+            "Google did not return valid offline access. Sign in again and approve access.",
+        );
+    }
+    match google_eligibility::verify(&state.http, endpoints, &tokens.access_token).await {
+        Ok(account) => store_connection(state, target, &tokens, Some(&account)).await,
+        Err(message) => {
+            tracing::warn!(%message, "{} account not accepted", target.provider);
+            error(StatusCode::FORBIDDEN, &message)
+        }
+    }
 }
 
 async fn request_tokens(
@@ -194,20 +290,23 @@ async fn request_tokens(
     target: GoogleTarget,
     code: &str,
     redirect_uri: &str,
+    verifier: Option<&str>,
     endpoints: &GoogleEndpoints,
 ) -> Result<GoogleTokens, Response> {
     let (client_id, client_secret) = client_credentials();
     let provider = target.provider;
+    let mut form = vec![
+        ("code", code),
+        ("client_id", client_id.as_str()),
+        ("client_secret", client_secret.as_str()),
+        ("redirect_uri", redirect_uri),
+        ("grant_type", "authorization_code"),
+    ];
+    form.extend(verifier.map(|verifier| ("code_verifier", verifier)));
     let response = state
         .http
         .post(&endpoints.token_url)
-        .form(&[
-            ("code", code),
-            ("client_id", client_id.as_str()),
-            ("client_secret", client_secret.as_str()),
-            ("redirect_uri", redirect_uri),
-            ("grant_type", "authorization_code"),
-        ])
+        .form(&form)
         .timeout(Duration::from_secs(15))
         .send()
         .await
@@ -259,8 +358,15 @@ async fn request_tokens(
     })
 }
 
-async fn store_connection(state: &ApiState, target: GoogleTarget, tokens: &GoogleTokens) -> Response {
-    let email = if tokens.id_token.is_empty() {
+async fn store_connection(
+    state: &ApiState,
+    target: GoogleTarget,
+    tokens: &GoogleTokens,
+    account: Option<&Account>,
+) -> Response {
+    let email = if let Some(account) = account {
+        account.email.clone()
+    } else if tokens.id_token.is_empty() {
         String::new()
     } else {
         extract_email_from_jwt(&tokens.id_token)
@@ -278,7 +384,15 @@ async fn store_connection(state: &ApiState, target: GoogleTarget, tokens: &Googl
     data.insert("apiKey".into(), json!(tokens.access_token));
     data.insert("accessToken".into(), json!(tokens.access_token));
     data.insert("tokenType".into(), json!(tokens.token_type));
-    data.insert("projectId".into(), json!(DEFAULT_PROJECT_ID));
+    let project_id = account.map_or(DEFAULT_PROJECT_ID, |account| &account.project_id);
+    data.insert("projectId".into(), json!(project_id));
+    if let Some(account) = account {
+        let aicode = tokens.scope.split_whitespace().any(|scope| scope == AICODE_SCOPE);
+        data.insert(
+            "providerSpecificData".into(),
+            json!({"antigravityAccountBinding": account.binding, "aicodeScopeGranted": aicode}),
+        );
+    }
     if !tokens.refresh_token.is_empty() {
         data.insert("refreshToken".into(), json!(tokens.refresh_token));
     }
@@ -331,8 +445,26 @@ async fn store_connection(state: &ApiState, target: GoogleTarget, tokens: &Googl
                 };
                 if let Some(id) = project(old.get("projectId"))
                     .or_else(|| project(old.pointer("/providerSpecificData/projectId")))
+                    .filter(|id| id != DEFAULT_PROJECT_ID)
                 {
                     data.insert("projectId".into(), json!(id));
+                }
+                if let Some(account) = account {
+                    let bound = old
+                        .pointer("/providerSpecificData/antigravityAccountBinding")
+                        .and_then(Value::as_str);
+                    if bound.is_some_and(|bound| bound != account.binding) {
+                        return error(
+                            StatusCode::CONFLICT,
+                            "Sign in with the original Google account or add a separate Antigravity connection.",
+                        );
+                    }
+                    let mut settings =
+                        old.get("providerSpecificData").and_then(Value::as_object).cloned().unwrap_or_default();
+                    if let Some(Value::Object(fresh)) = data.remove("providerSpecificData") {
+                        settings.extend(fresh);
+                    }
+                    data.insert("providerSpecificData".into(), Value::Object(settings));
                 }
             }
             serde_json::to_string(&data)

@@ -16,6 +16,7 @@ mod cline_tests;
 mod device;
 mod google;
 mod google_ai_plan;
+mod google_eligibility;
 #[cfg(test)]
 mod google_tests;
 mod import_codex;

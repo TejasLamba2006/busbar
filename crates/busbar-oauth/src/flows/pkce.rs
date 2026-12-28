@@ -131,14 +131,14 @@ async fn antigravity_authorize(
     State(state): State<ApiState>,
     Query(query): Query<HashMap<String, String>>,
 ) -> Response {
-    google::authorize(&query, state.config.port, &GoogleEndpoints::default())
+    google::authorize(&query, state.config.port, ANTIGRAVITY, &GoogleEndpoints::default())
 }
 
 async fn agy_acp_authorize(
     State(state): State<ApiState>,
     Query(query): Query<HashMap<String, String>>,
 ) -> Response {
-    google::authorize(&query, state.config.port, &GoogleEndpoints::default())
+    google::authorize(&query, state.config.port, AGY_ACP, &GoogleEndpoints::default())
 }
 
 async fn antigravity_exchange(State(state): State<ApiState>, body: Bytes) -> Response {
