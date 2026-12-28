@@ -167,10 +167,12 @@ impl App {
         Effect::Load(self.start_page())
     }
 
+    #[cfg(not(target_os = "macos"))]
     pub fn is_choosing_server(&self) -> bool {
         self.state.lock().expect("app state poisoned").choose_server
     }
 
+    #[cfg(target_os = "linux")]
     pub fn is_remote(&self) -> bool {
         self.state.lock().expect("app state poisoned").remote_mode
     }
