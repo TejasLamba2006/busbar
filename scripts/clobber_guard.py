@@ -10,7 +10,7 @@ usage: scripts/clobber_guard.py [poll_seconds=5]
 import os, shutil, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MIRROR = "/tmp/rs-router-mirror"
+MIRROR = "/tmp/busbar-mirror"
 poll = float(sys.argv[1]) if len(sys.argv) > 1 else 5.0
 
 

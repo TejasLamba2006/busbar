@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the current tree, start rs-router and 9router-go on fresh copies of the
+# Build the current tree, start busbar and 9router-go on fresh copies of the
 # benchmark seed DB (random free ports), run scripts/route_diff.py, stop both.
 # Safe to run concurrently: every run gets its own temp dirs and ports.
 #
@@ -15,7 +15,7 @@ GO_BIN="$HOME/nr-bench/go/9router-go-linux-amd64"
 [ -f "$SEED" ] || { echo "missing $SEED" >&2; exit 2; }
 
 cargo build -q -p nr-server --manifest-path "$ROOT/Cargo.toml"
-RS_BIN="$(cargo metadata --format-version 1 --no-deps --manifest-path "$ROOT/Cargo.toml" | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/debug/rs-router"
+RS_BIN="$(cargo metadata --format-version 1 --no-deps --manifest-path "$ROOT/Cargo.toml" | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/debug/busbar"
 
 free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
 TMP="$(mktemp -d)"

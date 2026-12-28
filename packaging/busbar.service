@@ -1,14 +1,14 @@
 [Unit]
-Description=rs-router AI API gateway
+Description=Busbar AI gateway
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=%h/.local/bin/rs-router serve
+ExecStart=%h/.local/bin/busbar serve
 WorkingDirectory=%h/.local/bin
 Environment=HOST=127.0.0.1
-Environment=DATA_DIR=%h/.9router
+Environment=DATA_DIR=%h/.busbar
 Restart=always
 RestartSec=3
 

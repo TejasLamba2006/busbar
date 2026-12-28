@@ -10,8 +10,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The dashboard is embedded into the binary from web/dist, which is not committed.
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+        working-directory: web
+      - run: bun run build
+        working-directory: web
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --release --locked -p nr-server
       - uses: softprops/action-gh-release@v2
         with:
-          files: target/release/rs-router
+          files: target/release/busbar

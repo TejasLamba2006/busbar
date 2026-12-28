@@ -4,7 +4,7 @@
 1. Extracts every (method, path) the Go router registers (static parse of the
    registration files in 9router-go-ref/internal/handlers, chi `r.Route` prefixes
    and `const ...Path = "..."` identifiers resolved).
-2. Probes a running rs-router (and optionally a running 9router-go on the same
+2. Probes a running busbar (and optionally a running 9router-go on the same
    DB) with a dashboard session cookie + API key, and classifies each route.
 
 A route is MISSING on a server when it answers 405, 501, a framework 404
@@ -207,10 +207,10 @@ def main():
     gaps = [r for r in rows if r["rs_missing"] and not r["go_missing"]]
     shapes = [r for r in rows if r["shape"]]
     status = [r for r in rows if r["status_differs"] and not r["rs_missing"] and not r["go_missing"]]
-    lines = [f"# Route parity: rs-router vs 9router-go", "",
+    lines = [f"# Route parity: busbar vs 9router-go", "",
              f"Go registrations parsed: {len(routes)} ({len(unresolved)} unresolved expressions); "
              f"probed {len(rows)}, skipped as process-affecting {len(skipped)}.", "",
-             f"**Missing on rs-router (present on Go): {len(gaps)}**", "",
+             f"**Missing on busbar (present on Go): {len(gaps)}**", "",
              "| method | path | rs status | go status | registered in |", "|---|---|---|---|---|"]
     for r in gaps:
         lines.append(f"| {r['method']} | `{r['path']}` | {r['rs']} | {r['go']} | {r['src']} |")

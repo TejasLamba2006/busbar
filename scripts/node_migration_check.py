@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Proves the Node 9Router -> rs-router switch and the way back on a throwaway data dir.
+"""Proves the Node 9Router -> Busbar switch and the way back on a throwaway data dir.
 
-Node creates the data through its own API, rs-router opens the same directory, then Node opens it again.
+Node creates the data through its own API, busbar opens the same directory, then Node opens it again.
 Run it without internet, so no provider or token endpoint can be reached:
 
-    unshare -rn python3 scripts/node_migration_check.py <rs-router binary>
+    unshare -rn python3 scripts/node_migration_check.py <busbar binary>
 
 Needs a Node 9Router install in ~/nr-bench (see bench/compare.py).
 """
@@ -206,21 +206,21 @@ def main():
         rs = {"HOME": home, "DATA_DIR": data, "HOST": "127.0.0.1", "PORT": str(PORT)}
         running = start([RS, "serve"], root, rs, log)
         after = listing(browser, "/api/connections")
-        check("rs-router: Node's browser session still works", bool(after["providers"]))
+        check("rust: Node's browser session still works", bool(after["providers"]))
         for part in before:
-            check(f"rs-router: same {part}", before[part] == after[part], f"\n      node {before[part]}\n      rs   {after[part]}")
-        check("rs-router: old password refused", Client().call("POST", "/api/auth/login", {"password": "123456"})[0] == 401)
-        check("rs-router: password works", Client().call("POST", "/api/auth/login", {"password": PASSWORD})[0] == 200)
+            check(f"rust: same {part}", before[part] == after[part], f"\n      node {before[part]}\n      rs   {after[part]}")
+        check("rust: old password refused", Client().call("POST", "/api/auth/login", {"password": "123456"})[0] == 401)
+        check("rust: password works", Client().call("POST", "/api/auth/login", {"password": PASSWORD})[0] == 200)
         for model in ("bn/some-model", "my-combo", "fast"):
-            calls = chat("rs-router", key, model)
-            check(f"rs-router: {model} reached upstream with stored credentials",
+            calls = chat("busbar", key, model)
+            check(f"rust: {model} reached upstream with stored credentials",
                   bool(calls) and all(c[1] in ("Bearer sk-custom", "Bearer sk-custom-2") and c[2] == "some-model" for c in calls), str(calls))
         time.sleep(1.5)
         stop(running)
         now = rows(db)
         lost = {t: (n, now.get(t)) for t, n in counted.items() if now.get(t, 0) < n}
-        check("rs-router: no table lost rows", not lost, str(lost))
-        check("rs-router: usage was recorded", now["usageHistory"] >= counted["usageHistory"] + 6, f"{counted['usageHistory']} -> {now['usageHistory']}")
+        check("rust: no table lost rows", not lost, str(lost))
+        check("rust: usage was recorded", now["usageHistory"] >= counted["usageHistory"] + 6, f"{counted['usageHistory']} -> {now['usageHistory']}")
         check("database integrity", sqlite3.connect(db).execute("pragma integrity_check").fetchone()[0] == "ok")
 
         running = start(node, os.path.join(PKG, "app"), node_env, log)

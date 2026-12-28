@@ -14,7 +14,7 @@ while (($#)) && [[ $1 != -- ]]; do
 done
 shift
 snap=$root/.tmp/snapb
-tmp=/var/tmp/rs-router-snap  # short: unix socket paths must stay under 108 bytes
+tmp=/var/tmp/busbar-snap  # short: unix socket paths must stay under 108 bytes
 mkdir -p "$snap" "$tmp/data"
 exec 9> "$root/.tmp/snap.lock"
 flock 9

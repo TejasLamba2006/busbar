@@ -1,18 +1,19 @@
 // Writes the Busbar providers the Rust registry lacks, from Busbar's committed registry and its own code:
 //   crates/nr-providers/src/registry/busbar_data.rs            registry rows, aliases, model lists
 //   crates/nr-providers/tests/fixtures/busbar_provider_golden.json   URL, auth and headers Busbar builds for a chat request
-//   node scripts/busbar_providers.mjs [busbar checkout]
+//   node scripts/busbar_providers.mjs <busbar checkout>      (or set BUSBAR_REPO)
 // Prints the collisions, the providers left out and the Busbar fields with no Rust counterpart.
 // Busbar's committed sources are copied out first, so the checkout and ~/.busbar stay untouched.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const root = resolve(import.meta.dirname, "..");
-const checkout = resolve(process.argv[2] || join(homedir(), "Desktop/Source-Codes/busbar"));
+const source = process.argv[2] || process.env.BUSBAR_REPO;
+if (!source) throw new Error("name the Busbar checkout: node scripts/busbar_providers.mjs <path>, or set BUSBAR_REPO");
+const checkout = resolve(source);
 mkdirSync(join(root, ".tmp"), { recursive: true });
 const work = mkdtempSync(join(root, ".tmp/busbar-providers-"));
 process.on("exit", () => rmSync(work, { recursive: true, force: true }));
@@ -78,7 +79,9 @@ const present = [];
 const generated = [];
 
 // Providers with a hand-written Rust executor (crates/nr-executor); their registry row is still generated.
-const RUST_EXECUTOR = new Set(["perch", "utim"]);
+const RUST_EXECUTOR = new Set(["perch"]);
+// Providers taken out of this product although Busbar still lists them.
+const REMOVED = { utim: "UTIM Playground does not work" };
 // Providers Busbar serves from a real browser page: Rust has no browser to drive.
 const BROWSER_ONLY = {
   "chatgpt-web": "serves image only (its chat is parked) and drives a logged-in chatgpt.com page that solves Sentinel and proof of work; Rust has no browser",
@@ -150,6 +153,10 @@ for (const entry of [...REGISTRY].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     continue;
   }
   const out = (reason) => leftOut.push([id, reason]);
+  if (REMOVED[id]) {
+    out(REMOVED[id]);
+    continue;
+  }
   if (reserved.has(id)) collisions.push([id, "id", id, reserved.get(id)]);
   const dedicated = RUST_EXECUTOR.has(id);
   if (hasSpecializedExecutor(id) && !dedicated) {

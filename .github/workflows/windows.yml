@@ -73,8 +73,8 @@ jobs:
       - name: Smoke test (start, health, status, chat, restart, stop)
         timeout-minutes: 10
         run: |
-          # npm ships the binary as busbar.exe, and that name makes it run as Busbar.
-          cp target/release/rs-router.exe "$RUNNER_TEMP/busbar.exe"
+          # The copy runs from outside the build folder, as an installed one does.
+          cp target/release/busbar.exe "$RUNNER_TEMP/busbar.exe"
           bash .github/scripts/windows-smoke.sh "$(cygpath -u "$RUNNER_TEMP")/busbar.exe"
       # Integration tests of the other crates drive Unix signals, shell scripts and file modes.
       - name: Unit tests
