@@ -108,7 +108,7 @@ pub fn show(app: &'static App) -> Result<(), Error> {
     let mutex = unsafe { CreateMutexW(None, false, &mutex_name)? };
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         unsafe { let _ = CloseHandle(mutex); }
-        if activate_window() { return Ok(()); }
+        if activate_window(app.is_choosing_server()) { return Ok(()); }
         return Err(Error::Failed("another Busbar instance is starting".into()));
     }
     check_runtime()?;
@@ -384,6 +384,10 @@ fn fit(window: HWND) {
 
 extern "system" fn window_procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if *ACTIVATE_MESSAGE != 0 && message == *ACTIVATE_MESSAGE {
+        let app = STATE.with_borrow(|state| state.as_ref().map(|state| state.app));
+        if wparam.0 == CHOOSE_SERVER && let Some(app) = app {
+            apply_effect(app.choose_server(), window);
+        }
         open_from_command(window);
         return LRESULT(0);
     }
@@ -463,6 +467,8 @@ extern "system" fn window_procedure(window: HWND, message: u32, wparam: WPARAM, 
 
 const WM_APP_TRAY: u32 = WM_APP + 1;
 const TRAY_ID: u32 = 1;
+/// `wparam` of the activate message when the second start asks for the connect page.
+const CHOOSE_SERVER: usize = 1;
 
 fn current_username() -> Result<String, Error> {
     let mut name = [0u16; 257];
@@ -473,7 +479,7 @@ fn current_username() -> Result<String, Error> {
         .map_err(|error| Error::Failed(format!("Windows returned an invalid username: {error}")))
 }
 
-fn activate_window() -> bool {
+fn activate_window(choose_server: bool) -> bool {
     let name = match current_username() {
         Ok(name) => HSTRING::from(format!("Local\\Busbar-{name}")),
         Err(_) => return false,
@@ -486,17 +492,13 @@ fn activate_window() -> bool {
     for _ in 0..40 {
         let window = unsafe { windows::Win32::UI::WindowsAndMessaging::FindWindowW(w!("BusbarApp"), w!("Busbar")) };
         if let Ok(window) = window {
-            unsafe { let _ = PostMessageW(Some(window), message, WPARAM(0), LPARAM(0)); }
+            let choose = if choose_server { CHOOSE_SERVER } else { 0 };
+            unsafe { let _ = PostMessageW(Some(window), message, WPARAM(choose), LPARAM(0)); }
             return true;
         }
         std::thread::sleep(Duration::from_millis(25));
     }
     false
-}
-
-#[expect(dead_code)]
-pub fn activate_running() -> bool {
-    activate_window()
 }
 
 fn close_window(window: HWND) {

@@ -19,7 +19,7 @@ use crate::{
 /// A window that cannot open (no display, no web engine) reports it within this time.
 const FAILURE_WINDOW: Duration = Duration::from_millis(1500);
 
-/// Opens `remote`, the local gateway, or the app's remote-server chooser.
+/// Opens `remote`, the local gateway, the app's saved server, or its form for choosing one.
 pub fn open(
     out: &mut dyn Write,
     paths: &Paths,
@@ -27,10 +27,12 @@ pub fn open(
     forward: &[String],
     remote: Option<&str>,
     remote_mode: bool,
+    switch_server: bool,
 ) -> anyhow::Result<()> {
     let window = proc::self_executable()?.with_file_name(format!("busbar-app{}", std::env::consts::EXE_SUFFIX));
     anyhow::ensure!(window.is_file(), "the app is not part of this installation: {} is missing", window.display());
-    if remote.is_none() && !remote_mode {
+    let local_mode = remote.is_none() && !remote_mode && !switch_server;
+    if local_mode {
         ensure_running(out, paths, local, forward, &|p, u, a| daemon::start(p, u, a))?;
     }
 
@@ -39,12 +41,11 @@ pub fn open(
         fs::create_dir_all(dir)?;
     }
     let mut command = Command::new(&window);
-    if remote_mode {
-        command.arg("--remote");
-    } else if let Some(remote) = remote {
-        command.arg("--remote").arg(format!("--app={remote}"));
-    } else {
+    if local_mode {
         command.arg(format!("--local-url={local}"));
+    } else {
+        command.arg(if switch_server { "--switch-server" } else { "--remote" });
+        command.args(remote.map(|remote| format!("--app={remote}")));
     }
     command
         .stdin(Stdio::null())

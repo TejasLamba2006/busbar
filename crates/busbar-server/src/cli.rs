@@ -61,6 +61,9 @@ pub struct Cli {
     /// use the desktop app to connect to a remote Busbar server without starting a local gateway
     #[arg(long, requires = "app")]
     remote: bool,
+    /// open the desktop app on the form for a server address and password, even when one is saved
+    #[arg(long, requires = "app")]
+    switch_server: bool,
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -461,7 +464,7 @@ pub async fn execute(args: Vec<String>, out: &mut dyn Write) -> anyhow::Result<(
         None => {
             if let Some(remote) = &cli.app {
                 let remote = Some(remote.as_str()).filter(|url| !url.is_empty());
-                return crate::app::open(out, &paths, &url, &forward, remote, cli.remote);
+                return crate::app::open(out, &paths, &url, &forward, remote, cli.remote, cli.switch_server);
             }
             if flags.background || old.tray {
                 return cmd::start_detached(out, &paths, &url, &forward, &start);

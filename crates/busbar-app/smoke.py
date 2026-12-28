@@ -380,6 +380,27 @@ def linux_flow(binary: str, shots: pathlib.Path):
         else:
             again.quit()
 
+    launcher = pathlib.Path(os.environ["XDG_DATA_HOME"], "applications", "busbar.desktop")
+    assert " --app --remote\n" in launcher.read_text(), "no launcher for the dock to take the icon from"
+    # Asking for a server shows the form although one is saved, in a new window and in a running one.
+    requests.clear()
+    asked = Window(x, binary, "--switch-server")
+    asked.shown()
+    time.sleep(3)
+    screenshot(shots, "06b-switch-server")
+    assert not requests, f"the saved server was opened instead of the form: {requests}"
+    connect(x, asked, None, PASSWORD)
+    x.key(ENTER)
+    asked.requested("/dashboard")
+    Window(x, binary, "--switch-server").exited()
+    time.sleep(2)
+    screenshot(shots, "06c-switch-server-running")
+    requests.clear()
+    connect(x, asked, None, PASSWORD)
+    x.key(ENTER)
+    asked.requested("/dashboard")
+    asked.quit()
+
     server.shutdown()
     server.server_close()
     down = Window(x, binary, "--remote")

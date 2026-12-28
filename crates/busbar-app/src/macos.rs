@@ -590,8 +590,9 @@ impl Delegate {
     }
 }
 
-/// Raises an existing Busbar process when a second copy starts.
-pub fn activate_running() -> bool {
+/// Raises an existing Busbar process when a second copy starts. To choose a server, the existing
+/// one is asked to quit instead and this copy takes over.
+pub fn activate_running(switch_server: bool) -> bool {
     let current = NSProcessInfo::processInfo().processIdentifier();
     let running = NSRunningApplication::runningApplicationsWithBundleIdentifier(ns_string!("ai.busbar.app"));
     if let Some(first) = running
@@ -599,6 +600,10 @@ pub fn activate_running() -> bool {
         .into_iter()
         .find(|candidate| candidate.processIdentifier() != current)
     {
+        if switch_server {
+            first.terminate();
+            return false;
+        }
         return first.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows);
     }
     false

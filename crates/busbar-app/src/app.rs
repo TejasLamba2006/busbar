@@ -124,6 +124,8 @@ struct AppState {
     pending_password: Option<String>,
     saved_password_attempted: bool,
     remember_password: bool,
+    /// Start on the connect page even when a server is saved.
+    choose_server: bool,
 }
 
 impl App {
@@ -150,13 +152,34 @@ impl App {
                 pending_password: None,
                 saved_password_attempted: false,
                 remember_password: false,
+                choose_server: false,
             }),
         }
     }
 
+    /// Goes to the connect page with the saved address filled in. Nothing saved is forgotten.
+    pub fn choose_server(&self) -> Effect {
+        let mut state = self.state.lock().expect("app state poisoned");
+        state.remote_mode = true;
+        state.local_server = None;
+        state.choose_server = true;
+        drop(state);
+        Effect::Load(self.start_page())
+    }
+
+    pub fn is_choosing_server(&self) -> bool {
+        self.state.lock().expect("app state poisoned").choose_server
+    }
+
+    pub fn is_remote(&self) -> bool {
+        self.state.lock().expect("app state poisoned").remote_mode
+    }
+
     pub fn start_page(&self) -> Page {
         let state = self.state.lock().expect("app state poisoned");
-        if let Some(server) = state.local_server.as_ref() {
+        if state.choose_server {
+            Page::Html(connect_page_with_server(state.settings.server.as_deref().unwrap_or_default(), ""))
+        } else if let Some(server) = state.local_server.as_ref() {
             Page::Url(server.clone())
         } else if state.remote_mode {
             if let Some(server) = state.settings.server.as_ref() {
@@ -569,6 +592,22 @@ mod tests {
     }
 
     #[test]
+    fn choosing_a_server_shows_the_form_and_keeps_the_saved_one() {
+        let dir = std::env::temp_dir().join(format!("busbar-app-choose-{}", std::process::id()));
+        let path = dir.join("settings.json");
+        Settings { server: Some("https://remote.example".into()), ..Settings::default() }.save(&path).unwrap();
+        // A window on the local gateway can be sent to the form too.
+        let app = App::with_settings_path(false, Some("http://127.0.0.1:20128"), path.clone());
+        assert!(matches!(app.choose_server(), Effect::Load(Page::Html(page)) if page.contains(r#"value="https://remote.example""#)));
+        assert!(app.accepts_message_source("about:blank"));
+        assert_eq!(Settings::load(&path).server.as_deref(), Some("https://remote.example"));
+        let connect = json!({"type": "connect", "server": "https://busbar-choose.invalid", "password": "x", "remember": true});
+        assert!(matches!(app.on_message(&connect.to_string()), Effect::Load(Page::Url(server)) if server == "https://busbar-choose.invalid"));
+        assert_eq!(Settings::load(&path).server.as_deref(), Some("https://busbar-choose.invalid"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn html_error_is_escaped_as_text() {
         let page = connect_page_with_error("<script>alert('x')</script>");
         assert!(page.contains("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;"));
@@ -594,6 +633,7 @@ mod tests {
             state: Mutex::new(AppState {
                 settings: Settings::default(), settings_path: path.clone(), remote_mode: true,
                 local_server: None, local_port: None, pending_password: None, saved_password_attempted: false, remember_password: false,
+                choose_server: false,
             }),
         };
         assert!(app.first_hide_notice().is_some());
@@ -643,7 +683,7 @@ mod tests {
             state: Mutex::new(AppState {
                 settings: Settings::default(), settings_path: PathBuf::new(), remote_mode: false,
                 local_server: Some("http://127.0.0.1:20128".into()), local_port: Some(20128),
-                pending_password: None, saved_password_attempted: false, remember_password: false,
+                pending_password: None, saved_password_attempted: false, remember_password: false, choose_server: false,
             }),
         };
         assert!(local.menu().iter().any(|item| item.label == "Quit and stop the server"));

@@ -1,5 +1,5 @@
 //! Busbar's desktop window. `busbar --app` starts the local gateway; `busbar --app --remote`
-//! connects to a saved or newly entered server.
+//! connects to a saved or newly entered server, and `--switch-server` always asks for one.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -22,12 +22,15 @@ fn main() -> ExitCode {
     self::windows::attach_console();
 
     let mut remote = false;
+    let mut switch_server = false;
     let mut url = None;
     let mut local_url = None;
     let mut next_is_app_url = false;
     for arg in std::env::args().skip(1) {
         if arg == "--remote" {
             remote = true;
+        } else if arg == "--switch-server" {
+            switch_server = true;
         } else if arg == "--app" {
             next_is_app_url = true;
         } else if let Some(value) = arg.strip_prefix("--app=") {
@@ -35,27 +38,31 @@ fn main() -> ExitCode {
         } else if let Some(value) = arg.strip_prefix("--local-url=") {
             local_url = Some(value.to_owned());
         } else if arg.starts_with('-') {
-            eprintln!("usage: busbar-app [--remote] [--app[=<url>]]");
+            eprintln!("usage: busbar-app [--remote] [--switch-server] [--app[=<url>]]");
             return ExitCode::from(2);
         } else if next_is_app_url {
             next_is_app_url = false;
             url = Some(arg);
         } else if url.replace(arg).is_some() {
-            eprintln!("usage: busbar-app [--remote] [--app[=<url>]]");
+            eprintln!("usage: busbar-app [--remote] [--switch-server] [--app[=<url>]]");
             return ExitCode::from(2);
         }
     }
     if url.is_none() && local_url.is_some() { remote = false; }
+    remote |= switch_server;
     let url = url.or(local_url).filter(|value| !value.is_empty());
     if let Some(url) = &url && !is_web_url(url) {
         eprintln!("busbar-app: not an http(s) url: {url}");
         return ExitCode::from(2);
     }
     #[cfg(target_os = "macos")]
-    if macos::activate_running() {
+    if macos::activate_running(switch_server) {
         return ExitCode::SUCCESS;
     }
     let app = APP.get_or_init(|| app::App::new(remote, url.as_deref()));
+    if switch_server {
+        app.choose_server();
+    }
     match show(app) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

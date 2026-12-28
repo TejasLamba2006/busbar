@@ -40,6 +40,7 @@ To open the dashboard in its own app window, run:
 ```sh
 busbar --app
 busbar --app --remote   # connect to a Busbar server elsewhere, without starting a local one
+busbar --app --switch-server   # enter another server address and password
 ```
 
 The npm packages cover Linux (x64, arm64), macOS (Intel, Apple silicon) and Windows (x64). The app window uses

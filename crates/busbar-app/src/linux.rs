@@ -276,9 +276,9 @@ static SECRET_SCHEMA: SecretSchema = SecretSchema {
 /// Shows the app's current page until its quit action runs.
 pub fn show(app: &'static App) -> Result<(), Error> {
     let data = data_dir().map_err(|e| Error::Failed(format!("cannot create the app's data directory: {e}")))?;
-    if activate_running() { return Ok(()); }
+    if activate_running(app) { return Ok(()); }
     let api = API.as_ref().map_err(|reason| Error::NoEngine(reason.clone()))?;
-    let instance = match instance_listener(&data) {
+    let instance = match instance_listener(&data, app) {
         Ok(instance) => instance,
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => return Ok(()),
         Err(error) => return Err(Error::Failed(format!("cannot start the single-instance listener: {error}"))),
@@ -293,6 +293,9 @@ pub fn show(app: &'static App) -> Result<(), Error> {
     let cache_path = c_path(data.join("cache"))?;
     let cookies_path = c_path(data.join("cookies.sqlite"))?;
     let icon_path = write_icon(&data).map_err(|e| Error::Failed(format!("cannot write tray icon: {e}")))?;
+    if let Err(error) = write_launcher(&data, &icon_path, app.is_remote()) {
+        eprintln!("busbar-app: cannot write the launcher, the dock may show a generic icon: {error}");
+    }
     let icon_path_c = c_path(icon_path).map_err(|e| Error::Failed(error_text(e)))?;
 
     unsafe {
@@ -358,11 +361,15 @@ pub fn show(app: &'static App) -> Result<(), Error> {
     Ok(())
 }
 
-pub fn activate_running() -> bool {
+fn activate_running(app: &App) -> bool {
+    let message = if app.is_choosing_server() { CHOOSE_SERVER } else { b"open" };
     instance_path().ok().and_then(|path| UnixStream::connect(path).ok()).is_some_and(|mut stream| {
-        stream.write_all(b"open").is_ok()
+        stream.write_all(message).is_ok()
     })
 }
+
+/// Sent by a second start that asks for the connect page.
+const CHOOSE_SERVER: &[u8; 4] = b"form";
 
 unsafe fn add_user_script(api: &Api, manager: Object, source: &CStr) {
     unsafe {
@@ -396,7 +403,7 @@ extern "C" fn on_key(_window: Object, event: Object, _data: *mut c_void) -> c_in
     1
 }
 
-fn instance_listener(data: &std::path::Path) -> std::io::Result<Instance> {
+fn instance_listener(data: &std::path::Path, app: &App) -> std::io::Result<Instance> {
     let path = instance_path_from(data);
     match UnixListener::bind(&path) {
         Ok(listener) => {
@@ -405,7 +412,7 @@ fn instance_listener(data: &std::path::Path) -> std::io::Result<Instance> {
             Ok(Instance { listener, path })
         }
         Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
-            if activate_running() {
+            if activate_running(app) {
                 return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "another Busbar window is already running"));
             }
             if UnixStream::connect(&path).is_err() {
@@ -436,8 +443,15 @@ unsafe extern "C" fn on_instance_message(data: *mut c_void) -> c_int {
         Ok((mut stream, _)) => {
             let mut message = [0; 4];
             if stream.read(&mut message).is_ok_and(|count| count > 0) {
-                let api = API.as_ref().expect("WebKit API loaded");
-                unsafe { (api.gtk_window_present)(state.window) };
+                if &message == CHOOSE_SERVER {
+                    let effect = state.app.choose_server();
+                    apply_effect(state, effect);
+                    if !state.menu.is_null() {
+                        let api = API.as_ref().expect("WebKit API loaded");
+                        unsafe { fill_menu(api, state) };
+                    }
+                }
+                apply_effect(state, Effect::Open);
             }
         }
         Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
@@ -777,6 +791,31 @@ fn write_icon(data: &std::path::Path) -> std::io::Result<PathBuf> {
         Err(error) => return Err(error),
     }
     Ok(path)
+}
+
+/// Wayland docks take a window's icon from the launcher named after its app id, which GTK sets to
+/// the program name. A launcher the user made is left alone.
+fn write_launcher(data: &std::path::Path, icon: &std::path::Path, remote: bool) -> std::io::Result<()> {
+    const MARKER: &str = "X-Busbar-App=true";
+    let command = std::env::current_exe()?.with_file_name("busbar");
+    let (Some(command), Some(icon), Some(base)) = (command.to_str(), icon.to_str(), data.parent()) else { return Ok(()) };
+    // shortcut: no launcher for a path Exec would need escapes for, add them if someone has one.
+    if command.contains(['"', '`', '$', '\\', '%', '\n']) {
+        return Ok(());
+    }
+    let remote = if remote { " --remote" } else { "" };
+    let entry = format!(
+        "[Desktop Entry]\nType=Application\nName=Busbar\nComment=Busbar dashboard\nExec=\"{command}\" --app{remote}\n\
+         TryExec={command}\nIcon={icon}\nTerminal=false\nCategories=Development;\nStartupWMClass=busbar\n{MARKER}\n"
+    );
+    let path = base.join("applications/busbar.desktop");
+    match std::fs::read_to_string(&path) {
+        Ok(current) if current == entry || !current.contains(MARKER) => return Ok(()),
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => std::fs::create_dir_all(base.join("applications"))?,
+        Err(error) => return Err(error),
+    }
+    std::fs::write(path, entry)
 }
 
 fn c_path(path: PathBuf) -> Result<CString, Error> {

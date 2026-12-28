@@ -9,6 +9,7 @@ npm install -g busbar-ai@beta
 busbar start      # server in the background
 busbar --app      # dashboard in its own window
 busbar --app --remote   # window for a Busbar server elsewhere, no local server
+busbar --app --switch-server   # enter another server address and password
 busbar status
 busbar stop
 ```
