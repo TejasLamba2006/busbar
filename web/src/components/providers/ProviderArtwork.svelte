@@ -1,7 +1,9 @@
 <script lang="ts">
   // A provider's logo, or a tile with its initials on its own colour. Which of
   // the two is known at build time, so a missing logo never costs a request.
-  import { getArtworkPath, getProviderGlyph } from '../connections/types'
+  import { createSubscriber } from 'svelte/reactivity'
+  import { onProviderCatalog } from '../../lib/providers'
+  import { getArtworkPath, getProviderGlyph, needsLogoPlate } from '../connections/types'
   interface Props {
     /** Provider id or alias; falls back to the glyph when absent. */
     id?: string | null
@@ -17,13 +19,15 @@
 
   let { id, apiType, alt, class: klass = '', style = '' }: Props = $props()
 
-  const src = $derived(getArtworkPath(id, apiType))
-  const glyph = $derived(getProviderGlyph(id))
+  // The catalog is a plain array, so a logo drawn before it arrived has to be told.
+  const catalog = createSubscriber((update) => onProviderCatalog(update))
+  const src = $derived((catalog(), getArtworkPath(id, apiType)))
+  const glyph = $derived((catalog(), getProviderGlyph(id)))
   const label = $derived(alt ?? glyph.name)
 </script>
 
 {#if src}
-  <img {src} alt={label} class={klass} {style} loading="lazy" decoding="async" />
+  <img {src} alt={label} class="{klass} {needsLogoPlate(src) ? 'logo-plate' : ''}" {style} loading="lazy" decoding="async" />
 {:else}
   <span class="provider-tile {klass}" style="--tile:{glyph.color};{style}" role="img" aria-label={label} title={label}>
     <span aria-hidden="true">{glyph.initials}</span>

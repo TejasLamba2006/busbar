@@ -29,6 +29,26 @@ pub struct UsageClientKeyRow {
     pub cost: f64,
     pub last_used: String,
 }
+/// What one caller key spent on one provider's model.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct UsageClientKeyModelRow {
+    pub api_key_id: String,
+    /// The caller's key. `legacy` marks the rows without a client key column, where this is the
+    /// other key column: the caller's full key in rows the Node version wrote, and the provider's
+    /// masked key otherwise.
+    pub caller_key: String,
+    pub legacy: bool,
+    pub provider: String,
+    pub model: String,
+    pub requests: i64,
+    pub errors: i64,
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+    pub cached_tokens: i64,
+    pub cost: f64,
+    pub last_used: String,
+}
+const CACHED_TOKENS_SQL: &str = "CASE WHEN json_valid(tokens) THEN COALESCE(CAST(json_extract(tokens,'$.cached_tokens') AS INTEGER),CAST(json_extract(tokens,'$.cache_read_input_tokens') AS INTEGER),CAST(json_extract(tokens,'$.prompt_tokens_details.cached_tokens') AS INTEGER),CAST(json_extract(tokens,'$.input_tokens_details.cached_tokens') AS INTEGER),CAST(json_extract(tokens,'$.prompt_eval_cached_count') AS INTEGER),0) ELSE 0 END";
 impl Repo {
     pub fn fold_usage_group_by_provider(rows: &[UsageGroupRow]) -> Vec<UsageGroupRow> {
         let mut out = BTreeMap::<String, UsageGroupRow>::new();
@@ -79,8 +99,7 @@ impl Repo {
         since: &str,
     ) -> Result<Vec<UsageClientKeyRow>> {
         self.db().with(|conn| {
-            let cached = "CASE WHEN json_valid(tokens) THEN COALESCE(CAST(json_extract(tokens,'$.cached_tokens') AS INTEGER),CAST(json_extract(tokens,'$.cache_read_input_tokens') AS INTEGER),CAST(json_extract(tokens,'$.prompt_tokens_details.cached_tokens') AS INTEGER),CAST(json_extract(tokens,'$.input_tokens_details.cached_tokens') AS INTEGER),CAST(json_extract(tokens,'$.prompt_eval_cached_count') AS INTEGER),0) ELSE 0 END";
-            let sql = format!("SELECT COALESCE(clientKey,''),COUNT(*),SUM(CASE WHEN status NOT IN ('ok','success') AND status <> 'canceled' THEN 1 ELSE 0 END),COALESCE(SUM(promptTokens),0),COALESCE(SUM(completionTokens),0),COALESCE(SUM(cost),0),MAX(timestamp),COALESCE(SUM({cached}),0) FROM usageHistory WHERE timestamp >= ? GROUP BY COALESCE(clientKey,'')");
+            let sql = format!("SELECT COALESCE(clientKey,''),COUNT(*),SUM(CASE WHEN status NOT IN ('ok','success') AND status <> 'canceled' THEN 1 ELSE 0 END),COALESCE(SUM(promptTokens),0),COALESCE(SUM(completionTokens),0),COALESCE(SUM(cost),0),MAX(timestamp),COALESCE(SUM({CACHED_TOKENS_SQL}),0) FROM usageHistory WHERE timestamp >= ? GROUP BY COALESCE(clientKey,'')");
             let mut statement = conn.prepare(&sql).db()?;
             let rows = statement
                 .query_map([since], |row| {
@@ -93,6 +112,36 @@ impl Repo {
                         cost: row.get(5)?,
                         last_used: row.get(6)?,
                         cached_tokens: row.get(7)?,
+                    })
+                })
+                .db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
+    }
+    /// [`Self::get_usage_group_by_client_key_since`] split by provider and model.
+    pub fn get_usage_by_client_key_and_model_since(
+        &self,
+        since: &str,
+    ) -> Result<Vec<UsageClientKeyModelRow>> {
+        self.db().with(|conn| {
+            let group = "COALESCE(apiKeyId,''),COALESCE(NULLIF(clientKey,''),apiKey,''),CASE WHEN COALESCE(clientKey,'')='' THEN 1 ELSE 0 END,COALESCE(provider,''),COALESCE(model,'')";
+            let sql = format!("SELECT {group},COUNT(*),SUM(CASE WHEN status NOT IN ('ok','success') AND status <> 'canceled' THEN 1 ELSE 0 END),COALESCE(SUM(promptTokens),0),COALESCE(SUM(completionTokens),0),COALESCE(SUM({CACHED_TOKENS_SQL}),0),COALESCE(SUM(cost),0),MAX(timestamp) FROM usageHistory WHERE timestamp >= ? GROUP BY {group}");
+            let mut statement = conn.prepare(&sql).db()?;
+            let rows = statement
+                .query_map([since], |row| {
+                    Ok(UsageClientKeyModelRow {
+                        api_key_id: row.get(0)?,
+                        caller_key: row.get(1)?,
+                        legacy: row.get::<_, i64>(2)? == 1,
+                        provider: row.get(3)?,
+                        model: row.get(4)?,
+                        requests: row.get(5)?,
+                        errors: row.get(6)?,
+                        prompt_tokens: row.get(7)?,
+                        completion_tokens: row.get(8)?,
+                        cached_tokens: row.get(9)?,
+                        cost: row.get(10)?,
+                        last_used: row.get(11)?,
                     })
                 })
                 .db()?;

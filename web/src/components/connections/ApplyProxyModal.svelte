@@ -147,7 +147,7 @@
             disabled={isApplyingProxy || activeProxyPools.length === 0}
             class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left border border-border hover:bg-surface-2 transition-colors disabled:opacity-50 cursor-pointer"
           >
-            <span class="material-symbols-outlined text-primary text-lg">shuffle</span>
+            <span class="material-symbols-outlined text-primary text-lg">sync_alt</span>
             <div>
               <div class="text-xs font-medium text-text-main">{option.name}</div>
               <div class="text-2xs text-text-muted">{option.hint}</div>

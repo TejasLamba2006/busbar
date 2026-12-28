@@ -32,7 +32,6 @@
   import SectionMenu from './SectionMenu.svelte'
   import SummaryKpiCards from './SummaryKpiCards.svelte'
   import UsageBreakdownTable from './UsageBreakdownTable.svelte'
-  import UsageByAPIKeyTable from './UsageByAPIKeyTable.svelte'
   import RequestDetailsTab from './RequestDetailsTab.svelte'
   import UsageChart from './UsageChart.svelte'
   import ProviderTopologyCard from './ProviderTopologyCard.svelte'
@@ -414,6 +413,12 @@
       }
     }, 5000)
 
+    // A hidden tab does not poll, so coming back reads at once.
+    const onVisible = () => {
+      if (section === 'overview' && !document.hidden) loadStats(period, 'none')
+    }
+    document.addEventListener('visibilitychange', onVisible)
+
     // The breakdown maps change slowly enough that a table four seconds stale
     // reads the same as a fresh one, and this keeps them current without
     // paying the per-poll cost.
@@ -428,6 +433,7 @@
       if (controller) controller.abort()
       if (reconnectTimeout) clearTimeout(reconnectTimeout)
       if (pulseTimer) clearTimeout(pulseTimer)
+      document.removeEventListener('visibilitychange', onVisible)
       clearInterval(pollTimer)
       clearInterval(breakdownTimer)
     }
@@ -646,7 +652,7 @@
          full-width blocks once the arrangement separates them. -->
     {#each overviewBlocks as block (block.key)}
       {#if block.key === 'overview.kpi'}
-        <SummaryKpiCards {stats} />
+        <SummaryKpiCards {stats} live />
         {#if firstRead}
           <Skeleton variant="table" rows={8} />
         {:else if isEmpty}
@@ -757,9 +763,7 @@
           {/if}
         </Card>
       {:else if block.key === 'overview.breakdown'}
-        <UsageBreakdownTable {stats} {providerNodes} />
-      {:else if block.key === 'overview.byApiKey'}
-        <UsageByAPIKeyTable {period} />
+        <UsageBreakdownTable {stats} {providerNodes} {period} />
       {/if}
     {/each}
   {:else if section === 'cache'}

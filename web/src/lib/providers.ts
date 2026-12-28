@@ -139,6 +139,13 @@ let loaded = false
 /** Resolves when the catalog has been fetched. Rejects on a failed fetch. */
 let inflight: Promise<void> | null = null
 
+const catalogListeners = new Set<() => void>()
+/** Runs `listener` once the catalog has arrived; the returned function takes it back. */
+export function onProviderCatalog(listener: () => void): () => void {
+  catalogListeners.add(listener)
+  return () => catalogListeners.delete(listener)
+}
+
 export async function loadProviderCatalog(): Promise<void> {
   if (loaded) return
   if (inflight) return inflight
@@ -164,6 +171,7 @@ export async function loadProviderCatalog(): Promise<void> {
     PROVIDER_CATALOG_MAP.clear()
     for (const p of PROVIDER_CATALOG) PROVIDER_CATALOG_MAP.set(p.id, p)
     loaded = true
+    for (const listener of catalogListeners) listener()
   })().finally(() => (inflight = null))
   return inflight
 }

@@ -14,19 +14,17 @@ const usageEndpoints = {
       `/api/usage/stats?period=${encodeURIComponent(period)}${views ? `&views=${encodeURIComponent(views)}` : ''}`,
       { signal }
     ),
-  /** One chart point: bucket label (HH:MM or MMM D), totals, and the per-model-family token split. */
+  /** One chart point: bucket label (HH:MM or MMM D), totals, and the token and cost split per model family. */
   getUsageChart: (period = '7d') =>
-    request<{ label: string; tokens: number; cost: number; byModel: Record<string, number> }[]>(
+    request<{ label: string; tokens: number; cost: number; byModel: Record<string, number>; costByModel: Record<string, number> }[]>(
       `/api/usage/chart?period=${encodeURIComponent(period)}`
     ),
   /** Details-section dashboard payload: heatmap days, lifetime cards, node health. */
   getUsageDashboard: () => request<UsageDashboardResponse>('/api/usage/dashboard'),
   /**
-   * Spend per client API key — the keys created inside the gateway.
-   *
-   * This is not the Overview's "Usage by API Key" table: that one groups the
-   * upstream credential the router spent, this one groups the key the caller
-   * presented. An operator who resells the gateway needs this one.
+   * Spend per client API key (the keys created inside the gateway), split by
+   * provider and model. `byApiKey` of the stats read is something else: it
+   * groups the upstream credential the router spent.
    */
   getUsageByAPIKey: (period = '7d') =>
     request<UsageByAPIKeyResponse>(`/api/usage/api-keys?period=${encodeURIComponent(period)}`),

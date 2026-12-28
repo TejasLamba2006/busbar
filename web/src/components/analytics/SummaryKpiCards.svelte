@@ -3,7 +3,7 @@
   import { costIn } from '../../lib/currency.svelte'
   import { type StatsData } from './types'
 
-  let { stats = {} }: { stats?: StatsData } = $props()
+  let { stats = {}, live = false }: { stats?: StatsData; live?: boolean } = $props()
 
   /** Nothing has been read yet: a zero here would claim there was no traffic. */
   const loading = $derived(stats.totalRequests === undefined)
@@ -21,17 +21,21 @@
     return `${(total - (s.totalErrors ?? 0)).toLocaleString()} of ${total.toLocaleString()} succeeded`
   }
 
+  /** The exact count under a shortened one, which stands still for thousands of tokens. */
+  const exact = (n?: number) => (n ?? 0).toLocaleString()
+
   const cells = $derived<{ label: string; value: string; note?: string; tone?: string }[]>([
-    { label: 'Requests', value: fmtTokens(stats.totalRequests) },
+    { label: 'Requests', value: exact(stats.totalRequests), note: live ? 'Updates every 5 seconds' : undefined },
     {
       label: 'Success rate',
-      value: stats.successRate == null ? '—' : `${stats.successRate.toFixed(1)}%`,
+      // A failure must not round away into 100%.
+      value: stats.successRate == null ? '—' : `${Math.min(stats.successRate, stats.totalErrors ? 99.9 : 100).toFixed(1)}%`,
       note: successNote(stats),
       tone: rateColor(stats.successRate),
     },
-    { label: 'Input tokens', value: fmtTokens(stats.totalPromptTokens) },
-    { label: 'Cached tokens', value: fmtTokens(stats.totalCachedTokens) },
-    { label: 'Output tokens', value: fmtTokens(stats.totalCompletionTokens) },
+    { label: 'Input tokens', value: fmtTokens(stats.totalPromptTokens), note: exact(stats.totalPromptTokens) },
+    { label: 'Cached tokens', value: fmtTokens(stats.totalCachedTokens), note: exact(stats.totalCachedTokens) },
+    { label: 'Output tokens', value: fmtTokens(stats.totalCompletionTokens), note: exact(stats.totalCompletionTokens) },
     { label: 'Estimated cost', value: `~${costIn(stats.totalCost ?? 0)}`, note: 'From list prices' },
   ])
 </script>
@@ -47,7 +51,7 @@
           class="truncate text-2xl font-semibold tabular-nums {cell.tone ?? 'text-text-main'}"
           title={cell.value}>{cell.value}</span
         >
-        {#if cell.note}<span class="truncate text-2xs text-text-muted">{cell.note}</span>{/if}
+        {#if cell.note}<span class="truncate text-2xs tabular-nums text-text-muted" title={cell.note}>{cell.note}</span>{/if}
       {/if}
     </div>
   {/each}

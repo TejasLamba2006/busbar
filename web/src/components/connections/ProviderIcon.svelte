@@ -17,7 +17,7 @@
 
 {#if getArtworkPath(id, apiType)}
   <span
-    class="{box} flex shrink-0 items-center justify-center overflow-hidden rounded border border-border-subtle bg-logo {klass}"
+    class="{box} flex shrink-0 items-center justify-center overflow-hidden rounded border border-border-subtle bg-surface {klass}"
     title={getProviderGlyph(id).name}
   >
     <ProviderArtwork {id} {apiType} class="{art} object-contain" />

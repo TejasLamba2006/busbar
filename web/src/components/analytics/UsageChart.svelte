@@ -24,6 +24,7 @@
     tokens: number
     cost: number
     byModel: Record<string, number>
+    costByModel: Record<string, number>
   }
 
   interface Series {
@@ -94,18 +95,24 @@
     }
   })
 
+  /** The split the chart draws: tokens or cost per model family. */
+  const split = (b: ChartBucket) => (viewMode === 'costs' ? b.costByModel : b.byModel) ?? {}
+  const amount = (n: number) => (viewMode === 'costs' ? `~${costIn(n)}` : fmtTokens(n))
+
   // Rank families by period total, keep the top six and fold the tail into
-  // "other" so the legend stays bounded.
+  // "other" so the legend stays bounded. The server sends an "other" of its own,
+  // which belongs to that tail however large it is: two entries of one name
+  // broke the keyed list and left the panel on its skeleton.
   const families = $derived.by((): Series[] => {
     const totals = new Map<string, number>()
     for (const b of buckets) {
-      for (const [family, tokens] of Object.entries(b.byModel || {})) {
-        totals.set(family, (totals.get(family) || 0) + (tokens || 0))
+      for (const [family, value] of Object.entries(split(b))) {
+        totals.set(family, (totals.get(family) || 0) + (value || 0))
       }
     }
     const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1])
-    const kept = ranked.slice(0, MAX_SERIES)
-    const tail = ranked.slice(MAX_SERIES)
+    const kept = ranked.filter(([family]) => family !== 'other').slice(0, MAX_SERIES)
+    const tail = ranked.filter((entry) => !kept.includes(entry))
     const series: Series[] = kept.map(([family, total], i) => ({
       family,
       total,
@@ -121,17 +128,17 @@
     return series
   })
 
-  const keptFamilies = $derived(families.slice(0, MAX_SERIES).map((s) => s.family))
+  const keptFamilies = $derived(families.filter((s) => s.family !== 'other').map((s) => s.family))
 
   // Per-bucket stack: cumulative token height of each series, bottom-up.
   const stack = $derived(
     buckets.map((b) => {
       const values = families.map((s) =>
         s.family === 'other'
-          ? Object.entries(b.byModel || {})
+          ? Object.entries(split(b))
               .filter(([family]) => !keptFamilies.includes(family))
               .reduce((sum, [, t]) => sum + (t || 0), 0)
-          : b.byModel?.[s.family] || 0
+          : split(b)[s.family] || 0
       )
       const cumulative: number[] = []
       let acc = 0
@@ -143,7 +150,7 @@
     })
   )
 
-  const maxTotal = $derived(Math.max(1, ...stack.map((s) => s.total)))
+  const maxTotal = $derived(Math.max(...stack.map((s) => s.total), 0) || 1)
   const hasData = $derived(stack.some((s) => s.total > 0))
   const step = $derived(buckets.length > 1 ? WIDTH / (buckets.length - 1) : WIDTH)
 
@@ -201,9 +208,9 @@
     if (stack.length === 0) return ''
     const top = stack.map((s, i) => `${xAt(i)},${yAt(s.cumulative[band] || 0)}`).join(' L ')
     const bottom = stack
-      .map((s, i) => {
+      .map((_, i) => {
         const idx = stack.length - 1 - i
-        const lower = band === 0 ? 0 : s.cumulative[band - 1] || 0
+        const lower = band === 0 ? 0 : stack[idx].cumulative[band - 1] || 0
         return `${xAt(idx)},${yAt(lower)}`
       })
       .join(' L ')
@@ -281,7 +288,7 @@
                   <span class="w-2 h-2 rounded-sm" style="background: {s.color}"></span>
                   {s.family}
                 </span>
-                <span class="font-mono">{fmtTokens(value)}</span>
+                <span class="font-mono">{amount(value)}</span>
               </div>
             {/if}
           {/each}
@@ -296,7 +303,7 @@
           {s.family}
         </span>
       {/each}
-      <span class="ml-auto font-mono">Peak {fmtTokens(maxTotal)}</span>
+      <span class="ml-auto font-mono">Peak {amount(maxTotal)}</span>
     </div>
 
     <div class="flex justify-between text-2xs text-text-subtle">

@@ -21,8 +21,8 @@ use super::{
 };
 use crate::ApiState;
 
-/// One point of the usage chart. `by_model` is the per-family token split the
-/// stacked area chart layers on top of the bucket total.
+/// One point of the usage chart. `by_model` and `cost_by_model` are the
+/// per-family splits the stacked area chart draws.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChartBucket {
@@ -30,6 +30,19 @@ pub struct ChartBucket {
     pub tokens: i64,
     pub cost: f64,
     pub by_model: BTreeMap<String, i64>,
+    pub cost_by_model: BTreeMap<String, f64>,
+}
+
+impl ChartBucket {
+    pub(super) fn add_family(&mut self, model: &str, tokens: i64, cost: f64) {
+        let family = model_family_name(model);
+        if cost != 0.0 {
+            *self.cost_by_model.entry(family.clone()).or_default() += cost;
+        }
+        if tokens != 0 {
+            *self.by_model.entry(family).or_default() += tokens;
+        }
+    }
 }
 
 /// Opaque or proprietary codenames and the product family they belong to.
@@ -96,26 +109,35 @@ fn has_hex_prefix(s: &str, n: usize) -> bool {
 /// Keeps the top families by period total and folds the rest into `other`, so
 /// the legend stays bounded.
 pub fn finalize_chart_buckets(buckets: &mut [ChartBucket], max_families: usize) {
-    let mut totals: HashMap<&str, i64> = HashMap::new();
-    for bucket in buckets.iter() {
-        for (family, tokens) in &bucket.by_model {
-            *totals.entry(family).or_default() += tokens;
+    fold_small_families(buckets, max_families, |bucket| &mut bucket.by_model);
+    fold_small_families(buckets, max_families, |bucket| &mut bucket.cost_by_model);
+}
+
+fn fold_small_families<T: Copy + Default + PartialOrd + std::ops::AddAssign>(
+    buckets: &mut [ChartBucket],
+    max_families: usize,
+    split: fn(&mut ChartBucket) -> &mut BTreeMap<String, T>,
+) {
+    let mut totals: HashMap<String, T> = HashMap::new();
+    for bucket in buckets.iter_mut() {
+        for (family, amount) in split(bucket) {
+            *totals.entry(family.clone()).or_default() += *amount;
         }
     }
-    let mut ranked: Vec<(&str, i64)> = totals.into_iter().collect();
-    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
-    let top: Vec<String> = ranked
-        .into_iter()
-        .take(max_families)
-        .map(|(family, _)| family.to_owned())
-        .collect();
+    let mut ranked: Vec<(String, T)> = totals.into_iter().collect();
+    ranked.sort_by(|a, b| {
+        b.1.partial_cmp(&a.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.0.cmp(&b.0))
+    });
+    ranked.truncate(max_families);
     for bucket in buckets {
-        let mut merged = BTreeMap::new();
-        for (family, tokens) in std::mem::take(&mut bucket.by_model) {
-            let key = if top.contains(&family) { family } else { "other".into() };
-            *merged.entry(key).or_default() += tokens;
+        let split = split(bucket);
+        for (family, amount) in std::mem::take(split) {
+            let kept = ranked.iter().any(|(name, _)| *name == family);
+            let key = if kept { family } else { "other".into() };
+            *split.entry(key).or_default() += amount;
         }
-        bucket.by_model = merged;
     }
 }
 
@@ -123,12 +145,6 @@ pub fn finalize_chart_buckets(buckets: &mut [ChartBucket], max_families: usize) 
 /// so the chart buckets by UTC too.
 pub fn day_key_for<Tz: TimeZone>(at: &DateTime<Tz>) -> String {
     at.with_timezone(&Utc).format("%Y-%m-%d").to_string()
-}
-
-pub(super) fn add_family(by_model: &mut BTreeMap<String, i64>, model: &str, tokens: i64) {
-    if tokens != 0 {
-        *by_model.entry(model_family_name(model)).or_default() += tokens;
-    }
 }
 
 /// `count` one-hour buckets from raw history rows, labelled in `start`'s zone.
@@ -157,6 +173,7 @@ where
             bucket.tokens = 0;
             bucket.cost = 0.0;
             bucket.by_model.clear();
+            bucket.cost_by_model.clear();
         }
     }
     buckets
@@ -178,7 +195,7 @@ pub(super) fn fold_hourly_row<Tz: TimeZone>(
     let tokens = row.prompt_tokens + row.completion_tokens;
     bucket.tokens += tokens;
     bucket.cost += row.cost;
-    add_family(&mut bucket.by_model, &row.model, tokens);
+    bucket.add_family(&row.model, tokens, row.cost);
 }
 
 
@@ -233,10 +250,10 @@ pub fn daily_chart_buckets<Tz: TimeZone>(
                 let Some(&i) = index.get(&day_key_for(&at)) else {
                     return;
                 };
-                add_family(
-                    &mut buckets[i].by_model,
+                buckets[i].add_family(
                     &row.model,
                     row.prompt_tokens + row.completion_tokens,
+                    row.cost,
                 );
             },
         )
@@ -244,6 +261,7 @@ pub fn daily_chart_buckets<Tz: TimeZone>(
     {
         for bucket in &mut buckets {
             bucket.by_model.clear();
+            bucket.cost_by_model.clear();
         }
     }
     Some(buckets)
@@ -346,6 +364,17 @@ mod go_tests {
         assert_eq!(buckets[0].by_model["gpt"], 100);
         assert_eq!(buckets[0].by_model["other"], 1);
         assert_eq!(buckets[1].by_model["other"], 2);
+    }
+
+    #[test]
+    fn cost_is_split_by_family_on_its_own_ranking() {
+        let mut bucket = ChartBucket::default();
+        bucket.add_family("gpt-5", 1000, 0.1);
+        bucket.add_family("claude-opus-5", 10, 4.0);
+        let mut buckets = [bucket];
+        finalize_chart_buckets(&mut buckets, 1);
+        assert_eq!(buckets[0].by_model, BTreeMap::from([("gpt".into(), 1000), ("other".into(), 10)]));
+        assert_eq!(buckets[0].cost_by_model, BTreeMap::from([("claude".into(), 4.0), ("other".into(), 0.1)]));
     }
 
     /// Go `setupChartTestDB`: yesterday's rollup plus one raw history row.

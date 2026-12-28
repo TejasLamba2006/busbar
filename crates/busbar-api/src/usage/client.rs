@@ -12,7 +12,7 @@ use busbar_db::{
 use serde_json::{Value, json};
 
 use super::{
-    chart::{ChartBucket, add_family, fold_hourly_row},
+    chart::{ChartBucket, fold_hourly_row},
     history::stats_api_key_mask,
     period::{ALL_USAGE_DAYS, UsagePeriod},
     stats::{UsageStatsResponse, UsageStatsViews, apply_raw_aggregate, apply_usage_stats_totals},
@@ -149,7 +149,7 @@ pub(super) fn chart(
                 let tokens = row.prompt_tokens + row.completion_tokens;
                 bucket.tokens += tokens;
                 bucket.cost += row.cost;
-                add_family(&mut bucket.by_model, &row.model, tokens);
+                bucket.add_family(&row.model, tokens, row.cost);
             })?;
             let count = if count > 0 {
                 count.min(ALL_USAGE_DAYS)

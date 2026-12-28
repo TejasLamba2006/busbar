@@ -328,6 +328,18 @@ export interface UsageByAPIKeyItem {
   cost: number
   /** When the key last made a request inside the window. */
   lastUsed: string
+  /** The same spend, one row per provider and model. */
+  models: {
+    provider: string
+    model: string
+    requests: number
+    errors: number
+    promptTokens: number
+    completionTokens: number
+    cachedTokens: number
+    cost: number
+    lastUsed: string
+  }[]
 }
 
 export interface UsageByAPIKeyTotals {

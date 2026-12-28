@@ -414,6 +414,13 @@ table {
     font-feature-settings: 'liga';
   }
 
+  /* A dark mark without a background of its own, which the dark theme would swallow. */
+  .logo-plate:where(.dark, .dark *) {
+    background: var(--color-logo);
+    padding: 6%;
+    border-radius: 4px;
+  }
+
   /* A provider with no logo of its own: its initials on its own colour. The
      tint stays weak enough for the text colour of either theme to read on it. */
   .provider-tile {

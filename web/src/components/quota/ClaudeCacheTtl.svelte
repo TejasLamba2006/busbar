@@ -43,7 +43,7 @@
     <div class="min-w-0">
       <p class="text-sm font-semibold text-text-main">Prompt cache TTL (Claude)</p>
       <p class="text-2xs text-text-muted">
-        Window {BRAND.slug} pins on the system + tools head anchors of every Claude request.
+        Window {BRAND.name} pins on the system + tools head anchors of every Claude request.
       </p>
     </div>
     <select

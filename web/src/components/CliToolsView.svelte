@@ -5,6 +5,7 @@
   import { api, type APIKey } from '../api/client'
   import HermesToolCard from './cli-tools/HermesToolCard.svelte'
   import CliToolConfigForm from './cli-tools/CliToolConfigForm.svelte'
+  import { needsLogoPlate } from './connections/types'
   import Skeleton from './Skeleton.svelte'
 
   interface Props {
@@ -698,12 +699,12 @@
           <!-- Top Row: Icon, Name, Status Badge -->
           <div class="flex items-start justify-between gap-2">
             <div class="flex items-center gap-3">
-              <div class="size-10 rounded flex items-center justify-center shrink-0 overflow-hidden border border-border-subtle bg-logo p-1">
+              <div class="size-10 rounded flex items-center justify-center shrink-0 overflow-hidden border border-border-subtle bg-surface p-1">
                 {#if tool.image}
                   <img
                     src={tool.image}
                     alt=""
-                    class="size-8 object-contain rounded-lg"
+                    class="size-8 object-contain rounded-lg {needsLogoPlate(tool.image) ? 'logo-plate' : ''}"
                     onerror={(e) => {
                       const img = e.currentTarget as HTMLElement
                       img.style.display = 'none'
@@ -796,12 +797,12 @@
       <!-- Modal Header -->
       <div class="flex items-start justify-between pb-3 border-b border-border">
         <div class="flex items-center gap-3">
-          <div class="size-12 rounded flex items-center justify-center shrink-0 overflow-hidden border border-border-subtle bg-logo p-1.5">
+          <div class="size-12 rounded flex items-center justify-center shrink-0 overflow-hidden border border-border-subtle bg-surface p-1.5">
             {#if selectedTool.image}
               <img
                 src={selectedTool.image}
                 alt=""
-                class="size-9 object-contain rounded-lg"
+                class="size-9 object-contain rounded-lg {needsLogoPlate(selectedTool.image) ? 'logo-plate' : ''}"
                 onerror={(e) => {
                   const img = e.currentTarget as HTMLElement
                   img.style.display = 'none'

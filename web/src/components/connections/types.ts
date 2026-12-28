@@ -132,6 +132,8 @@ export function getIconPath(id?: string | null, apiType?: string): string {
   // under; neither matching is the signal to use the generic OpenAI glyph.
   const fileId = ICON_ALIASES[clean]
     ?? (PROVIDER_CATALOG_MAP.has(clean) ? clean : PROVIDER_CATALOG.find((p) => p.alias === clean)?.id)
+    // Until the catalog arrives, a file named after the id is still the right logo.
+    ?? (ARTWORK.has(`${clean}.png`) || ARTWORK.has(`${clean}.svg`) ? clean : undefined)
   if (fileId) {
     return `/providers/${fileId}.png`
   }
@@ -140,6 +142,15 @@ export function getIconPath(id?: string | null, apiType?: string): string {
 
 const ARTWORK = new Set(typeof __PROVIDER_ARTWORK__ === 'undefined' ? [] : __PROVIDER_ARTWORK__)
 
+/** Dark marks without a background of their own: on the dark theme they need a light plate. */
+const DARK_MARKS = new Set(
+  ('baseten chutes cohere coqui deepinfra digitalocean elevenlabs featherless friendliai gitlawb heroku inceptionlabs ' +
+    'inference-net infron kilo-gateway lambda-ai liquid llm7 nara novita ollama ollama-cloud ollama-search pollinations ' +
+    'tavily typhoon upstage venice vercel windsurf xquik yi zenmux').split(' ')
+)
+export function needsLogoPlate(path?: string | null): boolean {
+  return DARK_MARKS.has(path?.split('/').pop()?.replace(/\.\w+$/, '') ?? '')
+}
 /** The logo to draw for a provider, or null when it gets a tile with its initials. */
 export function getArtworkPath(id?: string | null, apiType?: string, files: Set<string> = ARTWORK): string | null {
   const path = getIconPath(id, apiType)

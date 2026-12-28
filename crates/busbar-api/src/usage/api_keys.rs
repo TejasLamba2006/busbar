@@ -44,7 +44,7 @@ fn usage_by_api_key_response(state: &ApiState, query: &PeriodQuery) -> Response 
         .map(|cutoff| cutoff.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
     let rows = match state
         .repo
-        .get_usage_group_by_client_key_since(since.as_deref().unwrap_or(""))
+        .get_usage_by_client_key_and_model_since(since.as_deref().unwrap_or(""))
     {
         Ok(rows) => rows,
         Err(error) => {
@@ -66,53 +66,47 @@ fn usage_by_api_key_response(state: &ApiState, query: &PeriodQuery) -> Response 
         }
     };
     let index = ClientKeyIndex::new(api_keys);
-    let mut keys = Vec::with_capacity(rows.len());
-    let (mut requests, mut errors, mut prompt, mut completion, mut cached) =
-        (0_i64, 0_i64, 0_i64, 0_i64, 0_i64);
-    let mut cost = 0.0_f64;
-    for row in rows {
-        let info = index.lookup(&row.client_key);
-        let (id, name, display, active) = if row.client_key.is_empty() {
-            (
-                String::new(),
-                "No client key".to_owned(),
-                String::new(),
-                false,
-            )
-        } else if let Some(info) = info {
-            (
-                info.id.clone(),
-                if !info.name.is_empty() {
-                    info.name.clone()
-                } else if !info.display.is_empty() {
-                    info.display.clone()
-                } else {
-                    row.client_key.clone()
-                },
-                info.display.clone(),
-                info.active,
-            )
+    let mut total = KeyUsage::default();
+    let mut by_key = BTreeMap::<String, KeyUsage>::new();
+    for row in &rows {
+        // Only a masked key may leave the ledger; the Node version stored the caller's full key.
+        let masked = if row.caller_key.is_empty() || row.caller_key.contains("***") {
+            row.caller_key.clone()
         } else {
-            (
-                String::new(),
-                "Deleted key".to_owned(),
-                String::new(),
-                false,
-            )
+            mask_key(&row.caller_key)
         };
-        requests += row.requests;
-        errors += row.errors;
-        prompt += row.prompt_tokens;
-        completion += row.completion_tokens;
-        cached += row.cached_tokens;
-        cost += row.cost;
-        let key = if row.client_key.is_empty() {
-            "***"
-        } else {
-            row.client_key.as_str()
+        let info = index.by_id.get(&row.api_key_id).or_else(|| {
+            // A masked key without a client key column is the provider's, not the caller's.
+            (!row.legacy || masked != row.caller_key)
+                .then(|| index.lookup(&masked))
+                .flatten()
+        });
+        let (group, key, name) = match info {
+            Some(info) => {
+                let name = [&info.name, &info.display, &masked]
+                    .into_iter()
+                    .find(|name| !name.is_empty())
+                    .cloned()
+                    .unwrap_or_default();
+                (info.id.clone(), masked, name)
+            }
+            None if row.legacy => (String::new(), "***".to_owned(), "No client key".to_owned()),
+            None => (format!("deleted {masked}"), masked, "Deleted key".to_owned()),
         };
-        keys.push(json!({"id":id,"name":name,"key":key,"keyDisplay":display,"active":active,"requests":row.requests,"errors":row.errors,"promptTokens":row.prompt_tokens,"completionTokens":row.completion_tokens,"cachedTokens":row.cached_tokens,"cost":row.cost,"lastUsed":row.last_used}));
+        let usage = by_key.entry(group).or_insert_with(|| KeyUsage {
+            key,
+            name,
+            info: info.cloned().unwrap_or_default(),
+            ..KeyUsage::default()
+        });
+        usage.add(row);
+        usage.models.push(json!({"provider":row.provider,"model":row.model,"requests":row.requests,"errors":row.errors,"promptTokens":row.prompt_tokens,"completionTokens":row.completion_tokens,"cachedTokens":row.cached_tokens,"cost":row.cost,"lastUsed":row.last_used}));
+        total.add(row);
     }
+    let mut keys: Vec<serde_json::Value> = by_key
+        .into_values()
+        .map(|usage| json!({"id":usage.info.id,"name":usage.name,"key":usage.key,"keyDisplay":usage.info.display,"active":usage.info.active,"requests":usage.requests,"errors":usage.errors,"promptTokens":usage.prompt,"completionTokens":usage.completion,"cachedTokens":usage.cached,"cost":usage.cost,"lastUsed":usage.last_used,"models":usage.models}))
+        .collect();
     keys.sort_by(|a, b| {
         (b["promptTokens"].as_i64().unwrap_or_default()
             + b["completionTokens"].as_i64().unwrap_or_default())
@@ -123,12 +117,43 @@ fn usage_by_api_key_response(state: &ApiState, query: &PeriodQuery) -> Response 
         .then_with(|| b["requests"].as_i64().cmp(&a["requests"].as_i64()))
         .then_with(|| a["name"].as_str().cmp(&b["name"].as_str()))
     });
-    Json(json!({"period":period,"keys":keys,"totals":{"requests":requests,"errors":errors,"promptTokens":prompt,"completionTokens":completion,"cachedTokens":cached,"cost":cost}})).into_response()
+    Json(json!({"period":period,"keys":keys,"totals":{"requests":total.requests,"errors":total.errors,"promptTokens":total.prompt,"completionTokens":total.completion,"cachedTokens":total.cached,"cost":total.cost}})).into_response()
+}
+
+/// What one caller key spent, and on which provider models.
+#[derive(Default)]
+struct KeyUsage {
+    key: String,
+    name: String,
+    info: KeyInfo,
+    requests: i64,
+    errors: i64,
+    prompt: i64,
+    completion: i64,
+    cached: i64,
+    cost: f64,
+    last_used: String,
+    models: Vec<serde_json::Value>,
+}
+
+impl KeyUsage {
+    fn add(&mut self, row: &busbar_db::usage::UsageClientKeyModelRow) {
+        self.requests += row.requests;
+        self.errors += row.errors;
+        self.prompt += row.prompt_tokens;
+        self.completion += row.completion_tokens;
+        self.cached += row.cached_tokens;
+        self.cost += row.cost;
+        if row.last_used > self.last_used {
+            self.last_used.clone_from(&row.last_used);
+        }
+    }
 }
 
 /// Go `usageClientKeyIndex`: resolves the masked client key a ledger row carries to the key it
 /// belongs to, first by exact mask and then by the last four characters when that is unambiguous.
 pub(crate) struct ClientKeyIndex {
+    by_id: BTreeMap<String, KeyInfo>,
     by_mask: BTreeMap<String, KeyInfo>,
     by_suffix: BTreeMap<String, KeyInfo>,
     ambiguous: BTreeSet<String>,
@@ -137,6 +162,7 @@ pub(crate) struct ClientKeyIndex {
 impl ClientKeyIndex {
     pub(crate) fn new(api_keys: Vec<busbar_db::repo::ApiKey>) -> Self {
         let mut index = Self {
+            by_id: BTreeMap::new(),
             by_mask: BTreeMap::new(),
             by_suffix: BTreeMap::new(),
             ambiguous: BTreeSet::new(),
@@ -152,6 +178,7 @@ impl ClientKeyIndex {
                 display: display.clone(),
                 active: key.is_active == 1,
             };
+            index.by_id.insert(info.id.clone(), info.clone());
             let stored_key_mask = mask_key(&key.key);
             if !stored_key_mask.is_empty() && stored_key_mask != "***" {
                 index.by_mask.insert(stored_key_mask, info.clone());
@@ -410,6 +437,50 @@ mod go_tests {
             masked.as_str(),
             "the row carries the masked form the ledger holds"
         );
+    }
+
+    /// One key is one row whatever wrote it: the Node version kept the caller's full key in the
+    /// `apiKey` column, this version keeps the mask and the key's id.
+    #[tokio::test]
+    async fn usage_by_api_key_splits_one_key_by_provider_and_model() {
+        let (_f, state) = open_state().await;
+        let (id, plaintext) = create_key(&state, "Mallu").await;
+        let masked = busbar_chat::usage_log::mask_api_key(&plaintext);
+        let stamp = chrono::Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+        for (provider, model, api_key, client_key, key_id, status) in [
+            ("groq", "llama", "gsk_abcd***wxyz", masked.as_str(), id.as_str(), "ok"),
+            ("claude", "opus", "sk-ant-a***wxyz", masked.as_str(), id.as_str(), "error"),
+            ("groq", "llama", plaintext.as_str(), "", "", "ok"),
+            ("groq", "llama", "gsk_abcd***wxyz", "", "", "ok"),
+        ] {
+            state
+                .db
+                .with(|conn| {
+                    conn.execute(
+                        "INSERT INTO usageHistory (timestamp, provider, model, apiKey, clientKey, apiKeyId, promptTokens, completionTokens, cost, status, tokens) VALUES (?, ?, ?, ?, ?, ?, 10, 1, 0.5, ?, '{}')",
+                        rusqlite::params![stamp, provider, model, api_key, client_key, key_id, status],
+                    )
+                    .map_err(|error| busbar_core::Error::Db(error.to_string()))?;
+                    Ok(())
+                })
+                .expect("insert usage row");
+        }
+        let body = by_key(&state).await;
+        assert!(!body.to_string().contains(&plaintext), "the full key must not leave the ledger");
+        let keys = body["keys"].as_array().expect("keys");
+        assert_eq!(keys.len(), 2, "one key and the keyless request: {body}");
+        assert_eq!(keys[0]["name"], "Mallu");
+        assert_eq!(keys[0]["requests"], 3);
+        assert_eq!(keys[0]["errors"], 1);
+        let on = |provider: &str| -> i64 {
+            keys[0]["models"].as_array().expect("models").iter()
+                .filter(|row| row["provider"] == provider)
+                .filter_map(|row| row["requests"].as_i64())
+                .sum()
+        };
+        assert_eq!((on("groq"), on("claude")), (2, 1));
+        assert_eq!(keys[1]["name"], "No client key");
+        assert_eq!(keys[1]["key"], "***");
     }
 
     // go: internal/handlers/dashboard/usage_by_api_key_test.go::TestUsageByAPIKeyEmptyWindow

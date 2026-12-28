@@ -6,7 +6,6 @@ export type PeriodPreset = 'today' | '24h' | '7d' | 'month' | '30d' | '60d' | 'a
 // not limited to the presets below.
 export type Period = PeriodPreset | (string & {})
 export type TableView = 'model' | 'provider' | 'account' | 'apiKey' | 'endpoint'
-export type ViewMode = 'costs' | 'tokens'
 
 // ViewOption names one entry of a section's sub-view picker. The option carries
 // its own icon so the closed control and the open list show the same mark.
@@ -25,7 +24,7 @@ export interface UsageItem {
   lastUsed?: string
   rawModel?: string
   accountName?: string
-  keyName?: string
+  connectionId?: string
   endpoint?: string
   provider?: string
   key?: string
@@ -145,7 +144,6 @@ export interface StatsData {
   byProvider?: Record<string, UsageItem>
   byModel?: Record<string, UsageItem>
   byAccount?: Record<string, UsageItem>
-  byApiKey?: Record<string, UsageItem>
   byEndpoint?: Record<string, UsageItem>
   activeRequests?: ActiveRequestItem[]
   recentRequests?: RecentRequestItem[]
@@ -190,11 +188,11 @@ export function normalizeCustomPeriod(input: string): PeriodPreset | null {
 }
 
 export const TABLE_OPTIONS: { value: TableView; label: string }[] = [
-  { value: 'model', label: 'Usage by Model' },
-  { value: 'provider', label: 'Usage by Provider' },
-  { value: 'account', label: 'Usage by Account' },
-  { value: 'apiKey', label: 'Usage by API Key' },
-  { value: 'endpoint', label: 'Usage by Endpoint' },
+  { value: 'apiKey', label: 'API keys' },
+  { value: 'provider', label: 'Providers' },
+  { value: 'model', label: 'Models' },
+  { value: 'account', label: 'Accounts' },
+  { value: 'endpoint', label: 'Endpoints' },
 ]
 
 // providerDisplayName resolves a stored provider id to the label the dashboard

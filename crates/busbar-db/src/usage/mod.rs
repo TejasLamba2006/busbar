@@ -175,6 +175,7 @@ pub(crate) fn merge_daily(
 
 pub use activity::{
     ActivityEvent, NewActivity, RecentUsageRow, RequestError, RequestLogFilter, RequestLogRow,
+    LogCandidate, LogSearch,
     TimelineRow, first_in_window, push_request_error, request_errors_since,
 };
 pub use details::DetailRow;
@@ -190,7 +191,7 @@ pub use evals::{
     EVAL_CASE_STRATEGIES, EvalCase, EvalCaseExpected, EvalCaseInput, EvalCaseResult, EvalMessage,
     EvalRun, EvalSuite, valid_eval_case_strategy,
 };
-pub use group::{UsageClientKeyRow, UsageGroupRow};
+pub use group::{UsageClientKeyModelRow, UsageClientKeyRow, UsageGroupRow};
 pub use read::{ModelLatencyAgg, RequestDetailPerfRow, UsageOwner, UsageRank};
 pub use retention::{DatabaseStats, LedgerPruneResult, PruneResult};
 pub use write::{

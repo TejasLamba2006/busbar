@@ -829,7 +829,7 @@ let supportsReconnect = $derived(
         <div class="flex items-center gap-3">
           <span class="material-symbols-outlined text-text-muted text-[18px]">{isOAuth ? 'lock' : 'key'}</span>
           <div class="min-w-0">
-            <p class="text-sm text-text-muted">No connections yet</p>
+            <p class="text-sm text-text-muted">{providerConnections.length ? `No ${connTab} connections. Pick another tab above.` : 'No connections yet'}</p>
             {#if hasDualAuthModes}
               <p class="text-xs text-text-muted">
                 Choose {oauthButtonLabel} or {apiKeyButtonLabel}.
