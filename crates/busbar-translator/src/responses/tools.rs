@@ -1,53 +1,58 @@
 //! Responses function and freeform custom tool conversion.
-use super::allowed_tools;
+use super::{allowed_tools, namespaces::{self, Namespaces}};
 use serde_json::{Map, Value, json};
 
 /// Convert declared and additional Responses tools to Chat function tools.
 pub(super) fn convert_tools(
     object: &mut Map<String, Value>,
-    additional: Vec<Value>,
+    tools: Vec<Value>,
+    namespaces: &Namespaces,
     custom: &mut Vec<String>,
 ) -> busbar_core::Result<()> {
-    let mut tools = object
-        .get("tools")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    tools.extend(additional);
     if tools.is_empty() {
         return Ok(());
     }
     let mut converted = Vec::new();
     for tool in tools {
-        flatten(&tool, &mut converted, custom);
+        flatten(&tool, None, namespaces, &mut converted, custom);
     }
     object.insert("tools".into(), Value::Array(converted));
     allowed_tools::relax_hosted_choice(object);
     Ok(())
 }
-fn flatten(tool: &Value, out: &mut Vec<Value>, custom: &mut Vec<String>) {
+fn flatten(
+    tool: &Value,
+    namespace: Option<&str>,
+    namespaces: &Namespaces,
+    out: &mut Vec<Value>,
+    custom: &mut Vec<String>,
+) {
     if tool.get("type").and_then(Value::as_str) == Some("namespace") {
-        for key in ["tools", "functions", "items"] {
-            for child in tool
-                .get(key)
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                flatten(child, out, custom);
-            }
+        let own = namespaces::namespace_of(tool, "name");
+        for child in namespaces::children(tool) {
+            flatten(child, own.as_deref().or(namespace), namespaces, out, custom);
         }
         return;
     }
-    if tool.get("function").is_some() {
-        out.push(tool.clone());
+    let bare = namespaces::bare_name(tool);
+    let wire = namespace.and_then(|own| namespaces.wire(own, bare));
+    if wire.is_some_and(|wire| out.iter().any(|sent| sent["function"]["name"] == wire)) {
         return;
     }
-    let raw = tool.get("name").and_then(Value::as_str).unwrap_or("");
-    let name = raw.strip_prefix("functions.").unwrap_or(raw);
+    let name = wire.unwrap_or(bare);
+    let renamed = namespace.filter(|_| name != bare).map(|own| format!("Namespace: {own}."));
+    if tool.get("function").is_some() {
+        let mut tool = tool.clone();
+        if renamed.is_some() {
+            tool["function"]["name"] = json!(name);
+        }
+        out.push(tool);
+        return;
+    }
     if name.trim().is_empty() {
         return;
     }
+    let description = tool.get("description").and_then(Value::as_str).unwrap_or("");
     if tool.get("type").and_then(Value::as_str) == Some("custom") {
         if !custom.iter().any(|n| n == name) {
             custom.push(name.into());
@@ -64,12 +69,7 @@ fn flatten(tool: &Value, out: &mut Vec<Value>, custom: &mut Vec<String>) {
         .filter(|v| !v.is_empty())
         .collect::<Vec<_>>()
         .join("\n");
-        let description = [
-            tool.get("description")
-                .and_then(Value::as_str)
-                .unwrap_or(""),
-            &hint,
-        ]
+        let description = [renamed.as_deref().unwrap_or(""), description, &hint]
         .into_iter()
         .filter(|v| !v.is_empty())
         .collect::<Vec<_>>()
@@ -95,6 +95,9 @@ fn flatten(tool: &Value, out: &mut Vec<Value>, custom: &mut Vec<String>) {
             function[key] = value.clone();
         }
     }
+    if let Some(renamed) = renamed {
+        function["description"] = json!(format!("{renamed}\n\n{description}").trim_end());
+    }
     out.push(json!({"type":"function","function":function}));
 }
 
@@ -105,7 +108,8 @@ mod tests {
     fn flattens_custom_namespace_and_normalizes_schema() {
         let mut body = json!({"tools":[{"type":"namespace","tools":[{"type":"function","name":"f","parameters":{"type":"object"}}]},{"type":"custom","name":"exec","format":{"syntax":"js"}}]});
         let mut custom = Vec::new();
-        convert_tools(body.as_object_mut().unwrap(), vec![], &mut custom).unwrap();
+        let tools = body["tools"].as_array().unwrap().clone();
+        convert_tools(body.as_object_mut().unwrap(), tools, &Namespaces::default(), &mut custom).unwrap();
         assert_eq!(
             body["tools"][0]["function"]["parameters"]["properties"],
             json!({})

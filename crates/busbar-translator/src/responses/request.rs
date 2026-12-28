@@ -1,12 +1,13 @@
 //! Responses request envelope conversion.
 use super::{
     RequestTranslation, allowed_tools,
-    items::{convert_items, normalize_input},
+    items::{additional_tools, convert_items, normalize_input},
     missing_role::missing_role_parameter,
+    namespaces::{self, Namespaces},
     tools::convert_tools,
 };
 use busbar_core::{Error, Result};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 
 /// Convert Responses request JSON bytes to Chat Completions or preserve body unchanged.
 pub fn responses_to_chat_request(body: &[u8]) -> Result<RequestTranslation> {
@@ -15,6 +16,7 @@ pub fn responses_to_chat_request(body: &[u8]) -> Result<RequestTranslation> {
         return Ok(RequestTranslation {
             body: body.to_vec(),
             custom_tool_names: vec![],
+            namespaced: Default::default(),
             converted: false,
         });
     };
@@ -22,6 +24,7 @@ pub fn responses_to_chat_request(body: &[u8]) -> Result<RequestTranslation> {
         return Ok(RequestTranslation {
             body: body.to_vec(),
             custom_tool_names: vec![],
+            namespaced: Default::default(),
             converted: false,
         });
     };
@@ -29,6 +32,7 @@ pub fn responses_to_chat_request(body: &[u8]) -> Result<RequestTranslation> {
         return Ok(RequestTranslation {
             body: body.to_vec(),
             custom_tool_names: vec![],
+            namespaced: Default::default(),
             converted: false,
         });
     };
@@ -39,9 +43,17 @@ pub fn responses_to_chat_request(body: &[u8]) -> Result<RequestTranslation> {
             "missing message role: Missing required parameter: '{parameter}'"
         )));
     }
-    let (messages, additional_tools, mut custom_tool_names) =
-        convert_items(&items, object.get("instructions"));
-    convert_tools(object, additional_tools, &mut custom_tool_names)?;
+    let mut tools = object
+        .get("tools")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    tools.extend(additional_tools(&items));
+    let namespaces = Namespaces::of(&tools);
+    let (messages, mut custom_tool_names) =
+        convert_items(&items, object.get("instructions"), &namespaces);
+    convert_tools(object, tools, &namespaces, &mut custom_tool_names)?;
+    choose_namespaced(object, &namespaces)?;
     allowed_tools::filter(object)?;
     for key in [
         "input",
@@ -65,14 +77,33 @@ pub fn responses_to_chat_request(body: &[u8]) -> Result<RequestTranslation> {
     Ok(RequestTranslation {
         body: serde_json::to_vec(&envelope)?,
         custom_tool_names,
+        namespaced: namespaces.into_wire_names(),
         converted: true,
     })
+}
+
+/// A choice naming a namespaced tool names it as it was sent.
+fn choose_namespaced(object: &mut Map<String, Value>, namespaces: &Namespaces) -> Result<()> {
+    let Some(choice) = object
+        .get("tool_choice")
+        .filter(|choice| matches!(choice["type"].as_str(), Some("function" | "custom")))
+    else {
+        return Ok(());
+    };
+    let Some(namespace) = namespaces::namespace_of(choice, "namespace") else {
+        return Ok(());
+    };
+    let name = namespaces
+        .wire(&namespace, namespaces::bare_name(choice))
+        .ok_or_else(|| Error::bad_request("invalid tool choice"))?;
+    let chosen = json!({"type":"function","function":{"name":name}});
+    object.insert("tool_choice".into(), chosen);
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn maps_instructions_tokens_reasoning_and_response_only_fields() {

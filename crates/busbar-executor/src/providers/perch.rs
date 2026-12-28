@@ -359,7 +359,7 @@ impl Executor for PerchExecutor {
         let option = (req.model != "auto").then(|| busbar_providers::models::provider_model_upstream_id("perch", &req.model));
         let chat = match req.client_format {
             ClientFormat::Claude => busbar_translator::claude::translate_claude_to_openai_request_for(&req.body, &req.provider, &req.model),
-            ClientFormat::Responses => responses_to_chat_body(&req.body, &mut Vec::new())?,
+            ClientFormat::Responses => responses_to_chat_body(&req.body, &mut Default::default())?,
             _ => req.body.clone(),
         };
         let mut wrapper = build_body(&chat, option.as_deref(), ticket.as_ref().map_or("", |ticket| ticket.run_id.as_str()));

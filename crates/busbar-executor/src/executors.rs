@@ -219,18 +219,21 @@ async fn execute(req: ExecRequest, mode: ExecutorMode) -> Result<ExecResponse> {
     execute_inner(req, mode, timeout).await
 }
 
-/// Go `translateResponsesRequest`: a Responses body becomes a Chat one, and the freeform tool
-/// names it declares are kept for the response replay.
-pub(crate) fn responses_to_chat_body(body: &Value, custom_tools: &mut Vec<String>) -> Result<Value> {
+/// Go `translateResponsesRequest`: a Responses body becomes a Chat one, and the freeform and
+/// namespaced tools it declares are kept for the response replay.
+pub(crate) fn responses_to_chat_body(body: &Value, client_tools: &mut responses::ClientTools) -> Result<Value> {
     let converted = responses::responses_to_chat_request(&serde_json::to_vec(body)?)?;
-    *custom_tools = converted.custom_tool_names;
+    *client_tools = responses::ClientTools {
+        custom: converted.custom_tool_names,
+        namespaced: converted.namespaced,
+    };
     Ok(serde_json::from_slice(&converted.body)?)
 }
 
-/// Go `NewResponsesBridge`: the Chat-to-Responses stream, told which tools carry freeform input.
-fn responses_stream(model: &str, custom_tools: &[String]) -> responses::ResponsesTranslator {
+/// Go `NewResponsesBridge`: the Chat-to-Responses stream, told how the client declared its tools.
+fn responses_stream(model: &str, client_tools: &responses::ClientTools) -> responses::ResponsesTranslator {
     let mut stream = responses::ResponsesTranslator::new(model, true);
-    stream.set_custom_tool_names(custom_tools);
+    stream.set_client_tools(client_tools);
     stream
 }
 
@@ -267,11 +270,11 @@ async fn execute_inner(
         crate::providers::nvidia::sanitize_body(&mut body);
     }
     let mut translator: Option<Box<dyn StreamTranslator>> = None;
-    let mut custom_tools = Vec::new();
+    let mut client_tools = responses::ClientTools::default();
     match mode {
         ExecutorMode::Claude => {
             if req.client_format == ClientFormat::Responses {
-                body = responses_to_chat_body(&body, &mut custom_tools)?;
+                body = responses_to_chat_body(&body, &mut client_tools)?;
             }
             if req.client_format != ClientFormat::Claude {
                 body =
@@ -335,7 +338,7 @@ async fn execute_inner(
                 );
             }
             if req.client_format == ClientFormat::Responses {
-                body = responses_to_chat_body(&body, &mut custom_tools)?;
+                body = responses_to_chat_body(&body, &mut client_tools)?;
             }
             if req.upstream.format == ProviderFormat::GeminiOpenAi
                 && req.client_format != ClientFormat::Chat
@@ -379,7 +382,7 @@ async fn execute_inner(
             if req.client_format == ClientFormat::Responses
                 && req.upstream.format != ProviderFormat::OpenAiResponses
             {
-                body = responses_to_chat_body(&body, &mut custom_tools)?;
+                body = responses_to_chat_body(&body, &mut client_tools)?;
             }
             // A body already in the Responses dialect (Agentastic's) is not a Messages body.
             if req.client_format == ClientFormat::Claude
@@ -428,7 +431,7 @@ async fn execute_inner(
             if req.client_format == ClientFormat::Responses
                 && req.upstream.format != ProviderFormat::Claude
             {
-                translator = Some(Box::new(responses_stream(&req.model, &custom_tools)));
+                translator = Some(Box::new(responses_stream(&req.model, &client_tools)));
             }
         }
     }
@@ -668,7 +671,7 @@ async fn execute_inner(
             target_url,
             body,
             translator,
-            custom_tools,
+            client_tools,
             tool_names: claude_finish.tool_names,
         },
     )
@@ -690,7 +693,7 @@ pub(crate) struct TailCtx {
     body: Value,
     translator: Option<Box<dyn StreamTranslator>>,
     /// The freeform tools a Responses client declared; their calls are replayed in the custom shape.
-    custom_tools: Vec<String>,
+    client_tools: responses::ClientTools,
     /// The cloaked tool names of the Claude subscription lane, restored before the client reads.
     tool_names: Option<std::collections::HashMap<String, String>>,
 }
@@ -756,10 +759,10 @@ pub(crate) async fn respond_prepared(
         .await?;
     let client = crate::relay::EgressClient::direct((*client).clone());
     let idle_timeout = provider_stall_timeout(&req);
-    let mut custom_tools = Vec::new();
+    let mut client_tools = responses::ClientTools::default();
     if req.client_format == ClientFormat::Responses {
         // Only the names are wanted; a body the converter refuses declares none that could replay.
-        let _ = responses_to_chat_body(&req.body, &mut custom_tools);
+        let _ = responses_to_chat_body(&req.body, &mut client_tools);
     }
     respond(
         req,
@@ -778,7 +781,7 @@ pub(crate) async fn respond_prepared(
             target_url: String::new(),
             body: Value::Null,
             translator: None,
-            custom_tools,
+            client_tools,
             tool_names: None,
         },
     )
@@ -804,7 +807,7 @@ async fn respond(
         target_url,
         body,
         mut translator,
-        custom_tools,
+        client_tools,
         tool_names,
     } = tail;
     let status = response.status().as_u16();
@@ -1107,9 +1110,9 @@ async fn respond(
                 && req.client_format == ClientFormat::Responses =>
             {
                 let chat = claude::translate_claude_response_to_openai(&value);
-                serde_json::from_slice(&responses::chat_response_to_responses_with_custom(
+                serde_json::from_slice(&responses::chat_response_to_responses_for(
                     &serde_json::to_vec(&chat)?,
-                    &custom_tools,
+                    &client_tools,
                 )?)?
             }
             _ if req.upstream.format == ProviderFormat::Claude => {
@@ -1124,7 +1127,7 @@ async fn respond(
                 claude::translate_openai_response_to_claude(&value)
             }
             _ if req.client_format == ClientFormat::Responses => {
-                serde_json::from_slice(&responses::chat_response_to_responses_with_custom(&chat_bytes, &custom_tools)?)?
+                serde_json::from_slice(&responses::chat_response_to_responses_for(&chat_bytes, &client_tools)?)?
             }
             _ => value,
         };
@@ -1380,7 +1383,7 @@ async fn respond(
             ])) as Box<dyn StreamTranslator>,
             ClientFormat::Responses => Box::new(crate::claude_wire::Chain(vec![
                 chat,
-                Box::new(responses_stream(&req.model, &custom_tools)),
+                Box::new(responses_stream(&req.model, &client_tools)),
             ])),
             _ => chat,
         })
@@ -1397,11 +1400,11 @@ async fn respond(
     } else if req.client_format == ClientFormat::Claude && !is_claude {
         translator.take()
     } else if req.client_format == ClientFormat::Responses && !is_claude {
-        Some(Box::new(responses_stream(&req.model, &custom_tools)) as Box<dyn StreamTranslator>)
+        Some(Box::new(responses_stream(&req.model, &client_tools)) as Box<dyn StreamTranslator>)
     } else if req.client_format == ClientFormat::Responses && is_claude {
         Some(Box::new(crate::claude_wire::Chain(vec![
             Box::new(claude::ClaudeToOpenAiStream::new()),
-            Box::new(responses_stream(&req.model, &custom_tools)),
+            Box::new(responses_stream(&req.model, &client_tools)),
         ])) as Box<dyn StreamTranslator>)
     } else if req.client_format == ClientFormat::Chat && is_claude {
         Some(Box::new(claude::ClaudeToOpenAiStream::new()) as Box<dyn StreamTranslator>)

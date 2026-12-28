@@ -11,6 +11,7 @@ mod markdown;
 #[cfg(test)]
 mod markdown_tests;
 mod missing_role;
+mod namespaces;
 mod request;
 mod sse;
 mod state;
@@ -20,7 +21,9 @@ mod tools;
 mod usage;
 
 /// Convert Chat response JSON into one Responses response object.
-pub use json::{chat_response_to_responses, chat_response_to_responses_with_custom};
+pub use json::{chat_response_to_responses, chat_response_to_responses_for};
+/// Tool names a Responses client declared, for replaying calls in its own terms.
+pub use namespaces::ClientTools;
 /// Convert Responses request JSON into Chat Completions request JSON when input exists.
 pub use request::responses_to_chat_request;
 /// Render Responses events as SSE frames.
@@ -37,6 +40,8 @@ pub struct RequestTranslation {
     pub body: Vec<u8>,
     /// Custom tool names requiring freeform input event translation.
     pub custom_tool_names: Vec<String>,
+    /// Wire tool name to the `(namespace, name)` the client declared.
+    pub namespaced: std::collections::BTreeMap<String, (String, String)>,
     /// Whether Responses input was bridged to Chat format.
     pub converted: bool,
 }

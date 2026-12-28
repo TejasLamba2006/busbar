@@ -1,6 +1,7 @@
 //! Chat Completions SSE chunks to Responses lifecycle events.
 use super::{
     markdown::hold_boundary,
+    namespaces::ClientTools,
     state::{
         CompletedItems, ITEM_CUSTOM_TOOL_CALL, ITEM_FUNCTION_CALL, ITEM_MESSAGE, ITEM_REASONING,
     },
@@ -39,6 +40,7 @@ pub struct ResponsesTranslator {
     tool_added: HashSet<usize>,
     tool_done: HashSet<usize>,
     custom: HashSet<String>,
+    namespaced: std::collections::BTreeMap<String, (String, String)>,
     output: CompletedItems,
     usage: Option<Value>,
     incomplete: Option<String>,
@@ -65,6 +67,21 @@ impl ResponsesTranslator {
             .iter()
             .map(|name| name.strip_prefix("functions.").unwrap_or(name).to_owned())
             .collect();
+    }
+    /// Replay calls as the client declared its tools: freeform input, and the tool's namespace.
+    pub fn set_client_tools(&mut self, tools: &ClientTools) {
+        self.set_custom_tool_names(&tools.custom);
+        self.namespaced = tools.namespaced.clone();
+    }
+    /// Puts the tool's name, and the namespace it was declared in, on a call item.
+    fn name_call(&self, item: &mut Value, wire: &str) {
+        match self.namespaced.get(wire) {
+            Some((namespace, name)) => {
+                item["name"] = json!(name);
+                item["namespace"] = json!(namespace);
+            }
+            None => item["name"] = json!(wire),
+        }
     }
     fn emit(&mut self, out: &mut Vec<SseEvent>, name: &str, mut data: Value) {
         self.seq += 1;
@@ -220,7 +237,8 @@ impl ResponsesTranslator {
             let id = format!("call_{}", uuid::Uuid::new_v4().simple());
             let name = self.tool_names[&index].clone();
             let custom = self.custom.contains(&name);
-            let mut item = json!({"id":format!("{}_{}",if custom{"ctc"}else{"fc"},id),"type":if custom{ITEM_CUSTOM_TOOL_CALL}else{ITEM_FUNCTION_CALL},"call_id":id,"name":name});
+            let mut item = json!({"id":format!("{}_{}",if custom{"ctc"}else{"fc"},id),"type":if custom{ITEM_CUSTOM_TOOL_CALL}else{ITEM_FUNCTION_CALL},"call_id":id});
+            self.name_call(&mut item, &name);
             item[if custom { "input" } else { "arguments" }] = json!("");
             let output = self.tool_output(index);
             self.emit(
@@ -287,11 +305,12 @@ impl ResponsesTranslator {
                     json!({"item_id":id,"output_index":index,"arguments":args}),
                 );
             }
-            let item = if custom {
-                json!({"id":id,"type":ITEM_CUSTOM_TOOL_CALL,"call_id":call_id,"name":name,"input":args})
+            let mut item = if custom {
+                json!({"id":id,"type":ITEM_CUSTOM_TOOL_CALL,"call_id":call_id,"input":args})
             } else {
-                json!({"id":id,"type":ITEM_FUNCTION_CALL,"call_id":call_id,"name":name,"arguments":args})
+                json!({"id":id,"type":ITEM_FUNCTION_CALL,"call_id":call_id,"arguments":args})
             };
+            self.name_call(&mut item, &name);
             self.emit(
                 out,
                 "response.output_item.done",
@@ -448,7 +467,8 @@ impl StreamTranslator for ResponsesTranslator {
                         } else {
                             ITEM_FUNCTION_CALL
                         };
-                        let mut item = json!({"id":format!("{}_{}",if custom{"ctc"}else{"fc"},id),"type":typ,"call_id":id,"name":name});
+                        let mut item = json!({"id":format!("{}_{}",if custom{"ctc"}else{"fc"},id),"type":typ,"call_id":id});
+                        self.name_call(&mut item, &name);
                         item[if custom { "input" } else { "arguments" }] = json!("");
                         let output = self.tool_output(tool_index);
                         self.emit(

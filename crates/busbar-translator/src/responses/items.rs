@@ -1,5 +1,5 @@
 //! Responses input normalization and item-to-message conversion.
-use super::content::convert_content;
+use super::{content::convert_content, namespaces::{Namespaces, namespace_of}};
 use serde_json::{Value, json};
 
 /// Normalize string or array input into Responses items.
@@ -17,18 +17,28 @@ pub(super) fn normalize_input(input: &Value) -> Option<Vec<Value>> {
     }
 }
 
-/// Convert Responses items into Chat messages and collect additional tools.
+/// The tools declared inside the input.
+pub(super) fn additional_tools(items: &[Value]) -> impl Iterator<Item = Value> {
+    items
+        .iter()
+        .filter(|item| item.get("type").and_then(Value::as_str) == Some("additional_tools"))
+        .filter_map(|item| item.get("tools").and_then(Value::as_array))
+        .flatten()
+        .cloned()
+}
+
+/// Convert Responses items into Chat messages and the custom tool names they call.
 pub(super) fn convert_items(
     items: &[Value],
     instructions: Option<&Value>,
-) -> (Vec<Value>, Vec<Value>, Vec<String>) {
+    namespaces: &Namespaces,
+) -> (Vec<Value>, Vec<String>) {
     let mut messages = Vec::new();
     if let Some(text) = instructions.filter(|v| !v.is_null() && *v != "") {
         messages.push(json!({"role":"system","content":text}));
     }
     let (mut reasoning, mut encrypted) = (String::new(), String::new());
     let mut assistant = None;
-    let mut extra_tools = Vec::new();
     let mut custom = Vec::new();
     for item in items {
         let kind = item
@@ -71,13 +81,6 @@ pub(super) fn convert_items(
                     encrypted = blob.into();
                 }
             }
-            "additional_tools" => extra_tools.extend(
-                item.get("tools")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .cloned(),
-            ),
             "message" => {
                 flush(&mut assistant, &mut messages);
                 let role = item.get("role").and_then(Value::as_str).unwrap_or("");
@@ -98,6 +101,8 @@ pub(super) fn convert_items(
                 }
                 let raw = item.get("name").and_then(Value::as_str).unwrap_or("");
                 let name = raw.strip_prefix("functions.").unwrap_or(raw);
+                let namespace = namespace_of(item, "namespace");
+                let name = namespace.and_then(|own| namespaces.wire(&own, name)).unwrap_or(name);
                 if name.trim().is_empty() {
                     continue;
                 }
@@ -141,7 +146,7 @@ pub(super) fn convert_items(
         }
     }
     flush(&mut assistant, &mut messages);
-    (messages, extra_tools, custom)
+    (messages, custom)
 }
 fn attach(message: &mut Value, reasoning: &mut String, encrypted: &mut String) {
     if !reasoning.is_empty() {
@@ -175,7 +180,7 @@ mod tests {
             json!({"type":"function_call","name":"f","call_id":"c","arguments":"{}"}),
             json!({"type":"function_call","name":"g","call_id":"d","arguments":"{}"}),
         ];
-        let (m, _, _) = convert_items(&items, None);
+        let (m, _) = convert_items(&items, None, &Namespaces::default());
         assert_eq!(m.len(), 1);
         assert_eq!(m[0]["reasoning_content"], "think");
         assert_eq!(m[0]["tool_calls"].as_array().unwrap().len(), 2);
@@ -184,7 +189,7 @@ mod tests {
     #[test]
     fn request_input_and_role_conversion_match_go_cases() {
         let input = normalize_input(&json!("hello there")).unwrap();
-        let (messages, _, _) = convert_items(&input, None);
+        let (messages, _) = convert_items(&input, None, &Namespaces::default());
         assert_eq!(messages[0]["role"], "user");
         assert_eq!(messages[0]["content"][0]["type"], "text");
         assert_eq!(messages[0]["content"][0]["text"], "hello there");
@@ -196,7 +201,7 @@ mod tests {
             {"type":"input_audio","input_audio":{"data":"zzz"}}
         ]}]))
         .unwrap();
-        let (messages, _, _) = convert_items(&input, None);
+        let (messages, _) = convert_items(&input, None, &Namespaces::default());
         assert_eq!(
             messages[0]["content"][0],
             json!({"type":"text","text":"describe"})
@@ -213,7 +218,7 @@ mod tests {
 
         let input =
             normalize_input(&json!([{"type":"message","role":"user","content":"plain"}])).unwrap();
-        let (messages, _, _) = convert_items(&input, None);
+        let (messages, _) = convert_items(&input, None, &Namespaces::default());
         assert_eq!(messages[0]["content"], "plain");
     }
 
@@ -224,7 +229,7 @@ mod tests {
             {"type":"reasoning","summary":[{"type":"summary_text","text":"second"}]},
             {"type":"message","role":"assistant","content":"answer"}
         ])).unwrap();
-        let (messages, _, _) = convert_items(&items, None);
+        let (messages, _) = convert_items(&items, None, &Namespaces::default());
         assert_eq!(messages[0]["reasoning_content"], "first\nsecond");
         assert_eq!(messages[0]["encrypted_content"], "blob");
 
@@ -233,7 +238,7 @@ mod tests {
             {"type":"message","role":"user","content":"next question"}
         ]))
         .unwrap();
-        let (messages, _, _) = convert_items(&items, None);
+        let (messages, _) = convert_items(&items, None, &Namespaces::default());
         assert_eq!(messages[0]["role"], "user");
         assert!(messages[0].get("reasoning_content").is_none());
 
@@ -242,7 +247,7 @@ mod tests {
             {"type":"message","role":"assistant","content":"answer"}
         ]))
         .unwrap();
-        let (messages, _, _) = convert_items(&items, None);
+        let (messages, _) = convert_items(&items, None, &Namespaces::default());
         assert!(messages[0].get("reasoning_content").is_none());
         assert_eq!(messages[0]["encrypted_content"], "continuity");
     }
@@ -254,7 +259,7 @@ mod tests {
             {"type":"function_call","call_id":"c2","name":"beta","arguments":"{\"x\":1}"}
         ]))
         .unwrap();
-        let (messages, _, _) = convert_items(&input, None);
+        let (messages, _) = convert_items(&input, None, &Namespaces::default());
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0]["role"], "assistant");
         assert_eq!(messages[0]["tool_calls"][0]["id"], "c1");
@@ -267,7 +272,7 @@ mod tests {
             {"type":"function_call_output","call_id":"c1","output":"42"}
         ]))
         .unwrap();
-        let (messages, _, _) = convert_items(&input, None);
+        let (messages, _) = convert_items(&input, None, &Namespaces::default());
         assert_eq!(messages.len(), 2);
         assert_eq!(messages[1]["role"], "tool");
         assert_eq!(messages[1]["tool_call_id"], "c1");
@@ -277,7 +282,7 @@ mod tests {
             &json!([{"type":"function_call_output","call_id":"c1","output":{"ok":true}}]),
         )
         .unwrap();
-        let (messages, _, _) = convert_items(&input, None);
+        let (messages, _) = convert_items(&input, None, &Namespaces::default());
         assert_eq!(messages[0]["content"], r#"{"ok":true}"#);
     }
 
@@ -287,7 +292,7 @@ mod tests {
             &json!([{"type":"function_call","call_id":"c1","name":"  ","arguments":"{}"}]),
         )
         .unwrap();
-        let (messages, _, _) = convert_items(&input, None);
+        let (messages, _) = convert_items(&input, None, &Namespaces::default());
         assert_eq!(messages[0]["tool_calls"], json!([]));
         assert_eq!(
             convert_content(&json!([{"type":"input_image","file_id":"file_123"}]))[0],
