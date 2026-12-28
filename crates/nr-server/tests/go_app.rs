@@ -7,13 +7,13 @@ fn go_config_db_path() {
     let config = Config {
         host: String::new(),
         port: 20130,
-        data_dir: PathBuf::from("/tmp/rs-router-go-app"),
+        data_dir: PathBuf::from("/tmp/busbar-go-app"),
         jwt_secret: None,
         initial_password: None,
         ..Default::default()
     };
     assert_eq!(
         config.db_path(),
-        PathBuf::from("/tmp/rs-router-go-app/db/data.sqlite")
+        PathBuf::from("/tmp/busbar-go-app/db/data.sqlite")
     );
 }

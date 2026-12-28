@@ -375,7 +375,7 @@ mod tests {
     #[tokio::test]
     async fn uploaded_file_metadata_and_content_round_trip() {
         let (_dir, state) = state();
-        let boundary = "boundary-9router";
+        let boundary = "boundary-busbar";
         let body = format!(
             "--{boundary}\r\nContent-Disposition: form-data; name=\"purpose\"\r\n\r\nbatch\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"requests.jsonl\"\r\nContent-Type: application/jsonl\r\n\r\n{{}}\r\n--{boundary}--\r\n"
         );

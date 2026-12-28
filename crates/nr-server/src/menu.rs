@@ -114,8 +114,6 @@ impl TraySeams {
     }
 }
 
-/// Follows the same rename rule as [`binary_name`]: `opencode-go-tray` for an
-/// `opencode-go` install.
 pub fn tray_binary_name() -> String {
     format!("{}-tray", binary_name())
 }

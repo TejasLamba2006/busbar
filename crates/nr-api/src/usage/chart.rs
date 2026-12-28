@@ -1,7 +1,6 @@
 //! `GET /api/usage/chart` (Go `handlers/usage_chart.go`): the time series the
-//! Overview chart draws. Today/24h/`<n>h` bucket by hour out of `usageHistory`;
-//! daily periods read the `usageDaily` rollup for totals and fill the per-family
-//! split from `usageHistory` rows in range.
+//! Overview chart draws. It folds usage rows into hour or UTC-day buckets while
+//! the database cursor is active, without retaining the history rows.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -142,40 +141,46 @@ where
     Tz::Offset: std::fmt::Display,
 {
     let since = start.with_timezone(&Utc).to_rfc3339_opts(SecondsFormat::AutoSi, true);
-    let rows = repo.get_usage_history_chart_since(&since).unwrap_or_default();
-    hourly_from(&rows, start, count)
-}
-
-pub(super) fn hourly_from<Tz: TimeZone>(
-    rows: &[UsageChartRow],
-    start: DateTime<Tz>,
-    count: usize,
-) -> Vec<ChartBucket>
-where
-    Tz::Offset: std::fmt::Display,
-{
     let mut buckets: Vec<ChartBucket> = (0..count)
         .map(|i| ChartBucket {
             label: (start.clone() + Duration::hours(i as i64)).format("%H:%M").to_string(),
             ..ChartBucket::default()
         })
         .collect();
-    for row in rows {
-        let Ok(at) = DateTime::parse_from_rfc3339(&row.timestamp) else {
-            continue;
-        };
-        // Go integer division truncates toward zero.
-        let index = (at.with_timezone(&Utc) - start.with_timezone(&Utc)).num_milliseconds() / 3_600_000;
-        let Some(bucket) = usize::try_from(index).ok().and_then(|i| buckets.get_mut(i)) else {
-            continue;
-        };
-        let tokens = row.prompt_tokens + row.completion_tokens;
-        bucket.tokens += tokens;
-        bucket.cost += row.cost;
-        add_family(&mut bucket.by_model, &row.model, tokens);
+    if repo
+        .for_each_usage_history_chart_since(&since, |row| {
+            fold_hourly_row(&mut buckets, &row, &start);
+        })
+        .is_err()
+    {
+        for bucket in &mut buckets {
+            bucket.tokens = 0;
+            bucket.cost = 0.0;
+            bucket.by_model.clear();
+        }
     }
     buckets
 }
+
+pub(super) fn fold_hourly_row<Tz: TimeZone>(
+    buckets: &mut [ChartBucket],
+    row: &UsageChartRow,
+    start: &DateTime<Tz>,
+) {
+    let Ok(at) = DateTime::parse_from_rfc3339(&row.timestamp) else {
+        return;
+    };
+    // Go integer division truncates toward zero.
+    let index = (at.with_timezone(&Utc) - start.with_timezone(&Utc)).num_milliseconds() / 3_600_000;
+    let Some(bucket) = usize::try_from(index).ok().and_then(|i| buckets.get_mut(i)) else {
+        return;
+    };
+    let tokens = row.prompt_tokens + row.completion_tokens;
+    bucket.tokens += tokens;
+    bucket.cost += row.cost;
+    add_family(&mut bucket.by_model, &row.model, tokens);
+}
+
 
 /// One bucket per UTC calendar day ending today. Totals come from the rollup; the
 /// per-family split from a range scan of raw history over the same window.
@@ -218,18 +223,28 @@ pub fn daily_chart_buckets<Tz: TimeZone>(
         buckets[i].cost = number("cost");
     }
     let range_start = first_day.and_hms_opt(0, 0, 0)?.and_utc();
-    let Ok(rows) = repo.get_usage_history_chart_since(&range_start.to_rfc3339_opts(SecondsFormat::AutoSi, true))
-    else {
-        return Some(buckets);
-    };
-    for row in rows {
-        let Ok(at) = DateTime::parse_from_rfc3339(&row.timestamp) else {
-            continue;
-        };
-        let Some(&i) = index.get(&day_key_for(&at)) else {
-            continue;
-        };
-        add_family(&mut buckets[i].by_model, &row.model, row.prompt_tokens + row.completion_tokens);
+    if repo
+        .for_each_usage_history_chart_since(
+            &range_start.to_rfc3339_opts(SecondsFormat::AutoSi, true),
+            |row| {
+                let Ok(at) = DateTime::parse_from_rfc3339(&row.timestamp) else {
+                    return;
+                };
+                let Some(&i) = index.get(&day_key_for(&at)) else {
+                    return;
+                };
+                add_family(
+                    &mut buckets[i].by_model,
+                    &row.model,
+                    row.prompt_tokens + row.completion_tokens,
+                );
+            },
+        )
+        .is_err()
+    {
+        for bucket in &mut buckets {
+            bucket.by_model.clear();
+        }
     }
     Some(buckets)
 }
@@ -247,8 +262,12 @@ pub(super) async fn usage_chart(
     principal: Principal,
     Query(query): Query<PeriodQuery>,
 ) -> Response {
+    super::blocking(move || usage_chart_response(&state, &principal, &query)).await
+}
+
+fn usage_chart_response(state: &ApiState, principal: &Principal, query: &PeriodQuery) -> Response {
     let (kind, count) = parse_chart_period(query.period.as_deref().unwrap_or(""));
-    if let Principal::Client(session) = &principal {
+    if let Principal::Client(session) = principal {
         return match super::client::chart(&state.repo, session, kind, count) {
             Ok(mut buckets) => {
                 finalize_chart_buckets(&mut buckets, 7);
@@ -377,7 +396,33 @@ mod go_tests {
         assert!(buckets.len() >= 2, "all-period must cover both seeded days, got {} buckets", buckets.len());
     }
 
-    // go: internal/handlers/usage_chart_utc_test.go::TestDailyChartBucketsUTCLabels
+    // Every stored row lands in same UTC hour regardless of the start zone's label offset.
+    #[test]
+    fn streamed_hourly_buckets_match_expected_rows_across_timezones() {
+        let (_dir, repo) = chart_repo();
+        for timestamp in [
+            "2026-06-01T00:00:00Z",
+            "2026-06-01T05:00:00Z",
+            "2026-06-01T23:59:59Z",
+            "2026-06-02T00:00:00Z",
+        ] {
+            seed_history_at(&repo, timestamp);
+        }
+        let utc_start = Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap();
+        let zone = chrono::FixedOffset::east_opt(9 * 3600).unwrap();
+        let offset_start = zone.with_ymd_and_hms(2026, 6, 1, 9, 0, 0).unwrap();
+        let west = chrono::FixedOffset::west_opt(5 * 3600).unwrap();
+        let west_start = west.with_ymd_and_hms(2026, 5, 31, 19, 0, 0).unwrap();
+        let utc_buckets = hourly_chart_buckets(&repo, utc_start, 24);
+        let offset_buckets = hourly_chart_buckets(&repo, offset_start, 24);
+        let west_buckets = hourly_chart_buckets(&repo, west_start, 24);
+        assert_eq!(utc_buckets[0].tokens, 150);
+        assert_eq!(utc_buckets[5].tokens, 150);
+        assert_eq!(utc_buckets[23].tokens, 150);
+        assert_eq!(offset_buckets[23].tokens, 150);
+        assert_eq!(west_buckets[23].tokens, 150);
+    }
+
     #[test]
     fn go_daily_chart_buckets_utc_labels() {
         let (_dir, repo) = chart_repo();

@@ -94,10 +94,10 @@ async fn export_database(
         selected.insert("scope".into(), Value::Object(scope));
         output = Value::Object(selected);
     }
-    export_response(output, state.config.busbar)
+    export_response(output)
 }
 
-fn export_response(output: Value, busbar: bool) -> Response {
+fn export_response(output: Value) -> Response {
     let body = match serde_json::to_vec_pretty(&output) {
         Ok(body) => body,
         Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error":"Failed to export database"}))).into_response(),
@@ -105,7 +105,7 @@ fn export_response(output: Value, busbar: bool) -> Response {
     let mut response = (StatusCode::OK, body).into_response();
     response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
     let date = chrono::Utc::now().format("%Y-%m-%d");
-    response.headers_mut().insert(header::CONTENT_DISPOSITION, HeaderValue::from_str(&format!("attachment; filename=\"{}-backup-{date}.json\"", if busbar { "busbar" } else { "9router" })).expect("valid header"));
+    response.headers_mut().insert(header::CONTENT_DISPOSITION, HeaderValue::from_str(&format!("attachment; filename=\"busbar-backup-{date}.json\"")).expect("valid header"));
     response
 }
 
@@ -211,7 +211,7 @@ pub async fn auto_backup_pass(state: &ApiState) -> Result<usize, String> {
     let directory = state.config.data_dir.join("backups");
     // Go `defaultAutoBackupKeep`: no (or a non-positive) retention means the daily default of 7.
     let keep = usize::try_from(settings.auto_backup_keep).ok().filter(|keep| *keep > 0).unwrap_or(7);
-    let today = chrono::Utc::now().format("9router-daily-%Y%m%d").to_string();
+    let today = chrono::Utc::now().format("busbar-daily-%Y%m%d").to_string();
     let exists = tokio::task::spawn_blocking({
         let directory = directory.clone();
         move || std::fs::read_dir(directory).map(|files| files.filter_map(Result::ok).any(|file| file.file_name().to_string_lossy().starts_with(&today) && snapshot::is_complete(&file.path()))).unwrap_or(false)
@@ -225,7 +225,7 @@ pub async fn auto_backup_pass(state: &ApiState) -> Result<usize, String> {
     let _guard = snapshot::LOCK.lock().await;
     let written = async {
         let payload = export_payload(state).await?;
-        tokio::task::spawn_blocking(move || snapshot::write_snapshot(&directory, "9router-daily-", &payload, keep))
+        tokio::task::spawn_blocking(move || snapshot::write_snapshot(&directory, "busbar-daily-", &payload, keep))
             .await
             .map_err(|error| error.to_string())?
     }
@@ -403,7 +403,7 @@ async fn import_database(
         };
         let directory = state.config.data_dir.join("backups");
         let snapshot_result = tokio::task::spawn_blocking(move || {
-            snapshot::write_snapshot(&directory, "9router-safety-", &snapshot_payload, 3)
+            snapshot::write_snapshot(&directory, "busbar-safety-", &snapshot_payload, 3)
         })
         .await;
         if !matches!(snapshot_result, Ok(Ok(_))) {
@@ -1304,19 +1304,16 @@ mod tests {
     #[tokio::test]
     async fn download_names_follow_the_brand() {
         use tower::ServiceExt;
-        let (_dir, mut state) = crate::admin::test_support::test_state();
-        for (busbar, slug) in [(false, "9router"), (true, "busbar")] {
-            std::sync::Arc::make_mut(&mut state.config).busbar = busbar;
-            for (uri, kind) in [("/api/settings/database", "backup"), ("/api/translator/console-logs/export", "console-logs")] {
-                let request = axum::http::Request::builder()
-                    .uri(uri)
-                    .header(nr_auth::CLI_TOKEN_HEADER, state.auth.cli_token.as_ref())
-                    .body(axum::body::Body::empty())
-                    .unwrap();
-                let response = crate::routes().dashboard.with_state(state.clone()).oneshot(request).await.unwrap();
-                let name = response.headers()[axum::http::header::CONTENT_DISPOSITION].to_str().unwrap();
-                assert!(name.starts_with(&format!("attachment; filename=\"{slug}-{kind}-")), "{name}");
-            }
+        let (_dir, state) = crate::admin::test_support::test_state();
+        for (uri, kind) in [("/api/settings/database", "backup"), ("/api/translator/console-logs/export", "console-logs")] {
+            let request = axum::http::Request::builder()
+                .uri(uri)
+                .header(nr_auth::CLI_TOKEN_HEADER, state.auth.cli_token.as_ref())
+                .body(axum::body::Body::empty())
+                .unwrap();
+            let response = crate::routes().dashboard.with_state(state.clone()).oneshot(request).await.unwrap();
+            let name = response.headers()[axum::http::header::CONTENT_DISPOSITION].to_str().unwrap();
+            assert!(name.starts_with(&format!("attachment; filename=\"busbar-{kind}-")), "{name}");
         }
     }
 

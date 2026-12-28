@@ -109,7 +109,7 @@ fn inner_request(path: &str, content_type: &str, body: Body, key: Option<ApiKey>
 /// Strips the account that served the call and keeps the answer out of caches.
 fn outward(mut response: Response) -> Response {
     let headers = response.headers_mut();
-    headers.remove("x-9router-connection-id");
+    headers.remove("x-busbar-connection-id");
     headers.remove("x-connection-id");
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));

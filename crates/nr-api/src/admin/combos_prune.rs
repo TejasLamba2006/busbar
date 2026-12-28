@@ -37,11 +37,15 @@ fn provider_identity_keys(state: &ApiState, provider: &str) -> HashSet<String> {
 }
 
 fn prune(state: &ApiState, provider: &str, what: &str, drop: impl Fn(&str) -> bool) {
+    // Our own pruning is not a user edit of a default combo.
+    let untouched = super::default_combos::untouched_defaults(state);
     match state.repo.prune_combo_models(drop) {
         Ok(0) => {}
         Ok(combos) => tracing::info!(provider, combos, "pruned deleted {what} from combos"),
         Err(error) => tracing::warn!(provider, %error, "prune deleted {what} failed"),
     }
+    super::default_combos::rebaseline(state, &untouched);
+    super::default_combos::refresh_best_effort(state);
 }
 
 /// Go `pruneDeletedModelsFromCombosBestEffort`.

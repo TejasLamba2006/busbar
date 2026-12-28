@@ -34,7 +34,7 @@ pub(super) type Obj = Map<String, Value>;
 
 const USAGE_HTTP_TIMEOUT: Duration = Duration::from_secs(15);
 /// Announced when a fetcher sets no `User-Agent` of its own.
-pub(super) const USAGE_USER_AGENT: &str = "9router-go";
+pub(super) const USAGE_USER_AGENT: &str = "busbar";
 const BODY_LIMIT: usize = 1 << 20;
 
 /// Normalized provider usage response.
@@ -392,7 +392,7 @@ pub(super) fn ollama_urls(base: &str) -> ollama::OllamaUrls {
 pub(crate) use dispatch::Endpoints;
 pub(super) use dispatch::{apply_minimax_lease, fetch_antigravity_usage, fetch_provider_usage};
 
-pub(in crate::usage) use claude::fetch_claude_usage;
+pub(in crate::usage) use claude::{fetch_claude_usage, with_seen_windows};
 pub use claude::{ClaudeUrls, ReactiveUsageError, fetch_reactive_usage as fetch_reactive_claude_usage};
 
 #[cfg(test)]

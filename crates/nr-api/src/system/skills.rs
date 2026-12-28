@@ -107,7 +107,7 @@ async fn find_skills(
                 .collect::<String>()
         ))
         .header("Accept", "application/vnd.github+json")
-        .header("User-Agent", "9router")
+        .header("User-Agent", "Busbar")
         .timeout(Duration::from_secs(5))
         .send()
         .await

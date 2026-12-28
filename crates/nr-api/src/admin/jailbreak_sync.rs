@@ -688,7 +688,7 @@ impl Importer {
     async fn fetch_document(&self, url: &str, limit: usize) -> Result<(String, String), String> {
         let parsed = url::Url::parse(url).map_err(|e| e.to_string())?;
         validate_fetch_url(&parsed, self.allow_private)?;
-        let mut request = self.client.get(url).header("User-Agent", "9router-go");
+        let mut request = self.client.get(url).header("User-Agent", "Busbar");
         // The token goes to the configured API base and nowhere else.
         let token = self.github_token();
         if !token.is_empty() && same_host(&self.api_base, &parsed) {

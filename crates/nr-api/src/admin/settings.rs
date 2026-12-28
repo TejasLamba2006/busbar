@@ -362,7 +362,7 @@ async fn write(State(s): State<ApiState>, request: axum::extract::Request) -> Re
         }
     }
     // Busbar's CLI reads `port.json` at the next start.
-    let server_port = updates.get("serverPort").filter(|_| s.config.busbar).map(|value| {
+    let server_port = updates.get("serverPort").map(|value| {
         value
             .as_u64()
             .or_else(|| value.as_str()?.parse().ok())
@@ -490,8 +490,7 @@ mod busbar_port_tests {
 
     #[tokio::test]
     async fn saving_server_port_as_busbar_writes_port_json_and_refuses_a_bad_value() {
-        let (_file, mut state) = test_state();
-        std::sync::Arc::make_mut(&mut state.config).busbar = true;
+        let (_file, state) = test_state();
         let saved = state.config.data_dir.join("port.json");
         let (status, _) = call(&state, "PUT", "/api/settings", Some(r#"{"serverPort":70000}"#)).await;
         assert_eq!(status, 400);

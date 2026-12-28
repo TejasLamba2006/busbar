@@ -5,7 +5,6 @@ mod common;
 
 use axum::{body::Body, extract::ConnectInfo, http::{Method, Request}};
 use common::{Env, Res};
-use nr_db::SqlExt;
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 
@@ -200,29 +199,12 @@ async fn parallel_logins_get_no_more_than_five_guesses() {
 }
 
 #[tokio::test]
-async fn a_failed_busbar_check_does_not_make_a_key_the_owner() {
+async fn an_api_key_never_acts_as_the_owner() {
     let env = Env::new();
     env.get("/api/keys").await.assert_status(200);
-    env.db.with(|conn| conn.execute_batch("DROP TABLE _meta").db()).expect("drop _meta");
-    env.get("/api/keys").await.assert_status(401);
-    let operator = env.get("/mcp").await;
-    operator.assert_status(403);
-}
-
-#[tokio::test]
-async fn a_busbar_database_stays_busbar_under_another_name() {
-    let env = Env::with_config(|config| config.busbar = true);
-    let stamp = |env: &Env| {
-        env.db
-            .with(|conn| conn.query_row("SELECT value FROM _meta WHERE key='backupSchemaVersion'", [], |row| row.get::<_, String>(0)).db())
-    };
-    assert_eq!(stamp(&env).expect("stamped"), "0");
-    let res = env.get("/api/keys").await;
-    res.assert_status(401);
-    // An existing Node stamp stays.
-    env.db.with(|conn| conn.execute("UPDATE _meta SET value='5' WHERE key='backupSchemaVersion'", []).db().map(|_| ())).expect("set");
-    env.repo.stamp_busbar().expect("stamp again");
-    assert_eq!(stamp(&env).expect("stamped"), "5");
+    let as_key = env.req(Method::GET, "/api/keys").api_key(common::TEST_API_KEY).send().await;
+    as_key.assert_status(401);
+    env.get("/mcp").await.assert_status(403);
 }
 
 #[tokio::test]

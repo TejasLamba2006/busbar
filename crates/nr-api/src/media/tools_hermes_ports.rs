@@ -223,7 +223,7 @@ async fn delete_keeps_blocks_owned_by_other_providers() {
     for gone in ["model: \"deepseek/sub\"", "model: \"deepseek/c\""] {
         assert!(
             !got.contains(gone),
-            "9router block {gone:?} survived the reset:\n{got}"
+            "busbar block {gone:?} survived the reset:\n{got}"
         );
     }
 }
@@ -369,8 +369,8 @@ fn list_profiles_skips_bare_directories() {
     assert!(profiles[0].is_default);
     assert_eq!(profiles[1].command, "hermes -p work");
     assert!(
-        profiles[1].has9_router,
-        "a custom provider on 127.0.0.1 must report has9Router"
+        profiles[1].has_busbar,
+        "a custom provider on 127.0.0.1 must report hasBusbar"
     );
     assert_eq!(profiles[1].alias.as_deref(), Some("work"));
 }

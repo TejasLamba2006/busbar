@@ -132,7 +132,7 @@ async fn handle_validate_provider_clinepass_probes_registry_models_endpoint() {
     assert_eq!(calls[0].method, "GET");
     assert_eq!(calls[0].url, "https://api.cline.bot/api/v1/models");
     assert_eq!(calls[0].header("Authorization"), "Bearer sk-test");
-    // API-key probes carry no identity User-Agent (the 9Router identity goes on OAuth probes).
+    // API-key probes carry no identity User-Agent (the Busbar identity goes on OAuth probes).
     assert_eq!(calls[0].header("User-Agent"), "");
 }
 

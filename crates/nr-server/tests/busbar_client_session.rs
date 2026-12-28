@@ -110,6 +110,8 @@ async fn a_busbar_client_cookie_is_a_client_and_never_the_owner() {
         (Method::GET, "/api/usage/stream"),
         (Method::GET, "/api/provider-nodes"),
         (Method::GET, "/api/combos"),
+        (Method::GET, "/api/notifications"),
+        (Method::POST, "/api/notifications/read"),
         (Method::GET, "/api/audit"),
         (Method::POST, "/api/auth/oidc/test"),
         (Method::POST, "/api/setup"),
@@ -288,7 +290,7 @@ async fn client_pages_redirect_to_the_client_pages() {
     }
 }
 
-/// The key of `Env` has no Busbar rule at all. 9router-go takes such a key for the owner.
+/// The key of `Env` has no Busbar rule at all. busbar takes such a key for the owner.
 #[tokio::test]
 async fn an_unrestricted_api_key_is_not_the_owner() {
     let (env, _up) = Env::provider().await;
@@ -297,7 +299,7 @@ async fn an_unrestricted_api_key_is_not_the_owner() {
         .unwrap();
     env.post("/v1/chat/completions", &common::chat_body("deepseek/deepseek-chat", false)).await.assert_status(200);
     for path in ["/api/providers", "/api/keys", "/api/settings", "/api/usage/stats"] {
-        env.get(path).await.assert_status(401);
+        env.req(axum::http::Method::GET, path).api_key(&env.api_key).send().await.assert_status(401);
     }
     for path in ["/usage/stats", "/v1/usage/chart", "/v1/files", "/v1/batches", "/headroom/status"] {
         env.get(path).await.assert_status(403);

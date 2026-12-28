@@ -374,7 +374,7 @@ impl Extractors for FfmpegExtractors {
         policy: &str,
         focus: Option<FocusBounds>,
     ) -> Result<FramesResult, ExtractError> {
-        let (dir, input_path) = write_input("9router-video-broker-", input)?;
+        let (dir, input_path) = write_input("busbar-video-broker-", input)?;
         let input_arg = input_path.to_string_lossy().into_owned();
         let meta = probe_local_video(&input_path).await?;
         let window = resolve_focus_window(meta.duration_seconds, focus)?;
@@ -471,7 +471,7 @@ impl Extractors for FfmpegExtractors {
     }
 
     async fn audio(&self, input: &[u8]) -> Result<AudioEnvelope, ExtractError> {
-        let (dir, input_path) = write_input("9router-video-audio-broker-", input)?;
+        let (dir, input_path) = write_input("busbar-video-audio-broker-", input)?;
         let input_arg = input_path.to_string_lossy().into_owned();
         let meta = probe_local_video(&input_path).await?;
         let output = dir.path().join("audio.wav");
@@ -525,7 +525,7 @@ impl Extractors for FfmpegExtractors {
     }
 
     async fn subtitles(&self, input: &[u8]) -> Result<SubtitleResult, ExtractError> {
-        let (dir, input_path) = write_input("9router-video-subtitle-", input)?;
+        let (dir, input_path) = write_input("busbar-video-subtitle-", input)?;
         let input_arg = input_path.to_string_lossy().into_owned();
         let meta = probe_local_video(&input_path).await?;
         let (out, _) = run(

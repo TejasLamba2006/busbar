@@ -63,8 +63,8 @@ pub fn enforces_key_rules(path: &str) -> bool {
             .any(|prefix| path.len() > prefix.len() && path.starts_with(prefix))
 }
 
-/// Engine routes that show or change what belongs to the whole gateway, whoever calls: 9router-go
-/// opens them to any API key. Busbar gives keys to other people, so there no key may call them.
+/// Engine routes that show or change what belongs to the whole gateway, whoever calls. Keys are
+/// given to other people, so no key may call them.
 pub fn is_operator_route(path: &str) -> bool {
     let mut path = path;
     while let Some(rest) = path.strip_prefix("/v1").filter(|rest| rest.starts_with('/')) {

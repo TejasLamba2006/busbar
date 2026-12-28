@@ -237,7 +237,7 @@ pub(super) fn write_atomic_with(
 ) -> std::io::Result<()> {
     let dir = target.parent().unwrap_or_else(|| Path::new("."));
     let mut temp = tempfile::Builder::new()
-        .prefix(".9router-")
+        .prefix(".busbar-")
         .tempfile_in(dir)?;
     write(&mut temp, content)?;
     sync(&temp)?;

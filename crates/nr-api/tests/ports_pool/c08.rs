@@ -98,7 +98,7 @@ async fn sync_upstream(files: &[(&str, &str)]) -> SyncHarness {
 fn jailbreak_sync_preset_ids_match_go_cases() {
     let cases = [
         ("togg53192-cmd/jailbreaks", "DeepSeek/deepseek v4.md", "togg53192-cmd_jailbreaks-deepseek-v4"),
-        ("https://github.com/giienew/9router-pro", "Opus v2.md", "giienew_9router-pro-opus-v2"),
+        ("https://github.com/giienew/busbar-pro", "Opus v2.md", "giienew_busbar-pro-opus-v2"),
         ("me/repo", "me_repo-model-v1.md", "me-repo-model-v1"),
         ("me/repo", "me-repo-model-v1.md", "me-repo-model-v1"),
     ];

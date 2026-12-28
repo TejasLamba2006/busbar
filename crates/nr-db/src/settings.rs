@@ -865,30 +865,18 @@ impl SettingsData {
         }
     }
 
-    /// Whether and how request details are stored. `busbar`: the database carries Busbar's stamp,
-    /// so Busbar's defaults apply to what it never wrote; any other database keeps storing every
-    /// detail, uncapped and uncut, unless it says otherwise.
-    pub fn request_details(&self, busbar: bool) -> RequestDetailPolicy {
-        self.request_details_with(busbar, std::env::var("ENABLE_REQUEST_LOGS").ok().as_deref())
-    }
-
-    fn request_details_with(&self, busbar: bool, env: Option<&str>) -> RequestDetailPolicy {
-        let set = |key: &str| busbar || self.raw.contains_key(key);
+    /// Whether and how request details are stored.
+    pub fn request_details(&self) -> RequestDetailPolicy {
+        let env = std::env::var("ENABLE_REQUEST_LOGS").ok();
         let flag = self.raw.get("enableObservability").and_then(Value::as_bool);
         RequestDetailPolicy {
-            enabled: env.map_or_else(
-                || flag.unwrap_or(!busbar),
-                |env| env.eq_ignore_ascii_case("true"),
-            ),
-            max_records: set("observabilityMaxRecords").then_some(self.observability_max_records),
-            max_json_bytes: set("observabilityMaxJsonSize")
-                .then(|| usize::try_from(self.observability_max_json_size.saturating_mul(1024)).unwrap_or(usize::MAX)),
-            batch: (set("observabilityBatchSize") || set("observabilityFlushIntervalMs")).then(|| {
-                (
-                    usize::try_from(self.observability_batch_size).unwrap_or(1),
-                    Duration::from_millis(self.observability_flush_interval_ms.unsigned_abs()),
-                )
-            }),
+            enabled: env.map_or_else(|| flag.unwrap_or(false), |env| env.eq_ignore_ascii_case("true")),
+            max_records: Some(self.observability_max_records),
+            max_json_bytes: Some(usize::try_from(self.observability_max_json_size.saturating_mul(1024)).unwrap_or(usize::MAX)),
+            batch: Some((
+                usize::try_from(self.observability_batch_size).unwrap_or(1),
+                Duration::from_millis(self.observability_flush_interval_ms.unsigned_abs()),
+            )),
         }
     }
 }

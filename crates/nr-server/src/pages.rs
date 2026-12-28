@@ -1,4 +1,4 @@
-use std::{borrow::Cow, time::SystemTime};
+use std::time::SystemTime;
 
 use axum::{
     extract::FromRef,
@@ -383,7 +383,7 @@ impl Attempt<'_> {
 /// The 429 a locked login bucket answers with: the wait in `Retry-After` and in the body, plus how
 /// the operator can recover.
 fn login_locked_response(retry: u64) -> Response {
-    let cli = if nr_core::config::is_busbar() { "Busbar" } else { "9router-go" };
+    let cli = "Busbar";
     let reset_hint = format!("Forgot password? Reset to default via {cli} CLI → Settings → Reset Password to Default.");
     (
         StatusCode::TOO_MANY_REQUESTS,
@@ -528,18 +528,13 @@ pub(crate) async fn require_login_status(
 
 pub(crate) async fn static_asset(uri: axum::http::Uri, headers: axum::http::HeaderMap) -> Response {
     if Dashboard::get("dist/index.html").is_some() {
-        let busbar = nr_core::config::is_busbar();
         return crate::dist::serve(
-            &|name| {
-                branded_asset(busbar, name, &|name| {
-                    Dashboard::get(&format!("dist/{name}")).map(|file| file.data)
-                })
-            },
+            &|name| Dashboard::get(&format!("dist/{name}")).map(|file| file.data),
             uri.path(),
             &headers,
         );
     }
-    let page = assets_missing_page(nr_core::config::is_busbar());
+    let page = ASSETS_MISSING_PAGE;
     let mut response = (StatusCode::SERVICE_UNAVAILABLE, page).into_response();
     response.headers_mut().insert(
         header::CONTENT_TYPE,
@@ -551,50 +546,9 @@ pub(crate) async fn static_asset(uri: axum::http::Uri, headers: axum::http::Head
     response
 }
 
-/// Served when the binary carries no dashboard build.
-fn assets_missing_page(busbar: bool) -> &'static str {
-    if busbar {
-        "<!doctype html><html><head><title>Busbar dashboard unavailable</title></head><body><h1>Dashboard assets unavailable</h1><p>Reinstall with <code>npm install -g busbar-ai@beta</code>, then run <code>busbar restart</code>.</p></body></html>"
-    } else {
-        "<!doctype html><html><head><title>9Router dashboard unavailable</title></head><body><h1>Dashboard assets unavailable</h1><p>Build the dashboard with <code>cd web &amp;&amp; bun run build</code>, then restart rs-router.</p></body></html>"
-    }
-}
-
-/// The bundle is built as 9router-go. Running as Busbar, the same build serves Busbar's name,
-/// logo and web manifest; a user's own branding (settings) still replaces them in the page.
-fn branded_asset(
-    busbar: bool,
-    name: &str,
-    lookup: &dyn Fn(&str) -> Option<Cow<'static, [u8]>>,
-) -> Option<Cow<'static, [u8]>> {
-    if !busbar {
-        return lookup(name);
-    }
-    let plain = name
-        .strip_suffix(".br")
-        .or_else(|| name.strip_suffix(".gz"))
-        .unwrap_or(name);
-    let replacement = match plain {
-        "favicon.svg" => "busbar/favicon.svg",
-        "favicon.ico" => "busbar/favicon.ico",
-        "icons/icon-192.png" => "busbar/apple-touch-icon.png",
-        "manifest.webmanifest" | "manifest.json" => "busbar/manifest.webmanifest",
-        "index.html" => "index.html",
-        _ => return lookup(name),
-    };
-    // The precompressed siblings still hold the unbranded files.
-    if plain != name {
-        return None;
-    }
-    let data = lookup(replacement)?;
-    if plain != "index.html" {
-        return Some(data);
-    }
-    let page = String::from_utf8_lossy(&data)
-        .replace("9router-go - High-Throughput AI Gateway", "Busbar: AI Infrastructure Management")
-        .replace("9router-go", "Busbar");
-    Some(Cow::Owned(page.into_bytes()))
-}
+/// Served when the binary carries no dashboard build. The files are embedded at compile time, so
+/// a restart cannot help.
+const ASSETS_MISSING_PAGE: &str = "<!doctype html><html><head><title>Busbar dashboard unavailable</title></head><body><h1>Dashboard assets unavailable</h1><p>Built from source: build the dashboard (<code>cd web &amp;&amp; bun install &amp;&amp; bun run build</code>), then build the server again (<code>cargo build --release -p nr-server</code>).</p><p>Installed with npm: reinstall with <code>npm install -g busbar-ai@beta</code>, then run <code>busbar restart</code>.</p></body></html>";
 
 pub fn dashboard_page_routes(state: AppState) -> axum::Router<AppState> {
     use axum::{middleware, routing::get};
@@ -605,38 +559,4 @@ pub fn dashboard_page_routes(state: AppState) -> axum::Router<AppState> {
             state.clone(),
             crate::middleware::dashboard_page_gate,
         ))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_missing_assets_page_names_the_running_product() {
-        let busbar = assets_missing_page(true);
-        assert!(busbar.contains("busbar restart") && !busbar.contains("9Router") && !busbar.contains("rs-router"));
-        assert!(assets_missing_page(false).contains("restart rs-router"));
-    }
-
-    #[test]
-    fn busbar_serves_its_own_name_logo_and_manifest() {
-        let bundle = |name: &str| -> Option<Cow<'static, [u8]>> {
-            Some(Cow::Owned(match name {
-                "index.html" => b"<title>9router-go - High-Throughput AI Gateway</title><meta content=\"9router-go\">".to_vec(),
-                other => other.as_bytes().to_vec(),
-            }))
-        };
-        let get = |busbar, name| {
-            branded_asset(busbar, name, &bundle).map(|data| String::from_utf8(data.into_owned()).unwrap())
-        };
-        assert_eq!(
-            get(true, "index.html").unwrap(),
-            "<title>Busbar: AI Infrastructure Management</title><meta content=\"Busbar\">"
-        );
-        assert_eq!(get(true, "favicon.svg").unwrap(), "busbar/favicon.svg");
-        assert_eq!(get(true, "manifest.json").unwrap(), "busbar/manifest.webmanifest");
-        assert_eq!(get(true, "index.html.br"), None);
-        assert_eq!(get(true, "assets/app.js.br").unwrap(), "assets/app.js.br");
-        assert_eq!(get(false, "favicon.svg").unwrap(), "favicon.svg");
-    }
 }

@@ -361,26 +361,6 @@ impl Repo {
             Ok(())
         })
     }
-    /// Migrate legacy provider IDs to canonical IDs without changing other rows.
-    pub fn migrate_legacy_provider_ids(&self) -> Result<()> {
-        self.db().with(|conn| {
-            // Busbar stamps `backupSchemaVersion` and still serves `ollama-cloud` as its own provider,
-            // so renaming its connections would orphan them there.
-            let busbar: bool = conn
-                .query_row("SELECT EXISTS(SELECT 1 FROM _meta WHERE key='backupSchemaVersion')", [], |row| row.get(0))
-                .db()?;
-            if busbar {
-                return Ok(());
-            }
-            conn.execute(
-                "UPDATE providerConnections SET provider='ollama' WHERE provider='ollama-cloud'",
-                [],
-            )
-            .db()?;
-            Ok(())
-        })
-    }
-
     /// Resolve a connection the key `client` may use (see [`ProviderConnection::in_scope`]) by
     /// exact ID, then normalized account name. An operator's connection must also be active.
     pub fn resolve_connection_routing_by_prefix(
@@ -577,17 +557,6 @@ mod tests {
         assert_eq!(raw, 1, "the update stays under Busbar's key");
         repo.delete_kv("disabledModels", "mimo-free").expect("delete");
         assert_eq!(repo.get_kv("disabledModels", "mmf").expect("gone"), "");
-    }
-
-    #[test]
-    fn a_busbar_database_keeps_its_ollama_cloud_connections() {
-        let (_file, repo) = fixtures::repo().expect("schema fixture");
-        repo.create_provider_connection("a", "ollama-cloud", "apikey", "", None, &Obj::new()).expect("create");
-        repo.db()
-            .with(|conn| conn.execute("INSERT INTO _meta(key,value) VALUES('backupSchemaVersion','5')", []).db().map(|_| ()))
-            .expect("busbar stamp");
-        repo.migrate_legacy_provider_ids().expect("migrate");
-        assert_eq!(repo.get_provider_connection_by_id("a").expect("read").expect("row").provider, "ollama-cloud");
     }
 
     #[test]

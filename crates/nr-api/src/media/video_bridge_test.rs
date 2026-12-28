@@ -547,12 +547,12 @@ fn scene_timestamp_parsing() {
 // go: internal/handlers/media/video_bridge_test.go::TestVideoBridgeRuntimeUnavailableMapping
 #[tokio::test]
 async fn missing_binary_maps_to_runtime_unavailable() {
-    let error = super::runtime::run("9router-no-such-binary", &[])
+    let error = super::runtime::run("busbar-no-such-binary", &[])
         .await
         .unwrap_err();
     assert_eq!(
         error,
-        ExtractError::RuntimeUnavailable("9router-no-such-binary".into())
+        ExtractError::RuntimeUnavailable("busbar-no-such-binary".into())
     );
 }
 

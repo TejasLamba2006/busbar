@@ -529,7 +529,7 @@ impl Service {
 /// there would silently turn a quick tunnel into something else.
 fn write_quick_tunnel_config() -> Result<(tempfile::TempDir, PathBuf), String> {
     let dir = tempfile::Builder::new()
-        .prefix("9router-quick-tunnel-")
+        .prefix("busbar-quick-tunnel-")
         .tempdir()
         .map_err(|e| format!("tunnel.writeQuickTunnelConfig: {e}"))?;
     let path = dir.path().join("config.yml");

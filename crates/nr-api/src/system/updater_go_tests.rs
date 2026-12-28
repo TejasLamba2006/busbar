@@ -68,32 +68,32 @@ fn go_parse_checksum_line() {
     let cases = [
         (
             "two space text mode",
-            format!("{digest}  rs-router-linux-amd64"),
-            Some("rs-router-linux-amd64"),
+            format!("{digest}  busbar-linux-amd64"),
+            Some("busbar-linux-amd64"),
         ),
         (
             "single space separator",
-            format!("{digest} rs-router-linux-amd64"),
-            Some("rs-router-linux-amd64"),
+            format!("{digest} busbar-linux-amd64"),
+            Some("busbar-linux-amd64"),
         ),
         (
             "star binary mode",
-            format!("{digest} *rs-router-linux-amd64"),
-            Some("rs-router-linux-amd64"),
+            format!("{digest} *busbar-linux-amd64"),
+            Some("busbar-linux-amd64"),
         ),
         (
             "leading ./ prefix",
-            format!("{digest}  ./rs-router-linux-amd64"),
-            Some("./rs-router-linux-amd64"),
+            format!("{digest}  ./busbar-linux-amd64"),
+            Some("./busbar-linux-amd64"),
         ),
         (
             "digest too short",
-            "abc123  9router-go-linux-amd64".to_owned(),
+            "abc123  busbar-linux-amd64".to_owned(),
             None,
         ),
         (
             "digest is not hex",
-            format!("{}  rs-router-linux-amd64", "zz".repeat(32)),
+            format!("{}  busbar-linux-amd64", "zz".repeat(32)),
             None,
         ),
         ("no filename", digest.clone(), None),
@@ -115,17 +115,17 @@ fn go_parse_checksum_line() {
 fn go_asset_file_name() {
     let cases = [
         (
-            "https://example.test/9router-go-linux-amd64",
-            Some("9router-go-linux-amd64"),
+            "https://example.test/busbar-linux-amd64",
+            Some("busbar-linux-amd64"),
         ),
         (
-            "https://example.test/rs-router-windows-amd64.exe?token=abc",
-            Some("rs-router-windows-amd64.exe"),
+            "https://example.test/busbar-windows-amd64.exe?token=abc",
+            Some("busbar-windows-amd64.exe"),
         ),
         ("https://example.test/dir/", Some("dir")),
         (
-            "rs-router-darwin-arm64.tar.gz",
-            Some("rs-router-darwin-arm64.tar.gz"),
+            "busbar-darwin-arm64.tar.gz",
+            Some("busbar-darwin-arm64.tar.gz"),
         ),
     ];
     for (url, expected) in cases {
@@ -137,9 +137,9 @@ fn go_asset_file_name() {
 #[test]
 fn go_match_release_asset() {
     let assets = [
-        ("9router-go_linux_amd64.tar.gz", "url-linux-amd64"),
-        ("9router-go_darwin_arm64.tar.gz", "url-darwin-arm64"),
-        ("9router-go_windows_amd64.zip", "url-windows-amd64"),
+        ("busbar_linux_amd64.tar.gz", "url-linux-amd64"),
+        ("busbar_darwin_arm64.tar.gz", "url-darwin-arm64"),
+        ("busbar_windows_amd64.zip", "url-windows-amd64"),
         ("checksums.txt", "url-checksums"),
     ];
     let select = |os, arch| {
@@ -155,11 +155,11 @@ fn go_match_release_asset() {
 
     let regression = [
         (
-            "9router-go-tray-windows-amd64.exe",
+            "busbar-tray-windows-amd64.exe",
             "url-tray-windows-amd64",
         ),
-        ("9router-go-windows-amd64.exe", "url-server-windows-amd64"),
-        ("9router-go-linux-amd64", "url-server-linux-amd64"),
+        ("busbar-windows-amd64.exe", "url-server-windows-amd64"),
+        ("busbar-linux-amd64", "url-server-linux-amd64"),
         ("SHA256SUMS.txt", "url-checksums"),
     ];
     let select_regression = |os, arch| {

@@ -1,3 +1,5 @@
+use chrono::NaiveDate;
+use nr_providers::registry::Tier;
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -52,8 +54,10 @@ fn error(status: StatusCode, message: impl Into<String>) -> axum::response::Resp
 
 /// Go `providers.ProviderMeta` on the wire: `encoding/json/v2` `omitempty` drops only empty
 /// strings/arrays/null, so the boolean and numeric flags are always present.
-fn meta_json(provider: &nr_providers::category::ResolvedProviderMeta) -> Value {
-    let mut value = match nr_providers::registry::get_metadata(&provider.id) {
+fn meta_json(provider: &nr_providers::category::ResolvedProviderMeta, today: NaiveDate) -> Value {
+    let meta = nr_providers::registry::get_metadata(&provider.id);
+    let tier = meta.map_or(Tier::Standard, |meta| meta.tier(today));
+    let mut value = match meta {
         Some(meta) => serde_json::to_value(meta).unwrap_or(Value::Null),
         None => json!({"id":provider.id,"name":provider.name,"alias":provider.alias,"category":provider.category,"authType":provider.auth_type,"color":provider.color,"icon":provider.icon,"priority":provider.priority,"description":provider.description,"noAuth":provider.no_auth,"hidden":provider.hidden,"serviceKinds":provider.service_kinds}),
     };
@@ -67,15 +71,24 @@ fn meta_json(provider: &nr_providers::category::ResolvedProviderMeta) -> Value {
         }
         map.entry("authType").or_insert(json!(""));
         map.insert("modelPrefix".into(), json!(nr_providers::registry::provider_alias(&provider.id)));
+        map.insert("tier".into(), json!(tier));
+        // Only a running promo is served.
+        if tier != Tier::Promo {
+            map.remove("promo");
+        }
+        if tier != Tier::Standard {
+            map.insert("freeLimits".into(), json!(nr_providers::registry::free_limits(&provider.id)));
+        }
     }
     value
 }
 
 async fn provider_catalog() -> impl IntoResponse {
-    Json(catalog())
+    Json(catalog(chrono::Utc::now().date_naive()))
 }
 
-fn catalog() -> Value {
+fn catalog(today: NaiveDate) -> Value {
+    let meta_json = |meta| meta_json(meta, today);
     let categories = nr_providers::registry::CATEGORY_ORDER;
     let by_category = nr_providers::category::get_catalog_by_category();
     let sections = categories.iter().map(|category| {
@@ -894,7 +907,8 @@ mod catalog_fixture {
     #[test]
     fn the_dashboard_tests_use_the_served_catalog() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/src/lib/provider-catalog.fixture.json");
-        let served = super::catalog();
+        // A fixed day, so an ending promo cannot fail this test on its own.
+        let served = super::catalog(chrono::NaiveDate::from_ymd_opt(2026, 12, 28).unwrap());
         if std::env::var_os("UPDATE_FIXTURES").is_some() {
             std::fs::write(path, serde_json::to_string_pretty(&served).unwrap() + "\n").unwrap();
         }

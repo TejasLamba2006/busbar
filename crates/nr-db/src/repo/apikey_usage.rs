@@ -17,7 +17,7 @@ fn token_usage(conn: &Connection, rows: &KeyRows) -> Result<i64> {
     let mut values = rows.params().to_vec();
     values.push(mark.into());
     conn.query_row(
-        &format!("SELECT COALESCE((SELECT SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)) FROM usageHistory WHERE {} AND +id>?4),0) + COALESCE((SELECT tokens FROM usageLedgerCarryover WHERE keyId=?1),0)", rows.filter),
+        &format!("SELECT COALESCE((SELECT SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)) FROM usageHistory WHERE {} AND id>?4),0) + COALESCE((SELECT tokens FROM usageLedgerCarryover WHERE keyId=?1),0)", rows.filter),
         params_from_iter(values),
         |row| row.get(0),
     )
@@ -108,7 +108,7 @@ impl Repo {
             } else {
                 "(u.apiKey=k.rawKey OR u.apiKey=k.maskedKey OR u.clientKey=k.maskedKey)"
             };
-            let sql = format!("WITH k(keyId,rawKey,maskedKey,mark) AS (VALUES {row_values}) SELECT k.keyId,(SELECT COALESCE(SUM(COALESCE(u.promptTokens,0)+COALESCE(u.completionTokens,0)),0) FROM usageHistory u WHERE {own} AND +u.id>k.mark)+COALESCE((SELECT tokens FROM usageLedgerCarryover WHERE keyId=k.keyId),0) FROM k");
+            let sql = format!("WITH k(keyId,rawKey,maskedKey,mark) AS (VALUES {row_values}) SELECT k.keyId,(SELECT COALESCE(SUM(COALESCE(u.promptTokens,0)+COALESCE(u.completionTokens,0)),0) FROM usageHistory u WHERE {own} AND u.id>k.mark)+COALESCE((SELECT tokens FROM usageLedgerCarryover WHERE keyId=k.keyId),0) FROM k");
             let mut values = Vec::<rusqlite::types::Value>::with_capacity(keys.len() * 4);
             for key in &keys {
                 values.extend(KeyRows::for_id(conn, Some(key.id.clone()), &key.key)?.params());

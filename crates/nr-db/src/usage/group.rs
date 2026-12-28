@@ -78,7 +78,26 @@ impl Repo {
         &self,
         since: &str,
     ) -> Result<Vec<UsageClientKeyRow>> {
-        self.db().with(|c|{let cached="CASE WHEN json_valid(tokens) THEN COALESCE(CAST(json_extract(tokens,'$.cached_tokens') AS INTEGER),CAST(json_extract(tokens,'$.cache_read_input_tokens') AS INTEGER),CAST(json_extract(tokens,'$.prompt_tokens_details.cached_tokens') AS INTEGER),CAST(json_extract(tokens,'$.input_tokens_details.cached_tokens') AS INTEGER),CAST(json_extract(tokens,'$.prompt_eval_cached_count') AS INTEGER),0) ELSE 0 END";let sql=format!("SELECT COALESCE(clientKey,''),COUNT(*),SUM(CASE WHEN status NOT IN ('ok','success') AND status <> 'canceled' THEN 1 ELSE 0 END),COALESCE(SUM(promptTokens),0),COALESCE(SUM(completionTokens),0),COALESCE(SUM(cost),0),MAX(timestamp),COALESCE(SUM({cached}),0) FROM usageHistory WHERE timestamp >= ? GROUP BY COALESCE(clientKey,'')");let mut s=c.prepare(&sql).db()?;let rows=s.query_map([since],|r|Ok(UsageClientKeyRow{client_key:r.get(0)?,requests:r.get(1)?,errors:r.get(2)?,prompt_tokens:r.get(3)?,completion_tokens:r.get(4)?,cost:r.get(5)?,last_used:r.get(6)?,cached_tokens:r.get(7)?})).db()?;rows.collect::<rusqlite::Result<Vec<_>>>().db()})
+        self.db().with(|conn| {
+            let cached = "CASE WHEN json_valid(tokens) THEN COALESCE(CAST(json_extract(tokens,'$.cached_tokens') AS INTEGER),CAST(json_extract(tokens,'$.cache_read_input_tokens') AS INTEGER),CAST(json_extract(tokens,'$.prompt_tokens_details.cached_tokens') AS INTEGER),CAST(json_extract(tokens,'$.input_tokens_details.cached_tokens') AS INTEGER),CAST(json_extract(tokens,'$.prompt_eval_cached_count') AS INTEGER),0) ELSE 0 END";
+            let sql = format!("SELECT COALESCE(clientKey,''),COUNT(*),SUM(CASE WHEN status NOT IN ('ok','success') AND status <> 'canceled' THEN 1 ELSE 0 END),COALESCE(SUM(promptTokens),0),COALESCE(SUM(completionTokens),0),COALESCE(SUM(cost),0),MAX(timestamp),COALESCE(SUM({cached}),0) FROM usageHistory WHERE timestamp >= ? GROUP BY COALESCE(clientKey,'')");
+            let mut statement = conn.prepare(&sql).db()?;
+            let rows = statement
+                .query_map([since], |row| {
+                    Ok(UsageClientKeyRow {
+                        client_key: row.get(0)?,
+                        requests: row.get(1)?,
+                        errors: row.get(2)?,
+                        prompt_tokens: row.get(3)?,
+                        completion_tokens: row.get(4)?,
+                        cost: row.get(5)?,
+                        last_used: row.get(6)?,
+                        cached_tokens: row.get(7)?,
+                    })
+                })
+                .db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
     }
     pub fn get_usage_top_model_since(&self, since: &str) -> Result<Option<(String, String, i64)>> {
         self.db().with(|c|c.query_row("SELECT COALESCE(provider,''),COALESCE(model,''),SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)) FROM usageHistory WHERE timestamp >= ? GROUP BY COALESCE(provider,''),COALESCE(model,'') ORDER BY 3 DESC,1,2 LIMIT 1",[since],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional().db())

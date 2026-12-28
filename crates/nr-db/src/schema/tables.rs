@@ -183,6 +183,19 @@ pub(super) const CORE: &[Table] = &[
             "CREATE INDEX IF NOT EXISTS idx_rd_conn ON requestDetails(connectionId)",
         ],
     },
+    // The four numbers the speed views need from `requestDetails.data`, which can hold megabytes a row.
+    Table {
+        name: "requestPerf",
+        columns: &[
+            ("id", "TEXT PRIMARY KEY"),
+            ("ttftMs", "INTEGER NOT NULL"),
+            ("totalMs", "INTEGER NOT NULL"),
+            ("completionTokens", "INTEGER NOT NULL"),
+            ("outputTokens", "INTEGER NOT NULL"),
+        ],
+        constraint: "",
+        indexes: &[],
+    },
     Table {
         name: "modelCapabilityEvidence",
         columns: &[
@@ -312,7 +325,7 @@ pub(super) const CORE: &[Table] = &[
     },
 ];
 
-/// KeiRouter-port tables (plans, key model access, guardrails, audit, key templates).
+/// Policy tables (plans, key model access, guardrails, audit, key templates).
 pub(super) const KEI_ROUTER: &[Table] = &[
     Table {
         name: "plans",

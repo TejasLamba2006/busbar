@@ -120,7 +120,7 @@ fn normalize_tray_app_name() {
     text_cases(
         60,
         &[
-            ("plain", json!("9router-go"), Some("9router-go")),
+            ("plain", json!("busbar"), Some("busbar")),
             ("trim", json!("  My Tray  "), Some("My Tray")),
             ("empty", json!("  "), Some("")),
             ("number", json!(42), None),

@@ -32,7 +32,7 @@ const IDP2_CERT: &str = include_str!("fixtures/idp2-cert.pem");
 const EC_CERT: &str = include_str!("fixtures/ec-cert.pem");
 
 const ISSUER: &str = "https://idp.example.com";
-const AUDIENCE: &str = "9router-client";
+const AUDIENCE: &str = "busbar-client";
 const ACS: &str = "https://gateway.example.com/api/auth/saml/acs";
 
 // ---------- shared helpers ----------

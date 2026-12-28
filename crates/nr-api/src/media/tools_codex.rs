@@ -150,7 +150,7 @@ async fn create(body: axum::body::Bytes) -> axum::response::Response {
             "failed to resolve the home directory",
         );
     };
-    let content = format!("# codex -p {name}\nmodel = \"{model}\"\nmodel_provider = \"9router\"\n");
+    let content = format!("# codex -p {name}\nmodel = \"{model}\"\nmodel_provider = \"busbar\"\n");
     if atomic_write(&profile_path(&dir, &name), content.as_bytes(), 0o600).is_err() {
         return error(StatusCode::INTERNAL_SERVER_ERROR, "failed to save profile");
     }

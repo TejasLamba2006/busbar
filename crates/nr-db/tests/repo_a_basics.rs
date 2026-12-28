@@ -57,7 +57,7 @@ fn test_list_blocked_ips_deterministic_order() {
 #[test]
 fn test_model_cap_override_round_trip() {
     let (_dir, repo) = setup();
-    schema::ensure_keirouter_tables(repo.db()).expect("KeiRouter schema");
+    schema::ensure_policy_tables(repo.db()).expect("KeiRouter schema");
     assert!(
         repo.get_model_cap_override("antigravity", "claude-sonnet-4")
             .expect("fresh lookup")
@@ -86,7 +86,7 @@ fn test_model_cap_override_round_trip() {
 #[test]
 fn test_model_cap_override_empty_object_deletes() {
     let (_dir, repo) = setup();
-    schema::ensure_keirouter_tables(repo.db()).expect("KeiRouter schema");
+    schema::ensure_policy_tables(repo.db()).expect("KeiRouter schema");
     repo.set_model_cap_override("openai", "gpt-4o", r#"{"tools":true}"#)
         .expect("set");
     repo.set_model_cap_override("openai", "gpt-4o", "{}")
@@ -101,7 +101,7 @@ fn test_model_cap_override_empty_object_deletes() {
 #[test]
 fn test_model_cap_override_blank_row_reads_as_absent() {
     let (_dir, repo) = setup();
-    schema::ensure_keirouter_tables(repo.db()).expect("KeiRouter schema");
+    schema::ensure_policy_tables(repo.db()).expect("KeiRouter schema");
     repo.db().with(|conn| {
         conn.execute("INSERT INTO model_cap_overrides (provider, model, caps_override, updated_at) VALUES (?, ?, ?, ?)", ("openai", "gpt-4o", "   ", "2026-01-01T00:00:00Z")).expect("insert blank row");
         Ok(())

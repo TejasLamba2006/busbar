@@ -290,7 +290,7 @@ mod tests {
     #[test]
     fn audit_insert_filter_chain_and_retention_round_trip() {
         let (_file, repo) = fixtures::repo().expect("fixture DB");
-        crate::schema::ensure_keirouter_tables(repo.db()).expect("audit schema");
+        crate::schema::ensure_policy_tables(repo.db()).expect("audit schema");
         let audit = repo.audit();
         let rows = [
             entry("a1", "keys.create", "2026-01-01T00:00:00.000000Z", 1),

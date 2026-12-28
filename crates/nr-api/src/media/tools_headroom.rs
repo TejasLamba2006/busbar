@@ -154,7 +154,7 @@ async fn start_inner(state: ApiState, restart: bool) -> Response {
     if !headroom_detect::is_loopback_url(&flags.url) {
         return error(
             StatusCode::BAD_REQUEST,
-            "External Headroom proxies must be started outside 9router-go",
+            "External Headroom proxies must be started outside Busbar",
             "EXTERNAL_PROXY",
         );
     }

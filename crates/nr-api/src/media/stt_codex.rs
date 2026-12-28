@@ -200,7 +200,7 @@ fn account_id(data: &Value) -> String {
 }
 
 fn multipart_wav(wav: &[u8]) -> (String, Vec<u8>) {
-    let boundary = "----9router-codex-stt";
+    let boundary = "----busbar-codex-stt";
     let mut body = format!(
         "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
     )

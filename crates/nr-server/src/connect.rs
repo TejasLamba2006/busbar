@@ -1,4 +1,4 @@
-//! `connect`: point the local CLI tools at a 9router server (Go `connect_cmd.go`
+//! `connect`: point the local CLI tools at a Busbar server (Go `connect_cmd.go`
 //! and `internal/clientconfig/connect*.go`).
 //!
 //! Two invariants shape the whole command. Nothing is written that the operator

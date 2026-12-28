@@ -9,6 +9,7 @@ pub mod daemon;
 pub mod dbcmd;
 mod dist;
 pub mod doctor;
+mod import;
 pub mod jobs;
 pub mod menu;
 mod middleware;

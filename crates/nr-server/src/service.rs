@@ -6,7 +6,6 @@
 //! crontab, the Windows registry) is read through [`Host`], so tests drive all
 //! backends from one runner.
 
-use nr_core::config::is_busbar;
 use std::{
     fmt,
     path::{Path, PathBuf},
@@ -16,28 +15,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const BACKEND_OVERRIDE_ENV: &str = "9ROUTER_SERVICE_BACKEND";
-pub const UNIT_NAME: &str = "rs-router.service";
-pub const LAUNCHD_LABEL: &str = "com.9router.gateway";
-pub const WINDOWS_TASK_NAME: &str = "9router-go";
-pub const CRON_MARKER: &str = "# 9router-go-autostart";
-
-fn unit_name() -> &'static str {
-    if is_busbar() { "busbar.service" } else { UNIT_NAME }
-}
-
-fn launchd_label() -> &'static str {
-    if is_busbar() { "com.busbar.gateway" } else { LAUNCHD_LABEL }
-}
-
+pub const BACKEND_OVERRIDE_ENV: &str = "BUSBAR_SERVICE_BACKEND";
+pub const UNIT_NAME: &str = "busbar.service";
+pub const LAUNCHD_LABEL: &str = "com.busbar.gateway";
 /// The OpenRC, runit, desktop-entry and Windows name.
-fn service_name() -> &'static str {
-    if is_busbar() { "busbar" } else { WINDOWS_TASK_NAME }
-}
-
-fn cron_marker() -> &'static str {
-    if is_busbar() { "# busbar-autostart" } else { CRON_MARKER }
-}
+pub const SERVICE_NAME: &str = "busbar";
+pub const CRON_MARKER: &str = "# busbar-autostart";
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The init/autostart system an install targets.
@@ -86,28 +69,14 @@ impl Backend {
 
     /// The native command that introspects the backend entry (Go `inspectHint`).
     pub fn inspect_hint(self) -> &'static str {
-        if is_busbar() {
-            return match self {
-                Backend::SystemdUser => "systemctl --user status busbar.service",
-                Backend::Launchd => "launchctl list com.busbar.gateway",
-                Backend::OpenRc => "rc-service busbar status",
-                Backend::Runit => "sv status busbar",
-                Backend::Cron => "crontab -l | grep busbar",
-                Backend::WindowsTask => "schtasks /query /tn busbar",
-                Backend::WindowsRun => r"reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v busbar",
-                Backend::None => "",
-            };
-        }
         match self {
-            Backend::SystemdUser => "systemctl --user status rs-router.service",
-            Backend::Launchd => "launchctl list com.9router.gateway",
-            Backend::OpenRc => "rc-service 9router-go status",
-            Backend::Runit => "sv status 9router-go",
-            Backend::Cron => "crontab -l | grep 9router-go",
-            Backend::WindowsTask => "schtasks /query /tn 9router-go",
-            Backend::WindowsRun => {
-                r"reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v 9router-go"
-            }
+            Backend::SystemdUser => "systemctl --user status busbar.service",
+            Backend::Launchd => "launchctl list com.busbar.gateway",
+            Backend::OpenRc => "rc-service busbar status",
+            Backend::Runit => "sv status busbar",
+            Backend::Cron => "crontab -l | grep busbar",
+            Backend::WindowsTask => "schtasks /query /tn busbar",
+            Backend::WindowsRun => r"reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v busbar",
             Backend::None => "",
         }
     }
@@ -223,9 +192,9 @@ impl Host {
             write_crontab: Box::new(write_crontab_real),
             symlink: Box::new(symlink_real),
             remove: Box::new(|p| std::fs::remove_file(p).or_else(|_| std::fs::remove_dir(p))),
-            openrc_service_path: PathBuf::from(format!("/etc/init.d/{}", service_name())),
-            runit_system_dir: PathBuf::from(format!("/etc/sv/{}", service_name())),
-            runit_system_link: PathBuf::from(format!("/var/service/{}", service_name())),
+            openrc_service_path: PathBuf::from(format!("/etc/init.d/{}", SERVICE_NAME)),
+            runit_system_dir: PathBuf::from(format!("/etc/sv/{}", SERVICE_NAME)),
+            runit_system_link: PathBuf::from(format!("/var/service/{}", SERVICE_NAME)),
             windows_task_user: Box::new(|| {
                 ["USERNAME", "USER"]
                     .iter()
@@ -367,7 +336,7 @@ impl Host {
             Backend::SystemdUser => self.control_systemd(op)?,
             Backend::Launchd => self.control_launchd(op)?,
             Backend::OpenRc => self
-                .run("rc-service", &[service_name(), op])
+                .run("rc-service", &[SERVICE_NAME, op])
                 .map(drop)
                 .map_err(ServiceError::Other)?,
             Backend::Runit => {
@@ -390,7 +359,7 @@ impl Host {
             self.home
                 .as_ref()?
                 .join(".config/systemd/user")
-                .join(unit_name()),
+                .join(UNIT_NAME),
         )
     }
 
@@ -441,12 +410,12 @@ impl Host {
         info.exec = command_line(exe, args);
         self.systemctl(&["daemon-reload"])
             .map_err(ServiceError::Other)?;
-        self.systemctl(&["enable", unit_name()])
+        self.systemctl(&["enable", UNIT_NAME])
             .map_err(ServiceError::Other)?;
         info.enabled = true;
         // Starting now is best-effort: the port may be held by `start`, and the unit
         // still comes up on the next boot.
-        info.active = if self.systemctl(&["start", unit_name()]).is_ok() {
+        info.active = if self.systemctl(&["start", UNIT_NAME]).is_ok() {
             self.wait_systemd(true, Duration::from_secs(3))
         } else {
             self.systemctl_active()
@@ -456,11 +425,11 @@ impl Host {
     }
 
     pub fn systemctl_active(&self) -> bool {
-        self.systemctl(&["is-active", "--quiet", unit_name()]).is_ok()
+        self.systemctl(&["is-active", "--quiet", UNIT_NAME]).is_ok()
     }
 
     pub fn systemctl_enabled(&self) -> bool {
-        self.systemctl(&["is-enabled", "--quiet", unit_name()])
+        self.systemctl(&["is-enabled", "--quiet", UNIT_NAME])
             .is_ok()
     }
 
@@ -490,12 +459,12 @@ impl Host {
 
     pub fn uninstall_systemd(&self) -> Option<Info> {
         let path = self.user_unit_path().filter(|p| p.exists())?;
-        let _ = self.systemctl(&["disable", "--now", unit_name()]);
+        let _ = self.systemctl(&["disable", "--now", UNIT_NAME]);
         // A failed removal must not report success: status still shows the entry.
         (self.remove)(&path).ok()?;
         let _ = self.systemctl(&["daemon-reload"]);
-        let _ = self.systemctl(&["stop", unit_name()]);
-        let _ = self.systemctl(&["reset-failed", unit_name()]);
+        let _ = self.systemctl(&["stop", UNIT_NAME]);
+        let _ = self.systemctl(&["reset-failed", UNIT_NAME]);
         Some(Info::new(Backend::SystemdUser, path.to_string_lossy()))
     }
 
@@ -508,20 +477,20 @@ impl Host {
     }
 
     pub fn control_systemd(&self, op: &str) -> Result<(), ServiceError> {
-        self.systemctl(&[op, unit_name()])
+        self.systemctl(&[op, UNIT_NAME])
             .map_err(ServiceError::Other)?;
         match op {
             "start" | "restart" => {
                 if !self.wait_systemd(true, CONTROL_TIMEOUT) {
                     return other(format!(
                         "service: {unit} did not become active after {op} (logs: journalctl --user -u {unit})",
-                        unit = unit_name()
+                        unit = UNIT_NAME
                     ));
                 }
             }
             "stop" => {
                 if !self.wait_systemd(false, CONTROL_TIMEOUT) {
-                    return other(format!("service: {unit} did not stop after {op}", unit = unit_name()));
+                    return other(format!("service: {unit} did not stop after {op}", unit = UNIT_NAME));
                 }
             }
             _ => return other(format!("service: unknown operation {op:?}")),
@@ -536,7 +505,7 @@ impl Host {
             self.home
                 .as_ref()?
                 .join("Library/LaunchAgents")
-                .join(format!("{}.plist", launchd_label())),
+                .join(format!("{}.plist", LAUNCHD_LABEL)),
         )
     }
 
@@ -573,11 +542,11 @@ impl Host {
     pub fn status_launchd(&self) -> Option<Info> {
         let path = self.launchd_plist_path().filter(|p| p.exists())?;
         let out = self
-            .run("launchctl", &["list", launchd_label()])
+            .run("launchctl", &["list", LAUNCHD_LABEL])
             .unwrap_or_default();
         let mut info = Info::new(Backend::Launchd, path.to_string_lossy());
         info.enabled = true;
-        info.active = out.contains(launchd_label());
+        info.active = out.contains(LAUNCHD_LABEL);
         Some(info)
     }
 
@@ -593,7 +562,7 @@ impl Host {
                     if !out.contains("already loaded") && !out.contains("already bootstrapped") {
                         return other(out);
                     }
-                    self.run("launchctl", &["start", launchd_label()])
+                    self.run("launchctl", &["start", LAUNCHD_LABEL])
                         .map(drop)
                         .map_err(ServiceError::Other)
                 }
@@ -630,10 +599,10 @@ impl Host {
         set_mode(path, 0o755);
         let mut info = Info::new(Backend::OpenRc, path.to_string_lossy());
         info.exec = command_line(exe, args);
-        self.run("rc-update", &["add", service_name(), "default"])
+        self.run("rc-update", &["add", SERVICE_NAME, "default"])
             .map_err(ServiceError::Other)?;
         info.enabled = true;
-        info.active = self.run("rc-service", &[service_name(), "start"]).is_ok();
+        info.active = self.run("rc-service", &[SERVICE_NAME, "start"]).is_ok();
         Ok(info)
     }
 
@@ -642,8 +611,8 @@ impl Host {
         if !path.exists() {
             return None;
         }
-        let _ = self.run("rc-service", &[service_name(), "stop"]);
-        let _ = self.run("rc-update", &["del", service_name(), "default"]);
+        let _ = self.run("rc-service", &[SERVICE_NAME, "stop"]);
+        let _ = self.run("rc-update", &["del", SERVICE_NAME, "default"]);
         std::fs::remove_file(path).ok()?;
         Some(Info::new(Backend::OpenRc, path.to_string_lossy()))
     }
@@ -654,7 +623,7 @@ impl Host {
             return None;
         }
         let out = self
-            .run("rc-service", &[service_name(), "status"])
+            .run("rc-service", &[SERVICE_NAME, "status"])
             .unwrap_or_default();
         let mut info = Info::new(Backend::OpenRc, path.to_string_lossy());
         info.enabled = true;
@@ -662,19 +631,19 @@ impl Host {
         Some(info)
     }
 
-    /// System tree when root, `~/service/9router-go` otherwise.
+    /// System tree when root, `~/service/busbar` otherwise.
     pub fn runit_service_dir(&self) -> Option<PathBuf> {
         if self.euid == 0 {
             return Some(self.runit_system_dir.clone());
         }
-        Some(self.home.as_ref()?.join("service").join(service_name()))
+        Some(self.home.as_ref()?.join("service").join(SERVICE_NAME))
     }
 
     /// The argument `sv` takes: the service name under the system supervisor, the
     /// directory under a user's own runsvdir.
     pub fn runit_target(&self) -> String {
         if self.euid == 0 {
-            service_name().into()
+            SERVICE_NAME.into()
         } else {
             self.runit_service_dir()
                 .map(|d| d.to_string_lossy().into_owned())
@@ -698,7 +667,7 @@ impl Host {
         info.enabled = true;
         if self.euid == 0 {
             let _ = (self.symlink)(&dir, &self.runit_system_link);
-            info.active = self.run("sv", &["start", service_name()]).is_ok();
+            info.active = self.run("sv", &["start", SERVICE_NAME]).is_ok();
         } else {
             info.active = self.run("sv", &["start", &dir.to_string_lossy()]).is_ok();
         }
@@ -712,7 +681,7 @@ impl Host {
             return None;
         }
         if self.euid == 0 {
-            let _ = self.run("sv", &["stop", service_name()]);
+            let _ = self.run("sv", &["stop", SERVICE_NAME]);
             let _ = (self.remove)(&self.runit_system_link);
         } else {
             let _ = self.run("sv", &["stop", &dir.to_string_lossy()]);
@@ -743,7 +712,7 @@ impl Host {
         Some(
             self.home
                 .as_ref()?
-                .join(format!(".config/autostart/{}.desktop", service_name())),
+                .join(format!(".config/autostart/{}.desktop", SERVICE_NAME)),
         )
     }
 
@@ -790,7 +759,7 @@ impl Host {
             return false;
         };
         match std::fs::read_to_string(&path) {
-            Ok(data) if data.contains(cron_marker()) => (self.remove)(&path).is_ok(),
+            Ok(data) if data.contains(CRON_MARKER) => (self.remove)(&path).is_ok(),
             _ => false,
         }
     }
@@ -798,7 +767,7 @@ impl Host {
     pub fn status_cron(&self) -> Option<Info> {
         let present = (self.read_crontab)()
             .lines()
-            .any(|l| l.contains(cron_marker()));
+            .any(|l| l.contains(CRON_MARKER));
         if present {
             let mut info = Info::new(Backend::Cron, "crontab (@reboot)");
             info.enabled = true;
@@ -841,7 +810,7 @@ impl Host {
         let mut create: Vec<String> = [
             "/create",
             "/tn",
-            service_name(),
+            SERVICE_NAME,
             "/tr",
             &task_cmd,
             "/sc",
@@ -862,10 +831,10 @@ impl Host {
         info.exec = task_cmd;
         self.run("schtasks.exe", &create_refs)
             .map_err(ServiceError::Other)?;
-        info.path = service_name().into();
+        info.path = SERVICE_NAME.into();
         info.enabled = true;
         info.active = self
-            .run("schtasks.exe", &["/run", "/tn", service_name()])
+            .run("schtasks.exe", &["/run", "/tn", SERVICE_NAME])
             .is_ok();
         Ok(info)
     }
@@ -873,25 +842,25 @@ impl Host {
     pub fn windows_task_exists(&self) -> bool {
         self.goos == "windows"
             && self
-                .run("schtasks.exe", &["/query", "/tn", service_name()])
-                .is_ok_and(|out| out.contains(service_name()))
+                .run("schtasks.exe", &["/query", "/tn", SERVICE_NAME])
+                .is_ok_and(|out| out.contains(SERVICE_NAME))
     }
 
     pub fn uninstall_windows_task(&self) -> Option<Info> {
         if !self.windows_task_exists() {
             return None;
         }
-        let _ = self.run("schtasks.exe", &["/end", "/tn", service_name()]);
-        let _ = self.run("schtasks.exe", &["/delete", "/tn", service_name(), "/f"]);
-        Some(Info::new(Backend::WindowsTask, service_name()))
+        let _ = self.run("schtasks.exe", &["/end", "/tn", SERVICE_NAME]);
+        let _ = self.run("schtasks.exe", &["/delete", "/tn", SERVICE_NAME, "/f"]);
+        Some(Info::new(Backend::WindowsTask, SERVICE_NAME))
     }
 
     pub fn status_windows_task(&self) -> Option<Info> {
         if !self.windows_task_exists() {
             return None;
         }
-        let (active, known) = self.windows_task_running(service_name());
-        let mut info = Info::new(Backend::WindowsTask, service_name());
+        let (active, known) = self.windows_task_running(SERVICE_NAME);
+        let mut info = Info::new(Backend::WindowsTask, SERVICE_NAME);
         info.enabled = true;
         info.active = active;
         info.active_unknown = !known;
@@ -923,7 +892,7 @@ impl Host {
 
     pub fn control_windows_task(&self, op: &str) -> Result<(), ServiceError> {
         let run = |sub: &str| {
-            self.run("schtasks.exe", &[sub, "/tn", service_name()])
+            self.run("schtasks.exe", &[sub, "/tn", SERVICE_NAME])
                 .map(drop)
                 .map_err(ServiceError::Other)
         };
@@ -939,7 +908,7 @@ impl Host {
     }
 
     pub fn windows_run_display_path() -> String {
-        format!(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run\{}", service_name())
+        format!(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run\{}", SERVICE_NAME)
     }
 
     pub fn install_windows_run(&self, exe: &str, args: &[String]) -> Result<Info, ServiceError> {
@@ -950,9 +919,9 @@ impl Host {
         let path = Self::windows_run_display_path();
         let mut info = Info::new(Backend::WindowsRun, path.clone());
         info.exec = cmd.clone();
-        (self.windows.write)(service_name(), &cmd)
+        (self.windows.write)(SERVICE_NAME, &cmd)
             .map_err(|e| ServiceError::Other(format!("service: write {path}: {e}")))?;
-        (self.windows.clear_approved)(service_name()).map_err(|e| {
+        (self.windows.clear_approved)(SERVICE_NAME).map_err(|e| {
             ServiceError::Other(format!("service: clear StartupApproved for {path}: {e}"))
         })?;
         info.enabled = true;
@@ -963,10 +932,10 @@ impl Host {
         if self.goos != "windows" {
             return None;
         }
-        if !(self.windows.delete)(service_name()).ok()? {
+        if !(self.windows.delete)(SERVICE_NAME).ok()? {
             return None;
         }
-        let _ = (self.windows.clear_approved)(service_name());
+        let _ = (self.windows.clear_approved)(SERVICE_NAME);
         Some(Info::new(
             Backend::WindowsRun,
             Self::windows_run_display_path(),
@@ -977,14 +946,14 @@ impl Host {
         if self.goos != "windows" {
             return None;
         }
-        let cmd = (self.windows.read)(service_name()).ok()??;
+        let cmd = (self.windows.read)(SERVICE_NAME).ok()??;
         if cmd.trim().is_empty() {
             return None;
         }
         let mut info = Info::new(Backend::WindowsRun, Self::windows_run_display_path());
         info.exec = cmd;
         // Fail open when the StartupApproved read errors.
-        info.enabled = (self.windows.approved)(service_name()).unwrap_or(true);
+        info.enabled = (self.windows.approved)(SERVICE_NAME).unwrap_or(true);
         Some(info)
     }
 }
@@ -1069,7 +1038,7 @@ pub fn render_launchd_plist(exe: &str, args: &[String]) -> String {
     out.push_str("<plist version=\"1.0\">\n<dict>\n");
     out.push_str(&format!(
         "\t<key>Label</key>\n\t<string>{}</string>\n",
-        launchd_label()
+        LAUNCHD_LABEL
     ));
     out.push_str("\t<key>ProgramArguments</key>\n\t<array>\n");
     for arg in std::iter::once(exe).chain(args.iter().map(String::as_str)) {
@@ -1102,7 +1071,7 @@ pub fn render_cron_line(exe: &str, args: &[String]) -> String {
     format!(
         "@reboot {} {}",
         command_line(exe, &append_subcommand(args, "start")),
-        cron_marker()
+        CRON_MARKER
     )
 }
 
@@ -1110,7 +1079,7 @@ pub fn render_autostart_desktop(exe: &str, args: &[String]) -> String {
     format!(
         "[Desktop Entry]\nType=Application\nName={name} gateway\nComment={name} AI API gateway\nExec={}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n{}\n",
         command_line(exe, &append_subcommand(args, "start")),
-        cron_marker(),
+        CRON_MARKER,
         name = crate::cmd::binary_name()
     )
 }
@@ -1133,7 +1102,7 @@ pub fn merge_cron_entry(existing: &str, line: &str) -> (String, bool) {
 pub fn strip_cron_entries(existing: &str) -> (String, bool) {
     let kept: Vec<&str> = existing
         .split('\n')
-        .filter(|l| !l.contains(cron_marker()))
+        .filter(|l| !l.contains(CRON_MARKER))
         .collect();
     if kept.len() == existing.split('\n').count() {
         return (existing.to_owned(), false);
@@ -1347,7 +1316,7 @@ mod windows_run_registry_tests {
 
     fn unique_registry_path(suffix: &str) -> String {
         format!(
-            r"HKCU\Software\rs-router-{suffix}-{}-{}",
+            r"HKCU\Software\busbar-{suffix}-{}-{}",
             std::process::id(),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -1382,12 +1351,12 @@ mod windows_run_registry_tests {
     #[test]
     fn go_default_windows_run_registry_round_trip() {
         let path = unique_registry_path("run");
-        let name = WINDOWS_TASK_NAME;
+        let name = SERVICE_NAME;
         let _cleanup = Cleanup(path.clone());
 
         assert_eq!(windows_run_read_at(&path, name).expect("initial read"), None);
 
-        let want_cmd = r#""C:\Program Files\9router-go\9router-go.exe" start"#;
+        let want_cmd = r#""C:\Program Files\busbar\busbar.exe" start"#;
         windows_run_write_at(&path, name, want_cmd).expect("write Run value");
         assert_eq!(windows_run_read_at(&path, name).expect("read after write").as_deref(), Some(want_cmd));
 
@@ -1400,7 +1369,7 @@ mod windows_run_registry_tests {
     #[test]
     fn go_default_windows_run_startup_approved_round_trip() {
         let path = unique_registry_path("approved");
-        let name = WINDOWS_TASK_NAME;
+        let name = SERVICE_NAME;
         let _cleanup = Cleanup(path.clone());
 
         assert!(windows_run_approved_at(&path, name).expect("absent StartupApproved"));

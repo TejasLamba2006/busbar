@@ -28,25 +28,25 @@ fn toml_delete_removes_key_without_touching_other_content() {
 #[test]
 // go: internal/clientconfig/configpatch_container_test.go::TestPatchYAMLDelete
 fn yaml_delete_removes_provider_but_keeps_other_blocks() {
-    let source = "providers:\n  9router: {baseUrl: x}\n  foreign: {baseUrl: y}\n";
-    let updated = yaml::delete_provider(source, "9router").unwrap();
-    assert!(!updated.contains("9router"));
+    let source = "providers:\n  busbar: {baseUrl: x}\n  foreign: {baseUrl: y}\n";
+    let updated = yaml::delete_provider(source, "busbar").unwrap();
+    assert!(!updated.contains("busbar"));
     assert!(updated.contains("foreign"));
 }
 
 #[test]
 // go: internal/clientconfig/configpatch_container_test.go::TestPatchYAMLReplaceWithFlowCollection
 fn yaml_replace_provider_accepts_flow_collection() {
-    let source = "providers:\n  9router: {old: true}\n";
-    let updated = yaml::set_provider(source, "9router", "{baseUrl: x, models: [{id: m}]}").unwrap();
+    let source = "providers:\n  busbar: {old: true}\n";
+    let updated = yaml::set_provider(source, "busbar", "{baseUrl: x, models: [{id: m}]}").unwrap();
     assert!(updated.contains("baseUrl: x") && updated.contains("models: [{id: m}]"));
 }
 
 #[test]
 // go: internal/clientconfig/configpatch_container_test.go::TestPatchYAMLCreateNestedKey
 fn yaml_provider_creation_adds_nested_mapping() {
-    let updated = yaml::set_provider("{}", "9router", "{baseUrl: x}").unwrap();
-    assert!(updated.contains("providers:") && updated.contains("9router: {baseUrl: x}"));
+    let updated = yaml::set_provider("{}", "busbar", "{baseUrl: x}").unwrap();
+    assert!(updated.contains("providers:") && updated.contains("busbar: {baseUrl: x}"));
 }
 
 #[test]
@@ -64,7 +64,7 @@ fn malformed_inputs_are_rejected_before_any_file_change() {
         crate::media::clientconfig::write::patch(
             Format::Yaml,
             "key: \"unclosed\n",
-            &set_literal(&["providers", "9router"], "{}"),
+            &set_literal(&["providers", "busbar"], "{}"),
         )
         .is_ok()
     );

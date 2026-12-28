@@ -40,7 +40,7 @@ async fn daily_backup_exports_restorable_database_and_honors_disable() {
     let backup_job = nr_server::jobs::backup::start_with_interval(state.clone(), Duration::from_millis(25));
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            if fs::read_dir(&backup_dir).is_ok_and(|entries| entries.flatten().any(|entry| entry.file_name().to_string_lossy().starts_with("9router-daily-"))) {
+            if fs::read_dir(&backup_dir).is_ok_and(|entries| entries.flatten().any(|entry| entry.file_name().to_string_lossy().starts_with("busbar-daily-"))) {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -49,7 +49,7 @@ async fn daily_backup_exports_restorable_database_and_honors_disable() {
     state.request_stop();
     tokio::time::timeout(Duration::from_secs(1), backup_job).await.expect("scheduled backup stops").expect("backup join");
     let mut backups = fs::read_dir(&backup_dir).expect("backup dir").map(Result::unwrap).collect::<Vec<_>>();
-    backups.retain(|entry| entry.file_name().to_string_lossy().starts_with("9router-daily-"));
+    backups.retain(|entry| entry.file_name().to_string_lossy().starts_with("busbar-daily-"));
     assert_eq!(backups.len(), 1, "one daily snapshot");
     let bytes = fs::read(backups[0].path()).expect("backup bytes");
     let exported: Value = serde_json::from_slice(&bytes).expect("backup JSON");
@@ -133,7 +133,7 @@ async fn database_import_takes_restorable_pre_import_safety_snapshot() {
     let backup_dir = directory.path().join("backups");
     let snapshots = fs::read_dir(&backup_dir).expect("backup dir")
         .map(Result::unwrap)
-        .filter(|entry| entry.file_name().to_string_lossy().starts_with("9router-safety-"))
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("busbar-safety-"))
         .collect::<Vec<_>>();
     assert_eq!(snapshots.len(), 1, "one safety snapshot per import");
     let bytes = fs::read(snapshots[0].path()).expect("safety snapshot bytes");
@@ -206,30 +206,30 @@ async fn snapshot_retention_prunes_only_old_matching_daily_files() {
     let directory = tempfile::tempdir().expect("backup dir");
     let snapshots = directory.path();
     for name in [
-        "9router-daily-19990101T000000.000000000.json",
-        "9router-daily-19990102T000000.000000000.json",
-        "9router-daily-19990103T000000.000000000.json",
-        "9router-safety-19990101T000000.000000000.json",
-        "9router-daily-notes.json",
+        "busbar-daily-19990101T000000.000000000.json",
+        "busbar-daily-19990102T000000.000000000.json",
+        "busbar-daily-19990103T000000.000000000.json",
+        "busbar-safety-19990101T000000.000000000.json",
+        "busbar-daily-notes.json",
         "unrelated.json",
     ] {
         fs::write(snapshots.join(name), b"{}").expect("seed snapshot file");
     }
     tokio::task::spawn_blocking({
         let snapshots = snapshots.to_owned();
-        move || nr_api::system::snapshot::write_snapshot(&snapshots, "9router-daily-", &json!({"current":true}), 2)
+        move || nr_api::system::snapshot::write_snapshot(&snapshots, "busbar-daily-", &json!({"current":true}), 2)
     }).await.expect("snapshot task").expect("write snapshot");
 
     let names = fs::read_dir(snapshots).expect("snapshot dir")
         .map(Result::unwrap)
         .map(|entry| entry.file_name().into_string().unwrap())
         .collect::<std::collections::BTreeSet<_>>();
-    assert!(!names.contains("9router-daily-19990101T000000.000000000.json"));
-    assert!(!names.contains("9router-daily-19990102T000000.000000000.json"));
-    assert!(names.contains("9router-daily-19990103T000000.000000000.json"));
-    assert_eq!(names.iter().filter(|name| name.starts_with("9router-daily-") && name.ends_with(".json") && name.contains('T')).count(), 2);
-    assert!(names.contains("9router-safety-19990101T000000.000000000.json"));
-    assert!(names.contains("9router-daily-notes.json"));
+    assert!(!names.contains("busbar-daily-19990101T000000.000000000.json"));
+    assert!(!names.contains("busbar-daily-19990102T000000.000000000.json"));
+    assert!(names.contains("busbar-daily-19990103T000000.000000000.json"));
+    assert_eq!(names.iter().filter(|name| name.starts_with("busbar-daily-") && name.ends_with(".json") && name.contains('T')).count(), 2);
+    assert!(names.contains("busbar-safety-19990101T000000.000000000.json"));
+    assert!(names.contains("busbar-daily-notes.json"));
     assert!(names.contains("unrelated.json"));
 }
 

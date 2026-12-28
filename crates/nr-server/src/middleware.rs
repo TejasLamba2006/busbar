@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::{
     body::Body,
     extract::State,
-    http::{HeaderValue, Request, StatusCode},
+    http::{HeaderName, HeaderValue, Request, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -17,11 +17,16 @@ use nr_db::repo::Repo;
 use crate::AppState;
 
 /// Go `RequestLogger`: strip every repeated leading `/v1/` before routing, so
-/// `/v1/chat/completions` and `/v1/v1/chat/completions` hit `/chat/completions`.
+/// `/v1/chat/completions` and `/v1/v1/chat/completions` hit `/chat/completions`. Node also serves
+/// them under `/api/v1/` and `/api/v1beta/`; stripping `/api` here keeps every rule on the path it
+/// is written for.
 /// Must wrap the whole router: `Router::layer` runs after route matching.
 pub(crate) fn normalize_v1(mut request: Request<Body>) -> Request<Body> {
     let path = request.uri().path();
-    let mut rest = path;
+    let mut rest = path
+        .strip_prefix("/api")
+        .filter(|rest| rest.starts_with("/v1/") || rest.starts_with("/v1beta/"))
+        .unwrap_or(path);
     while rest.len() > 3 && rest.starts_with("/v1/") {
         rest = &rest[3..];
     }
@@ -114,6 +119,23 @@ pub(crate) async fn dashboard_page_gate(
     nr_auth::require_dashboard_page(State(state.auth), request, next).await
 }
 
+/// Request headers a client set up for a 9Router build still work: each is read under its Busbar
+/// name, which wins when both are sent. The old spelling goes no further.
+pub(crate) async fn adopt_old_headers(mut request: Request<Body>, next: Next) -> Response {
+    const OLD: &str = "x-9router-";
+    if request.headers().keys().any(|name| name.as_str().starts_with(OLD)) {
+        let headers = request.headers_mut();
+        let old: Vec<HeaderName> = headers.keys().filter(|name| name.as_str().starts_with(OLD)).cloned().collect();
+        for name in old {
+            let Some(value) = headers.remove(&name) else { continue };
+            if let Ok(new) = HeaderName::try_from(format!("x-busbar-{}", &name.as_str()[OLD.len()..])) {
+                headers.entry(new).or_insert(value);
+            }
+        }
+    }
+    next.run(request).await
+}
+
 pub(crate) async fn cors_go_compatible(request: Request<Body>, next: Next) -> Response {
     let public_cors = matches!(
         request.uri().path(),
@@ -148,3 +170,26 @@ pub(crate) async fn cors_go_compatible(request: Request<Body>, next: Next) -> Re
 }
 
 
+
+#[cfg(test)]
+mod old_header_tests {
+    use super::*;
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn a_9router_request_header_is_read_under_the_new_name_which_wins() {
+        let seen = |request: Request<Body>| async move {
+            let app = axum::Router::new()
+                .route("/", axum::routing::get(|headers: axum::http::HeaderMap| async move { format!("{headers:?}") }))
+                .layer(axum::middleware::from_fn(adopt_old_headers));
+            let body = app.oneshot(request).await.unwrap().into_body();
+            String::from_utf8(axum::body::to_bytes(body, 4096).await.unwrap().to_vec()).unwrap()
+        };
+        let old = Request::get("/").header("x-9router-cache", "bypass").body(Body::empty()).unwrap();
+        let got = seen(old).await;
+        assert!(got.contains(r#""x-busbar-cache": "bypass""#) && !got.contains("9router"), "{got}");
+        let both = Request::get("/").header("x-9router-cache", "old").header("x-busbar-cache", "new").body(Body::empty()).unwrap();
+        let got = seen(both).await;
+        assert!(got.contains(r#""x-busbar-cache": "new""#) && !got.contains("old"), "{got}");
+    }
+}

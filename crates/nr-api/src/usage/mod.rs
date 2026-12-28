@@ -41,11 +41,18 @@ mod test_support;
 mod tests;
 mod zcode_claim;
 
-use axum::Router;
+use axum::{Router, http::StatusCode, response::Response};
 
 use crate::ApiState;
 
 pub use logs::record_changes;
+
+/// Runs a handler that reads much of the ledger off the async workers, which also serve chat.
+async fn blocking(work: impl FnOnce() -> Response + Send + 'static) -> Response {
+    tokio::task::spawn_blocking(work)
+        .await
+        .unwrap_or_else(|error| history::api_error(StatusCode::INTERNAL_SERVER_ERROR, error))
+}
 
 pub fn dashboard_routes() -> Router<ApiState> {
     history::dashboard_routes()

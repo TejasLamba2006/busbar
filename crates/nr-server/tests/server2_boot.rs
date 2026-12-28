@@ -47,7 +47,7 @@ impl BootedServer {
 
         let stderr_path = data_dir.path().join("server.stderr");
         let stderr = fs::File::create(&stderr_path).expect("create server stderr log");
-        let child = Command::new(env!("CARGO_BIN_EXE_rs-router"))
+        let child = Command::new(env!("CARGO_BIN_EXE_busbar"))
             .env("HOST", "127.0.0.1")
             .env("PORT", port.to_string())
             .env("DATA_DIR", data_dir.path())
@@ -60,7 +60,7 @@ impl BootedServer {
             .stdout(Stdio::null())
             .stderr(Stdio::from(stderr))
             .spawn()
-            .expect("start rs-router process");
+            .expect("start busbar process");
         let mut server = BootedServer {
             child,
             _data_dir: data_dir,
@@ -144,7 +144,7 @@ impl BootedServer {
 
     fn stop(&mut self) {
         unsafe { libc::kill(self.child.id() as libc::pid_t, libc::SIGTERM) };
-        self.child.wait().expect("wait for rs-router process");
+        self.child.wait().expect("wait for busbar process");
     }
 }
 

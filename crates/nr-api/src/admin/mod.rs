@@ -11,6 +11,7 @@ mod combos_family;
 mod combos_presets;
 mod combos_test_models;
 mod currency;
+pub(crate) mod default_combos;
 mod deprecations;
 mod extended;
 mod guardrails_prompts;
@@ -23,6 +24,7 @@ mod logo;
 mod monitoring;
 pub(crate) mod model_health;
 mod network;
+pub(crate) mod notifications;
 mod network_health;
 mod network_validate;
 mod normalization;
@@ -75,6 +77,7 @@ pub fn dashboard_routes() -> Router<ApiState> {
         .merge(logo::routes())
         .merge(chaos::routes())
         .merge(monitoring::routes())
+        .merge(notifications::routes())
 }
 
 pub fn engine_routes() -> Router<ApiState> {

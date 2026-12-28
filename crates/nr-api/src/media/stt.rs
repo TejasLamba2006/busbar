@@ -171,7 +171,7 @@ pub(super) async fn decode_pcm_audio(
     let max_pcm = MAX_AUDIO_SECONDS * sample_rate * 2;
     let failed = || SttError::new(502, "Audio conversion failed");
     let dir = tempfile::Builder::new()
-        .prefix("9router-stt-")
+        .prefix("busbar-stt-")
         .tempdir()
         .map_err(|_| failed())?;
     let input = dir.path().join("input");

@@ -36,11 +36,11 @@ pub fn all_domains() -> Vec<&'static str> {
 }
 
 pub fn hosts_entries() -> String {
-    let mut out = String::from("\n# 9router-mitm\n");
+    let mut out = String::from("\n# busbar-mitm\n");
     for d in all_domains() {
         out.push_str(&format!("127.0.0.1 {d}\n"));
     }
-    out.push_str("# end 9router-mitm\n");
+    out.push_str("# end busbar-mitm\n");
     out
 }
 
@@ -77,7 +77,8 @@ pub fn remove_hosts_entries() -> Result<(), String> {
     if cfg!(target_os = "macos") {
         args.push("");
     }
-    args.extend(["-e", "/# 9router-mitm/d", "/etc/hosts"]);
+    // Also the markers the 9Router builds wrote.
+    args.extend(["-e", "/# busbar-mitm/d", "-e", "/# 9router-mitm/d", "-e", "/# end busbar-mitm/d", "-e", "/# end 9router-mitm/d", "/etc/hosts"]);
     let status = Command::new("sudo")
         .args(&args)
         .status()

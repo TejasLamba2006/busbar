@@ -1,18 +1,18 @@
 //! The usage pages of a signed-in client: every figure is folded from the ledger rows its own key
 //! made. The daily rollups and the live tracker describe everyone, so neither is read.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::{DateTime, Days, Local, NaiveDate, SecondsFormat, Utc};
 use nr_auth::client_routes::{ClientSession, Principal};
 use nr_db::{
     repo::{ApiKey, Repo},
-    usage::{UsageChartRow, UsageHistoryRow},
+    usage::UsageHistoryRow,
 };
 use serde_json::{Value, json};
 
 use super::{
-    chart::{ChartBucket, add_family, hourly_from},
+    chart::{ChartBucket, add_family, fold_hourly_row},
     history::stats_api_key_mask,
     period::{ALL_USAGE_DAYS, UsagePeriod},
     stats::{UsageStatsResponse, UsageStatsViews, apply_raw_aggregate, apply_usage_stats_totals},
@@ -114,52 +114,62 @@ pub(super) fn chart(
         None if count > 0 => days_back(count),
         None => String::new(),
     };
-    let (_, rows) = rows_since(repo, session, &since)?;
-    let rows: Vec<UsageChartRow> = rows
-        .into_iter()
-        .map(|row| UsageChartRow {
-            timestamp: row.timestamp,
-            model: row.model,
-            prompt_tokens: row.prompt_tokens,
-            completion_tokens: row.completion_tokens,
-            cost: row.cost,
-        })
-        .collect();
-    Ok(match hour_start {
-        Some(start) => hourly_from(&rows, start, hours),
-        None => daily(&rows, count),
-    })
+    let key = key_row(repo, session)?;
+    let owner = repo.usage_owner(&key)?;
+    match hour_start {
+        Some(start) => {
+            let mut buckets: Vec<ChartBucket> = (0..hours)
+                .map(|i| ChartBucket {
+                    label: (start + chrono::Duration::hours(i as i64))
+                        .format("%H:%M")
+                        .to_string(),
+                    ..ChartBucket::default()
+                })
+                .collect();
+            repo.for_each_usage_chart_of(&owner, &since, |row| {
+                fold_hourly_row(&mut buckets, &row, &start);
+            })?;
+            Ok(buckets)
+        }
+        None => {
+            let today = Utc::now().date_naive();
+            let mut by_day = BTreeMap::<NaiveDate, ChartBucket>::new();
+            repo.for_each_usage_chart_of(&owner, &since, |row| {
+                let Some(day) = row
+                    .timestamp
+                    .get(..10)
+                    .and_then(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+                else {
+                    return;
+                };
+                let bucket = by_day.entry(day).or_insert_with(|| ChartBucket {
+                    label: day.format("%b %-d").to_string(),
+                    ..ChartBucket::default()
+                });
+                let tokens = row.prompt_tokens + row.completion_tokens;
+                bucket.tokens += tokens;
+                bucket.cost += row.cost;
+                add_family(&mut bucket.by_model, &row.model, tokens);
+            })?;
+            let count = if count > 0 {
+                count.min(ALL_USAGE_DAYS)
+            } else {
+                let first = by_day.keys().next().copied().unwrap_or(today);
+                ((today - first).num_days() + 1).max(1)
+            };
+            let first = today - chrono::Duration::days(count - 1);
+            let mut buckets = Vec::with_capacity(count as usize);
+            for index in 0..count {
+                let day = first + chrono::Duration::days(index);
+                let mut bucket = by_day.remove(&day).unwrap_or_else(|| ChartBucket {
+                    label: day.format("%b %-d").to_string(),
+                    ..ChartBucket::default()
+                });
+                bucket.label = day.format("%b %-d").to_string();
+                buckets.push(bucket);
+            }
+            Ok(buckets)
+        }
+    }
 }
 
-/// One bucket per UTC day ending today; `count == 0` starts at the first row.
-fn daily(rows: &[UsageChartRow], count: i64) -> Vec<ChartBucket> {
-    let today = Utc::now().date_naive();
-    let day_of = |row: &UsageChartRow| {
-        NaiveDate::parse_from_str(row.timestamp.get(..10)?, "%Y-%m-%d").ok()
-    };
-    let count = if count > 0 {
-        count.min(ALL_USAGE_DAYS)
-    } else {
-        let first = rows.iter().filter_map(day_of).min().unwrap_or(today);
-        ((today - first).num_days() + 1).max(1)
-    };
-    let first = today - chrono::Duration::days(count - 1);
-    let mut buckets: Vec<ChartBucket> = (0..count)
-        .map(|i| ChartBucket {
-            label: (first + chrono::Duration::days(i)).format("%b %-d").to_string(),
-            ..ChartBucket::default()
-        })
-        .collect();
-    for row in rows {
-        let Some(index) = day_of(row).and_then(|day| usize::try_from((day - first).num_days()).ok())
-        else {
-            continue;
-        };
-        let Some(bucket) = buckets.get_mut(index) else { continue };
-        let tokens = row.prompt_tokens + row.completion_tokens;
-        bucket.tokens += tokens;
-        bucket.cost += row.cost;
-        add_family(&mut bucket.by_model, &row.model, tokens);
-    }
-    buckets
-}

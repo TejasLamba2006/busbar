@@ -209,7 +209,7 @@ fn go_running_pid_reports_this_process() {
 // go: internal/daemon/pidfile_test.go::TestParseClaim
 #[test]
 fn go_parse_claim() {
-    let own = "/usr/local/bin/9router-go";
+    let own = "/usr/local/bin/busbar";
     let claim = |pid, exe: Option<&str>| Claim {
         pid,
         exe_path: exe.map(str::to_owned),
@@ -222,22 +222,22 @@ fn go_parse_claim() {
         (format!("0 {own}"), Claim::default()),
         (format!("-1 {own}"), Claim::default()),
         (
-            "20130 C:\\Program Files\\9router-go\\9router-go.exe\r\n".to_owned(),
-            claim(20130, Some("C:\\Program Files\\9router-go\\9router-go.exe")),
+            "20130 C:\\Program Files\\busbar\\busbar.exe\r\n".to_owned(),
+            claim(20130, Some("C:\\Program Files\\busbar\\busbar.exe")),
         ),
         (
-            "20130 C:\\Users\\HYPE AMD\\AppData\\Local\\9router-go\\9router-go.exe\n".to_owned(),
+            "20130 C:\\Users\\HYPE AMD\\AppData\\Local\\busbar\\busbar.exe\n".to_owned(),
             claim(
                 20130,
-                Some("C:\\Users\\HYPE AMD\\AppData\\Local\\9router-go\\9router-go.exe"),
+                Some("C:\\Users\\HYPE AMD\\AppData\\Local\\busbar\\busbar.exe"),
             ),
         ),
         (
-            "20130 /Users/Alice Smith/Library/Application Support/9router-go/9router-go\n"
+            "20130 /Users/Alice Smith/Library/Application Support/busbar/busbar\n"
                 .to_owned(),
             claim(
                 20130,
-                Some("/Users/Alice Smith/Library/Application Support/9router-go/9router-go"),
+                Some("/Users/Alice Smith/Library/Application Support/busbar/busbar"),
             ),
         ),
     ];

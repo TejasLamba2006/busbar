@@ -214,7 +214,7 @@ async fn settings_reply(
 }
 
 /// One client's own settings route, reduced to the model id the operator already
-/// chose there. The "9router/" prefix is opencode's.
+/// chose there. The "busbar/" prefix is opencode's; configs written before the rename say "9router/".
 async fn connect_tool_model(
     client: &ConnectClient,
     server: &str,
@@ -222,7 +222,7 @@ async fn connect_tool_model(
     id: &str,
 ) -> Option<String> {
     let model = settings_reply(client, server, cookie, id).await?.model?;
-    let model = model.strip_prefix("9router/").unwrap_or(&model);
+    let model = model.strip_prefix("busbar/").or_else(|| model.strip_prefix("9router/")).unwrap_or(&model);
     (!model.is_empty()).then(|| model.to_owned())
 }
 

@@ -62,7 +62,7 @@ struct Counters {
     cookie_reads: AtomicUsize,
 }
 
-/// One fake 9router server: a dashboard login, a key list and the per-tool
+/// One fake busbar server: a dashboard login, a key list and the per-tool
 /// settings reads.
 pub struct ConnectFixture {
     pub url: String,
@@ -160,7 +160,7 @@ async fn handle(counters: &Counters, no_models: bool, require_cookie: bool, requ
                 &match id {
                     "claude" => r#"{"tool":"claude","currentConfig":{"tiers":{"sonnet":"cc/claude-sonnet-5-5"}}}"#.to_owned(),
                     "codex" => r#"{"tool":"codex","currentConfig":{"model":"fixture-codex-model"}}"#.to_owned(),
-                    "opencode" => r#"{"tool":"opencode","currentConfig":{"model":"9router/ocg/deepseek-flash"}}"#.to_owned(),
+                    "opencode" => r#"{"tool":"opencode","currentConfig":{"model":"busbar/ocg/deepseek-flash"}}"#.to_owned(),
                     other => format!(r#"{{"tool":"{other}"}}"#),
                 },
             )

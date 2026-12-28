@@ -27,7 +27,7 @@ pub fn write_snapshot(
     payload: &impl Serialize,
     keep: usize,
 ) -> Result<PathBuf, String> {
-    if !matches!(prefix, "9router-daily-" | "9router-safety-") {
+    if !matches!(prefix, "busbar-daily-" | "busbar-safety-") {
         return Err("invalid snapshot prefix".to_owned());
     }
     fs::create_dir_all(directory).map_err(|_| "snapshot directory creation failed".to_owned())?;

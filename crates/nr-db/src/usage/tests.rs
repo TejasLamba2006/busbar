@@ -25,6 +25,12 @@ fn usage_write_read_analytics_roundtrip() {
         .expect("insert");
     assert!(id > 0);
     let rows = repo.get_recent_usage_history(10).expect("history");
+    let mut streamed = Vec::new();
+    repo.for_each_usage_history_chart_since("", |row| streamed.push(row))
+        .expect("streamed chart query");
+    assert_eq!(streamed.len(), 1);
+    assert_eq!(streamed[0].model, "m");
+    assert_eq!((streamed[0].prompt_tokens, streamed[0].completion_tokens), (50, 20));
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].prompt_tokens, 50);
     let cache = repo
@@ -183,4 +189,36 @@ fn every_usage_row_counts_toward_busbars_lifetime_total() {
         .expect("busbar total");
     repo.write_usage_bundle(&UsageBundleWrite::default()).expect("bundle");
     assert_eq!(lifetime().as_deref(), Some("42"));
+}
+
+#[test]
+fn speed_numbers_are_read_once_and_follow_the_stored_requests() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = crate::Db::open(dir.path().join("perf.sqlite")).unwrap();
+    crate::schema::ensure_core_schema(&db).unwrap();
+    let repo = Repo::new(db);
+    let insert = |id: &str, data: &str| {
+        repo.insert_request_detail(id, "openai", "gpt", "c", "success", data).unwrap();
+    };
+    for i in 0..60 {
+        insert(&format!("r{i}"), r#"{"latency":{"ttft":100,"total":1100},"tokens":{"completion_tokens":50}}"#);
+    }
+    insert("broken", "{not json");
+    insert("bare", "{}");
+    assert_eq!(repo.get_model_tps_since(None).unwrap()["gpt (openai)"], 50.0);
+    let latency = repo.get_model_latency().unwrap();
+    assert_eq!((latency[0].ttft_ms, latency[0].total_ms, latency[0].samples), (100, 1100, 60));
+    assert_eq!(repo.get_request_detail_perf().unwrap().len(), 62);
+
+    // Once stored, the large JSON is not read again.
+    repo.db().with(|c| c.execute("UPDATE requestDetails SET data='{}' WHERE id<>'r0'", []).db()).unwrap();
+    assert_eq!(repo.get_model_latency().unwrap()[0].samples, 60);
+
+    // A row Node Busbar adds is picked up, a deleted one no longer counts.
+    insert("late", r#"{"latency":{"total":2000},"tokens":{"output_tokens":100}}"#);
+    repo.db().with(|c| c.execute("DELETE FROM requestDetails WHERE id<>'late'", []).db()).unwrap();
+    assert_eq!(repo.get_model_tps_since(None).unwrap()["gpt (openai)"], 50.0);
+    assert_eq!(repo.get_model_latency().unwrap()[0].samples, 1);
+    let kept: i64 = repo.db().with(|c| c.query_row("SELECT COUNT(*) FROM requestPerf", [], |r| r.get(0)).db()).unwrap();
+    assert_eq!(kept, 1);
 }

@@ -165,7 +165,7 @@ pub(super) async fn usage_response(state: &ApiState, runtime: &UsageRuntime, id:
                 quota_hooks::release_rate_limit_locks(state, id, &retried, read_started);
                 quota_hooks::release_billing_holdout(state, id, &retried, read_started);
                 quota_hooks::sync_claude_extra_usage(&state.repo, id, &retried);
-                return write_usage(id, retried.to_response());
+                return write_usage(id, shown(&conn.provider, id, retried).to_response());
             }
         }
     }
@@ -175,7 +175,7 @@ pub(super) async fn usage_response(state: &ApiState, runtime: &UsageRuntime, id:
         quota_hooks::release_rate_limit_locks(state, id, &res, read_started);
         quota_hooks::release_billing_holdout(state, id, &res, read_started);
         quota_hooks::sync_claude_extra_usage(&state.repo, id, &res);
-        return write_usage(id, res.to_response());
+        return write_usage(id, shown(&conn.provider, id, res).to_response());
     }
 
     // Antigravity quota resolution (dashboard presentation with tier check and
@@ -200,6 +200,12 @@ pub(super) async fn usage_response(state: &ApiState, runtime: &UsageRuntime, id:
         }
     }
     write_usage(id, lock_fallback(&conn.provider, &data))
+}
+
+/// What the page shows for a reading. The hooks get the reading itself: windows remembered from
+/// earlier answers are no evidence that a lock may be released.
+fn shown(provider: &str, id: &str, res: UsageResult) -> UsageResult {
+    if provider == "claude" { live::with_seen_windows(id, res) } else { res }
 }
 
 /// Connections with a rate limit or model locks in their data: each lock is a

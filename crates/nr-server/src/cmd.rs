@@ -9,20 +9,8 @@ use crate::{
     service::{self, Backend, Host, Info, ServiceError},
 };
 
-/// `busbar` as Busbar, `opencode-go` when the binary was renamed to that, else `rs-router`.
 pub fn binary_name() -> &'static str {
-    if nr_core::config::is_busbar() {
-        return "busbar";
-    }
-    let renamed = std::env::args_os()
-        .next()
-        .and_then(|a| {
-            std::path::Path::new(&a)
-                .file_name()
-                .map(|n| n.to_string_lossy().starts_with("opencode-go"))
-        })
-        .unwrap_or(false);
-    if renamed { "opencode-go" } else { "rs-router" }
+    "busbar"
 }
 
 /// Address the background daemon is expected to answer on. A wildcard bind host
@@ -34,7 +22,7 @@ pub fn daemon_url(cfg: &Config) -> String {
 pub fn url_for_port(cfg: &Config, port: i64) -> String {
     if port <= 0 {
         return if cfg.port == 0 {
-            "http://127.0.0.1:20130".into()
+            format!("http://127.0.0.1:{}", nr_core::config::DEFAULT_PORT)
         } else {
             daemon_url(cfg)
         };

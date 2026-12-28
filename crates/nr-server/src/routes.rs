@@ -200,6 +200,7 @@ fn build_inner_router(state: AppState, json_limit: i64) -> Router {
         .merge(dashboard)
         .merge(admin)
         .fallback(static_asset)
+        .layer(middleware::from_fn(crate::middleware::adopt_old_headers))
         .layer(middleware::from_fn_with_state(
             state.auth.clone(),
             nr_auth::middleware::blocked_ip::enforce_blocked_ip,
@@ -546,7 +547,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn active_client_key_reaches_usage_stats_dashboard_alias() {
+    async fn a_client_key_never_reads_the_dashboard_usage_stats() {
         let dir = tempfile::tempdir().expect("temp data dir");
         let state = AppState::open(Config {
             port: 0,
@@ -579,6 +580,6 @@ mod tests {
             .await
             .expect("router response");
 
-        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     }
 }

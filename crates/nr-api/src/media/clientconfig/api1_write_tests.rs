@@ -57,7 +57,7 @@ fn replacement_preserves_existing_permissions() {
 #[test]
 // go: internal/clientconfig/atomicwrite_posix_test.go::TestWriteExclusiveBackup_ModeIgnoresUmask
 fn backup_mode_is_owner_only_despite_umask() {
-    const CHILD: &str = "RS_ROUTER_TEST_UMASK_CHILD";
+    const CHILD: &str = "BUSBAR_TEST_UMASK_CHILD";
     if std::env::var_os(CHILD).is_some() {
         let dir = tempfile::tempdir().unwrap();
         unsafe { libc::umask(0o277) };
@@ -147,7 +147,7 @@ fn atomic_replace_keeps_target_in_its_directory() {
         fs::read_dir(dir.path())
             .unwrap()
             .filter_map(std::result::Result::ok)
-            .filter(|entry| entry.file_name().to_string_lossy().starts_with(".9router-"))
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(".busbar-"))
             .count(),
         0
     );
@@ -184,7 +184,7 @@ fn concurrent_atomic_writers_leave_one_complete_file_and_backup() {
         fs::read_dir(dir.path())
             .unwrap()
             .filter_map(std::result::Result::ok)
-            .filter(|entry| entry.file_name().to_string_lossy().starts_with(".9router-"))
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(".busbar-"))
             .count(),
         0
     );

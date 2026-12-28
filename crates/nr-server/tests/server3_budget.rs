@@ -44,6 +44,7 @@ async fn successful_request_is_recorded_in_usage_history() {
 #[tokio::test]
 async fn failed_request_is_not_counted_as_spend() {
     let env = Env::new();
+    env.keep_request_details();
     let upstream = env
         .upstream(|_| {
             Reply::json(
@@ -81,6 +82,7 @@ async fn failed_request_is_not_counted_as_spend() {
 #[tokio::test]
 async fn usage_stats_aggregate_completed_requests() {
     let (env, _upstream) = Env::provider().await;
+    env.keep_request_details();
     for _ in 0..2 {
         env.post(
             "/v1/chat/completions",

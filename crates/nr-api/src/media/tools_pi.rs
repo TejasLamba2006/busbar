@@ -4,7 +4,12 @@ use std::{fs, path::PathBuf};
 use tempfile::NamedTempFile;
 
 use crate::ApiState;
-const PROVIDER: &str = "9router";
+const PROVIDER: &str = "busbar";
+/// The key the 9Router builds wrote: still read, replaced on apply, removed on reset.
+const OLD_PROVIDER: &str = "9router";
+fn is_placeholder(key: &str) -> bool {
+    matches!(key, "sk_busbar" | "sk_9router")
+}
 fn home() -> PathBuf {
     use crate::media::clientconfig::env;
     env::var("HOME")
@@ -46,11 +51,10 @@ fn has_gateway(config: &Map<String, Value>) -> bool {
     let Some(providers) = config.get("providers").and_then(Value::as_object) else {
         return false;
     };
-    providers
-        .get(PROVIDER)
-        .and_then(|provider| provider.get("baseUrl"))
-        .and_then(Value::as_str)
-        .is_some_and(|url| !url.trim().is_empty())
+    [PROVIDER, OLD_PROVIDER]
+        .iter()
+        .filter_map(|name| providers.get(*name)?.get("baseUrl")?.as_str())
+        .any(|url| !url.trim().is_empty())
         || providers.values().any(|provider| {
             provider
                 .get("baseUrl")
@@ -99,7 +103,7 @@ async fn get_settings() -> axum::response::Response {
         .into_response();
     }
     let config = read_config();
-    Json(json!({"installed": true, "config": config, "has9Router": config.as_ref().is_some_and(has_gateway), "configPath": choose_path()})).into_response()
+    Json(json!({"installed": true, "config": config, "hasBusbar": config.as_ref().is_some_and(has_gateway), "configPath": choose_path()})).into_response()
 }
 async fn post_settings(
     State(state): State<ApiState>,
@@ -127,8 +131,10 @@ async fn post_settings(
         *providers = json!({});
     }
     let providers = providers.as_object_mut().expect("object inserted");
+    let old = providers.remove(OLD_PROVIDER);
     let previous = providers
         .get(PROVIDER)
+        .or(old.as_ref())
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
@@ -142,9 +148,9 @@ async fn post_settings(
         .and_then(Value::as_str)
         .unwrap_or("")
         .trim();
-    let key = if !caller.is_empty() && caller != "sk_9router" {
+    let key = if !caller.is_empty() && !is_placeholder(caller) {
         caller.to_owned()
-    } else if !stored.is_empty() && stored != "sk_9router" {
+    } else if !stored.is_empty() && !is_placeholder(stored) {
         stored.to_owned()
     } else {
         state
@@ -195,7 +201,7 @@ async fn post_settings(
             "Failed to update pi settings",
         );
     }
-    Json(json!({"success": true, "message": "Pi settings applied! Use /model in Pi to select the 9Router model.", "configPath": path})).into_response()
+    Json(json!({"success": true, "message": "Pi settings applied! Use /model in Pi to select the Busbar model.", "configPath": path})).into_response()
 }
 fn normalize_models(request: &Value, previous: &Value) -> Vec<Value> {
     let default_id = "provider/model-id";
@@ -317,11 +323,12 @@ async fn delete_settings() -> axum::response::Response {
         }
     };
     let Ok(mut config) = serde_json::from_slice::<Map<String, Value>>(&bytes) else {
-        return Json(json!({"success": true, "message": "9Router removed from Pi"}))
+        return Json(json!({"success": true, "message": "Busbar removed from Pi"}))
             .into_response();
     };
     if let Some(providers) = config.get_mut("providers").and_then(Value::as_object_mut) {
         providers.remove(PROVIDER);
+        providers.remove(OLD_PROVIDER);
         if providers.is_empty() {
             config.remove("providers");
         }
@@ -344,7 +351,7 @@ async fn delete_settings() -> axum::response::Response {
             );
         }
     }
-    Json(json!({"success": true, "message": "9Router removed from Pi"})).into_response()
+    Json(json!({"success": true, "message": "Busbar removed from Pi"})).into_response()
 }
 #[cfg(test)]
 #[path = "tools_pi_test.rs"]

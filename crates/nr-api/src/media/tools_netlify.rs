@@ -8,7 +8,7 @@ use crate::{ApiState, media::error_json::json_error};
 const API: &str = "https://api.netlify.com/api/v1";
 /// Digest-deployed functions run no build step, so the bundle is served verbatim by the
 /// Lambda-compatible runtime: CommonJS `exports.handler` with a string body (Go `netlifyRelayCode`).
-const FUNCTION: &str = r#"exports.handler = async (event) => {
+pub(super) const FUNCTION: &str = r#"exports.handler = async (event) => {
   const headers = {};
   for (const [k, v] of Object.entries(event.headers || {})) {
     headers[k.toLowerCase()] = v;
@@ -26,12 +26,11 @@ const FUNCTION: &str = r#"exports.handler = async (event) => {
   }
 
   const targetUrl = target.replace(/\/$/, "") + relayPath;
+  // Hop-by-hop headers, and whatever the platform adds that names the caller.
+  const DROP = /^(host|connection|keep-alive|proxy-authenticate|proxy-authorization|proxy-connection|te|trailer|transfer-encoding|upgrade|content-length|x-relay-target|x-relay-path|x-real-ip|true-client-ip|client-ip|forwarded|via|cdn-loop)$|^(cf-|x-forwarded-|x-nf-|x-vercel-(ip-|forwarded-|proxy|id$|deployment-url$))/i;
   const forwardHeaders = { ...event.headers };
   for (const k of Object.keys(forwardHeaders)) {
-    const lower = k.toLowerCase();
-    if (lower === "x-relay-target" || lower === "x-relay-path" || lower === "host") {
-      delete forwardHeaders[k];
-    }
+    if (DROP.test(k)) delete forwardHeaders[k];
   }
 
   try {
@@ -73,7 +72,7 @@ const FUNCTION: &str = r#"exports.handler = async (event) => {
   }
 };
 "#;
-const INDEX: &str = "<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>9Router Relay</title></head>\n<body><p>9Router relay function lives at <code>/.netlify/functions/relay</code>.</p></body></html>\n";
+const INDEX: &str = "<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>Busbar Relay</title></head>\n<body><p>Busbar relay function lives at <code>/.netlify/functions/relay</code>.</p></body></html>\n";
 static INVALID_NAME: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new("[^a-z0-9-]").expect("regex"));
 static DASHES: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("-+").expect("regex"));
@@ -228,7 +227,7 @@ async fn api(
         .request(method, url)
         .timeout(Duration::from_secs(30))
         .bearer_auth(token)
-        .header("User-Agent", "9Router");
+        .header("User-Agent", "Busbar");
     if let Some(body) = body {
         request = request.header("Content-Type", content_type).body(body);
     }

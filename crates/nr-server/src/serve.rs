@@ -44,6 +44,9 @@ pub struct ConnectionLimits {
     /// How long a keep-alive connection may wait for its next request.
     pub idle_timeout: Duration,
     pub max_header_bytes: usize,
+    /// How long requests in flight may still run after a stop. New ones are refused meanwhile, so one
+    /// long stream must not keep the gateway down until the service manager kills it.
+    pub drain_timeout: Duration,
 }
 
 impl Default for ConnectionLimits {
@@ -52,6 +55,7 @@ impl Default for ConnectionLimits {
             read_header_timeout: Duration::from_secs(10),
             idle_timeout: Duration::from_secs(120),
             max_header_bytes: 1 << 20,
+            drain_timeout: Duration::from_secs(10),
         }
     }
 }
@@ -79,7 +83,7 @@ pub async fn serve(state: AppState) -> anyhow::Result<()> {
 }
 
 /// Serves `app` on `listener` until `stop` resolves, then stops accepting and lets every request in
-/// flight finish. Replaces `axum::serve`, which exposes none of the hyper limits.
+/// flight finish within `limits.drain_timeout`. Replaces `axum::serve`, which exposes none of the hyper limits.
 pub async fn serve_with_limits<S>(
     listener: TcpListener,
     app: S,
@@ -115,7 +119,10 @@ where
     }
     drop(listener);
     quit.cancel();
-    while connections.join_next().await.is_some() {}
+    let drained = async { while connections.join_next().await.is_some() {} };
+    if tokio::time::timeout(limits.drain_timeout, drained).await.is_err() {
+        connections.shutdown().await;
+    }
     Ok(())
 }
 

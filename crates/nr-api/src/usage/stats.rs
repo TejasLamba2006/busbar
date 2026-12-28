@@ -384,17 +384,20 @@ pub fn apply_raw_aggregate(
     }
 }
 
-/// Rolls the per-provider buckets up into the response totals. Errors are counted
-/// separately, so the success rate is measured against requests plus errors.
+/// Rolls the per-provider buckets up into the response totals. A bucket's requests include its own
+/// errors. `total_errors` may already hold the failures found among the request details; the same
+/// failure can be in both, so the larger count is used and never the sum.
 pub fn apply_usage_stats_totals(resp: &mut UsageStatsResponse) {
-    let mut successful = 0;
+    let (mut successful, mut errors) = (0, 0);
     for item in resp.by_provider.values() {
-        successful += item.requests;
+        successful += item.requests - item.errors;
+        errors += item.errors;
         resp.total_prompt_tokens += item.prompt_tokens;
         resp.total_completion_tokens += item.completion_tokens;
         resp.total_cached_tokens += item.cached_tokens;
         resp.total_cost += item.cost;
     }
+    resp.total_errors = resp.total_errors.max(errors);
     resp.total_requests = successful + resp.total_errors;
     if resp.total_requests > 0 {
         resp.success_rate =
@@ -676,10 +679,14 @@ pub(super) async fn usage_stats(
     principal: Principal,
     Query(query): Query<PeriodQuery>,
 ) -> Response {
+    super::blocking(move || usage_stats_response(&state, &principal, &query)).await
+}
+
+fn usage_stats_response(state: &ApiState, principal: &Principal, query: &PeriodQuery) -> Response {
     let window = resolve_usage_period(query.period.as_deref().unwrap_or(""), Local::now());
     let views = parse_usage_stats_views(query.views.as_deref().unwrap_or(""));
-    if let Principal::Client(session) = &principal {
-        return match super::client::stats(&state, session, &window, views) {
+    if let Principal::Client(session) = principal {
+        return match super::client::stats(state, session, &window, views) {
             Ok(payload) => Json(payload).into_response(),
             Err(error) => api_error(StatusCode::INTERNAL_SERVER_ERROR, error),
         };
@@ -745,6 +752,21 @@ mod go_tests {
         assert!(model.by_account.is_empty() && model.by_api_key.is_empty() && model.by_endpoint.is_empty());
         let unknown = read(&repo, parse_usage_stats_views("nonsense"));
         assert!(unknown.total_requests > 0);
+    }
+
+    #[test]
+    fn failures_in_the_daily_rows_lower_the_success_rate() {
+        let (_dir, repo) = state();
+        repo.db().with(|conn| {
+            conn.execute(
+                "INSERT INTO usageDaily(dateKey,data) VALUES(date('now'),?1)",
+                [r#"{"byProvider":{"openai":{"requests":8,"errors":2},"groq":{"requests":2}}}"#],
+            )
+            .map_err(|error| nr_core::Error::Db(error.to_string()))?;
+            Ok(())
+        }).expect("seed daily usage");
+        let stats = read(&repo, ALL_USAGE_STATS_VIEWS);
+        assert_eq!((stats.total_requests, stats.total_errors, stats.success_rate), (10, 2, Some(80.0)));
     }
 
     fn apply_all(agg: &RawAggregate) -> UsageStatsResponse {

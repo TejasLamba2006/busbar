@@ -29,7 +29,7 @@ use super::{
 use crate::ApiState;
 
 pub(crate) const VIDEO_BRIDGE_PATH: &str = "/api/modality-bridge/video/extract";
-pub(crate) const BROKER_HEADER: &str = "x-9router-video-bridge-broker";
+pub(crate) const BROKER_HEADER: &str = "x-busbar-video-bridge-broker";
 const MAX_INPUT_BYTES: usize = 50 << 20;
 const TIMEOUT_MIN_MS: u64 = 1_000;
 const TIMEOUT_MAX_MS: u64 = 120_000;

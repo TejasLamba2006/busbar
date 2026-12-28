@@ -186,9 +186,11 @@ async fn only_a_local_popup_may_write_the_relay_and_only_the_dashboard_may_read_
 
     assert_eq!(post(LOCAL, &[("origin", "http://127.0.0.1:20128")]).await.0, 200);
     let key = format!("Bearer {}", env.api_key);
-    let (status, got) = relay(&env, Method::GET, read, LOCAL, &[("authorization", &key)], "").await;
+    assert_eq!(relay(&env, Method::GET, read, LOCAL, &[("authorization", &key)], "").await.0, 401, "a key is not the owner");
+    let cli = [(nr_auth::CLI_TOKEN_HEADER, env.state.auth.cli_token.as_ref())];
+    let (status, got) = relay(&env, Method::GET, read, LOCAL, &cli, "").await;
     assert_eq!((status, &got), (200, &json!({"state": "relay-s1", "code": "c-1"})));
-    let (_, again) = relay(&env, Method::GET, read, LOCAL, &[("authorization", &key)], "").await;
+    let (_, again) = relay(&env, Method::GET, read, LOCAL, &cli, "").await;
     assert_eq!(again, json!({"pending": true}), "an entry is handed out once");
 
     let (status, _) = relay(&env, Method::POST, "/api/oauth/relay", LOCAL, &[], r#"{"state":"x"}"#).await;

@@ -237,7 +237,7 @@ async fn usage_export(State(state): State<ApiState>, Query(query): Query<ExportQ
     response.headers_mut().insert(
         header::CONTENT_DISPOSITION,
         HeaderValue::from_str(&format!(
-            "attachment; filename=\"9router-usage-{date}.{}\"",
+            "attachment; filename=\"busbar-usage-{date}.{}\"",
             if csv { "csv" } else { "json" }
         ))
         .unwrap_or(HeaderValue::from_static("attachment")),

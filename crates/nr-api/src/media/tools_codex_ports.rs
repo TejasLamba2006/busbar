@@ -64,8 +64,8 @@ async fn list_and_model() {
     seed(
         home.path(),
         &[
-            ("fast.config.toml", "# codex -p fast\nmodel = \"gpt-5.5\"\nmodel_provider = \"9router\"\n"),
-            ("slow.config.toml", "# codex -p slow\nmodel = 'claude-opus-5'\nmodel_provider = \"9router\"\n"),
+            ("fast.config.toml", "# codex -p fast\nmodel = \"gpt-5.5\"\nmodel_provider = \"busbar\"\n"),
+            ("slow.config.toml", "# codex -p slow\nmodel = 'claude-opus-5'\nmodel_provider = \"busbar\"\n"),
             ("config.toml", "model = \"the-default-profile\"\n"),
             ("hand-written.toml", "model = \"ignored\"\n"),
         ],
@@ -94,7 +94,7 @@ async fn create() {
     let raw = std::fs::read_to_string(home.path().join(".codex/fast.config.toml")).unwrap();
     assert!(raw.contains("# codex -p fast"), "{raw:?}");
     assert!(raw.contains("model = \"gpt-5.5\"\n"), "{raw:?}");
-    assert!(raw.contains("model_provider = \"9router\""), "{raw:?}");
+    assert!(raw.contains("model_provider = \"busbar\""), "{raw:?}");
 
     ok_call(&state, "POST", Some(json!({"name": "fast", "model": "claude-opus-5"}))).await;
     let listed = ok_call(&state, "GET", None).await;

@@ -1,4 +1,4 @@
-//! `rs-router connect` end to end: the real binary against a loopback server,
+//! `busbar connect` end to end: the real binary against a loopback server,
 //! under a temp HOME. A real run writes the Claude Code and Codex configs; the
 //! same run with `--dry-run` leaves every byte where it was.
 
@@ -93,7 +93,7 @@ fn start_server() -> (String, Arc<AtomicUsize>) {
 /// Runs the real binary with HOME and DATA_DIR inside `home`, the password in
 /// the environment (never argv) and no inherited client or proxy settings.
 fn connect(home: &Path, url: &str, extra: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_rs-router"))
+    Command::new(env!("CARGO_BIN_EXE_busbar"))
         .arg("connect")
         .arg(url)
         .args(["--tools", "claude,codex", "--allow-insecure"])
@@ -111,7 +111,7 @@ fn connect(home: &Path, url: &str, extra: &[&str]) -> Output {
         .env_remove("all_proxy")
         .stdin(Stdio::null())
         .output()
-        .expect("run rs-router")
+        .expect("run busbar")
 }
 
 /// Every file under the two client directories with its bytes.

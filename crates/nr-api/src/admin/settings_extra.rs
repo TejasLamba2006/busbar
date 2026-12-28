@@ -93,7 +93,7 @@ async fn proxy_test(State(_state): State<ApiState>, request: axum::extract::Requ
     };
     let started = std::time::Instant::now();
     let result = tokio::select! {
-        result = client.head(target.as_str()).header(header::USER_AGENT, "9Router").timeout(timeout).send() => result,
+        result = client.head(target.as_str()).header(header::USER_AGENT, "Busbar").timeout(timeout).send() => result,
         _ = tokio::time::sleep_until(parts.extensions.get::<tokio::time::Instant>().copied().unwrap_or_else(|| tokio::time::Instant::now() + timeout)) => {
             return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"ok":false,"error":"context deadline exceeded"}))).into_response();
         }

@@ -63,17 +63,18 @@ impl FromRef<AppState> for AuthState {
 /// Copies an existing Busbar database once, before this server first opens (and migrates) it.
 /// A failed copy stops the start.
 fn back_up_before_first_open(config: &nr_core::config::Config) -> anyhow::Result<()> {
-    if !config.busbar || config.postgres_dsn().is_some() {
+    if config.postgres_dsn().is_some() {
         return Ok(());
     }
     let db = config.db_path();
-    let marker = db.with_file_name("opened-by-rs-router");
-    if marker.exists() {
+    let marker = db.with_file_name("opened-by-busbar");
+    // Earlier 2.0 betas left the second name: their copy is already made.
+    if marker.exists() || db.with_file_name("opened-by-rs-router").exists() {
         return Ok(());
     }
     if db.exists() {
         let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S-%f");
-        let target = db.with_file_name(format!("pre-rs-router-{stamp}.sqlite"));
+        let target = db.with_file_name(format!("pre-busbar-{stamp}.sqlite"));
         rusqlite::Connection::open(&db)
             .and_then(|conn| conn.execute("VACUUM INTO ?1", [target.to_string_lossy().as_ref()]))
             .with_context(|| format!("back up {} to {}", db.display(), target.display()))?;
@@ -109,9 +110,6 @@ impl AppState {
         // The bootstrap is the first write: SQLite creates the -wal/-shm sidecars now, with the umask.
         db.restrict_modes();
         let repo = Arc::new(Repo::new(db.clone()));
-        if config.busbar {
-            repo.stamp_busbar()?;
-        }
         if let Ok(raw) = repo.get_kv("providerCatalog", "modelsDev")
             && let Ok(catalog) = serde_json::from_str::<nr_providers::catalog::SyncedCatalog>(&raw)
         {
@@ -129,9 +127,6 @@ impl AppState {
             nr_policy::pricing::get_pricing_for_model(provider, model).map(|price| price.input_per_1m)
         }) {
             tracing::warn!(%error, "compression analytics backfill failed");
-        }
-        if let Err(error) = repo.migrate_legacy_provider_ids() {
-            tracing::warn!(%error, "legacy provider id migration failed");
         }
         nr_chat::service::attach_signature_persistence(repo.clone());
         nr_chat::service::attach_credential_persistence(repo.clone());
@@ -265,7 +260,6 @@ mod backup_tests {
         let dir = tempfile::tempdir_in(&root).unwrap();
         let config = nr_core::config::Config {
             data_dir: dir.path().join(".busbar"),
-            busbar: true,
             ..Default::default()
         };
         std::fs::create_dir_all(config.db_path().parent().unwrap()).unwrap();
@@ -279,7 +273,7 @@ mod backup_tests {
         let copies: Vec<_> = std::fs::read_dir(config.db_path().parent().unwrap())
             .unwrap()
             .map(|e| e.unwrap().path())
-            .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("pre-rs-router-"))
+            .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("pre-busbar-"))
             .collect();
         assert_eq!(copies.len(), 1);
         let v: i64 = rusqlite::Connection::open(&copies[0])

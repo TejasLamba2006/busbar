@@ -71,7 +71,7 @@ async fn send(state: &crate::ApiState, method: &str, body: Option<&str>) -> (u16
 }
 
 fn nine_router_models(config: &Value) -> &Vec<Value> {
-    config["providers"]["9router"]["models"]
+    config["providers"]["busbar"]["models"]
         .as_array()
         .expect("models array")
 }
@@ -90,10 +90,10 @@ async fn pi_settings_get() {
         let home = pi_home();
         home.write_config(
             ".pi/agent/models.json",
-            r#"{"providers":{"9router":{"baseUrl":"http://localhost:20130/v1"}},"other":1}"#,
+            r#"{"providers":{"busbar":{"baseUrl":"http://localhost:20130/v1"}},"other":1}"#,
         );
         let (_, body) = send(&state, "GET", None).await;
-        assert!(body["installed"] == true && body["has9Router"] == true, "{body}");
+        assert!(body["installed"] == true && body["hasBusbar"] == true, "{body}");
         assert!(body["config"].get("other").is_some(), "expected the whole config relayed: {body}");
         assert!(
             body["configPath"].as_str().unwrap().ends_with(".pi/agent/models.json"),
@@ -107,7 +107,7 @@ async fn pi_settings_get() {
             r#"{"providers":{"custom":{"baseUrl":"http://127.0.0.1:20128/v1"}}}"#,
         );
         let (_, body) = send(&state, "GET", None).await;
-        assert_eq!(body["has9Router"], true, "expected has9Router via the 20128 fallback: {body}");
+        assert_eq!(body["hasBusbar"], true, "expected hasBusbar via the 20128 fallback: {body}");
     }
 }
 
@@ -126,7 +126,7 @@ async fn pi_settings_post() {
             send(&state, "POST", Some(r#"{"baseUrl":"http://localhost:20130","apiKey":"sk-test"}"#)).await;
         assert_eq!(status, 200, "{body}");
         let config = home.written();
-        let block = &config["providers"]["9router"];
+        let block = &config["providers"]["busbar"];
         assert_eq!(block["baseUrl"], "http://localhost:20130/v1", "expected /v1 appended");
         assert!(block["apiKey"] == "sk-test" && block["api"] == "openai-completions", "{block}");
         let first = &nine_router_models(&config)[0];
@@ -141,7 +141,7 @@ async fn pi_settings_post() {
             ".pi/agent/models.json",
             r#"{
                 "providers": {
-                    "9router": {"baseUrl":"http://old:1/v1","apiKey":"sk-stored","api":"openai-responses","custom":"keep"},
+                    "busbar": {"baseUrl":"http://old:1/v1","apiKey":"sk-stored","api":"openai-responses","custom":"keep"},
                     "other": {"baseUrl":"http://elsewhere/v1"}
                 }
             }"#,
@@ -149,7 +149,7 @@ async fn pi_settings_post() {
         send(&state, "POST", Some(r#"{"baseUrl":"http://new:20130"}"#)).await;
         let config = home.written();
         assert!(config["providers"].get("other").is_some(), "foreign provider block was dropped: {config}");
-        let block = &config["providers"]["9router"];
+        let block = &config["providers"]["busbar"];
         assert_eq!(block["baseUrl"], "http://new:20130/v1", "baseUrl not updated");
         assert!(
             block["apiKey"] == "sk-stored" && block["api"] == "openai-responses" && block["custom"] == "keep",
@@ -196,7 +196,7 @@ async fn pi_settings_post() {
         }
         send(&state, "POST", Some(r#"{"baseUrl":"http://x"}"#)).await;
         assert_eq!(
-            home.written()["providers"]["9router"]["apiKey"],
+            home.written()["providers"]["busbar"]["apiKey"],
             "sk-active",
             "expected the active dashboard key"
         );
@@ -211,7 +211,7 @@ async fn pi_settings_post_caps() {
         let home = pi_home();
         home.write_config(
             ".pi/agent/models.json",
-            r#"{"providers":{"9router":{"baseUrl":"http://x/v1","models":[{"id":"m1","name":"My Model","contextWindow":200000,"maxTokens":64000}]}}}"#,
+            r#"{"providers":{"busbar":{"baseUrl":"http://x/v1","models":[{"id":"m1","name":"My Model","contextWindow":200000,"maxTokens":64000}]}}}"#,
         );
         let body = r#"{"baseUrl":"http://x","models":[{"id":"m1","name":"m1","contextWindow":200000,"maxTokens":64000}]}"#;
         send(&state, "POST", Some(body)).await;
@@ -261,22 +261,22 @@ async fn pi_settings_delete() {
         let home = pi_home();
         let path = home.write_config(
             ".pi/models.json",
-            r#"{"providers":{"9router":{"baseUrl":"http://x/v1"},"other":{"baseUrl":"http://y/v1"}}}"#,
+            r#"{"providers":{"busbar":{"baseUrl":"http://x/v1"},"other":{"baseUrl":"http://y/v1"}}}"#,
         );
         let (_, body) = send(&state, "DELETE", None).await;
-        assert_eq!(body["message"], "9Router removed from Pi", "{body}");
+        assert_eq!(body["message"], "Busbar removed from Pi", "{body}");
         let config: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-        assert!(config["providers"].get("9router").is_none(), "9router block survived: {config}");
+        assert!(config["providers"].get("busbar").is_none(), "busbar block survived: {config}");
         assert!(config["providers"].get("other").is_some(), "foreign block was dropped: {config}");
     }
     {
         let home = pi_home();
         let path = home.write_config(
             ".pi/models.json",
-            r#"{"providers":{"9router":{"baseUrl":"http://x/v1"}},"extra":true}"#,
+            r#"{"providers":{"busbar":{"baseUrl":"http://x/v1"}},"extra":true}"#,
         );
         let (_, body) = send(&state, "DELETE", None).await;
-        assert_eq!(body["message"], "9Router removed from Pi", "{body}");
+        assert_eq!(body["message"], "Busbar removed from Pi", "{body}");
         let config: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
         assert!(config.get("providers").is_none(), "empty providers map survived: {config}");
         assert_eq!(config["extra"], json!(true), "sibling keys must survive: {config}");

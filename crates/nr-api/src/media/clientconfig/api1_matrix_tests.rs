@@ -52,8 +52,8 @@ fn adapter_s1_round_trip_all_clients() {
             let content = std::fs::read_to_string(&target.path).unwrap_or_default();
             if tool != Tool::Kilo {
                 assert!(
-                    !content.contains("9router"),
-                    "{} Reset left 9router behind:\n{content}",
+                    !content.contains("busbar"),
+                    "{} Reset left busbar behind:\n{content}",
                     target.purpose
                 );
             }

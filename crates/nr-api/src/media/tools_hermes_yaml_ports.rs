@@ -166,7 +166,7 @@ fn upsert_env_appends_without_newline() {
 
 // go: internal/handlers/media/hermes_yaml_test.go::TestHas9RouterConfig_OnlyLocalCustomEndpoints
 #[test]
-fn has_9router_config_only_local_custom_endpoints() {
+fn has_busbar_config_only_local_custom_endpoints() {
     let cases: [(&str, Option<&str>, Option<&str>, bool); 6] = [
         (
             "local custom",

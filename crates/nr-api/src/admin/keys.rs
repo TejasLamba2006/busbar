@@ -97,9 +97,12 @@ async fn rows(state: &ApiState, headers: &HeaderMap, keys: &[ApiKey]) -> Vec<Val
     let access_failed = allowlists.is_err() || plans.is_err();
     let allowlists = allowlists.unwrap_or_default();
     let plans = plans.unwrap_or_default();
-    let usage = state
-        .repo
-        .get_api_key_token_usage_for_keys(keys)
+    // Sums each key's whole ledger, so it runs off the async workers that also serve chat.
+    let (repo, owned) = (state.repo.clone(), keys.to_vec());
+    let usage = tokio::task::spawn_blocking(move || repo.get_api_key_token_usage_for_keys(&owned))
+        .await
+        .ok()
+        .and_then(Result::ok)
         .unwrap_or_default();
     keys.iter()
         .map(|key| {

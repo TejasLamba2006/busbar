@@ -32,6 +32,10 @@ async fn usage_by_api_key(
     State(state): State<ApiState>,
     Query(query): Query<PeriodQuery>,
 ) -> Response {
+    super::blocking(move || usage_by_api_key_response(&state, &query)).await
+}
+
+fn usage_by_api_key_response(state: &ApiState, query: &PeriodQuery) -> Response {
     let raw = query.period.as_deref().unwrap_or("");
     let window = nr_policy::analytics_range::resolve(raw, Utc::now());
     let period = window.label(raw).to_owned();

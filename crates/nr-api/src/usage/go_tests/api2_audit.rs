@@ -17,7 +17,7 @@ impl Drop for ManagedRecorder<'_> {
 }
 
 fn attach_recorder(state: &crate::ApiState) -> (Arc<Recorder>, ManagedRecorder<'_>) {
-    nr_db::schema::ensure_keirouter_tables(&state.db).unwrap();
+    nr_db::schema::ensure_policy_tables(&state.db).unwrap();
     state
         .repo
         .set_audit_chain_key(&derive_key(b"test-master-key"))

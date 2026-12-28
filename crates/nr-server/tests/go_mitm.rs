@@ -115,7 +115,7 @@ fn go_hosts_entries() {
         "antigravity domain"
     );
     assert!(entries.contains("chatgpt.com"), "codex domain");
-    assert!(entries.contains("# 9router-mitm"), "marker comment");
+    assert!(entries.contains("# busbar-mitm"), "marker comment");
 }
 
 // go: internal/mitm/mitm_test.go::TestEnsureRootCA

@@ -768,7 +768,7 @@ async fn copilot_connection_models(
         .http
         .get("https://api.githubcopilot.com/models")
         .bearer_auth(token)
-        .header("User-Agent", "9Router")
+        .header("User-Agent", "Busbar")
         .header("Accept", "application/vnd.github+json")
         .timeout(std::time::Duration::from_secs(15))
         .send()

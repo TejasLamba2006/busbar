@@ -46,9 +46,12 @@ async fn body<T: for<'de> Deserialize<'de>>(body: Body) -> Result<T, Response> {
     serde_json::from_slice(&b).map_err(|_| error(StatusCode::BAD_REQUEST, "invalid JSON"))
 }
 async fn list_combos(State(state): State<ApiState>) -> Response {
+    super::default_combos::refresh_best_effort(&state);
     match state.repo.get_combos_for_dashboard() {
         Ok(mut combos) => {
             for combo in &mut combos {
+                let origin = super::default_combos::origin(&state, combo);
+                combo.extra.insert("origin".into(), json!(origin));
                 // Go `ComboRulesByID`: a combo without rules carries no `matchRules` at all.
                 if !nr_db::repo::combo_rules_present(&combo.match_rules) {
                     combo.match_rules.clear();

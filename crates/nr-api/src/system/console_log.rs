@@ -98,7 +98,7 @@ pub fn level_filter<S: Subscriber>() -> impl Layer<S> {
     let console = install_console_log();
     tracing_subscriber::filter::dynamic_filter_fn(move |metadata, _: &Context<'_, S>| {
         let threshold = console.0.level.load(Ordering::Relaxed);
-        let own = metadata.target().starts_with("nr_") || metadata.target().starts_with("rs_router");
+        let own = metadata.target().starts_with("nr_");
         let threshold = if own { threshold } else { threshold.min(2) };
         level_priority(*metadata.level()) <= threshold
     })
@@ -353,8 +353,7 @@ async fn export_logs(State(state): State<ApiState>, Query(filter): Query<LogFilt
     response.headers_mut().insert(
         header::CONTENT_DISPOSITION,
         HeaderValue::from_str(&format!(
-            "attachment; filename=\"{}-console-logs-{stamp}.json\"",
-            if state.config.busbar { "busbar" } else { "9router" }
+            "attachment; filename=\"busbar-console-logs-{stamp}.json\""
         ))
         .expect("valid header"),
     );

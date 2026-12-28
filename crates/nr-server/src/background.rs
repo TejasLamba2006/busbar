@@ -24,6 +24,13 @@ pub(crate) fn start(state: &AppState) {
         on_shutdown.cancel();
     });
     push_boot_pricing(state);
+    // The first start on an older database reads every stored request once; later ones find nothing.
+    let repo = state.repo.clone();
+    tokio::task::spawn_blocking(move || {
+        if let Err(error) = repo.fill_request_perf() {
+            tracing::warn!(%error, "request speed numbers not filled");
+        }
+    });
     // Go `webhook.SetSource`: the notifier re-reads settings under its own 30s cache.
     let settings_db = state.db.clone();
     nr_auth::webhook::set_source(Arc::new(move || {
@@ -31,7 +38,7 @@ pub(crate) fn start(state: &AppState) {
     }));
     nr_chat::lanes::catalog_sync::start_background(state.chat.clone(), stop.clone());
     nr_chat::model_list::start_prewarm(state.chat.clone(), stop.clone());
-    start_updater(state, &stop);
+    warn_about_auto_update(state);
     start_retention(state, &stop);
     start_uptime_heartbeat(state, &stop);
     // Go `executor.StartGeminiWebRotation`: renews the Gemini Web session cookies.
@@ -46,20 +53,12 @@ fn push_boot_pricing(state: &AppState) {
     }
 }
 
-/// Go `updater.StartBackgroundCheck`: the flag, the env and the saved setting each enable it.
-fn start_updater(state: &AppState, stop: &CancellationToken) {
+/// An npm installation never updates itself; asking it to gets told how to update.
+fn warn_about_auto_update(state: &AppState) {
     let saved = nr_db::settings::get_settings(&state.db).is_ok_and(|settings| settings.auto_update);
-    let auto_update = state.config.cli.auto_update || saved;
-    tracing::info!(enabled = auto_update, "[config] auto-update");
-    let restart_state = state.clone();
-    crate::updater::start_background_check(
-        stop.clone(),
-        auto_update,
-        Arc::new(move || {
-            nr_api::system::request_restart_after_drain();
-            restart_state.request_stop();
-        }),
-    );
+    if state.config.cli.auto_update || saved {
+        tracing::warn!("{}", nr_core::config::NPM_UPDATE_MESSAGE);
+    }
 }
 
 /// Go `db.StartRetentionLoop`: prunes `requestDetails` every 6h (and the usage ledger when the

@@ -56,14 +56,14 @@ fn patch_x5_large_file_preserves_tail_and_is_idempotent() {
 
 #[test]
 fn yaml_provider_patch_preserves_comment_and_tail() {
-    let source = "providers:\n  9router: {baseUrl: \"https://old/v1\"}  # endpoint\ntail: sentinel\n";
+    let source = "providers:\n  busbar: {baseUrl: \"https://old/v1\"}  # endpoint\ntail: sentinel\n";
     let edit = Edit {
-        path: vec!["providers".into(), "9router".into()],
+        path: vec!["providers".into(), "busbar".into()],
         op: Op::Literal("{baseUrl: \"http://new/v1\"}".into()),
         create: true,
     };
     let output = write::patch(Format::Yaml, source, &edit).unwrap();
-    assert!(output.starts_with("providers:\n  9router: {baseUrl: \"http://new/v1\"}\n"));
+    assert!(output.starts_with("providers:\n  busbar: {baseUrl: \"http://new/v1\"}\n"));
     assert!(output.ends_with("tail: sentinel\n"));
 }
 #[test]

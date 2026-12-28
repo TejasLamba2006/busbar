@@ -28,7 +28,7 @@ const ROOT_FLAGS: [&str; 8] = [
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "rs-router",
+    name = "busbar",
     version,
     about = "AI API proxy gateway with token saver features",
     disable_help_subcommand = false
@@ -58,6 +58,9 @@ pub struct Cli {
     /// open the dashboard in its own window, starting the gateway when needed; --app=<url> opens another server
     #[arg(long, value_name = "URL", num_args = 0..=1, default_missing_value = "", require_equals = true)]
     app: Option<String>,
+    /// use the desktop app to connect to a remote Busbar server without starting a local gateway
+    #[arg(long, requires = "app")]
+    remote: bool,
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -69,7 +72,7 @@ enum Commands {
         #[command(subcommand)]
         command: DbCommand,
     },
-    /// Point the local CLI tools at a 9router server
+    /// Point the local CLI tools at a Busbar server
     #[command(disable_help_flag = true)]
     Connect {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -77,7 +80,7 @@ enum Commands {
     },
     /// Display version details and check for updates
     Version,
-    /// Check and perform self-update to the latest version
+    /// Show how to update
     Update,
     /// Manage MITM proxy for CLI tool traffic interception
     Mitm {
@@ -331,14 +334,9 @@ fn old_args() -> [Arg; 6] {
     ]
 }
 
-fn parse(args: Vec<String>, busbar: bool) -> Result<(Cli, OldFlags), anyhow::Error> {
+fn parse(args: Vec<String>) -> Result<(Cli, OldFlags), anyhow::Error> {
     let name = cmd::binary_name();
-    let mut command = Cli::command().name(name).bin_name(name);
-    if busbar {
-        command = command
-            .args(old_args())
-            .mut_subcommand("connect", |c| c.about("Point the local CLI tools at a Busbar server"));
-    }
+    let command = Cli::command().name(name).bin_name(name).args(old_args());
     let matches = match command.try_get_matches_from(args) {
         Ok(m) => m,
         Err(e) => match e.kind() {
@@ -386,7 +384,7 @@ fn parse(args: Vec<String>, busbar: bool) -> Result<(Cli, OldFlags), anyhow::Err
             ),
         },
     };
-    let old = if busbar { OldFlags::read(&matches) } else { OldFlags::default() };
+    let old = OldFlags::read(&matches);
     let cli = Cli::from_arg_matches(&matches).map_err(|e| anyhow::anyhow!("{e}"))?;
     Ok((cli, old))
 }
@@ -431,15 +429,16 @@ fn root_flags(cli: &Cli, base: &CliParams) -> RootFlags {
 }
 
 pub async fn execute(args: Vec<String>, out: &mut dyn Write) -> anyhow::Result<()> {
-    let (cli, old) = parse(args, nr_core::config::is_busbar())?;
+    let (cli, old) = parse(args)?;
     // Env first (Go flag defaults), then flags: Go's `Value: os.Getenv(...) == ...`.
-    let mut config = Config::load();
+    let mut config = Config::load_after(crate::import::import_on_first_start);
     let flags = root_flags(&cli, &config.cli);
     config.cli = flags.params.clone();
     let launch = old.apply(&mut config)?;
     let paths = daemon::Paths::new(&config.data_dir);
     let foreground = cli.command.is_none()
         && cli.app.is_none()
+        && !cli.remote
         && !flags.background
         && !old.tray
         && (old.log || !std::io::stdin().is_terminal());
@@ -462,7 +461,7 @@ pub async fn execute(args: Vec<String>, out: &mut dyn Write) -> anyhow::Result<(
         None => {
             if let Some(remote) = &cli.app {
                 let remote = Some(remote.as_str()).filter(|url| !url.is_empty());
-                return crate::app::open(out, &paths, &url, &forward, remote);
+                return crate::app::open(out, &paths, &url, &forward, remote, cli.remote);
             }
             if flags.background || old.tray {
                 return cmd::start_detached(out, &paths, &url, &forward, &start);
@@ -524,8 +523,8 @@ pub async fn execute(args: Vec<String>, out: &mut dyn Write) -> anyhow::Result<(
             }
         },
         Some(Commands::Connect { args }) => crate::connect::run(out, &args).await,
-        Some(Commands::Version) => updater::print_version(out).await,
-        Some(Commands::Update) => updater::run_update(out).await,
+        Some(Commands::Version) => updater::print_version(out),
+        Some(Commands::Update) => updater::run_update(out),
         Some(Commands::Mitm { command }) => mitm_command(out, command, &config.data_dir),
         Some(Commands::Service { command }) => {
             service_command(out, command, &paths, &url, config.port, &forward)
@@ -547,7 +546,7 @@ fn mitm_command(
                 .map_err(|e| anyhow::anyhow!("MITM enable failed: {e}"))?;
             writeln!(
                 out,
-                "MITM proxy enabled. Intercepted traffic on :443 → rs-router proxy."
+                "MITM proxy enabled. Intercepted traffic on :443 → Busbar proxy."
             )?;
         }
         MitmCommand::Disable => {
@@ -762,10 +761,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn busbar_takes_the_node_cli_flags_and_rs_router_does_not() {
+    fn the_node_cli_flags_are_taken() {
         let argv = |a: &str| a.split(' ').map(str::to_owned).collect::<Vec<_>>();
         let line = "busbar -p 3000 --host 127.0.0.1 --save-port -n -l -t";
-        let (cli, old) = parse(argv(line), true).expect("parse");
+        let (cli, old) = parse(argv(line)).expect("parse");
         assert!(cli.command.is_none() && old.log && old.tray);
         let data = tempfile::tempdir().expect("data dir");
         let mut config = Config { data_dir: data.path().into(), ..Config::default() };
@@ -773,14 +772,13 @@ mod tests {
         assert_eq!((config.port, config.host.as_str()), (3000, "127.0.0.1"));
         assert_eq!(forward, ["--port=3000", "--host=127.0.0.1"]);
         assert_eq!(std::fs::read_to_string(data.path().join("port.json")).unwrap(), r#"{"port":3000}"#);
-        assert!(parse(argv("rs-router -p 3000"), false).is_err());
     }
 
     // go: internal/app/app_test.go::TestNewCLIParams_WithContext
     #[test]
     fn go_cli_params_from_parsed_flags() {
         let cli = Cli::try_parse_from([
-            "rs-router",
+            "busbar",
             "--rtk",
             "--caveman",
             "--ponytail",

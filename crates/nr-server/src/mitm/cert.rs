@@ -89,8 +89,8 @@ pub fn generate_root_ca() -> Result<RootCa, String> {
     let key = KeyPair::generate().map_err(|e| e.to_string())?;
     let mut params = CertificateParams::default();
     let mut dn = DistinguishedName::new();
-    dn.push(DnType::CommonName, "9router MITM Root CA");
-    dn.push(DnType::OrganizationName, "9router");
+    dn.push(DnType::CommonName, "Busbar MITM Root CA");
+    dn.push(DnType::OrganizationName, "Busbar");
     params.distinguished_name = dn;
     let now = OffsetDateTime::now_utc();
     params.not_before = now - Duration::hours(24);
@@ -140,12 +140,12 @@ fn install_root_ca(cert_path: &Path) -> std::io::Result<()> {
             run(&[
                 "cp",
                 &cert,
-                "/usr/local/share/ca-certificates/9router-mitm-root.crt",
+                "/usr/local/share/ca-certificates/busbar-mitm-root.crt",
             ])?;
             run(&["update-ca-certificates"])
         }
         _ => {
-            eprintln!("[mitm] Install root CA manually:\n  cp {cert} ~/.9router-mitm-root.crt");
+            eprintln!("[mitm] Install root CA manually:\n  cp {cert} ~/.busbar-mitm-root.crt");
             Ok(())
         }
     }

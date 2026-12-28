@@ -43,21 +43,21 @@ fn yaml_update_preserves_comment_tail() {
 #[test]
 // go: internal/clientconfig/tomlp_test.go::TestPatchTOMLValues
 fn toml_updates_and_creates_values_without_duplicate_sections() {
-    let source = "# head comment\n[model_providers.9router]\nbase_url = \"https://api.example.com/v1\" # keep me\nname = \"keep\"\n";
+    let source = "# head comment\n[model_providers.busbar]\nbase_url = \"https://api.example.com/v1\" # keep me\nname = \"keep\"\n";
     let path = [
         "model_providers".to_owned(),
-        "9router".to_owned(),
+        "busbar".to_owned(),
         "base_url".to_owned(),
     ];
     let changed = toml::set_string(source, &path, "http://localhost:20128/v1").unwrap();
     assert!(changed.contains("http://localhost:20128/v1"), "{changed:?}");
     let new_path = [
         "model_providers".to_owned(),
-        "9router".to_owned(),
+        "busbar".to_owned(),
         "wire_api".to_owned(),
     ];
     let with_key = toml::set_string(&changed, &new_path, "responses").unwrap();
-    assert_eq!(with_key.matches("[model_providers.9router]").count(), 1);
+    assert_eq!(with_key.matches("[model_providers.busbar]").count(), 1);
     assert!(with_key.contains("wire_api = \"responses\""));
 }
 
@@ -75,12 +75,12 @@ fn toml_repeated_set_does_not_duplicate_sections() {
 #[test]
 // go: internal/clientconfig/tomlp_test.go::TestPatchTOMLPreservesCommentsAndTail
 fn toml_edit_preserves_comments_and_tail() {
-    let source = "# head comment\n[model_providers.9router]\nbase_url = \"https://api.example.com/v1\" # keep me\nname = \"keep\"\n";
+    let source = "# head comment\n[model_providers.busbar]\nbase_url = \"https://api.example.com/v1\" # keep me\nname = \"keep\"\n";
     let updated = toml::set_string(
         source,
         &[
             "model_providers".into(),
-            "9router".into(),
+            "busbar".into(),
             "base_url".into(),
         ],
         "http://localhost:20128/v1",

@@ -104,37 +104,9 @@ fn truncate_payloads(data: Vec<u8>, max: usize) -> Vec<u8> {
 }
 
 impl Repo {
-    /// Whether Busbar's defaults apply: this process runs as Busbar, or the database is one of its
-    /// own. Busbar stamps every database it opens (see [`Repo::stamp_busbar`]); 9router-go and a
-    /// process not running as Busbar never write this key. Auth callers must refuse on `Err`.
-    pub fn uses_busbar_defaults(&self) -> nr_core::Result<bool> {
-        if nr_core::config::is_busbar() {
-            return Ok(true);
-        }
-        self.db().with(|c| {
-            c.query_row(
-                "SELECT EXISTS(SELECT 1 FROM _meta WHERE key='backupSchemaVersion')",
-                [],
-                |row| row.get(0),
-            )
-            .db()
-        })
-    }
-
-    /// Marks the database as Busbar's, so a later run under another program name still treats
-    /// its keys as Busbar does. Version 0 keeps an existing stamp, and on a new database makes
-    /// Node Busbar take its pre-upgrade backup when the data moves back to it.
-    pub fn stamp_busbar(&self) -> nr_core::Result<()> {
-        self.db().with(|c| {
-            c.execute("INSERT INTO _meta(key,value) VALUES('backupSchemaVersion','0') ON CONFLICT(key) DO NOTHING", [])
-                .db()
-                .map(|_| ())
-        })
-    }
-
     pub fn request_detail_policy(&self) -> RequestDetailPolicy {
         let raw = self.get_settings_raw().unwrap_or_default();
-        settings_from_raw(raw).request_details(self.uses_busbar_defaults().unwrap_or(false))
+        settings_from_raw(raw).request_details()
     }
 
     /// `observabilityMaxRecords` where it applies, else the caller's own ceiling.

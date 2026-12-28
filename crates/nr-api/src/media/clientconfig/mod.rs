@@ -44,24 +44,29 @@ pub async fn assert_public_url(raw: &str) -> Result<(), String> {
     crate::media::guard::assert_public_url(raw).await
 }
 
-const CODEX_PROVIDER: &str = "9router";
-const OPENCODE_PROVIDER: &str = "9router";
-const OPENCODE_PREFIX: &str = "9router/";
-const PROVIDER_TABLE: &str = "9router";
+/// The key our entry has in every client's provider table.
+const PROVIDER: &str = "busbar";
+/// The key the 9Router builds used: status and reset still see it, apply replaces it.
+const OLD_PROVIDER: &str = "9router";
+const OPENCODE_PREFIX: &str = "busbar/";
+const OLD_OPENCODE_PREFIX: &str = "9router/";
 const KILO_PROVIDER: &str = "openai-compatible";
 const CLINE_PROVIDER: &str = "openai";
 const CLINE_NATIVE: &str = "cline";
-const DROID_MARKER: &str = "custom:9Router";
+const DROID_MARKER: &str = "custom:Busbar";
+const OLD_DROID_MARKER: &str = "custom:9Router";
 const DROID_MAX_OUTPUT: i64 = 131_072;
 const CRUSH_CONTEXT: i64 = 128_000;
 const PI_CONTEXT: i64 = 128_000;
 const PI_MAX_TOKENS: i64 = 16_384;
 const CLAUDE_DEFAULT_SONNET: &str = "cc/claude-sonnet-5-5";
-const COMPACT_HEADER: &str = "x-9router-compact-model";
+const COMPACT_HEADER: &str = "x-busbar-compact-model";
+const OLD_COMPACT_HEADER: &str = "x-9router-compact-model";
 const CUSTOM_HEADERS_ENV: &str = "ANTHROPIC_CUSTOM_HEADERS";
 const GATEWAY_HINTS_ENV: &str = "CLAUDE_CODE_GATEWAY_HINT_HEADERS";
 const PRECOMPUTE_KEY: &str = "precomputeCompactionEnabled";
-const COMPACT_RESTORE_KEY: &str = "_9routerCompactRestore";
+const COMPACT_RESTORE_KEY: &str = "_busbarCompactRestore";
+const OLD_COMPACT_RESTORE_KEY: &str = "_9routerCompactRestore";
 
 const CLAUDE_ENV_KEYS: [&str; 7] = [
     "ANTHROPIC_BASE_URL",
@@ -519,7 +524,10 @@ impl Tool {
                 );
                 vec![plan(
                     &files[0],
-                    vec![set_literal(&["providers", PROVIDER_TABLE], &object)],
+                    vec![
+                        delete(&["providers", OLD_PROVIDER]),
+                        set_literal(&["providers", PROVIDER], &object),
+                    ],
                 )]
             }
             Self::Kilo => {
@@ -531,7 +539,10 @@ impl Tool {
                 );
                 vec![plan(
                     &files[0],
-                    vec![set_literal(&["auth", KILO_PROVIDER], &object)],
+                    vec![
+                        delete(&["auth", OLD_PROVIDER]),
+                        set_literal(&["auth", KILO_PROVIDER], &object),
+                    ],
                 )]
             }
             Self::Cline => {
@@ -556,11 +567,12 @@ impl Tool {
                     "[{{\"id\": {m}, \"name\": {m}, \"contextWindow\": {window}, \"maxTokens\": {max_tokens}}}]",
                     m = quote(&opts.model)
                 );
-                let base = ["providers", PROVIDER_TABLE];
+                let base = ["providers", PROVIDER];
                 let at = |leaf: &'static str| [base[0], base[1], leaf];
                 vec![plan(
                     &files[0],
                     vec![
+                        delete(&["providers", OLD_PROVIDER]),
                         set(&at("baseUrl"), &with_v1(&opts.base_url)),
                         set(&at("apiKey"), &opts.api_key),
                         set(&at("api"), "openai-completions"),
@@ -581,7 +593,10 @@ impl Tool {
                 );
                 vec![plan(
                     &files[0],
-                    vec![set_literal(&["providers", PROVIDER_TABLE], &object)],
+                    vec![
+                        delete(&["providers", OLD_PROVIDER]),
+                        set_literal(&["providers", PROVIDER], &object),
+                    ],
                 )]
             }
         })
@@ -615,24 +630,17 @@ impl Tool {
                 vec![plan(&files[0], edits)]
             }
             Self::Codex => {
-                let mut edits = vec![
-                    delete(&[
-                        "model_providers",
-                        CODEX_PROVIDER,
-                        "http_headers",
-                        "Authorization",
-                    ]),
-                    delete(&["model_providers", CODEX_PROVIDER, "wire_api"]),
-                    delete(&["model_providers", CODEX_PROVIDER, "base_url"]),
-                    delete(&["model_providers", CODEX_PROVIDER, "name"]),
-                    delete(&["model_providers", CODEX_PROVIDER]),
+                let mut edits = codex_drop_provider(PROVIDER);
+                edits.extend(codex_drop_provider(OLD_PROVIDER));
+                edits.extend([
                     delete(&["agents", "default_subagent_model"]),
                     delete(&["model_context_window"]),
                     delete(&["model_auto_compact_token_limit"]),
                     delete(&["model_max_output_tokens"]),
-                ];
+                ]);
                 let text = std::fs::read_to_string(&files[0].path).unwrap_or_default();
-                if toml::string_at(&text, &["model_provider"]).as_deref() == Some(CODEX_PROVIDER) {
+                let current = toml::string_at(&text, &["model_provider"]);
+                if current.as_deref().is_some_and(|name| name == PROVIDER || name == OLD_PROVIDER) {
                     edits.push(delete(&["model_provider"]));
                     edits.push(delete(&["model"]));
                 }
@@ -642,9 +650,9 @@ impl Tool {
                 let doc = Doc::load(&files[0]);
                 let owned = |path: &[&str]| {
                     doc.string(path)
-                        .is_some_and(|value| value.starts_with(OPENCODE_PREFIX))
+                        .is_some_and(|value| value.starts_with(OPENCODE_PREFIX) || value.starts_with(OLD_OPENCODE_PREFIX))
                 };
-                let mut edits = vec![delete(&["provider", OPENCODE_PROVIDER])];
+                let mut edits = vec![delete(&["provider", PROVIDER]), delete(&["provider", OLD_PROVIDER])];
                 if owned(&["model"]) {
                     edits.push(delete(&["model"]));
                 }
@@ -671,13 +679,13 @@ impl Tool {
             }
             Self::Crush => vec![plan(
                 &files[0],
-                vec![delete(&["providers", PROVIDER_TABLE])],
+                vec![delete(&["providers", PROVIDER]), delete(&["providers", OLD_PROVIDER])],
             )],
             Self::Kilo => vec![plan(
                 &files[0],
                 vec![
                     delete(&["auth", KILO_PROVIDER]),
-                    delete(&["auth", "9router"]),
+                    delete(&["auth", OLD_PROVIDER]),
                 ],
             )],
             Self::Cline => {
@@ -702,12 +710,12 @@ impl Tool {
             }
             Self::Pi => vec![plan(
                 &files[0],
-                vec![delete(&["providers", PROVIDER_TABLE])],
+                vec![delete(&["providers", PROVIDER]), delete(&["providers", OLD_PROVIDER])],
             )],
             Self::Omp => {
                 let mut result = write::apply_plans(&[plan(
                     &files[0],
-                    vec![delete(&["providers", PROVIDER_TABLE])],
+                    vec![delete(&["providers", PROVIDER]), delete(&["providers", OLD_PROVIDER])],
                 )])?;
                 let text = std::fs::read_to_string(&files[0].path).unwrap_or_default();
                 if matches!(text.trim(), "providers:" | "providers: {}" | "{}") {
@@ -734,8 +742,9 @@ impl Tool {
                 if let Some(model) = toml::string_at(&text, &["model"]) {
                     result.insert("model".into(), json!(model));
                 }
-                if let Some(base) =
-                    toml::string_at(&text, &["model_providers", CODEX_PROVIDER, "base_url"])
+                if let Some(base) = [PROVIDER, OLD_PROVIDER]
+                    .iter()
+                    .find_map(|name| toml::string_at(&text, &["model_providers", name, "base_url"]))
                 {
                     result.insert("baseUrl".into(), json!(base));
                 }
@@ -747,8 +756,9 @@ impl Tool {
                 if let Some(model) = doc.string(&["model"]) {
                     result.insert("model".into(), json!(model));
                 }
-                if let Some(base) =
-                    doc.string(&["provider", OPENCODE_PROVIDER, "options", "baseURL"])
+                if let Some(base) = [PROVIDER, OLD_PROVIDER]
+                    .iter()
+                    .find_map(|name| doc.string(&["provider", name, "options", "baseURL"]))
                 {
                     result.insert("baseUrl".into(), json!(base));
                 }
@@ -796,10 +806,22 @@ fn pi_limits(opts: &Options) -> (i64, i64) {
 
 // ---------------------------------------------------------------------- codex
 
+/// Innermost keys first, so the table is empty when it goes.
+fn codex_drop_provider(name: &str) -> Vec<Edit> {
+    vec![
+        delete(&["model_providers", name, "http_headers", "Authorization"]),
+        delete(&["model_providers", name, "wire_api"]),
+        delete(&["model_providers", name, "base_url"]),
+        delete(&["model_providers", name, "name"]),
+        delete(&["model_providers", name]),
+    ]
+}
+
 fn codex_apply_edits(opts: &Options) -> Vec<Edit> {
-    let provider = ["model_providers", CODEX_PROVIDER];
-    let mut edits = vec![
-        set(&[provider[0], provider[1], "name"], "9Router"),
+    let provider = ["model_providers", PROVIDER];
+    let mut edits = codex_drop_provider(OLD_PROVIDER);
+    edits.extend([
+        set(&[provider[0], provider[1], "name"], "Busbar"),
         set(
             &[provider[0], provider[1], "base_url"],
             &with_v1(&opts.base_url),
@@ -809,8 +831,8 @@ fn codex_apply_edits(opts: &Options) -> Vec<Edit> {
             &[provider[0], provider[1], "http_headers", "Authorization"],
             &format!("Bearer {}", opts.api_key),
         ),
-        set(&["model_provider"], CODEX_PROVIDER),
-    ];
+        set(&["model_provider"], PROVIDER),
+    ]);
     if !opts.model.is_empty() {
         edits.push(set(&["model"], &opts.model));
     }
@@ -853,7 +875,7 @@ fn is_claude_gateway_url(raw: &str, base_url: &str) -> bool {
         let url = norm(url);
         return url == norm(target) || url == norm(&target_v1);
     }
-    url.contains("20130") || url.contains("20128") || url.contains("9router")
+    url.contains("20130") || url.contains("20128") || url.contains("busbar") || url.contains("9router")
 }
 
 fn claude_tier_value(opts: &Options, tier: &str) -> Option<String> {
@@ -886,7 +908,9 @@ fn claude_split_headers(raw: &str) -> (String, String) {
     let normalized = raw.replace("\r\n", "\n");
     for line in normalized.split('\n') {
         match line.split_once(':') {
-            Some((name, value)) if name.trim().eq_ignore_ascii_case(COMPACT_HEADER) => {
+            Some((name, value))
+                if name.trim().eq_ignore_ascii_case(COMPACT_HEADER) || name.trim().eq_ignore_ascii_case(OLD_COMPACT_HEADER) =>
+            {
                 model = value.trim().to_owned();
             }
             _ => {
@@ -976,10 +1000,10 @@ fn claude_compact_state(doc: &Doc) -> CompactState {
         _ => None,
     };
     let custom_headers = doc.string(&["env", CUSTOM_HEADERS_ENV]).unwrap_or_default();
-    let restore = doc.is_object(&[COMPACT_RESTORE_KEY]).then(|| {
+    let restore = [COMPACT_RESTORE_KEY, OLD_COMPACT_RESTORE_KEY].into_iter().find(|key| doc.is_object(&[key])).map(|key| {
         (
-            doc.string(&[COMPACT_RESTORE_KEY, "hints"]),
-            precompute(&[COMPACT_RESTORE_KEY, "precompute"]),
+            doc.string(&[key, "hints"]),
+            precompute(&[key, "precompute"]),
         )
     });
     CompactState {
@@ -1005,12 +1029,20 @@ fn claude_compact_apply_edits(doc: &Doc, model: &str) -> Vec<Edit> {
         set(&["env", GATEWAY_HINTS_ENV], "1"),
         set_literal(&[PRECOMPUTE_KEY], "false"),
     ];
-    if state.restore.is_none() {
+    // Saved under the old name: keep what it holds under the new one.
+    if state.restore.is_some() && !doc.is_object(&[COMPACT_RESTORE_KEY]) {
+        edits.push(delete(&[OLD_COMPACT_RESTORE_KEY]));
+    }
+    if state.restore.is_none() || !doc.is_object(&[COMPACT_RESTORE_KEY]) {
+        let (hints, precompute) = match state.restore {
+            Some(saved) => saved,
+            None => (state.hints, state.precompute),
+        };
         let mut parts = Vec::new();
-        if let Some(hints) = &state.hints {
+        if let Some(hints) = &hints {
             parts.push(format!("\"hints\":{}", quote(hints)));
         }
-        if let Some(precompute) = state.precompute {
+        if let Some(precompute) = precompute {
             parts.push(format!("\"precompute\":{precompute}"));
         }
         if !parts.is_empty() {
@@ -1053,6 +1085,7 @@ fn claude_compact_clear_edits(doc: &Doc) -> Vec<Edit> {
         });
     }
     edits.push(delete(&[COMPACT_RESTORE_KEY]));
+    edits.push(delete(&[OLD_COMPACT_RESTORE_KEY]));
     edits
 }
 
@@ -1102,6 +1135,7 @@ fn opencode_apply_edits(target: &TargetFile, opts: &Options) -> Vec<Edit> {
     let model = opts
         .model
         .strip_prefix(OPENCODE_PREFIX)
+        .or_else(|| opts.model.strip_prefix(OLD_OPENCODE_PREFIX))
         .unwrap_or(&opts.model);
     let mut entry = format!("{{\"name\": {}", quote(model));
     if let Some(variants) = opencode_effort_variants(target, opts, model) {
@@ -1126,7 +1160,10 @@ fn opencode_apply_edits(target: &TargetFile, opts: &Options) -> Vec<Edit> {
         quote(&opts.api_key),
         quote(model)
     );
-    let mut edits = vec![set_literal(&["provider", OPENCODE_PROVIDER], &provider)];
+    let mut edits = vec![
+        delete(&["provider", OLD_PROVIDER]),
+        set_literal(&["provider", PROVIDER], &provider),
+    ];
     if !opts.model.is_empty() {
         let prefixed = format!("{OPENCODE_PREFIX}{model}");
         edits.push(set(&["model"], &prefixed));
@@ -1145,7 +1182,7 @@ fn opencode_effort_variants(target: &TargetFile, opts: &Options, model: &str) ->
         return None;
     }
     let doc = Doc::load(target);
-    if doc.has(&["provider", OPENCODE_PROVIDER, "models", model, "variants"]) {
+    if [PROVIDER, OLD_PROVIDER].iter().any(|name| doc.has(&["provider", name, "models", model, "variants"])) {
         return None;
     }
     let (alias, model_id) = model.split_once('/')?;
@@ -1189,7 +1226,7 @@ fn droid_is_ours(entry: &Value) -> bool {
     entry
         .get("id")
         .and_then(Value::as_str)
-        .is_some_and(|id| id.starts_with(DROID_MARKER))
+        .is_some_and(|id| id.starts_with(DROID_MARKER) || id.starts_with(OLD_DROID_MARKER))
 }
 
 fn droid_without_ours(entries: &[Value]) -> Vec<Value> {
@@ -1207,7 +1244,7 @@ fn droid_entry(opts: &Options) -> Value {
         "index": 0,
         "baseUrl": with_v1(&opts.base_url),
         "apiKey": opts.api_key,
-        "displayName": "9Router",
+        "displayName": "Busbar",
         "maxOutputTokens": DROID_MAX_OUTPUT,
         "noImageSupport": false,
         "provider": "openai",

@@ -99,6 +99,7 @@ impl Env {
             content_type: None,
             headers: Vec::new(),
             key: Some(self.api_key.clone()),
+            owner: true,
         }
     }
 
@@ -361,6 +362,11 @@ impl Env {
     }
 
     /// Merges top-level settings.
+    /// Request diagnostics are off on a new installation.
+    pub fn keep_request_details(&self) {
+        self.patch_settings(serde_json::json!({"enableObservability": true}));
+    }
+
     pub fn patch_settings(&self, updates: Value) {
         let map = updates.as_object().expect("settings object").clone();
         nr_db::settings::patch_settings(&self.db, &map).expect("patch settings");
@@ -382,6 +388,9 @@ pub struct Req<'a> {
     content_type: Option<&'static str>,
     headers: Vec<(String, String)>,
     key: Option<String>,
+    /// A dashboard request that names no credential of its own is the operator's: it carries the
+    /// CLI token, because an API key never acts as the owner.
+    owner: bool,
 }
 
 impl Req<'_> {
@@ -403,6 +412,7 @@ impl Req<'_> {
     }
 
     pub fn api_key(mut self, key: &str) -> Self {
+        self.owner = false;
         self.key = if key.is_empty() {
             None
         } else {
@@ -412,6 +422,7 @@ impl Req<'_> {
     }
 
     pub fn no_auth(mut self) -> Self {
+        self.owner = false;
         self.key = None;
         self
     }
@@ -423,6 +434,12 @@ impl Req<'_> {
         }
         if let Some(key) = &self.key {
             builder = builder.header("authorization", format!("Bearer {key}"));
+        }
+        let named = self.headers.iter().any(|(name, _)| {
+            name.eq_ignore_ascii_case("cookie") || name.eq_ignore_ascii_case("authorization")
+        });
+        if self.owner && !named && self.path.starts_with("/api/") {
+            builder = builder.header(nr_auth::CLI_TOKEN_HEADER, self.env.state.auth.cli_token.as_ref());
         }
         for (name, value) in &self.headers {
             builder = builder.header(

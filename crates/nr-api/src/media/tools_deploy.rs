@@ -39,13 +39,11 @@ export default async function handler(req) {
   const targetUrl = target.replace(/\/$/, "") + relayPath;
 
   // Lossless forwarding (upstream 6af26a9): copy to a plain object
-  // first so no header is dropped, then strip only routing keys.
-  const rawHeaders = {};
-  for (const [k, v] of req.headers.entries()) rawHeaders[k] = v;
-  delete rawHeaders["x-relay-target"];
-  delete rawHeaders["x-relay-path"];
-  delete rawHeaders["host"];
-  const headers = rawHeaders;
+  // first so no header is dropped by accident.
+  // Hop-by-hop headers, and whatever the platform adds that names the caller.
+  const DROP = /^(host|connection|keep-alive|proxy-authenticate|proxy-authorization|proxy-connection|te|trailer|transfer-encoding|upgrade|content-length|x-relay-target|x-relay-path|x-real-ip|true-client-ip|client-ip|forwarded|via|cdn-loop)$|^(cf-|x-forwarded-|x-nf-|x-vercel-(ip-|forwarded-|proxy|id$|deployment-url$))/i;
+  const headers = {};
+  for (const [k, v] of req.headers.entries()) if (!DROP.test(k)) headers[k] = v;
 
   const response = await fetch(targetUrl, {
     method: req.method,
@@ -75,19 +73,19 @@ export default {
     }
 
     const targetUrl = target.replace(/\/$/, "") + relayPath;
+  // Hop-by-hop headers, and whatever the platform adds that names the caller.
+  const DROP = /^(host|connection|keep-alive|proxy-authenticate|proxy-authorization|proxy-connection|te|trailer|transfer-encoding|upgrade|content-length|x-relay-target|x-relay-path|x-real-ip|true-client-ip|client-ip|forwarded|via|cdn-loop)$|^(cf-|x-forwarded-|x-nf-|x-vercel-(ip-|forwarded-|proxy|id$|deployment-url$))/i;
+    const headers = new Headers();
+    for (const [k, v] of request.headers) if (!DROP.test(k)) headers.append(k, v);
     const newRequestInit = {
       method: request.method,
-      headers: new Headers(request.headers),
+      headers,
     };
 
     if (request.method !== "GET" && request.method !== "HEAD") {
       newRequestInit.body = request.body;
       newRequestInit.duplex = "half";
     }
-
-    newRequestInit.headers.delete("x-relay-target");
-    newRequestInit.headers.delete("x-relay-path");
-    newRequestInit.headers.delete("host");
 
     try {
       const response = await fetch(targetUrl, newRequestInit);
@@ -117,10 +115,10 @@ const DENO_RELAY_CODE: &str = r#"Deno.serve(async (request) => {
   }
 
   const targetUrl = target.replace(/\/$/, "") + relayPath;
-  const newHeaders = new Headers(request.headers);
-  newHeaders.delete("x-relay-target");
-  newHeaders.delete("x-relay-path");
-  newHeaders.delete("host");
+  // Hop-by-hop headers, and whatever the platform adds that names the caller.
+  const DROP = /^(host|connection|keep-alive|proxy-authenticate|proxy-authorization|proxy-connection|te|trailer|transfer-encoding|upgrade|content-length|x-relay-target|x-relay-path|x-real-ip|true-client-ip|client-ip|forwarded|via|cdn-loop)$|^(cf-|x-forwarded-|x-nf-|x-vercel-(ip-|forwarded-|proxy|id$|deployment-url$))/i;
+  const newHeaders = new Headers();
+  for (const [k, v] of request.headers) if (!DROP.test(k)) newHeaders.append(k, v);
 
   const init = {
     method: request.method,
@@ -414,7 +412,7 @@ async fn deno(State(state): State<ApiState>, body: JsonBody) -> Response {
     let name = relay_project_name(text(&request, "projectName"));
     let create = json!({
         "slug": name,
-        "labels": {"custom.kind": "9router-relay"},
+        "labels": {"custom.kind": "busbar-relay"},
         "config": {
             "install": "deno install",
             "runtime": {"type": "dynamic", "entrypoint": "main.ts"},

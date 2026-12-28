@@ -209,7 +209,7 @@ async fn video_get(
         // The account that does not hold the job says so; another of the same provider may.
         if answer.status() != StatusCode::NOT_FOUND {
             if let Ok(value) = HeaderValue::from_str(&connection.id) {
-                answer.headers_mut().insert("x-9router-connection-id", value);
+                answer.headers_mut().insert("x-busbar-connection-id", value);
             }
             break;
         }

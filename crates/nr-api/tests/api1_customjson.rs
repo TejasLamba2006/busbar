@@ -8,7 +8,7 @@ fn raw_config(overrides: Value) -> Vec<u8> {
         "method": "POST",
         "authType": "bearer",
         "authHeader": "X-API-Key",
-        "headers": {"X-App": "9router"},
+        "headers": {"X-App": "busbar"},
         "requestTemplate": {
             "project_id": "{{prompt}}", "history": "{{messages}}", "model": "{{model}}", "stream": "{{stream}}"
         },

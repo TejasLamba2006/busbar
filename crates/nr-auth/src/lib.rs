@@ -586,12 +586,17 @@ pub async fn authenticate_client_key(state: &AuthState, email: &str, key: &str) 
     .then_some(row)
 }
 
+/// Absent, null or empty means no expiry. Expiry grants access, so a value that cannot be
+/// read denies it.
 fn api_key_expired(row: &ApiKey) -> bool {
-    row.extra
-        .get("expiresAt")
-        .and_then(Value::as_str)
-        .and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok())
-        .is_some_and(|expiry| chrono::Utc::now() > expiry)
+    match row.extra.get("expiresAt") {
+        None | Some(Value::Null) => false,
+        Some(Value::String(v)) if v.is_empty() => false,
+        Some(v) => v
+            .as_str()
+            .and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok())
+            .is_none_or(|expiry| chrono::Utc::now() > expiry),
+    }
 }
 
 fn json_error(status: StatusCode, message: &str) -> Response {
@@ -644,8 +649,7 @@ pub async fn require_api_key(
     // A key with a model list or client account may call only the routes that apply both.
     let refused = row.refused_endpoint(path).or_else(|| {
         ((row.has_model_rule() && !key_routes::enforces_key_rules(path))
-            || (key_routes::is_operator_route(path)
-                && state.repo.uses_busbar_defaults().unwrap_or(true)))
+            || key_routes::is_operator_route(path))
         .then(|| path.to_owned())
     });
     if let Some(endpoint) = refused {
@@ -685,25 +689,6 @@ async fn require_login(state: &AuthState) -> bool {
     .unwrap_or(true)
 }
 
-/// 9router-go lets any unrestricted API key act as the owner. Busbar gives keys to other people
-/// and never does, so there a key opens the engine only.
-async fn api_key_valid_for_dashboard(state: &AuthState, key: Option<String>) -> bool {
-    let Some(key) = key else {
-        return false;
-    };
-    let repo = state.repo.clone();
-    if !matches!(task::spawn_blocking(move || repo.uses_busbar_defaults()).await, Ok(Ok(false))) {
-        return false;
-    }
-    find_api_key(state.repo.clone(), key)
-        .await
-        .ok()
-        .flatten()
-        .is_some_and(|row| {
-            row.is_active == 1 && !api_key_expired(&row) && !row.has_busbar_rule()
-        })
-}
-
 fn cli_authorized(headers: &HeaderMap, state: &AuthState) -> bool {
     headers
         .get(CLI_TOKEN_HEADER)
@@ -737,7 +722,6 @@ pub async fn require_dashboard_auth(
         return next.run(request).await;
     }
     let headers = request.headers().clone();
-    let key = api_key_from_request(&request);
     let session = current_session(headers.clone(), &state).await;
     // Operational logs: a client API key never reads them.
     if is_log_path(&path)
@@ -776,11 +760,8 @@ pub async fn require_dashboard_auth(
             "Unauthorized: admin session or CLI token required",
         );
     }
-    if !require_login(&state).await
-        || session
-        || cli_authorized(&headers, &state)
-        || api_key_valid_for_dashboard(&state, key).await
-    {
+    // Keys are given to other people: one never acts as the owner, it opens the engine only.
+    if !require_login(&state).await || session || cli_authorized(&headers, &state) {
         return next.run(request).await;
     }
     json_error(
@@ -1460,9 +1441,7 @@ fn totp_code_from_bytes(secret: &str, timestamp: u64) -> Option<String> {
 }
 
 /// The name an authenticator app shows for a new enrolment.
-fn totp_issuer(busbar: bool) -> &'static str {
-    if busbar { "Busbar" } else { "9Router" }
-}
+const TOTP_ISSUER: &str = "Busbar";
 const BACKUP_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 /// A fresh 20-byte RFC 4648 base32 secret (32 characters).
@@ -1519,11 +1498,7 @@ pub fn backup_code_hash(code: &str) -> String {
 /// The `otpauth://` URI an authenticator app scans (SHA1, 6 digits, 30 s). An empty account
 /// defaults to the issuer.
 pub fn otpauth_url(secret: &str, account: &str) -> String {
-    otpauth_url_as(nr_core::config::is_busbar(), secret, account)
-}
-
-fn otpauth_url_as(busbar: bool, secret: &str, account: &str) -> String {
-    let issuer = totp_issuer(busbar);
+    let issuer = TOTP_ISSUER;
     let account = if account.is_empty() {
         issuer
     } else {
@@ -1773,19 +1748,5 @@ mod tests {
             &derive_cli_token("machine", "secret"),
             &derive_cli_token("machine", "secret")
         ));
-    }
-}
-
-#[cfg(test)]
-mod totp_issuer_tests {
-    use super::otpauth_url_as;
-
-    #[test]
-    fn a_new_enrolment_names_the_running_product() {
-        for (busbar, issuer) in [(false, "9Router"), (true, "Busbar")] {
-            let url = otpauth_url_as(busbar, "SECRET", "");
-            assert!(url.starts_with(&format!("otpauth://totp/{issuer}:{issuer}?")), "{url}");
-            assert!(url.contains(&format!("issuer={issuer}&")), "{url}");
-        }
     }
 }

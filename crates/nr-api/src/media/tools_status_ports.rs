@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
 
 use futures::FutureExt;
 
-use super::{CliStatus, Detector, claude_has9router, cli_detectors, detect_all, routes};
+use super::{CliStatus, Detector, claude_has_busbar, cli_detectors, detect_all, routes};
 use crate::{
     media::{
         clientconfig::env,
@@ -68,7 +68,7 @@ async fn detect_all_one_failing_detector_is_null() {
                 Ok(CliStatus {
                     installed: true,
                     version: Some("1.2.3".into()),
-                    has9_router: false,
+                    has_busbar: false,
                 })
             }
             .boxed()
@@ -145,7 +145,7 @@ fn detectors_have_all_tool_ids() {
 
 // go: internal/handlers/media/clitools_test.go::TestCLIDetectors_RaphaelHas9Router
 #[tokio::test]
-async fn raphael_has9router() {
+async fn raphael_has_busbar() {
     let cases = [
         (
             "default profile uses a local custom endpoint",
@@ -160,7 +160,7 @@ async fn raphael_has9router() {
             true,
         ),
         (
-            "foreign custom endpoint is not 9router",
+            "foreign custom endpoint is not busbar",
             "config.yaml",
             "model:\n  default: model\n  provider: custom\n  base_url: https://llm.example.com/v1\n",
             false,
@@ -176,26 +176,26 @@ async fn raphael_has9router() {
         write(&root.path().join(config_path), config);
         let detectors = cli_detectors(&runner(None));
         let status = detectors["raphael"]().await.expect("raphael detector");
-        assert_eq!(status.has9_router, want, "{name}: {status:?}");
+        assert_eq!(status.has_busbar, want, "{name}: {status:?}");
     }
 }
 
 // go: internal/handlers/media/clitools_test.go::TestCLIDetectors_ClaudeHas9Router
 #[test]
-fn claude_has9router_sources() {
+fn claude_has_busbar_sources() {
     {
         let _scope = env::scoped(&[
             ("ANTHROPIC_BASE_URL", "http://127.0.0.1:20130/v1"),
             ("NINEROUTER_URL", ""),
         ]);
-        assert!(claude_has9router(), "ANTHROPIC_BASE_URL env");
+        assert!(claude_has_busbar(), "ANTHROPIC_BASE_URL env");
     }
     {
         let _scope = env::scoped(&[
             ("ANTHROPIC_BASE_URL", ""),
             ("NINEROUTER_URL", "http://127.0.0.1:20130"),
         ]);
-        assert!(claude_has9router(), "NINEROUTER_URL env");
+        assert!(claude_has_busbar(), "NINEROUTER_URL env");
     }
     let settings = [
         (
@@ -205,7 +205,7 @@ fn claude_has9router_sources() {
         ),
         (
             "settings.json with jsonc comments",
-            "{\n\t\t\t// custom endpoint for 9router\n\t\t\t\"env\": {\n\t\t\t\t\"ANTHROPIC_BASE_URL\": \"http://127.0.0.1:20130/v1\",\n\t\t\t}\n\t\t}",
+            "{\n\t\t\t// custom endpoint for busbar\n\t\t\t\"env\": {\n\t\t\t\t\"ANTHROPIC_BASE_URL\": \"http://127.0.0.1:20130/v1\",\n\t\t\t}\n\t\t}",
             true,
         ),
         ("unconfigured reports false", r#"{"env": {}}"#, false),
@@ -219,13 +219,13 @@ fn claude_has9router_sources() {
             ("USERPROFILE", home.path().to_str().unwrap()),
         ]);
         write(&home.path().join(".claude/settings.json"), content);
-        assert_eq!(claude_has9router(), want, "{name}");
+        assert_eq!(claude_has_busbar(), want, "{name}");
     }
 }
 
 // go: internal/handlers/media/clitools_test.go::TestCLIToolsHandler_AllStatuses_CarriesHas9Router
 #[tokio::test]
-async fn all_statuses_carries_has9router() {
+async fn all_statuses_carries_has_busbar() {
     let home = tempfile::tempdir().unwrap();
     let _scope = env::scoped(&[
         ("ANTHROPIC_BASE_URL", "http://127.0.0.1:20130/v1"),
@@ -238,16 +238,16 @@ async fn all_statuses_carries_has9router() {
     let (status, body) = get_json(routes(), &state, "/api/cli-tools/all-statuses").await;
     assert_eq!(status, 200, "{body}");
     assert!(
-        body.contains("\"has9Router\":true"),
-        "expected has9Router, got {body}"
+        body.contains("\"hasBusbar\":true"),
+        "expected hasBusbar, got {body}"
     );
 
-    // Binary missing from PATH but configured in env: still installed and has9Router.
+    // Binary missing from PATH but configured in env: still installed and hasBusbar.
     state.process_runner = runner(None);
     let (_, body) = get_json(routes(), &state, "/api/cli-tools/all-statuses").await;
     assert!(
-        body.contains("\"has9Router\":true"),
-        "expected has9Router true even without binary in PATH, got {body}"
+        body.contains("\"hasBusbar\":true"),
+        "expected hasBusbar true even without binary in PATH, got {body}"
     );
     let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(parsed["claude"]["installed"], true, "{body}");

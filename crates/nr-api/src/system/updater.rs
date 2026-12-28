@@ -7,9 +7,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::{
-    path::PathBuf,
     sync::{
         Arc, LazyLock, RwLock,
         atomic::{AtomicBool, Ordering},
@@ -20,8 +18,6 @@ use std::{
 use crate::ApiState;
 
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-static AUTO_UPDATE: AtomicBool = AtomicBool::new(false);
-static UPDATE_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -137,13 +133,12 @@ pub async fn run_after_drain() -> Result<(), String> {
 }
 
 #[derive(Clone)]
-pub struct SelfUpdater {
+struct ReleaseFeed {
     http: reqwest::Client,
     api_base: String,
     repository: String,
     /// Version manifest consulted before the Releases API; `None` skips that channel.
     manifest_url: Option<String>,
-    executable: PathBuf,
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -155,7 +150,7 @@ struct Manifest {
     release_notes: String,
     sha256: String,
 }
-impl SelfUpdater {
+impl ReleaseFeed {
     pub fn with_manifest(mut self, url: impl Into<String>) -> Self {
         let url = url.into();
         self.manifest_url = (!url.is_empty()).then_some(url);
@@ -166,14 +161,12 @@ impl SelfUpdater {
         http: reqwest::Client,
         api_base: impl Into<String>,
         repository: impl Into<String>,
-        executable: PathBuf,
     ) -> Self {
         Self {
             http,
             api_base: api_base.into().trim_end_matches('/').to_owned(),
             repository: repository.into(),
             manifest_url: None,
-            executable,
         }
     }
     /// Manifest first, Releases API second (Go `updater.CheckUpdate`). A manifest that advertises
@@ -273,7 +266,7 @@ impl SelfUpdater {
             .get(url)
             .timeout(Duration::from_secs(10))
             .header("accept", "application/vnd.github.v3+json")
-            .header("user-agent", format!("rs-router/{CURRENT_VERSION}"))
+            .header("user-agent", format!("busbar/{CURRENT_VERSION}"))
             .send()
             .await
             .map_err(|error| error.to_string())?;
@@ -332,110 +325,6 @@ impl SelfUpdater {
             go_version: "rustc".into(),
             source: "github_releases".into(),
         })
-    }
-    async fn update(&self, state: &ApiState) -> Response {
-        if self.manifest_url.is_none() && self.repository.is_empty() {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(json!({"error":"no update source configured"})),
-            )
-                .into_response();
-        }
-        if UPDATE_IN_PROGRESS.swap(true, Ordering::AcqRel) {
-            return (
-                StatusCode::CONFLICT,
-                Json(json!({"error":"update already in progress"})),
-            )
-                .into_response();
-        }
-        struct Reset;
-        impl Drop for Reset {
-            fn drop(&mut self) {
-                UPDATE_IN_PROGRESS.store(false, Ordering::Release);
-            }
-        }
-        let _reset = Reset;
-        let info = match self.check().await {
-            Ok(value) => value,
-            Err(error) => {
-                return (
-                    StatusCode::BAD_GATEWAY,
-                    Json(json!({"error":format!("check update failed: {error}")})),
-                )
-                    .into_response();
-            }
-        };
-        if !info.has_update {
-            return (StatusCode::OK, Json(json!({"status":"up_to_date","message":"rs-router is already on the latest version","version":info.current_version}))).into_response();
-        }
-        if !asset_file_name(&info.download_url).is_some_and(|name| name.starts_with("rs-router"))
-            || info.sha256.is_empty()
-        {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(json!({"error":"no verified update asset for this platform"})),
-            )
-                .into_response();
-        }
-        let downloaded = match self
-            .http
-            .get(&info.download_url)
-            .timeout(Duration::from_secs(120))
-            .send()
-            .await
-        {
-            Ok(response) if response.status().is_success() => match response.bytes().await {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    return (
-                        StatusCode::BAD_GATEWAY,
-                        Json(json!({"error":error.to_string()})),
-                    )
-                        .into_response();
-                }
-            },
-            Ok(response) => {
-                return (
-                    StatusCode::BAD_GATEWAY,
-                    Json(json!({"error":format!("download HTTP {}",response.status().as_u16())})),
-                )
-                    .into_response();
-            }
-            Err(error) => {
-                return (
-                    StatusCode::BAD_GATEWAY,
-                    Json(json!({"error":error.to_string()})),
-                )
-                    .into_response();
-            }
-        };
-        if hex::encode(Sha256::digest(&downloaded)) != info.sha256 {
-            return (
-                StatusCode::BAD_GATEWAY,
-                Json(json!({"error":"update checksum mismatch"})),
-            )
-                .into_response();
-        }
-        let destination = self.executable.clone();
-        let bytes = downloaded.to_vec();
-        let installed =
-            tokio::task::spawn_blocking(move || atomic_replace(&destination, &bytes)).await;
-        if !matches!(installed, Ok(Ok(()))) {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({"error":"failed to install update"})),
-            )
-                .into_response();
-        }
-        let draining = state.draining.clone();
-        let shutdown = state.shutdown.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            request_restart_after_drain();
-            draining.store(true, Ordering::SeqCst);
-            let _ = shutdown.send(());
-        });
-        (StatusCode::OK, Json(json!({"status":"updated","message":"Update installed successfully. Process is restarting...","version":info.latest_version}))).into_response()
     }
 }
 
@@ -542,39 +431,6 @@ fn compare_prerelease(left: &[&str], right: &[&str]) -> std::cmp::Ordering {
     left.len().cmp(&right.len())
 }
 
-fn atomic_replace(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    let parent = path.parent().unwrap_or_else(|| std::path::Path::new("."));
-    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
-    use std::io::Write;
-    temporary.write_all(bytes)?;
-    temporary.as_file().sync_all()?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(path)
-            .map(|metadata| metadata.permissions().mode())
-            .unwrap_or(0o755);
-        temporary
-            .as_file()
-            .set_permissions(std::fs::Permissions::from_mode(mode))?;
-    }
-    // Windows cannot overwrite a running image, but it can rename one out of the way. The
-    // renamed file stays until the next update, when nothing runs from it any more.
-    #[cfg(windows)]
-    {
-        let mut old = path.as_os_str().to_owned();
-        old.push(".old");
-        let _ = std::fs::remove_file(&old);
-        std::fs::rename(path, &old)?;
-        if let Err(error) = temporary.persist(path) {
-            std::fs::rename(&old, path)?;
-            return Err(error.error);
-        }
-    }
-    #[cfg(not(windows))]
-    temporary.persist(path).map_err(|error| error.error)?;
-    Ok(())
-}
 pub(super) fn public_routes() -> Router<ApiState> {
     Router::new()
         .route("/version", get(version))
@@ -588,14 +444,6 @@ pub(super) fn admin_routes() -> Router<ApiState> {
         .route("/api/version/auto-update", post(auto_update))
 }
 async fn status(State(state): State<ApiState>) -> Response {
-    let auto = !state.config.busbar
-        && state
-            .repo
-            .get_settings_raw()
-            .ok()
-            .and_then(|settings| settings.get("autoUpdate").and_then(Value::as_bool))
-            .unwrap_or_else(|| AUTO_UPDATE.load(Ordering::Relaxed));
-    let update_in_progress = UPDATE_IN_PROGRESS.load(Ordering::Acquire);
     let updater = updater(&state);
     let has_source = updater.manifest_url.is_some() || !updater.repository.is_empty();
     let cached = cached_info();
@@ -608,7 +456,7 @@ async fn status(State(state): State<ApiState>) -> Response {
     } else {
         (CURRENT_VERSION.to_owned(), false)
     };
-    let mut body = json!({"currentVersion":CURRENT_VERSION,"latestVersion":latest,"hasUpdate":has_update,"autoUpdateEnabled":auto,"updateInProgress":update_in_progress,"checkInterval":"6h0m0s"});
+    let mut body = json!({"currentVersion":CURRENT_VERSION,"latestVersion":latest,"hasUpdate":has_update,"autoUpdateEnabled":false,"updateInProgress":false,"checkInterval":"6h0m0s"});
     if has_source
         && let Some((info, at)) = cached
     {
@@ -653,13 +501,10 @@ async fn check(State(state): State<ApiState>) -> Response {
             .into_response(),
     }
 }
-async fn update(State(state): State<ApiState>) -> Response {
-    if state.config.busbar {
-        return npm_update_only();
-    }
-    updater(&state).update(&state).await
-}
 /// An npm installation never replaces its own binary.
+async fn update() -> Response {
+    npm_update_only()
+}
 fn npm_update_only() -> Response {
     (
         StatusCode::BAD_REQUEST,
@@ -667,15 +512,14 @@ fn npm_update_only() -> Response {
     )
         .into_response()
 }
-fn updater(state: &ApiState) -> SelfUpdater {
+fn updater(state: &ApiState) -> ReleaseFeed {
     let env_value = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
     let repository = env_value("UPDATE_REPO").unwrap_or_default();
     let manifest = env_value("UPDATE_URL");
-    let mut updater = SelfUpdater::new(
+    let mut updater = ReleaseFeed::new(
         state.http.clone(),
         std::env::var("UPSTREAM_API_BASE").unwrap_or_else(|_| "https://api.github.com".into()),
         repository,
-        std::env::current_exe().unwrap_or_else(|_| PathBuf::from("rs-router")),
     );
     if let Some(manifest) = manifest {
         updater = updater.with_manifest(manifest);
@@ -695,14 +539,13 @@ async fn auto_update(State(state): State<ApiState>, body: axum::body::Bytes) -> 
         )
             .into_response();
     };
-    if request.enabled && state.config.busbar {
+    if request.enabled {
         return npm_update_only();
     }
     let repo = state.repo.clone();
-    let enabled = request.enabled;
     let saved = tokio::task::spawn_blocking(move || {
         let mut settings = repo.get_settings_raw()?;
-        settings.insert("autoUpdate".into(), Value::Bool(enabled));
+        settings.insert("autoUpdate".into(), Value::Bool(false));
         repo.update_settings_raw(&settings)
     })
     .await;
@@ -713,10 +556,9 @@ async fn auto_update(State(state): State<ApiState>, body: axum::body::Bytes) -> 
         )
             .into_response();
     }
-    AUTO_UPDATE.store(enabled, Ordering::Release);
     (
         StatusCode::OK,
-        Json(json!({"success":true,"autoUpdateEnabled":enabled})),
+        Json(json!({"success":true,"autoUpdateEnabled":false})),
     )
         .into_response()
 }
@@ -796,8 +638,7 @@ mod handler_tests {
     // go: internal/handlers/chat/version_test.go::TestHandleVersion
     #[tokio::test]
     async fn an_npm_installation_answers_updates_with_the_npm_command() {
-        let (_file, mut state) = test_state();
-        std::sync::Arc::make_mut(&mut state.config).busbar = true;
+        let (_file, state) = test_state();
         for (uri, body) in [
             ("/api/version/update", "{}"),
             ("/api/version/auto-update", r#"{"enabled":true}"#),
@@ -827,18 +668,6 @@ mod handler_tests {
         assert!(body["currentVersion"].as_str().is_some_and(|version| !version.is_empty()), "{body}");
     }
 
-    // go: internal/handlers/chat/version_test.go::TestHandleToggleAutoUpdate
-    #[tokio::test]
-    async fn toggling_auto_update_switches_the_updater_and_saves_the_setting() {
-        let _env = UpdateUrl::set(None).await;
-        let (_file, state) = test_state();
-        let (status, body) = send(&state, "POST", "/api/version/auto-update", r#"{"enabled":true}"#).await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert!(AUTO_UPDATE.load(Ordering::Acquire), "the updater must report auto-update enabled");
-        let settings = state.repo.get_settings_raw().expect("settings");
-        assert_eq!(settings.get("autoUpdate"), Some(&Value::Bool(true)), "the setting must be saved in the database");
-    }
-
     // go: internal/handlers/chat/version_test.go::TestHandleCheckUpdate_Mock
     #[tokio::test]
     async fn check_update_reads_the_manifest_that_carries_a_digest() {
@@ -856,16 +685,5 @@ mod handler_tests {
         assert_eq!(status, StatusCode::OK, "{info}");
         assert_eq!(info["latestVersion"], "9.9.9", "{info}");
         assert_eq!(info["hasUpdate"], true, "{info}");
-    }
-
-    // go: internal/handlers/chat/version_test.go::TestHandleTriggerUpdate_UpToDate
-    #[tokio::test]
-    async fn triggering_an_update_on_the_latest_version_reports_up_to_date() {
-        let url = manifest_server(json!({"latestVersion": CURRENT_VERSION, "downloadUrl": "https://example.com/download"})).await;
-        let _env = UpdateUrl::set(Some(&url)).await;
-        let (_file, state) = test_state();
-        let (status, body) = send(&state, "POST", "/api/version/update", "{}").await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["status"], "up_to_date", "{body}");
     }
 }

@@ -906,7 +906,7 @@ async fn oauth_request(
     }
     if provider == "github" {
         request = request
-            .header("User-Agent", "9Router")
+            .header("User-Agent", "Busbar")
             .header("Accept", "application/vnd.github+json");
     }
     if matches!(provider, "muse") {
@@ -985,7 +985,7 @@ fn oauth_auth_header(provider: &str) -> Option<&'static str> {
 fn oauth_headers(provider: &str, _psd: &Map<String, Value>) -> Vec<(&'static str, &'static str)> {
     match provider {
         "github" => vec![
-            ("User-Agent", "9Router"),
+            ("User-Agent", "Busbar"),
             ("Accept", "application/vnd.github+json"),
         ],
         "opencode-go" | "opencode-zen" => vec![

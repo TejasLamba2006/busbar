@@ -44,7 +44,7 @@ struct Profile {
     alias: Option<String>,
     model: Option<String>,
     base_url: Option<String>,
-    has9_router: bool,
+    has_busbar: bool,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -189,11 +189,11 @@ fn profile(home: &Home) -> Result<Profile, std::io::Error> {
         alias: (!home.is_default).then(|| home.name.clone()),
         model: model_name,
         base_url,
-        has9_router: has,
+        has_busbar: has,
     })
 }
-/// Whether the model, delegation or any auxiliary block points at a local 9router endpoint.
-pub(super) fn text_has9router(text: &str) -> bool {
+/// Whether the model, delegation or any auxiliary block points at a local Busbar endpoint.
+pub(super) fn text_has_busbar(text: &str) -> bool {
     yaml::parse_model(text).is_some_and(|b| local(b.provider.as_deref(), b.base_url.as_deref()))
         || yaml::parse_delegation(text)
             .is_some_and(|b| local(b.provider.as_deref(), b.base_url.as_deref()))
@@ -201,9 +201,9 @@ pub(super) fn text_has9router(text: &str) -> bool {
             .iter()
             .any(|(_, b)| local(b.provider.as_deref(), b.base_url.as_deref()))
 }
-/// `has9Router` of the default Hermes home.
-pub(super) fn default_home_has9router() -> bool {
-    read(&root().join("config.yaml")).is_ok_and(|text| !text.is_empty() && text_has9router(&text))
+/// `hasBusbar` of the default Hermes home.
+pub(super) fn default_home_has_busbar() -> bool {
+    read(&root().join("config.yaml")).is_ok_and(|text| !text.is_empty() && text_has_busbar(&text))
 }
 /// Sorted names of the valid profile directories under `profiles_root`; a
 /// missing root has none.
@@ -302,7 +302,7 @@ async fn settings(Query(query): Query<ProfileQuery>) -> axum::response::Response
         .into_iter()
         .map(|(r, b)| (r, serde_json::to_value(b).unwrap_or(Value::Null)))
         .collect::<serde_json::Map<_, _>>();
-    Json(json!({"installed":true,"profile":profile(&home).ok(),"settings":{"model":model,"delegation":delegation,"auxiliary":auxiliary},"has9Router":has,"configPath":home.config()})).into_response()
+    Json(json!({"installed":true,"profile":profile(&home).ok(),"settings":{"model":model,"delegation":delegation,"auxiliary":auxiliary},"hasBusbar":has,"configPath":home.config()})).into_response()
 }
 fn selections(req: &Apply) -> Vec<Selection> {
     let mut out = req
@@ -508,7 +508,7 @@ async fn reset(Query(query): Query<ProfileQuery>, body: Bytes) -> axum::response
             "Failed to reset hermes settings",
         );
     }
-    Json(json!({"success":true,"profile":home.name,"removed":removed,"kept":kept,"message":format!("9router model blocks removed{}",if home.is_default{String::new()}else{format!(" in profile {:?}",home.name)})})).into_response()
+    Json(json!({"success":true,"profile":home.name,"removed":removed,"kept":kept,"message":format!("Busbar model blocks removed{}",if home.is_default{String::new()}else{format!(" in profile {:?}",home.name)})})).into_response()
 }
 #[cfg(test)]
 #[path = "tools_hermes_ports.rs"]

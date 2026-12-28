@@ -1,4 +1,4 @@
-//! Drives the shipped `rs-router` binary as a child process: a temp data dir seeded the way the
+//! Drives the shipped `busbar` binary as a child process: a temp data dir seeded the way the
 //! Go gateway would write it, real HTTP on 127.0.0.1, and in-process mock upstreams. Nothing here
 //! builds an `AppState`; whatever the binary wires is what the tests see.
 #![allow(dead_code, unused_imports)] // Shared harness is included by test binaries with different consumers.
@@ -76,7 +76,7 @@ impl<'a> Boot<'a> {
         fs::create_dir_all(&log_dir).expect("log dir");
         let stderr_path = log_dir.join(format!("{port}.log"));
         let stderr = fs::File::create(&stderr_path).expect("stderr file");
-        let mut command = Command::new(env!("CARGO_BIN_EXE_rs-router"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_busbar"));
         command
             .env_clear()
             .env("PATH", std::env::var("PATH").unwrap_or_default())
@@ -102,7 +102,7 @@ impl<'a> Boot<'a> {
             .stdout(Stdio::null())
             .stderr(Stdio::from(stderr))
             .spawn()
-            .expect("start rs-router");
+            .expect("start busbar");
         let mut proc = Proc {
             child: Some(child),
             port,

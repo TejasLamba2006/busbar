@@ -235,6 +235,26 @@ pub(in crate::usage) async fn fetch_claude_usage(
     res
 }
 
+/// `res`, or when it holds no window the ones Claude stated with its last answers on this connection.
+pub(in crate::usage) fn with_seen_windows(connection: &str, res: UsageResult) -> UsageResult {
+    if !res.quotas.is_empty() {
+        return res;
+    }
+    let seen = nr_chat::claude_windows::latest(connection, chrono::Utc::now().timestamp());
+    let mut quotas = Obj::new();
+    for (label, window) in [("session (5h)", seen.five_hour), ("weekly (7d)", seen.seven_day)] {
+        if let Some(window) = window
+            && let Some(row) = window_row(Some(window.used_percent), Some(&json!(window.resets_at)))
+        {
+            quotas.insert(label.into(), row);
+        }
+    }
+    if quotas.is_empty() {
+        return res;
+    }
+    UsageResult { plan: "Claude Code".into(), quotas, ..UsageResult::default() }
+}
+
 /// Prefers the last good reading over a transient failure.
 fn fallback(entry: &Entry, message: &str) -> UsageResult {
     if entry.has_result {

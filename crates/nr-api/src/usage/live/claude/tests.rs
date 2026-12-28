@@ -257,3 +257,17 @@ fn counts_only_usable_unpaused_reset_credits() {
     ));
     assert_eq!(res.extra["resetCredits"]["availableCount"], 2);
 }
+
+#[test]
+fn a_refused_reading_shows_the_windows_of_the_last_answers() {
+    let refused = || super::UsageResult { message: "rate-limited".into(), bare: true, ..Default::default() };
+    assert!(super::with_seen_windows("seen-none", refused()).quotas.is_empty());
+    let reset = chrono::Utc::now().timestamp() + 3600;
+    let mut headers = http::HeaderMap::new();
+    headers.insert("anthropic-ratelimit-unified-7d-utilization", "0.91".parse().unwrap());
+    headers.insert("anthropic-ratelimit-unified-7d-reset", reset.to_string().parse().unwrap());
+    nr_chat::claude_windows::note("seen-one", &headers);
+    let shown = super::with_seen_windows("seen-one", refused()).to_response();
+    assert_eq!(shown["quotas"]["weekly (7d)"]["remaining"], 9, "{shown}");
+    assert_eq!(shown["message"], serde_json::Value::Null, "{shown}");
+}

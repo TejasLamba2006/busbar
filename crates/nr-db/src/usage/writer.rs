@@ -207,6 +207,10 @@ fn write_details(repo: &Repo, details: &mut Vec<DetailRow>, policy: &RequestDeta
     if let Err(error) = repo.write_request_details(std::mem::take(details), policy) {
         tracing::warn!(%error, "request detail write failed");
     }
+    // One batch: working off an old database here would hold up the usage rows behind it.
+    if let Err(error) = repo.fill_request_perf_step() {
+        tracing::warn!(%error, "request speed numbers not stored");
+    }
 }
 
 /// One transaction for the whole batch; if it fails, retry row by row so one

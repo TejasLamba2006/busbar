@@ -62,7 +62,7 @@ pub(crate) fn seed_connection(
 
 /// Hand-built multipart body: `(name, filename, content-type, bytes)` parts.
 pub(crate) fn multipart(parts: &[(&str, Option<&str>, &[u8])]) -> (String, Vec<u8>) {
-    let boundary = "test-boundary-9router";
+    let boundary = "test-boundary-busbar";
     let mut body = Vec::new();
     for (name, filename, value) in parts {
         body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());

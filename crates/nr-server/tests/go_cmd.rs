@@ -284,7 +284,7 @@ fn go_guide_misplaced_root_flag() {
         }
         assert_ne!(got, text);
         assert!(got.contains("before the sub-command"), "{got}");
-        assert!(got.contains("rs-router --"), "{got}");
+        assert!(got.contains("busbar --"), "{got}");
     }
 }
 
@@ -295,7 +295,7 @@ async fn go_install_usage_guidance_covers_subcommands() {
     use clap::CommandFactory;
     let root = nr_server::cli::Cli::command();
     for sub in root.get_subcommands() {
-        let mut args = vec!["rs-router".to_owned(), sub.get_name().to_owned()];
+        let mut args = vec!["busbar".to_owned(), sub.get_name().to_owned()];
         if let Some(nested) = sub.get_subcommands().next() {
             args.push(nested.get_name().to_owned());
         }
@@ -325,7 +325,7 @@ async fn go_serve_subcommand() {
         "missing serve subcommand"
     );
     let err = nr_server::cli::execute(
-        vec!["9router-go".into(), "serve".into(), "--rtk=false".into()],
+        vec!["busbar".into(), "serve".into(), "--rtk=false".into()],
         &mut Vec::new(),
     )
     .await

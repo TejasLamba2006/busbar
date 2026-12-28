@@ -441,11 +441,11 @@ async fn a_key_with_rules_reaches_only_the_routes_that_apply_them() {
             );
         }
     }
-    // The same routes are real: a key without rules reaches them.
+    // Gateway-wide routes are refused to every key, rules or not.
     let plain = key_of(&world.env, "plain");
     for path in ["/v1/files", "/v1/batches", "/v1/usage/stats"] {
         let res = world.env.req(Method::GET, path).api_key(&plain).send().await;
-        assert_eq!(res.status, 200, "plain on {path}: {}", res.text());
+        assert_eq!((res.status, code_of(&res)), (403, "endpoint_not_allowed".to_owned()), "plain on {path}: {}", res.text());
     }
     assert_eq!((world.operator.count(), world.client.count()), (0, 0));
 }
@@ -659,7 +659,7 @@ async fn failover_stays_inside_what_the_key_may_use() {
         .send()
         .await;
     assert_ne!(res.status, 200);
-    assert!(!res.header("x-9router-combo").contains("Premium"));
+    assert!(!res.header("x-busbar-combo").contains("Premium"));
     assert!(!models(&world).iter().any(|model| model == "gpt-4o"), "{:?}", models(&world));
     let before = world.operator.count();
 
@@ -1041,12 +1041,10 @@ async fn a_restore_takes_effect_at_once() {
 #[tokio::test]
 async fn a_template_cannot_be_made_from_a_key_with_rules() {
     let world = healthy().await;
-    let plain = key_of(&world.env, "plain");
     let from = |name: &str, key_id: String| {
         let world = &world;
-        let plain = plain.clone();
         let body = json!({"name": name, "fromKeyId": key_id});
-        async move { world.env.req(Method::POST, "/api/key-templates").api_key(&plain).json(&body).send().await }
+        async move { world.env.post("/api/key-templates", &body).await }
     };
     let id_of = |name: &str| -> String {
         world.env.repo.db().with(|conn| conn.query_row("SELECT id FROM apiKeys WHERE name=?", [name], |row| row.get(0)).db()).unwrap()
@@ -1353,4 +1351,33 @@ async fn a_key_is_created_with_its_rules() {
     let id = made["id"].as_str().unwrap();
     assert_eq!(row_of(&world, id).await["limits"]["maxRequestsPerMinute"], 5);
     assert_eq!(chat(&world, made["key"].as_str().unwrap(), "deepseek/deepseek-chat").await, 403);
+}
+
+/// Node serves the API under `/api/v1/` too. The alias meets every rule `/v1/` meets.
+#[tokio::test]
+async fn the_api_v1_alias_is_never_a_way_around_a_rule() {
+    let world = healthy().await;
+    let send = |path: &'static str, key: Option<String>, model: &'static str| {
+        let world = &world;
+        async move {
+            let request = world.env.req(Method::POST, path).json(&chat_body(model, false));
+            match key {
+                Some(key) => request.api_key(&key).send().await,
+                None => request.no_auth().send().await,
+            }
+        }
+    };
+    let alias = "/api/v1/chat/completions";
+    let allowed = send(alias, Some(key_of(&world.env, "models")), "deepseek/deepseek-chat").await;
+    assert_eq!(allowed.status, 200, "{}", allowed.text());
+    assert_eq!(send(alias, None, "deepseek/deepseek-chat").await.status, 401);
+    assert_eq!(send(alias, Some(key_of(&world.env, "models")), "deepseek/deepseek-reasoner").await.status, 403);
+    for path in ["/v1/usage/stats", "/api/v1/usage/stats"] {
+        let res = world.env.req(Method::GET, path).api_key(&key_of(&world.env, "plain")).send().await;
+        assert_eq!(res.status, 403, "{path}: {}", res.text());
+    }
+    let gemini = "/api/v1beta/models";
+    assert_eq!(world.env.req(Method::GET, gemini).no_auth().send().await.status, 401);
+    let listed = world.env.req(Method::GET, gemini).api_key(&key_of(&world.env, "plain")).send().await;
+    assert_eq!(listed.status, 200, "{}", listed.text());
 }

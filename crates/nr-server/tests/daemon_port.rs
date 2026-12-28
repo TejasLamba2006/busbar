@@ -3,9 +3,8 @@
 use std::{net::TcpListener, path::Path, process::Command};
 
 fn busbar(home: &Path, configured: u16, args: &[&str]) -> (bool, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_rs-router"))
+    let out = Command::new(env!("CARGO_BIN_EXE_busbar"))
         .args(args)
-        .env("BUSBAR_RUNTIME", "1")
         .env("HOME", home)
         .env("DATA_DIR", home.join("data"))
         .env("HOST", "127.0.0.1")

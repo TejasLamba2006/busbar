@@ -1,4 +1,4 @@
-//! SQLite persistence compatible with upstream 9Router's `data.sqlite`.
+//! SQLite persistence compatible with the Node builds' `data.sqlite`.
 //! Port of `internal/db` (9router-go). Schema, JSON `data` columns and camelCase
 //! column names are a compatibility contract — never rename.
 

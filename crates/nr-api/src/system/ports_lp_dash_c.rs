@@ -6,8 +6,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const SAFETY: &str = "9router-safety-";
-const DAILY: &str = "9router-daily-";
+const SAFETY: &str = "busbar-safety-";
+const DAILY: &str = "busbar-daily-";
 const STAMP: &str = "20000101T000000.000000000";
 
 /// One Go `writeSnapshotLocked`: a fresh listing, then a publish stamped with `stamp`.
@@ -33,7 +33,7 @@ fn safety_snapshot_retention_keeps_newest_three() {
     let dir = tempfile::tempdir().unwrap();
     let mut paths = Vec::new();
     for index in 0..5 {
-        paths.push(write_snapshot(dir.path(), "9router-safety-", &json!({"index":index}), 3).unwrap());
+        paths.push(write_snapshot(dir.path(), "busbar-safety-", &json!({"index":index}), 3).unwrap());
     }
     let files = fs::read_dir(dir.path()).unwrap().map(Result::unwrap).map(|entry| entry.path()).collect::<Vec<_>>();
     assert_eq!(files.len(), 3);

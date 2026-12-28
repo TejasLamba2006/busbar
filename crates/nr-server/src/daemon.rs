@@ -22,7 +22,7 @@ pub const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 const STOP_GRACE_MS: u64 = 5000;
 const SHUTDOWN_API: &str = "/api/version/shutdown";
 /// Marks a process started as a background daemon.
-pub const ENV_BACKGROUND: &str = "9ROUTER_BACKGROUND";
+pub const ENV_BACKGROUND: &str = "BUSBAR_BACKGROUND";
 pub const HEALTH_PATH: &str = "/health";
 /// The run log is trimmed to this many bytes when it is opened.
 pub const RUN_LOG_MAX_BYTES: u64 = 16 << 20;
@@ -129,7 +129,7 @@ fn clear_pid(paths: &Paths) {
     let _ = fs::remove_file(&paths.port);
 }
 
-/// Records where this process listens. The pid file keeps 9router-go's format, so the port has its
+/// Records where this process listens. The pid file keeps the Go build's format, so the port has its
 /// own file, with the pid it belongs to.
 pub fn record_port(paths: &Paths, port: u16) -> std::io::Result<()> {
     fs::write(&paths.port, format!("{} {port}", std::process::id()))

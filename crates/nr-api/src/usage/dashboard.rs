@@ -414,6 +414,10 @@ fn dashboard_daily(days: Vec<UsageDailyRow>, now: DateTime<Utc>) -> (Vec<Value>,
 }
 
 pub(super) async fn usage_dashboard(State(state): State<ApiState>) -> Response {
+    super::blocking(move || usage_dashboard_response(&state)).await
+}
+
+fn usage_dashboard_response(state: &ApiState) -> Response {
     let now = Utc::now();
     let days = match state.repo.get_usage_daily_range(3650) {
         Ok(rows) => rows,

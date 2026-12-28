@@ -5,7 +5,6 @@ mod common;
 
 use axum::http::Method;
 use common::{Env, Reply, chat_body, chat_completion};
-use nr_db::SqlExt;
 use serde_json::{Value, json};
 
 const CHAT: &str = "/v1/chat/completions";
@@ -28,20 +27,11 @@ async fn get(env: &Env, path: &str) -> Value {
     res.json()
 }
 
-fn stamp_busbar(env: &Env) {
-    env.db
-        .with(|c| {
-            c.execute("INSERT INTO _meta(key,value) VALUES('backupSchemaVersion','5')", [])
-                .db()
-        })
-        .unwrap();
-}
-
 #[tokio::test]
 async fn a_client_api_key_never_reads_the_logs() {
     let env = Env::new();
     for page in ["activity", "errors", "history", "logs", "request-logs", "request-log", "request-log/x", "request-timeline", "proxy-logs"] {
-        env.get(&format!("/api/usage/{page}")).await.assert_status(401);
+        env.req(axum::http::Method::GET, &format!("/api/usage/{page}")).api_key(&env.api_key).send().await.assert_status(401);
     }
 }
 
@@ -56,6 +46,7 @@ async fn a_served_request_shows_on_the_log_pages() {
         .await;
     env.add_connection("conn-deepseek", "deepseek", "DeepSeek Integration", &up, "sk-upstream").await;
     open_dashboard(&env);
+    env.keep_request_details();
     assert_eq!(chat(&env).await, 200);
 
     let meta: Value = serde_json::from_str(&env.usage_rows().await[0].meta).unwrap();
@@ -86,7 +77,6 @@ async fn a_served_request_shows_on_the_log_pages() {
 #[tokio::test]
 async fn a_busbar_database_stores_no_prompts_until_told_to() {
     let (env, _up) = Env::provider().await;
-    stamp_busbar(&env);
     open_dashboard(&env);
     assert_eq!(chat(&env).await, 200);
     assert_eq!(env.request_details().await.len(), 0);

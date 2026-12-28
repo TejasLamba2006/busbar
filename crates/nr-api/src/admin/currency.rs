@@ -163,7 +163,7 @@ async fn read_rates(
 ) -> Result<Map<String, Value>, String> {
     let response = client
         .get(source)
-        .header(header::USER_AGENT, "9Router")
+        .header(header::USER_AGENT, "Busbar")
         .timeout(std::time::Duration::from_secs(8))
         .send()
         .await

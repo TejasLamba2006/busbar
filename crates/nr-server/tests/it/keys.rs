@@ -95,7 +95,7 @@ async fn api_keys_are_masked_for_api_key_callers() {
         .api_key("sk-other-secret-value")
         .send()
         .await;
-    res.assert_status(200);
+    res.assert_status(401);
     assert!(
         !res.text().contains("sk-other-secret-value"),
         "leaked a full key: {}",

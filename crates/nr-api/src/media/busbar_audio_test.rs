@@ -53,6 +53,21 @@ async fn sarvam_sends_file_model_and_language_with_the_subscription_key() {
     assert!(form.contains("name=\"model\"\r\n\r\nsaarika:v2.5\r\n"), "{form}");
     assert!(form.contains("name=\"language_code\"\r\n\r\nhi-IN\r\n"), "{form}");
     assert!(form.contains("name=\"file\"; filename=\"a.wav\""), "{form}");
+    // The test client sends application/octet-stream, which Sarvam refuses; the file name decides.
+    assert!(form.contains("Content-Type: audio/wav\r\n"), "{form}");
+}
+
+#[tokio::test]
+async fn sarvam_gets_the_audio_type_the_client_sent() {
+    let (base, seen) = upstream(StatusCode::OK, "application/json", SARVAM_REPLY).await;
+    let (_dir, state) = state();
+    seed_connection(&state, "conn-sv", "sarvam", "apikey", 1, json!({"apiKey": "sv-TEST", "baseUrl": format!("{base}/speech-to-text")}));
+    // A browser recording: a name without an extension, the type in the part's header.
+    let body = b"--b\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nsarvam/saarika:v2.5\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"blob\"\r\ncontent-type: audio/webm;codecs=opus\r\n\r\nabc\r\n--b--\r\n";
+    let (status, _, _) = post(crate::media::audio::routes(), &state, "/v1/audio/transcriptions", "multipart/form-data; boundary=b", body.to_vec(), &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    let form = String::from_utf8_lossy(&seen.lock().unwrap()[0].3).to_ascii_lowercase();
+    assert!(form.contains("content-type: audio/webm;codecs=opus\r\n"), "{form}");
 }
 
 #[tokio::test]

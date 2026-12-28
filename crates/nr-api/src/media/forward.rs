@@ -448,7 +448,7 @@ async fn forward(
             if kind == "video" && response.status().is_success() {
                 // A job lives on the account that took it: the caller polls with `x-connection-id`.
                 if let Ok(id) = HeaderValue::from_str(&connection.id) {
-                    response.headers_mut().insert("x-9router-connection-id", id);
+                    response.headers_mut().insert("x-busbar-connection-id", id);
                 }
                 response.extensions_mut().insert(ServedConnection(connection.id));
             }

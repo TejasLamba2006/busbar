@@ -57,6 +57,7 @@ fn provider(request: &UpReq) -> Reply {
 
 async fn world() -> (Env, Upstream) {
     let env = Env::with_config(|config| config.initial_password = Some("owner-password".into()));
+    env.keep_request_details();
     let up = env.upstream(provider).await;
     for name in ["openai", "xai", "tavily"] {
         env.add_connection_data(&format!("conn-{name}"), name, name, json!({"apiKey": format!("sk-up-{name}"), "baseUrl": up.url}));
@@ -259,7 +260,7 @@ async fn a_video_job_is_pending_then_done_and_an_unknown_id_is_an_error() {
     let (env, up) = world().await;
     let created = env.post("/v1/videos/generations", &json!({"model": "xai/grok-imagine-video", "prompt": "waves"})).await;
     created.assert_status(200);
-    assert_eq!(created.header("x-9router-connection-id"), "conn-xai");
+    assert_eq!(created.header("x-busbar-connection-id"), "conn-xai");
     let pending = env.get("/v1/videos/job-1").await;
     pending.assert_status(200);
     assert_eq!(pending.json()["status"], "pending");

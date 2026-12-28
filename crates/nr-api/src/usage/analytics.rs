@@ -407,7 +407,7 @@ async fn audit_export(State(state): State<ApiState>, Query(query): Query<AuditQu
     );
     response.headers_mut().insert(
         axum::http::header::CONTENT_DISPOSITION,
-        HeaderValue::from_static("attachment; filename=\"9router-audit.jsonl\""),
+        HeaderValue::from_static("attachment; filename=\"busbar-audit.jsonl\""),
     );
     response
 }
@@ -570,7 +570,7 @@ async fn debug_traces(State(state): State<ApiState>, Query(query): Query<TraceQu
 }
 
 async fn monitoring(State(state): State<ApiState>) -> Response {
-    monitoring_at(&state, Instant::now())
+    super::blocking(move || monitoring_at(&state, Instant::now())).await
 }
 
 /// `monitoring` with the cache clock injected, so the TTL is provable without sleeping.

@@ -196,7 +196,7 @@ fn go_check_port_names_a_wedged_gateway_as_ours() {
     let got = doctor::check_port(&p, "http://127.0.0.1:20130");
     assert!(!got.ok);
     assert!(got.detail.contains("wedged"), "{}", got.detail);
-    assert!(got.fix.contains("rs-router restart"), "{}", got.fix);
+    assert!(got.fix.contains("busbar restart"), "{}", got.fix);
     // Never advise killing our own daemon.
     assert!(
         !got.fix.contains("taskkill") && !got.fix.contains("lsof"),

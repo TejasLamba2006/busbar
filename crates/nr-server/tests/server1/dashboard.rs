@@ -141,7 +141,10 @@ async fn dashboard_restart_route_is_mounted() {
 #[tokio::test]
 async fn dashboard_restart_rejects_engine_api_key() {
     let env = Env::new();
-    env.post("/api/system/restart", &json!({"confirm": "restart"}))
+    env.req(axum::http::Method::POST, "/api/system/restart")
+        .api_key(&env.api_key)
+        .json(&json!({"confirm": "restart"}))
+        .send()
         .await
         .assert_status(401);
 }

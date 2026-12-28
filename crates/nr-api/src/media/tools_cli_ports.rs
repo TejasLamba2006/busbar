@@ -395,7 +395,7 @@ async fn post_resolves_missing_key_to_the_first_active_key() {
         (
             "the placeholder is replaced",
             "crush",
-            r#"{"baseUrl":"http://x","apiKey":"sk_9router"}"#,
+            r#"{"baseUrl":"http://x","apiKey":"sk_busbar"}"#,
             "",
             "sk-active",
         ),
@@ -442,7 +442,7 @@ async fn post_resolves_missing_key_to_the_first_active_key() {
             "{name}: config does not carry {want:?}:\n{written}"
         );
         assert!(
-            !written.contains("sk_9router") && !written.contains("sk-inactive"),
+            !written.contains("sk_busbar") && !written.contains("sk-inactive"),
             "{name}: config carries a placeholder or inactive key:\n{written}"
         );
         assert!(
@@ -475,7 +475,7 @@ async fn post_without_any_key_still_applies() {
     .await;
     assert_eq!(status, 200, "{body}");
     assert!(
-        !written_files(home.path(), "crush").contains("sk_9router"),
+        !written_files(home.path(), "crush").contains("sk_busbar"),
         "placeholder written with no key available"
     );
 }
@@ -508,7 +508,7 @@ async fn post_writes_compact_model_header() {
         .as_str()
         .unwrap_or_default();
     assert!(
-        headers.contains("x-9router-compact-model: groq/llama-3.3-70b"),
+        headers.contains("x-busbar-compact-model: groq/llama-3.3-70b"),
         "{headers:?}"
     );
     assert_eq!(cfg["env"]["CLAUDE_CODE_GATEWAY_HINT_HEADERS"], "1");
@@ -540,7 +540,7 @@ async fn post_keeps_other_custom_headers() {
         "user's own line dropped: {headers:?}"
     );
     assert!(
-        headers.contains("x-9router-compact-model: groq/llama-3.3-70b"),
+        headers.contains("x-busbar-compact-model: groq/llama-3.3-70b"),
         "{headers:?}"
     );
 }
@@ -555,11 +555,11 @@ async fn post_clears_compact_model_and_restores_it() {
         r#"{
 		"env": {
 			"ANTHROPIC_BASE_URL": "http://127.0.0.1:20128",
-			"ANTHROPIC_CUSTOM_HEADERS": "x-keep-me: yes\nx-9router-compact-model: groq/llama-3.3-70b",
+			"ANTHROPIC_CUSTOM_HEADERS": "x-keep-me: yes\nx-busbar-compact-model: groq/llama-3.3-70b",
 			"CLAUDE_CODE_GATEWAY_HINT_HEADERS": "1"
 		},
 		"precomputeCompactionEnabled": false,
-		"_9routerCompactRestore": {"precompute": true}
+		"_busbarCompactRestore": {"precompute": true}
 	}"#,
     );
     let (_db, state) = state();
@@ -574,7 +574,7 @@ async fn post_clears_compact_model_and_restores_it() {
         .as_str()
         .unwrap_or_default();
     assert!(
-        !headers.contains("x-9router-compact-model"),
+        !headers.contains("x-busbar-compact-model"),
         "compact line survived: {headers:?}"
     );
     assert!(
@@ -586,7 +586,7 @@ async fn post_clears_compact_model_and_restores_it() {
         "{cfg}"
     );
     assert_eq!(cfg["precomputeCompactionEnabled"], true, "{cfg}");
-    assert!(cfg.get("_9routerCompactRestore").is_none(), "{cfg}");
+    assert!(cfg.get("_busbarCompactRestore").is_none(), "{cfg}");
 }
 
 // go: internal/handlers/media/cli_tool_compact_test.go::TestCLIToolPostWithoutCompactModelLeavesItAlone
@@ -641,7 +641,7 @@ async fn get_reports_compact_model() {
     let _scope = home_env(home.path(), &[]);
     write(
         &home.path().join(".claude/settings.json"),
-        r#"{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:20128","ANTHROPIC_CUSTOM_HEADERS":"x-keep-me: yes\nx-9router-compact-model: groq/llama-3.3-70b"}}"#,
+        r#"{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:20128","ANTHROPIC_CUSTOM_HEADERS":"x-keep-me: yes\nx-busbar-compact-model: groq/llama-3.3-70b"}}"#,
     );
     let (_db, state) = state();
     let (_, body) = send(&state, "GET", &settings_url("claude"), "", None).await;

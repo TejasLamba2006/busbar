@@ -1420,6 +1420,7 @@ async fn latest_request_detail(env: &Env) -> String {
 #[tokio::test]
 async fn go_request_details_mask_pasted_credentials() {
     let (env, _up) = Env::provider().await;
+    env.keep_request_details();
     // Assembled from two literals so the file never carries a whole credential shape: push
     // protection reads a test fixture exactly as a live key.
     let key = format!("sk-{}", "proj1234567890abcdefghijklmnop");
@@ -1450,6 +1451,7 @@ async fn go_request_details_mask_pasted_credentials() {
 #[tokio::test]
 async fn go_failed_request_details_mask_pasted_credentials() {
     let env = Env::new();
+    env.keep_request_details();
     let failing = env
         .upstream(|_| Reply::json(500, r#"{"error":{"message":"upstream exploded","type":"server_error"}}"#))
         .await;

@@ -38,12 +38,12 @@ fn omp_reset_keeps_foreign_keys_and_file() {
     let home = tempfile::tempdir().unwrap();
     let opts = options(home.path());
     let target = Tool::Omp.paths(&opts).unwrap().remove(0);
-    seed(&target.path, "theme: dark\nproviders:\n  \"9router\":\n    baseUrl: http://old\n");
+    seed(&target.path, "theme: dark\nproviders:\n  \"busbar\":\n    baseUrl: http://old\n");
     Tool::Omp.apply(&opts).unwrap();
     Tool::Omp.reset(&opts).unwrap();
     let reset = std::fs::read_to_string(&target.path).unwrap();
     assert!(reset.contains("theme: dark"));
-    assert!(!reset.contains("9router"));
+    assert!(!reset.contains("busbar"));
     assert!(target.path.exists());
 }
 
@@ -64,7 +64,7 @@ fn crush_apply_reset_preserves_foreign_provider_and_config() {
     }
     Tool::Crush.reset(&opts).unwrap();
     let reset = std::fs::read_to_string(&target.path).unwrap();
-    assert!(!reset.contains("9router"));
+    assert!(!reset.contains("busbar"));
     assert!(reset.contains("other"));
     assert!(target.path.exists());
 }
@@ -76,7 +76,7 @@ fn pi_apply_merges_provider_fields_and_preserves_existing_user_values() {
     let mut opts = options(home.path());
     opts.model = "m".into();
     let target = Tool::Pi.paths(&opts).unwrap().remove(0);
-    seed(&target.path, r#"{"providers":{"9router":{"userField":"keep-me"}}}"#);
+    seed(&target.path, r#"{"providers":{"busbar":{"userField":"keep-me"}}}"#);
     Tool::Pi.apply(&opts).unwrap();
     let configured = std::fs::read_to_string(&target.path).unwrap();
     for expected in ["keep-me", "http://localhost:20130/v1", "sk-test-123", "openai-completions", "128000"] {
@@ -90,7 +90,7 @@ fn omp_reset_removes_file_when_it_contains_only_our_provider() {
     let home = tempfile::tempdir().unwrap();
     let opts = options(home.path());
     let target = Tool::Omp.paths(&opts).unwrap().remove(0);
-    seed(&target.path, "providers:\n  \"9router\":\n    baseUrl: http://old\n");
+    seed(&target.path, "providers:\n  \"busbar\":\n    baseUrl: http://old\n");
     Tool::Omp.apply(&opts).unwrap();
     assert!(std::fs::read_to_string(&target.path).unwrap().contains("http://localhost:20130/v1"));
     Tool::Omp.reset(&opts).unwrap();
@@ -249,14 +249,14 @@ fn claude_clearing_model_deletes_gateway_model() {
     let target = Tool::Claude.paths(&opts).unwrap().remove(0);
     seed(
         &target.path,
-        "{\"env\":{\"ANTHROPIC_BASE_URL\":\"http://localhost:20130/v1\"},\"model\":\"9router/model\"}\n",
+        "{\"env\":{\"ANTHROPIC_BASE_URL\":\"http://localhost:20130/v1\"},\"model\":\"busbar/model\"}\n",
     );
     opts.model.clear();
     Tool::Claude.apply(&opts).unwrap();
     assert!(
         !std::fs::read_to_string(target.path)
             .unwrap()
-            .contains("9router/model")
+            .contains("busbar/model")
     );
 }
 
@@ -457,8 +457,8 @@ fn codex_round_trip_preserves_foreign_config_and_removes_router_settings() {
     let configured = std::fs::read_to_string(&target.path).unwrap();
     for expected in [
         "# my codex config", "approval_policy = \"on-request\"", "max_threads = 4",
-        "model = \"cc/claude-sonnet-5-5\"", "model_provider = \"9router\"",
-        "[model_providers.9router]", "name = \"9Router\"", "base_url = \"http://localhost:20130/v1\"",
+        "model = \"cc/claude-sonnet-5-5\"", "model_provider = \"busbar\"",
+        "[model_providers.busbar]", "name = \"Busbar\"", "base_url = \"http://localhost:20130/v1\"",
         "wire_api = \"responses\"", "Authorization = \"Bearer sk-codex-1\"",
     ] {
         assert!(configured.contains(expected), "missing {expected}: {configured}");
@@ -467,9 +467,9 @@ fn codex_round_trip_preserves_foreign_config_and_removes_router_settings() {
 
     Tool::Codex.reset(&Options { home: home.path().to_string_lossy().into_owned(), ..Options::default() }).unwrap();
     let reset = std::fs::read_to_string(target.path).unwrap();
-    assert!(!reset.contains("9router"), "{reset}");
+    assert!(!reset.contains("busbar"), "{reset}");
     assert!(!reset.contains("model = \"cc/claude-sonnet-5-5\""));
-    assert!(!reset.contains("model_provider = \"9router\""));
+    assert!(!reset.contains("model_provider = \"busbar\""));
     for preserved in ["# my codex config", "approval_policy = \"on-request\"", "max_threads = 4"] {
         assert!(reset.contains(preserved), "lost {preserved}: {reset}");
     }
@@ -549,11 +549,11 @@ fn opencode_round_trip_preserves_schema_and_removes_gateway_config() {
     );
     Tool::OpenCode.apply(&opts).unwrap();
     let content = std::fs::read_to_string(&target.path).unwrap();
-    assert!(content.contains("9router/cc/claude-sonnet-5-5"));
-    assert!(!content.contains("9router/9router/"));
+    assert!(content.contains("busbar/cc/claude-sonnet-5-5"));
+    assert!(!content.contains("busbar/busbar/"));
     Tool::OpenCode.reset(&opts).unwrap();
     let reset = std::fs::read_to_string(target.path).unwrap();
-    assert!(!reset.contains("9router"));
+    assert!(!reset.contains("busbar"));
     assert!(
         reset.contains("// my providers") && reset.contains("$schema") && reset.contains("other")
     );
@@ -688,10 +688,10 @@ fn opencode_without_limits_keeps_bare_model() {
     let path = Tool::OpenCode.paths(&opts).unwrap().remove(0).path;
     let config: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     assert_eq!(
-        config["provider"]["9router"]["models"][&opts.model]["name"],
+        config["provider"]["busbar"]["models"][&opts.model]["name"],
         opts.model
     );
-    assert!(config["provider"]["9router"]["models"][&opts.model]["limit"].is_null());
+    assert!(config["provider"]["busbar"]["models"][&opts.model]["limit"].is_null());
 }
 
 #[test]
@@ -777,4 +777,35 @@ fn omp_without_limits_falls_back_to_default_capacities() {
     let contents =
         std::fs::read_to_string(Tool::Omp.paths(&opts).unwrap()[0].path.clone()).unwrap();
     assert!(contents.contains("contextWindow: 128000") && contents.contains("maxTokens: 16384"));
+}
+
+/// A user who configured a tool with a 9Router build: the old entry is seen, replaced on apply and
+/// removed on reset, so there are never two.
+#[test]
+fn an_old_9router_entry_is_replaced_and_reset() {
+    let home = tempfile::tempdir().unwrap();
+    let mut opts = Options { home: home.path().to_string_lossy().into_owned(), ..Options::default() };
+    opts.base_url = "http://localhost:20128".into();
+    opts.model = "cc/claude-sonnet-5-5".into();
+    opts.api_key = "sk-new".into();
+    let opencode = Tool::OpenCode.paths(&opts).unwrap().remove(0);
+    let old = r#"{"provider":{"9router":{"options":{"baseURL":"http://localhost:20128/v1"}},"mine":{}},"model":"9router/cc/old"}"#;
+    seed(&opencode.path, old);
+    let droid = Tool::Droid.paths(&opts).unwrap().remove(0);
+    seed(&droid.path, r#"{"customModels":[{"id":"custom:9Router-0","model":"old"},{"id":"custom:mine","model":"m"}]}"#);
+    let codex = Tool::Codex.paths(&opts).unwrap().remove(0);
+    seed(&codex.path, "model_provider = \"9router\"\n\n[model_providers.9router]\nbase_url = \"http://localhost:20128/v1\"\n");
+
+    assert!(Tool::OpenCode.current(&opts).unwrap()["baseUrl"].is_string());
+    for tool in [Tool::OpenCode, Tool::Droid, Tool::Codex] {
+        tool.apply(&opts).unwrap();
+        let written = std::fs::read_to_string(&tool.paths(&opts).unwrap()[0].path).unwrap();
+        assert!(!written.contains("9router") && !written.contains("9Router"), "{written}");
+        assert!(written.contains("busbar") || written.contains("Busbar"), "{written}");
+    }
+
+    seed(&opencode.path, old);
+    Tool::OpenCode.reset(&opts).unwrap();
+    let reset = std::fs::read_to_string(&opencode.path).unwrap();
+    assert!(!reset.contains("9router") && reset.contains("mine"), "{reset}");
 }

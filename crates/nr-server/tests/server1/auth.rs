@@ -156,9 +156,10 @@ async fn dashboard_auth_gate() {
         .await
         .assert_status(401);
     env.req(Method::GET, "/api/connections")
+        .api_key(&env.api_key)
         .send()
         .await
-        .assert_status(200);
+        .assert_status(401);
     env.req(Method::GET, "/api/connections")
         .api_key("")
         .header("Cookie", &format!("{}={session}", nr_auth::COOKIE_NAME))
@@ -178,7 +179,7 @@ async fn dashboard_auth_gate() {
     )
     .await
     .assert_status(401);
-    env.post("/api/blocked-ips", &json!(null))
+    env.req(Method::POST, "/api/blocked-ips").api_key(&env.api_key).json(&json!(null)).send()
         .await
         .assert_status(401);
 

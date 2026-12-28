@@ -287,7 +287,7 @@ async fn netlify_deploy_relay_round_trip() {
     assert!(!calls[3].body.is_empty(), "relay function uploaded empty");
     for call in &calls {
         assert_eq!(call.auth, "Bearer nfp_test", "{} {}", call.method, call.path);
-        assert_eq!(call.agent, "9Router", "{} {}", call.method, call.path);
+        assert_eq!(call.agent, "Busbar", "{} {}", call.method, call.path);
     }
 }
 

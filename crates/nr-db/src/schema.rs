@@ -40,7 +40,7 @@ fn ensure_core_schema_on(conn: &Connection) -> Result<()> {
     for sql in SUPERSEDED_INDEXES {
         conn.execute_batch(sql).db()?;
     }
-    ensure_keirouter_on(conn)?;
+    ensure_policy_on(conn)?;
     ensure_tables(conn, USAGE_LEDGER)?;
     ensure_tables(conn, TEAMS)?;
     ensure_tables(conn, THOUGHT_SIGNATURES)?;
@@ -65,9 +65,9 @@ pub fn ensure_all(db: &Db) -> Result<()> {
     ensure_core_schema(db)
 }
 
-/// Ensure KeiRouter plan, model-access, guardrail, audit and key-template tables.
-pub fn ensure_keirouter_tables(db: &Db) -> Result<()> {
-    db.with(ensure_keirouter_on)
+/// Ensure plan, model-access, guardrail, audit and key-template tables.
+pub fn ensure_policy_tables(db: &Db) -> Result<()> {
+    db.with(ensure_policy_on)
 }
 
 /// Ensure background-job registry tables.
@@ -85,7 +85,7 @@ pub fn ensure_upstream_leases(db: &Db) -> Result<()> {
     db.with(ensure_upstream_leases_on)
 }
 
-fn ensure_keirouter_on(conn: &Connection) -> Result<()> {
+fn ensure_policy_on(conn: &Connection) -> Result<()> {
     ensure_tables(conn, KEI_ROUTER)?;
     let now = now_utc();
     conn.execute(

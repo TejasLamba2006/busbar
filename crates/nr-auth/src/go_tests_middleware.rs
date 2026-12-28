@@ -161,32 +161,29 @@ async fn busbar_key_rules_hold_on_the_engine_and_dashboard() {
     let engine = ok_app(&state, gate!(require_api_key));
     let dashboard = ok_app(&state, gate!(require_dashboard_auth));
     let cases = [
-        ("free-defaults", "accessRestricted=0", StatusCode::OK, StatusCode::OK),
+        ("free-defaults", "accessRestricted=0", StatusCode::OK),
         (
             "free-explicit",
             r#"accessRestricted=0, accessAllow='[]', allowedEndpoints='[]', clientEmail='', tokenSaverSettings='{"_limits":{"maxBudgetUsd":null,"budgetResetPeriod":"daily","maxRequestsPerMinute":null}}'"#,
             StatusCode::OK,
-            StatusCode::OK,
         ),
-        ("models", "accessRestricted=1, accessAllow='[]'", StatusCode::OK, StatusCode::UNAUTHORIZED),
-        ("endpoints", r#"allowedEndpoints='["chat"]'"#, StatusCode::OK, StatusCode::UNAUTHORIZED),
-        ("endpoints-other", r#"allowedEndpoints='["models"]'"#, StatusCode::FORBIDDEN, StatusCode::UNAUTHORIZED),
-        ("endpoints-corrupt", "allowedEndpoints='[\"chat'", StatusCode::FORBIDDEN, StatusCode::UNAUTHORIZED),
-        ("client", "clientEmail='a@example.com'", StatusCode::OK, StatusCode::UNAUTHORIZED),
+        ("models", "accessRestricted=1, accessAllow='[]'", StatusCode::OK),
+        ("endpoints", r#"allowedEndpoints='["chat"]'"#, StatusCode::OK),
+        ("endpoints-other", r#"allowedEndpoints='["models"]'"#, StatusCode::FORBIDDEN),
+        ("endpoints-corrupt", "allowedEndpoints='[\"chat'", StatusCode::FORBIDDEN),
+        ("client", "clientEmail='a@example.com'", StatusCode::OK),
         (
             "budget-zero",
             r#"tokenSaverSettings='{"_limits":{"maxBudgetUsd":0}}'"#,
             StatusCode::FORBIDDEN,
-            StatusCode::UNAUTHORIZED,
         ),
         (
             "rpm",
             r#"tokenSaverSettings='{"_limits":{"maxRequestsPerMinute":5}}'"#,
             StatusCode::OK,
-            StatusCode::UNAUTHORIZED,
         ),
     ];
-    for (id, columns, engine_want, dashboard_want) in cases {
+    for (id, columns, engine_want) in cases {
         let key = format!("sk-busbar-rule-{id}");
         seed_key(&state, id, &key);
         sql(&format!("UPDATE apiKeys SET {columns} WHERE id='{id}'"));
@@ -198,7 +195,7 @@ async fn busbar_key_rules_hold_on_the_engine_and_dashboard() {
             assert_eq!(got, engine_want, "{id}");
         }
         let got = status(&dashboard, "GET", "/api/providers", &headers).await;
-        assert_eq!(got, dashboard_want, "{id} on the dashboard API");
+        assert_eq!(got, StatusCode::UNAUTHORIZED, "{id} on the dashboard API");
     }
 }
 
@@ -747,23 +744,16 @@ async fn dashboard_gate_rejects_expired_api_keys() {
         .map_err(|error| nr_db::Error::Internal(error.to_string()))
     })
     .unwrap();
-    let app = ok_app(&state, gate!(require_dashboard_auth));
+    let dashboard = ok_app(&state, gate!(require_dashboard_auth));
+    let engine = ok_app(&state, gate!(require_api_key));
     let expired = bearer("expired-dash-token");
     let live = bearer("future-dash-token");
-    assert_eq!(
-        status(
-            &app,
-            "GET",
-            "/api/connections",
-            &[("authorization", &expired)]
-        )
-        .await,
-        StatusCode::UNAUTHORIZED
-    );
-    assert_eq!(
-        status(&app, "GET", "/api/connections", &[("authorization", &live)]).await,
-        StatusCode::OK
-    );
+    for (key, engine_want) in [(&expired, StatusCode::UNAUTHORIZED), (&live, StatusCode::OK)] {
+        let headers = [("authorization", key.as_str())];
+        assert_eq!(status(&engine, "POST", "/chat/completions", &headers).await, engine_want);
+        // No key signs in to the dashboard, live or not.
+        assert_eq!(status(&dashboard, "GET", "/api/connections", &headers).await, StatusCode::UNAUTHORIZED);
+    }
 }
 
 // ---------- sessions ----------
@@ -1114,11 +1104,12 @@ fn backup_code_hash_ignores_case_dashes_and_spaces() {
 #[test]
 fn otpauth_url_carries_the_authenticator_parameters() {
     let key = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
-    let url = otpauth_url(key, "9Router");
+    let url = otpauth_url(key, "");
     for want in [
         "otpauth://totp/",
         &format!("secret={key}"),
-        "issuer=9Router",
+        "issuer=Busbar",
+        "otpauth://totp/Busbar:Busbar?",
         "algorithm=SHA1",
         "digits=6",
         "period=30",
@@ -1350,4 +1341,33 @@ async fn refresh_token_rejects_an_invalid_url() {
             .await
             .is_err()
     );
+}
+
+/// Expiry grants access, so a value nobody can read must deny.
+#[tokio::test]
+async fn an_unreadable_expiry_denies_and_an_empty_one_never_expires() {
+    let (state, db, _dir) = auth_state_db();
+    let app = ok_app(&state, gate!(require_api_key));
+    for (number, (stored, want)) in [
+        ("", StatusCode::OK),
+        ("tomorrow", StatusCode::UNAUTHORIZED),
+        ("2999-01-01", StatusCode::UNAUTHORIZED),
+        ("2999-01-01T00:00:00.000Z", StatusCode::OK),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        // One key per case: an accepted key is cached process-wide.
+        let token = format!("expiry-case-{number}");
+        seed_key(&state, &token, &token);
+        db.with(|conn| {
+            conn.execute("UPDATE apiKeys SET expiresAt=?1 WHERE id=?2", [stored, &token])
+                .map(|_| ())
+                .map_err(|error| nr_db::Error::Internal(error.to_string()))
+        })
+        .unwrap();
+        let auth = bearer(&token);
+        let got = status(&app, "GET", "/v1/chat/completions", &[("authorization", &auth)]).await;
+        assert_eq!(got, want, "expiresAt={stored:?}");
+    }
 }

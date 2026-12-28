@@ -153,7 +153,7 @@ pub(super) async fn transcribe(
             .or(config.stt_url)
             .unwrap_or(DEFAULT_URL)
             .to_owned();
-        let boundary = "----9router-xai-stt";
+        let boundary = "----busbar-xai-stt";
         let mut payload = Vec::new();
         let mut part = |name: &str, value: &str| {
             payload.extend_from_slice(

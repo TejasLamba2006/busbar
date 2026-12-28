@@ -138,7 +138,7 @@ fn string_diff(before: &[String], after: &[String]) -> (Vec<String>, Vec<String>
     (added, removed)
 }
 
-fn disabled_models(state: &ApiState) -> Result<HashMap<String, HashSet<String>>, nr_db::Error> {
+pub(super) fn disabled_models(state: &ApiState) -> Result<HashMap<String, HashSet<String>>, nr_db::Error> {
     Ok(state
         .repo
         .get_kv_scope("disabledModels")?
@@ -304,6 +304,7 @@ pub(super) fn reconcile_all(state: &ApiState, only: &str) -> Result<ReconcileSum
 /// Go `reconcileSmartCombosBestEffort`: runs after a model write that has
 /// already succeeded, so a failure is logged and never reaches the caller.
 pub(crate) fn reconcile_best_effort(state: &ApiState, reason: &str) {
+    super::default_combos::refresh_best_effort(state);
     match reconcile_all(state, "") {
         Err(error) => tracing::warn!(%error, reason, "smart-combo reconcile failed"),
         Ok(summary) if summary.reconciled > 0 => tracing::info!(

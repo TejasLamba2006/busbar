@@ -423,7 +423,7 @@ async fn console_logs_export_downloads_the_buffer() {
     assert_eq!(res.status, 200, "export expected 200, got {}: {}", res.status, res.trunc());
     let disposition = res.header("content-disposition");
     assert!(
-        disposition.starts_with(r#"attachment; filename="9router-console-logs-"#),
+        disposition.starts_with(r#"attachment; filename="busbar-console-logs-"#),
         "export must be an attachment, got {disposition:?}"
     );
     let got = res.json();
@@ -758,129 +758,8 @@ async fn full_stack_rpm_limit_is_enforced() {
 }
 
 // ---- suggested models ----
-
-async fn suggested(env: &Env, feed_body: &'static str, kind: &str) -> (Value, Upstream) {
-    let feed = env.upstream(move |_| Reply::json(200, feed_body)).await;
-    let target = format!(
-        "/api/providers/suggested-models?url={}&type={kind}",
-        urlencoding::encode(&feed.url)
-    );
-    let res = env.get(&target).await;
-    assert_eq!(res.status, 200, "expected 200, got {}: {}", res.status, res.trunc());
-    (res.json()["data"].clone(), feed)
-}
-
-fn ids(data: &Value) -> Vec<String> {
-    data.as_array()
-        .expect("data array")
-        .iter()
-        .map(|m| m["id"].as_str().unwrap_or_default().to_owned())
-        .collect()
-}
-
-// go: internal/handlers/suggestedmodels_test.go::TestSuggestedModelsVercelFree
-#[tokio::test]
-async fn suggested_models_vercel_free() {
-    let env = open_env();
-    // The real /v1/models shape: price keys input/output, window context_window; the four
-    // baseten/convai rows are zero-priced at 8k-16k context, exactly what the 200k floor excludes.
-    let (data, _) = suggested(
-        &env,
-        r#"{"object":"list","data":[
-            {"id":"nvidia/nemotron-3.5-lightning-free","name":"Nemotron 3.5 Lightning","context_window":1000000,"pricing":{"input":"0","output":"0"}},
-            {"id":"poolside/laguna-s-2.1-free","name":"Laguna S 2.1","context_window":256000,"pricing":{"input":"0","output":"0"}},
-            {"id":"reflection/beam","name":"Beam 1.0","context_window":1048576,"pricing":{"input":"0","output":"0"}},
-            {"id":"stealth/glyph-cluster","name":"Glyph Cluster","context_window":256000,"pricing":{"input":"0","output":"0"}},
-            {"id":"baseten/elephant-1","name":"Elephant 1","context_window":16384,"pricing":{"input":"0","output":"0"}},
-            {"id":"convaiinnovations/laya","name":"Laya","context_window":8192,"pricing":{"input":"0","output":"0"}},
-            {"id":"openai/gpt-5.5","name":"GPT-5.5","context_window":400000,"pricing":{"input":"0.0000012","output":"0.0000096"}},
-            {"id":"anthropic/claude-sonnet-5","name":"Claude Sonnet 5","context_window":1000000,"pricing":{"input":"0.000003","output":"0.000015"}}
-        ]}"#,
-        "vercel-free",
-    )
-    .await;
-    assert_eq!(
-        ids(&data),
-        [
-            "nvidia/nemotron-3.5-lightning-free",
-            "poolside/laguna-s-2.1-free",
-            "reflection/beam",
-            "stealth/glyph-cluster",
-        ]
-    );
-    // The window is read from context_window, not context_length: beam is the widest row.
-    assert_eq!(data[2]["contextLength"], 1048576, "expected beam contextLength 1048576");
-}
-
-// go: internal/handlers/suggestedmodels_test.go::TestSuggestedModelsCommandCodeFree
-#[tokio::test]
-async fn suggested_models_command_code_free() {
-    let env = open_env();
-    // No pricing block: the ":free"/"-free" id suffix is the only signal.
-    let (data, _) = suggested(
-        &env,
-        r#"{"object":"list","data":[
-            {"id":"reflection/beam:free","name":"Beam 1.0","context_length":1048576,"supported_endpoints":["/chat/completions"]},
-            {"id":"stealth/glyph-cluster:free","name":"Glyph Cluster","context_length":262144},
-            {"id":"poolside/laguna-s-2.1-free","name":"Laguna S 2.1","context_length":262144},
-            {"id":"minimax/minimax-m3.1-flash","name":"MiniMax M3.1 Flash","context_length":1000000},
-            {"id":"MiniMaxAI/MiniMax-M3","name":"MiniMax M3","context_length":1000000},
-            {"id":"claude-sonnet-5-5","name":"Claude Sonnet 5.5","context_length":1000000}
-        ]}"#,
-        "commandcode-free",
-    )
-    .await;
-    assert_eq!(
-        ids(&data),
-        ["poolside/laguna-s-2.1-free", "reflection/beam:free", "stealth/glyph-cluster:free"]
-    );
-    // Sorted by id, so the second row carries beam's context window.
-    assert_eq!(data[1]["contextLength"], 1048576, "expected beam contextLength 1048576");
-}
-
-// go: internal/handlers/suggestedmodels_test.go::TestSuggestedModelsOpencodeFree
-#[tokio::test]
-async fn suggested_models_opencode_free() {
-    let env = open_env();
-    let (data, _) = suggested(
-        &env,
-        r#"{"data":[
-            {"id":"muse-spark-free"},
-            {"id":"big-pickle"},
-            {"id":"deepseek-v4-flash-free"},
-            {"id":"gpt-paid"}
-        ]}"#,
-        "opencode-free",
-    )
-    .await;
-    let found = ids(&data);
-    assert!(
-        found.contains(&"muse-spark-free".to_owned()) && found.contains(&"big-pickle".to_owned()),
-        "expected free models, got {data}"
-    );
-    assert!(
-        !found.contains(&"deepseek-v4-flash-free".to_owned()) && !found.contains(&"gpt-paid".to_owned()),
-        "dead/paid models should be filtered, got {data}"
-    );
-}
-
-// go: internal/handlers/suggestedmodels_test.go::TestSuggestedModelsOpenRouterFree
-#[tokio::test]
-async fn suggested_models_open_router_free() {
-    let env = open_env();
-    let (data, _) = suggested(
-        &env,
-        r#"{"data":[
-            {"id":"a-free","name":"A","pricing":{"prompt":"0","completion":"0"},"context_length":250000},
-            {"id":"b-paid","name":"B","pricing":{"prompt":"0.01","completion":"0"},"context_length":300000},
-            {"id":"c-short","name":"C","pricing":{"prompt":"0","completion":"0"},"context_length":32000}
-        ]}"#,
-        "openrouter-free",
-    )
-    .await;
-    assert_eq!(ids(&data), ["a-free"], "expected only a-free, got {data}");
-    assert_eq!(data[0]["contextLength"], 250000, "expected contextLength 250000, got {}", data[0]);
-}
+// The filter cases are unit tests in `nr-api/src/system/suggested_models.rs`: a feed served from
+// loopback is refused, so it cannot be driven end to end here.
 
 // go: internal/handlers/suggestedmodels_test.go::TestSuggestedModelsBadRequests
 #[tokio::test]
@@ -906,27 +785,17 @@ async fn suggested_models_bad_requests() {
     );
 }
 
-// go: internal/handlers/suggestedmodels_test.go::TestSuggestedModelsNousFree
 #[tokio::test]
-async fn suggested_models_nous_free() {
+async fn suggested_models_never_fetches_an_internal_url() {
     let env = open_env();
-    let (data, feed) = suggested(
-        &env,
-        r#"{"data":[
-            {"id":"vendor/free-chat","name":"Free Chat","context_length":262144,"pricing":{"prompt":"0","completion":"0"},"architecture":{"output_modalities":["text"]}},
-            {"id":"vendor/paid-chat","context_length":262144,"pricing":{"prompt":"0.01","completion":"0"},"architecture":{"output_modalities":["text"]}},
-            {"id":"vendor/short-chat","context_length":131072,"pricing":{"prompt":"0","completion":"0"},"architecture":{"output_modalities":["text"]}},
-            {"id":"vendor/embedding","context_length":262144,"pricing":{"prompt":"0","completion":"0"},"architecture":{"output_modalities":["embeddings"]}}
-        ]}"#,
-        "nous-free",
-    )
-    .await;
-    assert_eq!(ids(&data), ["vendor/free-chat"], "expected only vendor/free-chat, got {data}");
-    assert_eq!(data[0]["contextLength"], 262144, "expected contextLength 262144, got {}", data[0]);
-    // Nous's catalogue is behind Cloudflare, which refuses a library identity with 403.
-    assert_eq!(
-        feed.last().header("user-agent"),
-        nr_policy::constants::DEFAULT_CLIENT_USER_AGENT,
-        "feed User-Agent"
-    );
+    let feed = env.upstream(|_| Reply::json(200, r#"{"data":[{"id":"mimo-v2"}]}"#)).await;
+    let res = env
+        .get(&format!(
+            "/api/providers/suggested-models?url={}&type=mimo-free",
+            urlencoding::encode(&feed.url)
+        ))
+        .await;
+    assert_eq!(res.status, 200);
+    assert_eq!(res.json()["data"], serde_json::json!([]));
+    assert_eq!(feed.count(), 0, "the loopback feed got a request");
 }

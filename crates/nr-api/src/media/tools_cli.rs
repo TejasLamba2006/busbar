@@ -22,7 +22,7 @@ use crate::media::{
 };
 
 const MAX_COMPACT_MODEL_LEN: usize = 512;
-const PLACEHOLDER_KEY: &str = "sk_9router";
+const PLACEHOLDER_KEY: &str = "sk_busbar";
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -200,7 +200,7 @@ async fn get(State(state): State<ApiState>, uri: Uri, Query(query): Query<Query_
     let mut response = json!({
         "tool": tool.id(),
         "installed": installed(tool, &opts),
-        "has9Router": super::tools_status::has9router(tool.id()),
+        "hasBusbar": super::tools_status::has_busbar(tool.id()),
         "files": file_values,
         "plan": plan_files(&plan),
     });
@@ -217,7 +217,7 @@ async fn get(State(state): State<ApiState>, uri: Uri, Query(query): Query<Query_
 /// placeholder old clients sent is never a credential.
 fn resolve_key(state: &ApiState, caller: Option<&str>) -> String {
     let caller = caller.unwrap_or_default().trim();
-    if !caller.is_empty() && caller != PLACEHOLDER_KEY {
+    if !caller.is_empty() && caller != PLACEHOLDER_KEY && caller != "sk_9router" {
         return caller.to_owned();
     }
     state

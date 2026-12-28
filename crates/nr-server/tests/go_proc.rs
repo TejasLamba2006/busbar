@@ -21,7 +21,7 @@ fn long_lived() -> Live {
     Live(
         Command::new(exe)
             .args(["--exact", "proc_sleep_helper", "--nocapture"])
-            .env("9ROUTER_PROC_HELPER", "1")
+            .env("BUSBAR_PROC_HELPER", "1")
             .stdout(Stdio::null())
             .spawn()
             .expect("start helper"),
@@ -31,7 +31,7 @@ fn long_lived() -> Live {
 /// The payload `long_lived` spawns; it only sleeps when it is that child.
 #[test]
 fn proc_sleep_helper() {
-    if std::env::var("9ROUTER_PROC_HELPER").is_ok_and(|v| v == "1") {
+    if std::env::var("BUSBAR_PROC_HELPER").is_ok_and(|v| v == "1") {
         std::thread::sleep(Duration::from_secs(60));
     }
 }

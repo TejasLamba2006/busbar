@@ -38,6 +38,9 @@ pub struct UsageOwner {
     legacy: Vec<String>,
 }
 
+/// Rows one [`Repo::fill_request_perf_step`] reads.
+const PERF_BATCH: usize = 25;
+
 impl Repo {
     pub fn usage_by_model_since(&self, since: &str) -> Result<HashMap<String, UsageRank>> {
         self.db().with(|conn| {
@@ -86,6 +89,38 @@ impl Repo {
             &format!("WHERE timestamp >= ? AND {mine} ORDER BY timestamp ASC, id ASC"),
             &args,
         )
+    }
+
+    pub fn for_each_usage_chart_of(
+        &self,
+        owner: &UsageOwner,
+        since: &str,
+        mut visit: impl FnMut(UsageChartRow),
+    ) -> Result<()> {
+        let mut args: Vec<&dyn rusqlite::ToSql> = vec![&since, &owner.key_id];
+        let mut mine = "apiKeyId = ?".to_owned();
+        if !owner.legacy.is_empty() {
+            mine = format!(
+                "({mine} OR (COALESCE(apiKeyId,'')='' AND apiKey IN ({})))",
+                vec!["?"; owner.legacy.len()].join(",")
+            );
+            args.extend(owner.legacy.iter().map(|value| value as &dyn rusqlite::ToSql));
+        }
+        self.db().with(|conn| {
+            let sql = format!("SELECT timestamp,COALESCE(model,''),COALESCE(promptTokens,0),COALESCE(completionTokens,0),COALESCE(cost,0) FROM usageHistory WHERE timestamp >= ? AND {mine} ORDER BY timestamp ASC, id ASC");
+            let mut statement = conn.prepare(&sql).db()?;
+            let mut rows = statement.query(args.as_slice()).db()?;
+            while let Some(row) = rows.next().db()? {
+                visit(UsageChartRow {
+                    timestamp: row.get(0).db()?,
+                    model: row.get(1).db()?,
+                    prompt_tokens: row.get(2).db()?,
+                    completion_tokens: row.get(3).db()?,
+                    cost: row.get(4).db()?,
+                });
+            }
+            Ok(())
+        })
     }
 
     /// Failed requests served by `connections` at or after `since` (`""`: ever).
@@ -137,14 +172,27 @@ impl Repo {
         )
     }
 
-    pub fn get_usage_history_chart_since(&self, since: &str) -> Result<Vec<UsageChartRow>> {
-        self.db().with(|c| {
-            let mut stmt = c.prepare("SELECT timestamp,COALESCE(model,''),COALESCE(promptTokens,0),COALESCE(completionTokens,0),COALESCE(cost,0) FROM usageHistory WHERE timestamp >= ?").db()?;
-            let rows = stmt.query_map([since], |row| Ok(UsageChartRow {
-                timestamp: row.get(0)?, model: row.get(1)?, prompt_tokens: row.get(2)?,
-                completion_tokens: row.get(3)?, cost: row.get(4)?,
-            })).db()?;
-            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+    /// Fold chart rows while statement cursor remains active, avoiding an O(history) row vector.
+    pub fn for_each_usage_history_chart_since(
+        &self,
+        since: &str,
+        mut visit: impl FnMut(UsageChartRow),
+    ) -> Result<()> {
+        self.db().with(|conn| {
+            let mut statement = conn
+                .prepare("SELECT timestamp,COALESCE(model,''),COALESCE(promptTokens,0),COALESCE(completionTokens,0),COALESCE(cost,0) FROM usageHistory WHERE timestamp >= ?")
+                .db()?;
+            let mut rows = statement.query([since]).db()?;
+            while let Some(row) = rows.next().db()? {
+                visit(UsageChartRow {
+                    timestamp: row.get(0).db()?,
+                    model: row.get(1).db()?,
+                    prompt_tokens: row.get(2).db()?,
+                    completion_tokens: row.get(3).db()?,
+                    cost: row.get(4).db()?,
+                });
+            }
+            Ok(())
         })
     }
 
@@ -180,21 +228,91 @@ impl Repo {
         predicate: &str,
         args: &[&dyn rusqlite::ToSql],
     ) -> Result<Vec<UsageHistoryRow>> {
+        let mut rows = Vec::new();
+        self.for_each_history_row(predicate, args, |row| rows.push(row))?;
+        Ok(rows)
+    }
+
+    fn for_each_history_row(
+        &self,
+        predicate: &str,
+        args: &[&dyn rusqlite::ToSql],
+        mut visit: impl FnMut(UsageHistoryRow),
+    ) -> Result<()> {
         self.db().with(|conn| {
             let sql = format!("SELECT id,timestamp,COALESCE(provider,''),COALESCE(model,''),COALESCE(connectionId,''),COALESCE(apiKey,''),COALESCE(endpoint,''),COALESCE(promptTokens,0),COALESCE(completionTokens,0),COALESCE(cost,0),COALESCE(status,'ok'),COALESCE(tokens,'{{}}'),COALESCE(meta,'{{}}') FROM usageHistory {predicate}");
-            let mut stmt = conn.prepare(&sql).db()?;
-            let rows = stmt.query_map(args, |row| Ok(UsageHistoryRow {
-                id:row.get(0)?,timestamp:row.get(1)?,provider:row.get(2)?,model:row.get(3)?,
-                connection_id:row.get(4)?,api_key:row.get(5)?,endpoint:row.get(6)?,prompt_tokens:row.get(7)?,
-                completion_tokens:row.get(8)?,cost:row.get(9)?,status:row.get(10)?,tokens:row.get(11)?,meta:row.get(12)?,
-            })).db()?;
-            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+            let mut statement = conn.prepare(&sql).db()?;
+            let mut rows = statement.query(args).db()?;
+            while let Some(row) = rows.next().db()? {
+                visit(UsageHistoryRow {
+                    id: row.get(0).db()?,
+                    timestamp: row.get(1).db()?,
+                    provider: row.get(2).db()?,
+                    model: row.get(3).db()?,
+                    connection_id: row.get(4).db()?,
+                    api_key: row.get(5).db()?,
+                    endpoint: row.get(6).db()?,
+                    prompt_tokens: row.get(7).db()?,
+                    completion_tokens: row.get(8).db()?,
+                    cost: row.get(9).db()?,
+                    status: row.get(10).db()?,
+                    tokens: row.get(11).db()?,
+                    meta: row.get(12).db()?,
+                });
+            }
+            Ok(())
+        })
+    }
+
+    /// Reads the speed numbers out of every stored request that has none in `requestPerf` yet:
+    /// rows from before the table existed, and rows Node Busbar wrote to the shared database.
+    pub fn fill_request_perf(&self) -> Result<()> {
+        while self.fill_request_perf_step()? == PERF_BATCH {}
+        Ok(())
+    }
+
+    /// One batch. The stored requests are read and parsed before the write lock is taken: a first
+    /// run over gigabytes takes a minute, and usage rows must still be written meanwhile.
+    pub(super) fn fill_request_perf_step(&self) -> Result<usize> {
+        self.db().with(|c| {
+            const STALE: &str = "id NOT IN (SELECT id FROM requestDetails)";
+            // One json_extract with four paths parses a row once instead of four times.
+            let rows = c
+                .prepare(&format!(
+                    "WITH picked AS MATERIALIZED (SELECT id,CASE WHEN json_valid(data) THEN json_extract(data,'$.latency.ttft','$.latency.total','$.tokens.completion_tokens','$.tokens.output_tokens') ELSE '[]' END AS n FROM requestDetails WHERE id NOT IN (SELECT id FROM requestPerf) LIMIT {PERF_BATCH}) \
+                     SELECT id,COALESCE(CAST(n->>0 AS INTEGER),0),COALESCE(CAST(n->>1 AS INTEGER),0),COALESCE(CAST(n->>2 AS INTEGER),0),COALESCE(CAST(n->>3 AS INTEGER),0) FROM picked"
+                ))
+                .db()?
+                .query_map([], |row| Ok((row.get(0)?, [row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?])))
+                .db()?
+                .collect::<rusqlite::Result<Vec<(String, [i64; 4])>>>()
+                .db()?;
+            let stale: bool = c
+                .query_row(&format!("SELECT EXISTS(SELECT 1 FROM requestPerf WHERE {STALE})"), [], |row| row.get(0))
+                .db()?;
+            if rows.is_empty() && !stale {
+                return Ok(0);
+            }
+            let tx = c.unchecked_transaction().db()?;
+            if stale {
+                tx.execute(&format!("DELETE FROM requestPerf WHERE {STALE}"), []).db()?;
+            }
+            for (id, [ttft, total, completion, output]) in &rows {
+                tx.execute(
+                    "INSERT OR IGNORE INTO requestPerf(id,ttftMs,totalMs,completionTokens,outputTokens) VALUES(?,?,?,?,?)",
+                    rusqlite::params![id, ttft, total, completion, output],
+                )
+                .db()?;
+            }
+            tx.commit().db()?;
+            Ok(rows.len())
         })
     }
 
     pub fn get_request_detail_perf(&self) -> Result<Vec<RequestDetailPerfRow>> {
+        self.fill_request_perf()?;
         self.db().with(|conn| {
-            let mut stmt = conn.prepare("SELECT COALESCE(provider,''),COALESCE(model,''),CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.latency.ttft') AS INTEGER),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.latency.total') AS INTEGER),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.tokens.completion_tokens') AS INTEGER),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.tokens.output_tokens') AS INTEGER),0) ELSE 0 END FROM requestDetails").db()?;
+            let mut stmt = conn.prepare("SELECT COALESCE(provider,''),COALESCE(model,''),p.ttftMs,p.totalMs,p.completionTokens,p.outputTokens FROM requestDetails JOIN requestPerf p USING(id)").db()?;
             let rows = stmt.query_map([], |row| Ok(RequestDetailPerfRow {
                 provider:row.get(0)?,model:row.get(1)?,ttft_ms:row.get(2)?,total_ms:row.get(3)?,completion_tokens:row.get(4)?,output_tokens:row.get(5)?,
             })).db()?;
@@ -203,8 +321,9 @@ impl Repo {
     }
 
     pub fn get_model_latency(&self) -> Result<Vec<ModelLatencyAgg>> {
+        self.fill_request_perf()?;
         self.db().with(|conn| {
-            let mut stmt = conn.prepare("SELECT COALESCE(provider,''),COALESCE(model,''),CAST(COALESCE(AVG(NULLIF(CAST(json_extract(data,'$.latency.ttft') AS INTEGER),0)),0) AS INTEGER),CAST(COALESCE(AVG(CAST(json_extract(data,'$.latency.total') AS INTEGER)),0) AS INTEGER),COUNT(*) FROM requestDetails WHERE json_valid(data) AND CAST(COALESCE(json_extract(data,'$.latency.total'),0) AS INTEGER)>0 GROUP BY provider,model").db()?;
+            let mut stmt = conn.prepare("SELECT COALESCE(provider,''),COALESCE(model,''),CAST(COALESCE(AVG(NULLIF(p.ttftMs,0)),0) AS INTEGER),CAST(COALESCE(AVG(p.totalMs),0) AS INTEGER),COUNT(*) FROM requestDetails JOIN requestPerf p USING(id) WHERE p.totalMs>0 GROUP BY provider,model").db()?;
             let rows = stmt.query_map([], |row| Ok(ModelLatencyAgg {
                 provider:row.get(0)?,model:row.get(1)?,ttft_ms:row.get(2)?,total_ms:row.get(3)?,samples:row.get(4)?,
             })).db()?;
@@ -213,9 +332,10 @@ impl Repo {
     }
 
     pub fn get_model_tps_since(&self, since: Option<&str>) -> Result<HashMap<String, f64>> {
+        self.fill_request_perf()?;
         self.db().with(|conn| {
             let clause = if since.is_some() {" AND timestamp >= ?"} else {""};
-            let sql = format!("SELECT COALESCE(provider,''),COALESCE(model,''),CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.latency.ttft') AS INTEGER),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.latency.total') AS INTEGER),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.tokens.completion_tokens') AS INTEGER),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.tokens.output_tokens') AS INTEGER),0) ELSE 0 END FROM requestDetails WHERE status IN ('success','ok'){clause}");
+            let sql = format!("SELECT COALESCE(provider,''),COALESCE(model,''),p.ttftMs,p.totalMs,p.completionTokens,p.outputTokens FROM requestDetails JOIN requestPerf p USING(id) WHERE status IN ('success','ok'){clause}");
             let mut stmt = conn.prepare(&sql).db()?;
             let mut rows = if let Some(since) = since { stmt.query([since]).db()? } else { stmt.query([]).db()? };
             let mut totals = HashMap::<String,(i64,i64)>::new();

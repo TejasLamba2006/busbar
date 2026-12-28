@@ -125,7 +125,7 @@ async fn setup_wizard_refuses_when_initial_password_is_configured() {
 #[tokio::test]
 async fn lockout_management_rejects_engine_api_key() {
     let env = Env::new();
-    let response = env.get("/api/security/lockouts").await;
+    let response = env.req(axum::http::Method::GET, "/api/security/lockouts").api_key(&env.api_key).send().await;
     response.assert_status(401);
 }
 

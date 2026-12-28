@@ -373,6 +373,7 @@ async fn connection_limits_are_enforced() {
         read_header_timeout: Duration::from_millis(300),
         idle_timeout: Duration::from_millis(1500),
         max_header_bytes: 16 * 1024,
+        ..ConnectionLimits::default()
     };
     let served = Served::start(plain_app(), limits).await;
 
@@ -448,6 +449,7 @@ async fn slow_streaming_request_survives_the_limits() {
         read_header_timeout: Duration::from_millis(1000),
         idle_timeout: Duration::from_millis(3000),
         max_header_bytes: 1 << 20,
+        ..ConnectionLimits::default()
     };
     let served = Served::start(app, limits).await;
     let mut conn = TcpStream::connect(served.addr).await.unwrap();
@@ -487,4 +489,32 @@ async fn slow_streaming_request_survives_the_limits() {
         assert!(got.contains(&format!("o-{i}")), "chunk o-{i} never arrived, the stream was cut: {got:?}");
     }
     assert!(got.contains("[DONE]"), "stream ended without [DONE]: {got:?}");
+}
+
+#[tokio::test]
+async fn a_stream_that_never_ends_does_not_hold_up_a_stop() {
+    let app = Router::new().route(
+        "/endless",
+        axum::routing::get(|| async {
+            Body::from_stream(async_stream::stream! {
+                loop {
+                    yield Ok::<_, Infallible>(Bytes::from_static(b"data: x\n\n"));
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            })
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let limits = ConnectionLimits { drain_timeout: Duration::from_millis(300), ..Default::default() };
+    let server = tokio::spawn(nr_server::serve_with_limits(listener, app, limits, async {
+        let _ = stopped.await;
+    }));
+    let mut client = TcpStream::connect(addr).await.unwrap();
+    client.write_all(b"GET /endless HTTP/1.1\r\nHost: x\r\n\r\n").await.unwrap();
+    let mut byte = [0u8; 1];
+    client.read_exact(&mut byte).await.unwrap();
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), server).await.expect("the stop hung").unwrap().unwrap();
 }

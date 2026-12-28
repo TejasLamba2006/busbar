@@ -704,6 +704,7 @@ async fn create_connection(
     ) {
         return error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string());
     }
+    crate::admin::default_combos::refresh_best_effort(&state);
     (StatusCode::OK, Json(json!({"status":"ok", "id":id}))).into_response()
 }
 
@@ -932,6 +933,7 @@ async fn update_connection(
     );
     // A cached catalogue belongs to the configuration it was fetched with.
     super::models_catalog_cache::LIVE.invalidate(&id);
+    crate::admin::default_combos::refresh_best_effort(&state);
     (StatusCode::OK, Json(json!({"status":"ok", "id":id, "isActive":active, "mediaEnabled":media_active, "isMediaActive":media_active}))).into_response()
 }
 
@@ -949,6 +951,7 @@ async fn delete_connection(
             if remaining == 0 && matches!(principal, Principal::Master) {
                 crate::admin::combos_prune::prune_deleted_provider(&state, &provider);
             }
+            crate::admin::default_combos::refresh_best_effort(&state);
             (StatusCode::OK, Json(json!({"status":"ok", "id":id}))).into_response()
         }
         Err(err) => error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),

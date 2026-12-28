@@ -51,7 +51,7 @@ fn connection_ids(state: &nr_api::ApiState) -> Vec<String> {
 }
 
 fn safety_snapshots(dir: &std::path::Path) -> usize {
-    std::fs::read_dir(dir.join("backups")).map_or(0, |files| files.filter_map(Result::ok).filter(|file| file.file_name().to_string_lossy().starts_with("9router-safety-")).count())
+    std::fs::read_dir(dir.join("backups")).map_or(0, |files| files.filter_map(Result::ok).filter(|file| file.file_name().to_string_lossy().starts_with("busbar-safety-")).count())
 }
 
 /// Go `seedScopedBackup`: two providers, so a provider-scoped download can be told apart from a full one.
@@ -224,7 +224,7 @@ async fn parallel_snapshot_writes_serialize_and_keep_the_newest_three() {
             // Go `writeSnapshot`: export and publish happen under the snapshot lock.
             let _guard = LOCK.lock().await;
             let payload = nr_api::system::export_payload(&state).await.unwrap();
-            tokio::task::spawn_blocking(move || write_snapshot(&snapshots, "9router-safety-", &payload, 3).unwrap()).await.unwrap()
+            tokio::task::spawn_blocking(move || write_snapshot(&snapshots, "busbar-safety-", &payload, 3).unwrap()).await.unwrap()
         })
     }).collect::<Vec<_>>();
     let mut paths = Vec::new();
@@ -248,10 +248,10 @@ async fn daily_backup_pass_recovers_from_an_interrupted_snapshot_write() {
     let backups = directory.path().join("backups");
     std::fs::create_dir_all(&backups).unwrap();
     let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%.9f");
-    let partial = backups.join(format!("9router-daily-{stamp}.json"));
+    let partial = backups.join(format!("busbar-daily-{stamp}.json"));
     std::fs::write(&partial, br#"{"settings":"#).unwrap();
     assert_eq!(nr_api::system::auto_backup_pass(&state).await.unwrap(), 1);
-    let files = std::fs::read_dir(&backups).unwrap().map(|entry| entry.unwrap().path()).filter(|path| path.file_name().unwrap().to_str().unwrap().starts_with("9router-daily-")).collect::<Vec<_>>();
+    let files = std::fs::read_dir(&backups).unwrap().map(|entry| entry.unwrap().path()).filter(|path| path.file_name().unwrap().to_str().unwrap().starts_with("busbar-daily-")).collect::<Vec<_>>();
     assert_eq!(files.len(), 2, "want one completed snapshot alongside the interrupted one, got {files:?}");
     assert!(files.iter().any(|path| nr_api::system::snapshot::is_complete(path)));
     assert_eq!(std::fs::read(&partial).unwrap(), br#"{"settings":"#, "interrupted snapshot overwritten");
@@ -283,7 +283,7 @@ async fn database_import_accepts_legacy_zip_archive() {
             .unwrap();
         crate::support::send(&state, crate::support::Group::Dashboard, request)
     };
-    let response = post(archive("9router-backup.json", payload.as_bytes())).await;
+    let response = post(archive("busbar-backup.json", payload.as_bytes())).await;
     assert_eq!(response.status.as_u16(), 200, "import zip failed: {}", response.text());
     let data: String = state.db.with(|conn| conn.query_row("SELECT data FROM providerConnections WHERE id='c11-conn-zip'", [], |row| row.get(0)).map_err(|error| nr_db::Error::Db(error.to_string()))).unwrap();
     assert!(data.contains("sk-c11-zip"), "expected restored connection with sk-c11-zip, got {data}");

@@ -146,3 +146,75 @@ async fn await_deno_revision_reports_failure_not_timeout() {
     assert_eq!(got, "failed");
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
+
+/// Runs one relay template under node with a fake `fetch` and returns the header names it
+/// forwarded for a request carrying what a platform edge adds.
+fn relayed_headers(file: &str, template: &str, invoke: &str) -> Vec<String> {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join(file), template).expect("template");
+    let harness = format!(
+        r#"
+const sent = {{
+  "x-relay-target": "https://api.example.com", "x-relay-path": "/v1/chat", "host": "relay.example",
+  "authorization": "Bearer k", "content-type": "application/json", "anthropic-beta": "b",
+  "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "203.0.113.7", "x-real-ip": "203.0.113.7",
+  "forwarded": "for=203.0.113.7", "x-vercel-forwarded-for": "203.0.113.7",
+  "x-nf-client-connection-ip": "203.0.113.7",
+}};
+let forwarded;
+globalThis.fetch = async (_url, init) => {{
+  forwarded = [...new Headers(init.headers).keys()].sort();
+  return new Response("ok");
+}};
+const request = () => new Request("https://relay.example/", {{ headers: sent }});
+{invoke}
+console.log(forwarded.join(","));
+"#
+    );
+    std::fs::write(dir.path().join("run.mjs"), harness).expect("harness");
+    let out = std::process::Command::new("node")
+        .arg("run.mjs")
+        .current_dir(dir.path())
+        .output()
+        .expect("node");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().split(',').map(str::to_owned).collect()
+}
+
+#[test]
+fn relay_workers_do_not_forward_the_callers_address() {
+    if std::process::Command::new("node").arg("--version").output().is_err() {
+        eprintln!("skipped: node is not installed");
+        return;
+    }
+    let cases = [
+        (
+            "vercel.mjs",
+            super::VERCEL_RELAY_CODE,
+            r#"await (await import("./vercel.mjs")).default(request());"#,
+        ),
+        (
+            "cloudflare.mjs",
+            super::CLOUDFLARE_RELAY_CODE,
+            r#"await (await import("./cloudflare.mjs")).default.fetch(request());"#,
+        ),
+        (
+            "deno.mjs",
+            super::DENO_RELAY_CODE,
+            r#"let handler; globalThis.Deno = { serve: (f) => (handler = f) };
+await import("./deno.mjs"); await handler(request());"#,
+        ),
+        (
+            "netlify.cjs",
+            super::super::tools_netlify::FUNCTION,
+            r#"await (await import("./netlify.cjs")).default.handler({ httpMethod: "GET", headers: sent });"#,
+        ),
+    ];
+    for (file, template, invoke) in cases {
+        assert_eq!(
+            relayed_headers(file, template, invoke),
+            ["anthropic-beta", "authorization", "content-type"],
+            "{file}"
+        );
+    }
+}

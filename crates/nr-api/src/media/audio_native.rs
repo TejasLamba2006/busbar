@@ -37,7 +37,7 @@ mod elevenlabs_stt_tests {
         for (input, want_wire, want_format, want_raw) in cases {
             let (format, raw) = elevenlabs_additional_format(input);
             let fields = [("response_format".to_owned(), input.as_bytes().to_vec())];
-            let _form = elevenlabs_stt_form(&fields, "model", "a.wav", &[1]);
+            let _form = elevenlabs_stt_form(&fields, "model", reqwest::multipart::Part::bytes(vec![1]));
             let wire = elevenlabs_additional_formats(input).unwrap_or_default();
             let expected_wire = if want_wire.is_empty() {
                 String::new()
@@ -558,11 +558,10 @@ fn elevenlabs_num_speakers(raw: &str) -> String {
     format!("{count:.0}")
 }
 
-fn elevenlabs_stt_form(fields: &[(String, Vec<u8>)], model: &str, filename: &str, audio: &[u8]) -> reqwest::multipart::Form {
-        let audio_part = reqwest::multipart::Part::bytes(audio.to_vec()).file_name(filename.to_owned());
-        let mut form = reqwest::multipart::Form::new()
-            .part("file", audio_part)
-            .text("model_id", model.to_owned());
+fn elevenlabs_stt_form(fields: &[(String, Vec<u8>)], model: &str, audio: reqwest::multipart::Part) -> reqwest::multipart::Form {
+    let mut form = reqwest::multipart::Form::new()
+        .part("file", audio)
+        .text("model_id", model.to_owned());
     if let Some(language) = elevenlabs_stt_field(fields, "language").filter(|value| !value.is_empty()) {
         form = form.text("language_code", language.to_owned());
     }
@@ -751,7 +750,7 @@ pub(super) async fn transcription(
             // Sarvam wants `language_code`; a blank language is left out so it auto-detects.
             let language = elevenlabs_stt_field(&fields, "language").filter(|value| !value.is_empty());
             let form = reqwest::multipart::Form::new()
-                .part("file", reqwest::multipart::Part::bytes(audio.to_vec()).file_name(filename.to_owned()))
+                .part("file", audio_part(body, content_type, filename, audio))
                 .text("model", target.model.clone());
             match language {
                 Some(language) => form.text("language_code", language.to_owned()),
@@ -759,12 +758,11 @@ pub(super) async fn transcription(
             }
         } else if provider == "elevenlabs" {
             let mid = target.model.rsplit('/').next().unwrap_or(&target.model);
-            elevenlabs_stt_form(&fields, mid, filename, audio)
+            elevenlabs_stt_form(&fields, mid, audio_part(body, content_type, filename, audio))
         } else {
-            let mut form = reqwest::multipart::Form::new().part(
-                "file",
-                reqwest::multipart::Part::bytes(audio.to_vec()).file_name(filename.to_owned()),
-            ).text("model", target.model.clone());
+            let mut form = reqwest::multipart::Form::new()
+                .part("file", audio_part(body, content_type, filename, audio))
+                .text("model", target.model.clone());
             for (name, value) in fields.iter().filter(|(name, _)| {
                 matches!(
                     name.as_str(),
@@ -921,6 +919,27 @@ pub(super) fn multipart_filename<'a>(
     content_type: &str,
     wanted: &str,
 ) -> Option<&'a str> {
+    multipart_headers(body, content_type, wanted)?.split("filename=\"").nth(1)?.split('"').next()
+}
+
+/// The audio as an upload part. Upstreams check its type (Sarvam refuses a part without one), so
+/// the client's type is passed on, or the file name decides when the client sent none for audio.
+fn audio_part(body: &[u8], content_type: &str, filename: &str, audio: &[u8]) -> reqwest::multipart::Part {
+    let part = || reqwest::multipart::Part::bytes(audio.to_vec()).file_name(filename.to_owned());
+    let sent = multipart_headers(body, content_type, "file")
+        .into_iter()
+        .flat_map(str::lines)
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.trim().eq_ignore_ascii_case("content-type"))
+        .map(|(_, value)| value.trim())
+        .filter(|value| value.starts_with("audio/") || value.starts_with("video/"));
+    sent.and_then(|mime| part().mime_str(mime).ok())
+        .or_else(|| part().mime_str(crate::media::stt::detect_audio_mime(filename)).ok())
+        .unwrap_or_else(part)
+}
+
+/// The header lines of the part named `wanted`.
+fn multipart_headers<'a>(body: &'a [u8], content_type: &str, wanted: &str) -> Option<&'a str> {
     let boundary = content_type.split(';').find_map(|part| {
         let (key, value) = part.trim().split_once('=')?;
         key.trim()
@@ -946,7 +965,7 @@ pub(super) fn multipart_filename<'a>(
             .windows(marker.len())
             .position(|window| window == marker.as_slice())?;
         if headers.contains(&format!("name=\"{wanted}\"")) {
-            return headers.split("filename=\"").nth(1)?.split('"').next();
+            return Some(headers);
         }
         rest = rest.get(value_start + value_end..)?;
     }

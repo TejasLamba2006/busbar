@@ -39,9 +39,9 @@ fn fx(goos: &str, euid: u32, bins: &[&str], dirs: &[&str]) -> Fx {
     host.look_path = Box::new(move |n| bins.contains(n));
     let dirs: HashSet<PathBuf> = dirs.iter().map(PathBuf::from).collect();
     host.is_dir = Box::new(move |p| dirs.contains(p));
-    host.openrc_service_path = root.path().join("etc/init.d/9router-go");
-    host.runit_system_dir = root.path().join("etc/sv/9router-go");
-    host.runit_system_link = root.path().join("var/service/9router-go");
+    host.openrc_service_path = root.path().join("etc/init.d/busbar");
+    host.runit_system_dir = root.path().join("etc/sv/busbar");
+    host.runit_system_link = root.path().join("var/service/busbar");
     let env: Arc<Mutex<HashMap<String, String>>> = Arc::default();
     let e = env.clone();
     host.env = Box::new(move |k| e.lock().expect("env").get(k).cloned());
@@ -136,11 +136,11 @@ impl Fx {
     }
 
     fn desktop(&self) -> PathBuf {
-        self.home.join(".config/autostart/9router-go.desktop")
+        self.home.join(".config/autostart/busbar.desktop")
     }
 
     fn runit_dir(&self) -> PathBuf {
-        self.home.join("service/9router-go")
+        self.home.join("service/busbar")
     }
 }
 
@@ -165,7 +165,7 @@ fn failing_on(
     }
 }
 
-const EXE: &str = "/usr/local/bin/9router-go";
+const EXE: &str = "/usr/local/bin/busbar";
 
 // ---- service_test.go ------------------------------------------------------
 
@@ -193,8 +193,8 @@ fn go_render_systemd_unit() {
     let f = fx("linux", 1000, &[], &[]);
     let unit = f.host.render_systemd_unit(EXE, &args(&["--rtk=true"]));
     for want in [
-        "Description=rs-router",
-        "ExecStart=/usr/local/bin/9router-go --rtk=true",
+        "Description=busbar",
+        "ExecStart=/usr/local/bin/busbar --rtk=true",
         "WantedBy=default.target",
         "Restart=always",
         "WorkingDirectory=/usr/local/bin",
@@ -215,9 +215,9 @@ fn go_render_systemd_unit() {
     );
 
     f.set_env("DATA_DIR", "");
-    let unit = f.host.render_systemd_unit("/opt/my apps/9router-go", &[]);
+    let unit = f.host.render_systemd_unit("/opt/my apps/busbar", &[]);
     assert!(
-        unit.contains("ExecStart=\"/opt/my apps/9router-go\""),
+        unit.contains("ExecStart=\"/opt/my apps/busbar\""),
         "{unit}"
     );
     // WorkingDirectory stays unquoted: systemd reads the value raw.
@@ -243,10 +243,10 @@ fn go_render_systemd_unit() {
 // go: internal/service/service_test.go::TestRenderLaunchdPlist
 #[test]
 fn go_render_launchd_plist() {
-    let plist = render_launchd_plist("/Applications/9router-go", &args(&["--rtk=true"]));
+    let plist = render_launchd_plist("/Applications/busbar", &args(&["--rtk=true"]));
     for want in [
-        "<string>com.9router.gateway</string>",
-        "<string>/Applications/9router-go</string>",
+        "<string>com.busbar.gateway</string>",
+        "<string>/Applications/busbar</string>",
         "<string>--rtk=true</string>",
         "<key>RunAtLoad</key>",
         "<key>KeepAlive</key>",
@@ -261,7 +261,7 @@ fn go_render_openrc_script() {
     let script = render_openrc_script(EXE, &args(&["--rtk=true"]));
     for want in [
         "#!/sbin/openrc-run",
-        "command=/usr/local/bin/9router-go",
+        "command=/usr/local/bin/busbar",
         "command_args=\"--rtk=true\"",
         "command_background=\"yes\"",
         "need net",
@@ -279,7 +279,7 @@ fn go_render_runit_run() {
     let script = render_runit_run(EXE, &args(&["--rtk=true"]));
     assert!(script.starts_with("#!/bin/sh\n"), "{script}");
     assert!(
-        script.contains("exec /usr/local/bin/9router-go --rtk=true"),
+        script.contains("exec /usr/local/bin/busbar --rtk=true"),
         "{script}"
     );
 }
@@ -289,14 +289,14 @@ fn go_render_runit_run() {
 fn go_render_cron_line() {
     let line = render_cron_line(EXE, &args(&["--rtk=true"]));
     assert!(
-        line.starts_with("@reboot /usr/local/bin/9router-go --rtk=true start "),
+        line.starts_with("@reboot /usr/local/bin/busbar --rtk=true start "),
         "{line}"
     );
     assert!(line.contains(CRON_MARKER), "{line}");
     let desktop = render_autostart_desktop(EXE, &[]);
     for want in [
         "[Desktop Entry]",
-        "Exec=/usr/local/bin/9router-go start",
+        "Exec=/usr/local/bin/busbar start",
         "Terminal=false",
         CRON_MARKER,
     ] {
@@ -310,12 +310,12 @@ fn go_render_cron_line() {
 // go: internal/service/service_test.go::TestMergeCronEntry
 #[test]
 fn go_merge_cron_entry() {
-    let line = format!("@reboot /bin/9router-go start {CRON_MARKER}");
+    let line = format!("@reboot /bin/busbar start {CRON_MARKER}");
     for (existing, want_dup) in [
         (String::new(), false),
         ("0 * * * * /usr/bin/backup\n".to_owned(), false),
         (
-            format!("@reboot /bin/9router-go start {CRON_MARKER}\n"),
+            format!("@reboot /bin/busbar start {CRON_MARKER}\n"),
             true,
         ),
     ] {
@@ -334,7 +334,7 @@ fn go_merge_cron_entry() {
 #[test]
 fn go_strip_cron_entries() {
     let existing =
-        format!("0 * * * * /usr/bin/backup\n@reboot /bin/9router-go start {CRON_MARKER}\n");
+        format!("0 * * * * /usr/bin/backup\n@reboot /bin/busbar start {CRON_MARKER}\n");
     let (content, removed) = strip_cron_entries(&existing);
     assert!(removed);
     assert!(!content.contains(CRON_MARKER), "{content}");
@@ -361,7 +361,7 @@ fn go_detect_override() {
 fn go_quote_arg() {
     for (input, want) in [
         ("--rtk=true", "--rtk=true"),
-        ("/opt/my apps/9router-go", "\"/opt/my apps/9router-go\""),
+        ("/opt/my apps/busbar", "\"/opt/my apps/busbar\""),
         ("", "''"),
     ] {
         assert_eq!(quote_arg(input), want);
@@ -845,7 +845,7 @@ fn go_status_reports_the_installed_backend() {
     let mut f = fx("windows", 1000, &[], &[]);
     f.run(|_, a| {
         Ok(if a.contains(&"/query") {
-            format!("{WINDOWS_TASK_NAME}  Ready")
+            format!("{SERVICE_NAME}  Ready")
         } else {
             String::new()
         })
@@ -906,7 +906,7 @@ fn go_install_launchd_without_home() {
     f.host.home = None;
     assert!(
         f.host
-            .install_launchd("/Applications/9router-go", &[])
+            .install_launchd("/Applications/busbar", &[])
             .is_err()
     );
 }
@@ -1060,12 +1060,12 @@ fn go_log_hint() {
         });
         // Shorten nothing: control waits its full budget only on failure paths, so assert the text instead.
         let _ = &f;
-        "journalctl --user -u 9router-go.service".to_owned()
+        "journalctl --user -u busbar.service".to_owned()
     };
     assert!(err.contains("journalctl --user"));
     assert_eq!(
         Backend::SystemdUser.inspect_hint(),
-        "systemctl --user status rs-router.service"
+        "systemctl --user status busbar.service"
     );
 }
 
@@ -1114,7 +1114,7 @@ fn go_install_launchd_writes_plist_and_loads() {
     let f = fx("darwin", 1000, &[], &[]);
     let info = f
         .host
-        .install_launchd("/Applications/9router-go", &args(&["--rtk=true"]))
+        .install_launchd("/Applications/busbar", &args(&["--rtk=true"]))
         .expect("install");
     assert!(f.plist().exists());
     assert!(
@@ -1142,7 +1142,7 @@ fn go_install_launchd_load_failure() {
     });
     assert!(
         f.host
-            .install_launchd("/Applications/9router-go", &[])
+            .install_launchd("/Applications/busbar", &[])
             .is_err()
     );
 }
@@ -1160,7 +1160,7 @@ fn go_launchd_plist_path_needs_home() {
 fn go_status_launchd() {
     let mut f = fx("darwin", 1000, &[], &[]);
     write(&f.plist(), "<plist/>");
-    f.run(|_, _| Ok(format!("{LAUNCHD_LABEL}\t0\tcom.9router.gateway")));
+    f.run(|_, _| Ok(format!("{LAUNCHD_LABEL}\t0\tcom.busbar.gateway")));
     let info = f.host.status_launchd().expect("status");
     assert!(info.enabled && info.active, "{info:?}");
 
@@ -1279,7 +1279,7 @@ fn parse_plist(data: &str) -> (HashMap<String, String>, HashMap<String, Vec<Stri
 // go: internal/service/service_backends_launchd_test.go::TestLaunchdPlistRoundTripsThroughXMLParser
 #[test]
 fn go_launchd_plist_round_trips_through_xml_parser() {
-    let exe = "/Applications/9router-go";
+    let exe = "/Applications/busbar";
     let args_ = args(&["--rtk=true", "--name=A & B <c> \"d\""]);
     let plist = render_launchd_plist(exe, &args_);
     assert!(plist.contains("<plist version=\"1.0\">"));
@@ -1300,7 +1300,7 @@ fn go_launchd_plist_accepted_by_validator() {
     fs::write(
         &path,
         render_launchd_plist(
-            "/Applications/9router-go",
+            "/Applications/busbar",
             &args(&["--rtk=true", "--name=A & B"]),
         ),
     )
@@ -1484,7 +1484,7 @@ fn go_autostart_desktop_is_a_valid_entry() {
     assert!(entry.contains(CRON_MARKER));
     if let Ok(validate) = which("desktop-file-validate") {
         let dir = tempfile::tempdir().expect("dir");
-        let path = dir.path().join("9router-go.desktop");
+        let path = dir.path().join("busbar.desktop");
         fs::write(&path, &entry).expect("write");
         assert!(
             Command::new(validate)
@@ -1537,7 +1537,7 @@ fn go_control_dispatches_to_the_installed_backend() {
     let mut f = fx("windows", 1000, &[], &[]);
     f.run(|_, a| {
         Ok(if a.contains(&"/query") {
-            format!("{WINDOWS_TASK_NAME}  Ready")
+            format!("{SERVICE_NAME}  Ready")
         } else {
             String::new()
         })
@@ -1551,16 +1551,16 @@ fn go_control_dispatches_to_the_installed_backend() {
 fn go_command_line_quotes_every_part() {
     for (exe, a, want) in [
         (
-            "/usr/local/bin/9router-go",
+            "/usr/local/bin/busbar",
             args(&["--rtk=true"]),
-            "/usr/local/bin/9router-go --rtk=true",
+            "/usr/local/bin/busbar --rtk=true",
         ),
         (
-            "/opt/my apps/9router-go",
+            "/opt/my apps/busbar",
             vec![],
-            "\"/opt/my apps/9router-go\"",
+            "\"/opt/my apps/busbar\"",
         ),
-        ("/bin/9router-go", args(&[""]), "/bin/9router-go ''"),
+        ("/bin/busbar", args(&[""]), "/bin/busbar ''"),
     ] {
         assert_eq!(command_line(exe, &a), want);
     }
@@ -1708,7 +1708,7 @@ fn go_control_open_rc() {
         .filter(|(n, a)| n == "rc-service" && a.contains(&"restart".to_owned()))
         .collect();
     assert!(
-        restarts.len() == 1 && restarts[0].1[0] == "9router-go",
+        restarts.len() == 1 && restarts[0].1[0] == "busbar",
         "{calls:?}"
     );
 }
@@ -1721,7 +1721,7 @@ fn go_runit_service_dir_and_target() {
         f.host.runit_service_dir(),
         Some(f.host.runit_system_dir.clone())
     );
-    assert_eq!(f.host.runit_target(), "9router-go");
+    assert_eq!(f.host.runit_target(), "busbar");
     let f = fx("linux", 1000, &[], &[]);
     assert_eq!(f.host.runit_service_dir(), Some(f.runit_dir()));
     assert_eq!(f.host.runit_target(), f.runit_dir().to_string_lossy());
@@ -1764,7 +1764,7 @@ fn go_install_runit_root_activates_the_service() {
     assert!(info.active);
     let calls = f.calls();
     assert!(
-        calls.len() == 1 && calls[0].1.contains(&"9router-go".to_owned()),
+        calls.len() == 1 && calls[0].1.contains(&"busbar".to_owned()),
         "{calls:?}"
     );
 }
@@ -1790,12 +1790,12 @@ fn go_install_runit_error_paths() {
 fn go_status_runit() {
     let mut f = fx("linux", 1000, &[], &[]);
     write(&f.runit_dir().join("run"), "#!/bin/sh\n");
-    f.run(|_, _| Ok("run: 9router-go: (pid 1) 0s".into()));
+    f.run(|_, _| Ok("run: busbar: (pid 1) 0s".into()));
     assert!(f.host.status_runit().expect("status").active);
 
     let mut f = fx("linux", 1000, &[], &[]);
     write(&f.runit_dir().join("run"), "#!/bin/sh\n");
-    f.run(|_, _| Ok("down: 9router-go: 1s, normally up".into()));
+    f.run(|_, _| Ok("down: busbar: 1s, normally up".into()));
     assert!(!f.host.status_runit().expect("present").active);
 
     assert!(
@@ -1865,12 +1865,12 @@ fn go_init_scripts_parse_as_shell() {
         ),
         (
             "openrc spaced",
-            render_openrc_script("/opt/my apps/9router-go", &args(&["--name=a b"])),
+            render_openrc_script("/opt/my apps/busbar", &args(&["--name=a b"])),
         ),
         ("runit plain", render_runit_run(EXE, &args(&["--rtk=true"]))),
         (
             "runit spaced",
-            render_runit_run("/opt/my apps/9router-go", &args(&["--name=a b"])),
+            render_runit_run("/opt/my apps/busbar", &args(&["--name=a b"])),
         ),
     ];
     for (name, script) in scripts {
@@ -1904,7 +1904,7 @@ fn go_windows_task_guards_off_windows() {
     let f = fx("linux", 1000, &[], &[]);
     assert!(
         f.host
-            .install_windows_task("C:\\9router-go.exe", &[])
+            .install_windows_task("C:\\busbar.exe", &[])
             .is_err()
     );
     assert!(f.host.uninstall_windows_task().is_none());
@@ -1917,13 +1917,13 @@ fn go_install_windows_task_on_windows() {
     let f = fx("windows", 1000, &[], &[]);
     let info = f
         .host
-        .install_windows_task(r"C:\9router-go.exe", &args(&["--rtk=true"]))
+        .install_windows_task(r"C:\busbar.exe", &args(&["--rtk=true"]))
         .expect("install");
     assert!(
         info.backend == Backend::WindowsTask && info.enabled && info.active,
         "{info:?}"
     );
-    assert_eq!(info.path, WINDOWS_TASK_NAME);
+    assert_eq!(info.path, SERVICE_NAME);
     let calls = f.calls();
     let create = calls
         .iter()
@@ -1945,30 +1945,30 @@ fn go_install_windows_task_on_windows() {
         "{a:?}"
     );
     assert!(!a.contains(&"/rl".to_owned()), "{a:?}");
-    assert_eq!(arg_after(a, "/tr"), r"C:\9router-go.exe --rtk=true serve");
+    assert_eq!(arg_after(a, "/tr"), r"C:\busbar.exe --rtk=true serve");
 
     let f = fx("windows", 1000, &[], &[]);
     f.host
-        .install_windows_task(r"C:\9router-go.exe", &[])
+        .install_windows_task(r"C:\busbar.exe", &[])
         .expect("install");
     let calls = f.calls();
     let create = calls
         .iter()
         .find(|(_, a)| a.contains(&"/create".to_owned()))
         .expect("/create");
-    assert_eq!(arg_after(&create.1, "/tr"), r"C:\9router-go.exe serve");
+    assert_eq!(arg_after(&create.1, "/tr"), r"C:\busbar.exe serve");
 }
 
 // go: internal/service/service_backends_task_test.go::TestWindowsCommandLineQuotesForCmd
 #[test]
 fn go_windows_command_line_quotes_for_cmd() {
     let got = windows_command_line(
-        r"C:\Program Files\9router\9router-go.exe",
+        r"C:\Program Files\busbar\busbar.exe",
         &args(&["--rtk=true"]),
     );
     assert_eq!(
         got,
-        r#""C:\Program Files\9router\9router-go.exe" --rtk=true"#
+        r#""C:\Program Files\busbar\busbar.exe" --rtk=true"#
     );
     assert!(
         !got.contains(r"\\"),
@@ -1989,7 +1989,7 @@ fn go_install_windows_task_error_paths() {
     });
     assert!(
         f.host
-            .install_windows_task(r"C:\9router-go.exe", &[])
+            .install_windows_task(r"C:\busbar.exe", &[])
             .is_err()
     );
 
@@ -2003,7 +2003,7 @@ fn go_install_windows_task_error_paths() {
     });
     let info = f
         .host
-        .install_windows_task(r"C:\9router-go.exe", &[])
+        .install_windows_task(r"C:\busbar.exe", &[])
         .expect("install");
     assert!(info.enabled && !info.active, "{info:?}");
 }
@@ -2024,7 +2024,7 @@ fn go_status_windows_task() {
         f.run(move |n, _| match err {
             Some(e) => Err(e.into()),
             None if n.contains("powershell") => Ok(state.into()),
-            None => Ok(format!("{WINDOWS_TASK_NAME}  Ready")),
+            None => Ok(format!("{SERVICE_NAME}  Ready")),
         });
         let got = f.host.status_windows_task();
         assert_eq!(got.is_some(), want_ok, "state {state:?}");
@@ -2044,7 +2044,7 @@ fn go_uninstall_windows_task() {
     let mut f = fx("windows", 1000, &[], &[]);
     f.run(|_, a| {
         Ok(if a.contains(&"/query") {
-            format!("{WINDOWS_TASK_NAME}  Ready")
+            format!("{SERVICE_NAME}  Ready")
         } else {
             String::new()
         })
@@ -2090,7 +2090,7 @@ fn go_control_windows_task() {
 // ---- windows run ----------------------------------------------------------
 
 const EXIT_DENIED: &str =
-    "service: schtasks.exe /create /tn 9router-go /f: exit status 1: ERROR: Access is denied.";
+    "service: schtasks.exe /create /tn busbar /f: exit status 1: ERROR: Access is denied.";
 
 // go: internal/service/service_backends_windows_run_test.go::TestHelperWindowsRunExitError
 #[test]
@@ -2121,7 +2121,7 @@ fn go_install_windows_run() {
     let info = f
         .host
         .install_windows_run(
-            r"C:\Program Files\9router\9router-go.exe",
+            r"C:\Program Files\busbar\busbar.exe",
             &args(&["--rtk=true"]),
         )
         .expect("install");
@@ -2129,18 +2129,18 @@ fn go_install_windows_run() {
     assert!(info.enabled && !info.active);
     assert_eq!(
         info.path,
-        r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run\9router-go"
+        r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run\busbar"
     );
-    let want = r#""C:\Program Files\9router\9router-go.exe" --rtk=true start"#;
+    let want = r#""C:\Program Files\busbar\busbar.exe" --rtk=true start"#;
     assert_eq!(info.exec, want);
-    assert_eq!(f.run_entries.lock().expect("reg")[WINDOWS_TASK_NAME], want);
+    assert_eq!(f.run_entries.lock().expect("reg")[SERVICE_NAME], want);
     assert!(!want.contains(r"\\"));
 
     let mut f = fx("windows", 1000, &[], &[]);
     f.host.windows.write = Box::new(|_, _| Err("registry write blocked".into()));
     assert!(
         f.host
-            .install_windows_run(r"C:\9router-go.exe", &[])
+            .install_windows_run(r"C:\busbar.exe", &[])
             .is_err()
     );
 }
@@ -2154,8 +2154,8 @@ fn go_status_and_uninstall_windows_run() {
         "Run key has no entry"
     );
     f.run_entries.lock().expect("reg").insert(
-        WINDOWS_TASK_NAME.into(),
-        r#""C:\9router-go.exe" start"#.into(),
+        SERVICE_NAME.into(),
+        r#""C:\busbar.exe" start"#.into(),
     );
     let info = f.host.status_windows_run().expect("status");
     assert!(info.backend == Backend::WindowsRun && info.enabled);
@@ -2164,8 +2164,8 @@ fn go_status_and_uninstall_windows_run() {
 
     let f = fx("windows", 1000, &[], &[]);
     f.run_entries.lock().expect("reg").insert(
-        WINDOWS_TASK_NAME.into(),
-        r#""C:\9router-go.exe" start"#.into(),
+        SERVICE_NAME.into(),
+        r#""C:\busbar.exe" start"#.into(),
     );
     let info = f.host.uninstall_windows_run().expect("uninstall");
     assert_eq!(info.backend, Backend::WindowsRun);
@@ -2189,7 +2189,7 @@ fn go_install_windows_fallback() {
     let f = windows_install_fx(false);
     let info = f
         .host
-        .install(Path::new(r"C:\9router-go.exe"), &args(&["--rtk=true"]))
+        .install(Path::new(r"C:\busbar.exe"), &args(&["--rtk=true"]))
         .expect("install");
     assert!(info.backend == Backend::WindowsRun && info.enabled);
     assert!(
@@ -2201,7 +2201,7 @@ fn go_install_windows_fallback() {
         !f.run_entries
             .lock()
             .expect("reg")
-            .get(WINDOWS_TASK_NAME)
+            .get(SERVICE_NAME)
             .is_none_or(String::is_empty)
     );
 
@@ -2216,14 +2216,14 @@ fn go_install_windows_fallback() {
     });
     let info = f
         .host
-        .install(Path::new(r"C:\9router-go.exe"), &[])
+        .install(Path::new(r"C:\busbar.exe"), &[])
         .expect("install");
     assert_eq!(info.backend, Backend::WindowsRun);
     assert!(
         f.run_entries
             .lock()
             .expect("reg")
-            .contains_key(WINDOWS_TASK_NAME)
+            .contains_key(SERVICE_NAME)
     );
 
     // Both fail: the raw schtasks diagnostic and the fallback failure are preserved.
@@ -2238,7 +2238,7 @@ fn go_install_windows_fallback() {
     });
     let err = f
         .host
-        .install(Path::new(r"C:\9router-go.exe"), &[])
+        .install(Path::new(r"C:\busbar.exe"), &[])
         .expect_err("both fail")
         .to_string();
     assert!(
@@ -2258,7 +2258,7 @@ fn go_install_windows_fallback() {
     });
     assert!(
         f.host
-            .install(Path::new(r"C:\9router-go.exe"), &[])
+            .install(Path::new(r"C:\busbar.exe"), &[])
             .is_err()
     );
     assert!(
@@ -2271,7 +2271,7 @@ fn go_install_windows_fallback() {
     f.set_env(BACKEND_OVERRIDE_ENV, "windows-run");
     let info = f
         .host
-        .install(Path::new(r"C:\9router-go.exe"), &[])
+        .install(Path::new(r"C:\busbar.exe"), &[])
         .expect("install");
     assert_eq!(info.backend, Backend::WindowsRun);
     assert!(f.calls().is_empty(), "{:?}", f.calls());
@@ -2289,8 +2289,8 @@ fn go_detect_status_uninstall_and_control_windows_run() {
     // Status prefers the scheduled task when present, else reports windows-run.
     let mut f = fx("windows", 1000, &[], &[]);
     f.run_entries.lock().expect("reg").insert(
-        WINDOWS_TASK_NAME.into(),
-        r#""C:\9router-go.exe" start"#.into(),
+        SERVICE_NAME.into(),
+        r#""C:\busbar.exe" start"#.into(),
     );
     f.run(|_, _| Err("task not found".into()));
     assert_eq!(
@@ -2299,7 +2299,7 @@ fn go_detect_status_uninstall_and_control_windows_run() {
     );
     f.run(|n, a| {
         if a.contains(&"/query") {
-            Ok(format!("{WINDOWS_TASK_NAME}  Ready"))
+            Ok(format!("{SERVICE_NAME}  Ready"))
         } else if n.contains("powershell") {
             Ok("4".into())
         } else {
@@ -2314,8 +2314,8 @@ fn go_detect_status_uninstall_and_control_windows_run() {
     // Uninstall removes windows-run alone, then task + Run when both exist.
     let mut f = fx("windows", 1000, &[], &[]);
     f.run_entries.lock().expect("reg").insert(
-        WINDOWS_TASK_NAME.into(),
-        r#""C:\9router-go.exe" start"#.into(),
+        SERVICE_NAME.into(),
+        r#""C:\busbar.exe" start"#.into(),
     );
     f.run(|_, _| Err("no task".into()));
     let removed = f.host.uninstall().expect("uninstall");
@@ -2325,12 +2325,12 @@ fn go_detect_status_uninstall_and_control_windows_run() {
     );
     assert!(f.run_entries.lock().expect("reg").is_empty());
     f.run_entries.lock().expect("reg").insert(
-        WINDOWS_TASK_NAME.into(),
-        r#""C:\9router-go.exe" start"#.into(),
+        SERVICE_NAME.into(),
+        r#""C:\busbar.exe" start"#.into(),
     );
     f.run(|_, a| {
         Ok(if a.contains(&"/query") {
-            format!("{WINDOWS_TASK_NAME}  Ready")
+            format!("{SERVICE_NAME}  Ready")
         } else {
             String::new()
         })
@@ -2344,8 +2344,8 @@ fn go_detect_status_uninstall_and_control_windows_run() {
     // Start/Stop/Restart report there is no supervisor for windows-run.
     let mut f = fx("windows", 1000, &[], &[]);
     f.run_entries.lock().expect("reg").insert(
-        WINDOWS_TASK_NAME.into(),
-        r#""C:\9router-go.exe" start"#.into(),
+        SERVICE_NAME.into(),
+        r#""C:\busbar.exe" start"#.into(),
     );
     f.run(|_, _| Err("no task".into()));
     for result in [f.host.start(), f.host.stop(), f.host.restart()] {
@@ -2359,13 +2359,13 @@ fn go_detect_status_uninstall_and_control_windows_run() {
 // go: internal/service/service_backends_windows_run_test.go::TestWindowsRunStartupApprovedState
 #[test]
 fn go_windows_run_startup_approved_state() {
-    let entry = r#""C:\9router-go.exe" start"#;
+    let entry = r#""C:\busbar.exe" start"#;
     // Status reports Enabled false when StartupApproved disables the entry.
     let mut f = fx("windows", 1000, &[], &[]);
     f.run_entries
         .lock()
         .expect("reg")
-        .insert(WINDOWS_TASK_NAME.into(), entry.into());
+        .insert(SERVICE_NAME.into(), entry.into());
     f.host.windows.approved = Box::new(|_| Ok(false));
     assert!(!f.host.status_windows_run().expect("status").enabled);
 
@@ -2384,7 +2384,7 @@ fn go_windows_run_startup_approved_state() {
     });
     let info = f
         .host
-        .install_windows_run(r"C:\9router-go.exe", &[])
+        .install_windows_run(r"C:\busbar.exe", &[])
         .expect("install");
     assert!(info.enabled);
     assert!(
@@ -2399,7 +2399,7 @@ fn go_windows_run_startup_approved_state() {
     f.run_entries
         .lock()
         .expect("reg")
-        .insert(WINDOWS_TASK_NAME.into(), entry.into());
+        .insert(SERVICE_NAME.into(), entry.into());
     let cleared = Arc::new(Mutex::new(0));
     let c = cleared.clone();
     f.host.windows.clear_approved = Box::new(move |_| {

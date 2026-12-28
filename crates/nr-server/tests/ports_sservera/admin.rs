@@ -344,7 +344,10 @@ async fn ledger_prune_preserves_key_quota_enforcement() {
 
     let before_refused = ledger_rows(&env);
     let unauthorised = env
-        .post("/api/settings/database/prune-usage", &json!({"days": 30}))
+        .req(Method::POST, "/api/settings/database/prune-usage")
+        .api_key(&env.api_key)
+        .json(&json!({"days": 30}))
+        .send()
         .await;
     // The default env key is an engine key, not an admin credential.
     assert_ne!(unauthorised.status, 200, "prune-usage accepted a caller with no admin credential");
