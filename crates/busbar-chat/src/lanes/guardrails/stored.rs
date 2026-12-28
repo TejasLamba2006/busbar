@@ -41,7 +41,7 @@ pub(crate) fn redact_detail_row(row: Vec<u8>) -> Vec<u8> {
     // Go `redactStoredSecrets`: the credential masks run first, then the image compaction and the
     // opt-in PII pass over what is left, so a credential keeps its `[REDACTED]` mask.
     let pii = stored_pii_redaction_enabled();
-    let secret = has_secret_shape(&strip_member(&row, "apiKey"));
+    let secret = may_hold_secret(&row);
     let image = row.windows(11).any(|w| w == b"data:image/");
     if !secret && !image && !pii {
         return row;
@@ -69,7 +69,7 @@ pub(crate) fn redact_failure_payload(mut payload: Value) -> Value {
     // that fires it has its credentials masked before the image compaction and the PII pass, so
     // a credential keeps its own `[REDACTED]` mask rather than a PII class marker.
     let wire = serde_json::to_vec(&payload).unwrap_or_default();
-    if has_secret_shape(&strip_member(&wire, "apiKey")) {
+    if may_hold_secret(&wire) {
         SECRET_ENGINE.scan_json(&mut payload);
     }
     compact_oversized_images(&mut payload);
@@ -127,6 +127,12 @@ fn image_reference(text: &str) -> Option<Value> {
         "sha256": &digest[..16],
         "head": String::from_utf8_lossy(&text.as_bytes()[..64]),
     }))
+}
+
+/// The secret gate over a row without its own masked key and key id: both member names contain
+/// a gate literal and would otherwise send every logged row through the full scan.
+fn may_hold_secret(row: &[u8]) -> bool {
+    has_secret_shape(&strip_member(&strip_member(row, "apiKey"), "apiKeyId"))
 }
 
 /// Remove one member whose value is a plain JSON string, so the secret gate reads neither its
@@ -195,6 +201,7 @@ mod tests {
             connection_id: "conn-1".into(),
             conn_name: "mock".into(),
             api_key: crate::usage_log::mask_api_key("sk-mock-key-1234"),
+            api_key_id: "8c156abe-0d74-42ee-80f5-61bf2184b76d".into(),
             status: "success".into(),
             timestamp: "2026-12-03T00:00:00.000Z".into(),
             started_at: "2026-12-03T00:00:00.000Z".into(),
@@ -245,7 +252,7 @@ mod tests {
         let input = detail_row_fixture();
         let raw = serde_json::to_vec(&crate::usage_log::request_detail_row(&input)).expect("row JSON");
         assert!(has_secret_shape(&raw), "the fixture does not fire the gate, so the fast path is not exercised");
-        assert!(!has_secret_shape(&strip_member(&raw, "apiKey")));
+        assert!(!may_hold_secret(&raw));
         assert_eq!(redact_detail_row(raw.clone()), raw, "the walk ran on a row with no credential");
     }
 
