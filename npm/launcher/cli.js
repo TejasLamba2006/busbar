@@ -65,8 +65,7 @@ try {
   fail(`the platform package ${name} is not installed (installed with --omit=optional?); reinstall with: npm install -g busbar-ai@${pkg.version}`);
 }
 
-// BUSBAR_RUNTIME makes the binary use Busbar's port, data directory and name.
-const child = spawn(binary, args, { stdio: "inherit", env: { ...process.env, BUSBAR_RUNTIME: "1" } });
+const child = spawn(binary, args, { stdio: "inherit" });
 child.on("error", (error) => fail(`cannot run ${binary}: ${error.message}`));
 
 // On a terminal SIGINT, SIGHUP and SIGQUIT already reach the child through the process group, and a

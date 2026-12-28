@@ -1,28 +1,25 @@
-# Busbar parity: what Busbar 1.0.55 to 1.0.80 does that rs-router does not
+# Busbar 1.0.55 to 1.0.80 parity
 
-Source of truth for Busbar: `~/Desktop/Source-Codes/busbar` at `HEAD` (`4d2a8484`, v1.0.79), committed files only.
-Rust side: this repository, working tree. Rows marked "uncommitted" rest on edits that are in the tree but not in a
-commit (`crates/nr-api/src/media/audio_native.rs`, `busbar_audio_test.rs`).
+Source of truth for Busbar: v1.0.79 at `4d2a8484`, compared with v1.0.80 at `f6e48ce8` (merge `bd6daa6c`).
+Busbar 2 source: current working tree. The 1.0.80 commit series is cited where it establishes completion.
 
 How to read it:
 
 - Verdict: **present** (same behaviour), **different** (the behaviour exists, a live Busbar user would see it change),
   **missing**, **not applicable** (Node, Next.js or dashboard only).
-- `†` after an evidence path: found by identifier and read at the named function only where the row says so; the row
-  was not traced end to end. Everything without `†` was read.
+- `†` marks evidence traced only at the named function rather than end to end.
 - Effort: S = one file or a handful of lines, M = several files in one crate, L = new subsystem.
-- Risk is what happens to a live Busbar install the day it is switched to the Rust server.
+- Risk is what happens to a live Busbar 1 install the day it switches to Busbar 2.
 - Busbar's `CHANGELOG.md` has no entries for 1.0.55 to 1.0.57 and no 1.0.64; those versions come from `git log`
   (`7f6427fc`, `57f9cdfd`, `5c2d441b`) and from 1.0.65's own "upstream port (v0.5.113 to v0.5.116)" list.
   The `# Unreleased` block sits between 1.0.58 and 1.0.59 and is listed under 1.0.58+.
-- "Busbar wins where Busbar and Go disagree" (plan, phase 3). A row says `different` when Go's behaviour, which the
-  Rust server inherits, is the one that disagrees.
+- Busbar behavior takes precedence where it differs from Go; rows marked `different` describe a user-visible deviation.
 
 ## 1. Changelog rows (server behaviour only)
 
 ### 1.0.80
 
-Source: `git diff 4d2a8484 f6e48ce8` (the release is merged but newer than the `HEAD` named above).
+Source: `git diff 4d2a8484 f6e48ce8` (Busbar 1.0.80, merged after v1.0.79).
 
 | Version | Behaviour | Verdict | Evidence | Effort | Risk when switching |
 |---|---|---|---|---|---|
@@ -37,9 +34,9 @@ Source: `git diff 4d2a8484 f6e48ce8` (the release is merged but newer than the `
 
 | Version | Behaviour | Verdict | Evidence | Effort | Risk when switching |
 |---|---|---|---|---|---|
-| 1.0.79 | `sarvam/saarika:v2.5` STT on `/v1/audio/transcriptions`: `language` sent as `language_code`, blank language auto-detects | present (uncommitted) | `nr-api/src/media/audio_native.rs` Sarvam branch (`speech-to-text`, `language_code`); `busbar_audio_test.rs` `sarvam_*` | S (commit it) | none once committed |
-| 1.0.79 | ElevenLabs connection `providerSpecificData.baseUrl` may be a residency host (TTS and Scribe STT) | present (uncommitted) | `audio_native.rs` residency root handling; TTS side `media/tts.rs:456` | S | none once committed |
-| 1.0.79 | `/v1/audio/speech` passes an ElevenLabs `output_format` through | present (uncommitted) | `audio_native.rs` `is_native_output_format` | S | none once committed |
+| 1.0.79 | `sarvam/saarika:v2.5` STT on `/v1/audio/transcriptions`: `language` sent as `language_code`, blank language auto-detects | present | `nr-api/src/media/audio_native.rs` Sarvam branch (`speech-to-text`, `language_code`); `nr-api/src/media/busbar_audio_test.rs` `sarvam_*` | - | none |
+| 1.0.79 | ElevenLabs connection `providerSpecificData.baseUrl` may be a residency host (TTS and Scribe STT) | present | `nr-api/src/media/audio_native.rs` residency root handling; TTS side `nr-api/src/media/tts.rs` | - | none |
+| 1.0.79 | `/v1/audio/speech` passes an ElevenLabs `output_format` through | present | `nr-api/src/media/audio_native.rs` `is_native_output_format` | - | none |
 
 ### 1.0.78
 
@@ -48,7 +45,7 @@ Source: `git diff 4d2a8484 f6e48ce8` (the release is merged but newer than the `
 | 1.0.78 | Empty-turn 502 (stream closes with zero usable content) does not lock the account or model | present | `nr-providers/src/errors.rs` `is_transient_drop`; `nr-chat/src/fallback.rs` parks and counts nothing for it; `busbar_routing.rs` | - | none |
 | 1.0.78 | Gemini/Vertex tool schema keeps properties named `items`, `required`, `properties` | present | `nr-translator/src/shared/schema.rs` `clean_node`; test `keyword_named_properties_survive_and_union_keywords_do_not_leak` | - | none |
 | 1.0.78 | A 429-limited Claude or Codex account unlocks when live usage shows quota is back | present | `nr-api/src/usage/quota_hooks.rs` `release_rate_limit_locks`, `recover_claude_locks`, `usage_shows_capacity` (fires on any usage read, not only Claude and Codex) | - | none |
-| 1.0.78 | Stalled Responses JSON buffering fails over after `RESPONSES_JSON_IDLE_TIMEOUT_MS` (120 s) | present | `nr-executor/src/stall.rs` `responses_json_idle_timeout` (120 s, `RESPONSES_JSON_IDLE_TIMEOUT_MS`), Codex JSON folding in `providers/codex.rs` | - | none |
+| 1.0.78 | Stalled Responses JSON buffering fails over after `RESPONSES_JSON_IDLE_TIMEOUT_MS` (120 s) | present | `nr-executor/src/stall.rs` `responses_json_idle_timeout` (120 s, `RESPONSES_JSON_IDLE_TIMEOUT_MS`), Codex JSON folding in `nr-executor/src/providers/codex.rs` | - | none |
 | 1.0.78 | Codex: startup and in-stream overloads become real errors (failover), not an empty 200 | present | `nr-executor/src/codex_bootstrap.rs` † | - | none |
 | 1.0.78 | Codex tool schemas drop `uniqueItems` and regex lookarounds | present | `nr-translator/src/shared/tool_schema.rs` †, `nr-executor/src/providers/codex.rs` † | - | none |
 | 1.0.78 | Proxy: keep-alive sockets capped, request on a stale socket replayed once | present | `nr-executor/src/executors.rs` `send_request` and `proxy.rs` `Egress::send` replay a dead keep-alive socket once; as Busbar `pool.rs` drops idle sockets after 4 s (`FETCH_KEEPALIVE_TIMEOUT_MS`) | S | none |
@@ -177,26 +174,26 @@ Source: `git diff 4d2a8484 f6e48ce8` (the release is merged but newer than the `
 | 1.0.56 | Model probe output cap clamped to the provider minimum | present | same floor as `responses_body.rs:47` applies to probes † | - | none |
 | 1.0.57 | Responses output-token floor at the provider boundary | present | `nr-executor/src/responses_body.rs:47` | - | none |
 
-## 2. Settings Rust never names
+## 2. Settings parity gaps
 
-| Setting | Busbar behaviour | Verdict | Evidence | Effort | Risk when switching |
+| Setting | Busbar 1 behavior | Verdict | Evidence | Effort | Risk when switching |
 |---|---|---|---|---|---|
-| `claudeClassifierCompat` (`off`/`auto`/`always`) | answers Claude Code's auto-mode security classifier (`<block>no</block>` or `<severity>0</severity>`) without calling upstream | missing | Busbar `open-sse/handlers/chatCore/claudeClassifierCompat.js`; Rust has no marker `You are a security monitor for autonomous AI coding agents` | S | only if set: Claude Code auto mode fails closed ("blocking it for safety") on routed models |
+| `claudeClassifierCompat` (`off`/`auto`/`always`) | answers Claude Code's auto-mode security classifier (`<block>no</block>` or `<severity>0</severity>`) without calling upstream | unconfirmed | Settings are accepted and stored (`nr-db/src/settings.rs` `claude_classifier_compat`, `nr-api/src/admin/settings_validate.rs`); behavior is not found in the inspected chat sources | S | Claude Code auto mode may fail closed ("blocking it for safety") on routed models |
 | `customPromptEnabled`, `customPrompt` | appends a user prompt to the system message in all wire shapes | missing | Busbar `open-sse/rtk/customPrompt.js`, `systemInject.js`. Rust's nearest is `systemPromptEnabled`, `systemPromptPrefix`, `systemPromptSuffix` (`nr-db/src/settings.rs`, `nr-chat/src/token_saver.rs:364`); different keys, so a stored custom prompt stops being sent | S | silent loss of an operator prompt |
 | `dnsToolEnabled` | per-tool MITM DNS flag, re-applied on start (`restoreToolDNS`) | not applicable (yet) | The Rust server never starts the MITM proxy itself (Busbar restores DNS only after auto-starting it), so restoring `/etc/hosts` entries would point tools at nothing. `mitm` forwards to the configured port | S | a user of `mitmEnabled` runs `busbar mitm enable` himself |
 | `headroomCompressUserMessages` | Headroom `config.compress_user_messages = true` | missing | Busbar `open-sse/rtk/headroom.js:379`; Rust `nr-tokensaver/src/headroom_client.rs:246` sends `{"mode":"lossy_inline"}` only | S | user messages are no longer compressed; larger prompts |
-| `observabilityMaxRecords`, `observabilityBatchSize`, `observabilityFlushIntervalMs`, `observabilityMaxJsonSize` (+ `enableObservability`) | request-detail on or off (default **off**), row cap 1000, batch 20, flush 5 s, each of four JSON fields cut to 5 KB | present; different for non-Busbar databases | `nr-db/src/settings.rs` `request_details`, `nr-db/src/usage/details.rs`. A database with `_meta.backupSchemaVersion` (Busbar's stamp) takes Busbar's defaults and `ENABLE_REQUEST_LOGS`; any other keeps storing every detail uncapped unless it sets the keys. A 9Router Node database also carries the stamp. Retention by age (`retentionDays`) still applies | - | a Busbar settings export imported into a fresh database carries no stamp, so logging stays on unless the export says otherwise |
+| `observabilityMaxRecords`, `observabilityBatchSize`, `observabilityFlushIntervalMs`, `observabilityMaxJsonSize` (+ `enableObservability`) | request-detail on or off (default **off**), row cap 1000, batch 20, flush 5 s, each of four JSON fields cut to 5 KB | present; defaults differ on non-Busbar databases | `nr-db/src/settings.rs` `request_details`, `nr-db/src/usage/details.rs`. A database with `_meta.backupSchemaVersion` (Busbar's stamp) takes Busbar's defaults and `ENABLE_REQUEST_LOGS`; other databases use Rust defaults unless settings override them. Retention by age (`retentionDays`) still applies | - | importing settings alone does not carry the database stamp |
 | `pxpipeEnabled`, `pxpipeAutoInstall`, `pxpipeMinChars`, `pxpipeTimeoutMs` | renders bulky Claude context as PNG through the npm `pxpipe-proxy` library | missing | Busbar `open-sse/rtk/pxpipe.js`, `src/lib/pxpipe/*`, `/api/pxpipe/*`. No Rust image renderer; the library is Node | L (or decide not to port) | only if enabled: requests go out uncompressed; the four keys survive in `raw` settings |
 | `quotaVisibility` | hidden quota rows, stored in settings, read by the dashboard | present | settings keep unknown keys in `SettingsData.raw`; `web/src/components/quota/visibility.ts`, `QuotaTrackerView.svelte:147` | - | none |
 | `samlAttributeEmail`, `samlAttributeName` | custom SAML attribute for email and name, then a fallback list of common claims | present | `nr-auth/src/sso/saml.rs`: both keys (Go `samlEmailAttribute` wins if set), claim lists, audience may be the SP entity ID, blank `samlIssuer` is `urn:9router:sp`, `settings.baseUrl` pins the origin. Still different: without `settings.baseUrl` or `BASE_URL` SAML login is refused (Busbar trusts `Host`); an assertion with no email claim and no NameID is refused; a signed assertion in an unsigned Response is accepted | - | SAML-only install with neither base URL set cannot sign in |
-| `serverPort` | listen port (default 20128), saved to `port.json` in the data dir, used on next start | present | As Busbar (program name `busbar` or `BUSBAR_RUNTIME`): default 20128, `~/.busbar`, `port.json` read by `nr-core/src/config.rs`, written when `/api/settings` saves `serverPort`; `-p`, `--save-port`, `-H` work. Not ported: the one-time copy of `~/.9router` into `~/.busbar` | - | a user who only ever ran 9router starts with an empty `~/.busbar` |
+| `serverPort` | listen port (default 20128), saved to `port.json` in the data dir, used on next start | present | `nr-core/src/config.rs` and `nr-server/src/cli.rs`; `-p`/`--port`, `-H`/`--host`, `--save-port` work before the command. First-start import from `~/.9router` is also implemented | - | none |
 | `tunnelProvider` | default `cloudflare`, never read | not applicable | Busbar `src/lib/db/repos/settingsRepo.js:14` is the only hit. Rust tunnels: `nr-api/src/system/tunnel/cloudflare.rs`, `tailscale.rs` | - | none |
-| `webFetchFallbackProvider`, `webSearchFallbackProvider` | provider that runs the intercepted web tool call | present | `web_intercept.rs` `run_fetch`, under the caller's key rules | - | none |
-| `webSearchRouteModel` | sends a request carrying a native web-search tool to this model | present | `web_intercept.rs` `route_model`; a key that may not call the routed model keeps its own | - | none |
+| `webFetchFallbackProvider`, `webSearchFallbackProvider` | provider that runs the intercepted web tool call | present | `nr-chat/src/web_intercept.rs` `run_fetch`, under the caller's key rules | - | none |
+| `webSearchRouteModel` | sends a request carrying a native web-search tool to this model | present | `nr-chat/src/web_intercept.rs` `route_model`; a key that may not call the routed model keeps its own | - | none |
 
 ## 3. Behaviours not in the changelog bullets
 
-| Behaviour | Busbar | Verdict | Evidence | Effort | Risk when switching |
+| Behaviour | Busbar 1 | Verdict | Evidence | Effort | Risk when switching |
 |---|---|---|---|---|---|
 | Bare-model failover | `getBareModelFailoverTargets` over every active provider that lists the id | present | see 1.0.67 row | - | none |
 | `maxConcurrent` per connection | skips accounts at their cap when a sibling has room, counts in-flight per account | present | see 1.0.67 row | - | none |
@@ -210,11 +207,12 @@ Source: `git diff 4d2a8484 f6e48ce8` (the release is merged but newer than the `
 | Activity log | `activityLog` table; `auth.login`, `auth.login_failed`, `account.cooldown`, `request.error`, settings and key changes; `/api/usage/activity` | present | `nr-db/src/usage/activity.rs`, `nr-api/src/usage/logs.rs`; rows for keys, combos, connections, proxy pools, settings, logins, cooldowns, failed requests. OAuth sign-ins that add a connection and client accounts are not logged; the actor is always `master`, `system` or `unknown` | - | none |
 | Request timeline and proxy log | `/api/usage/request-timeline` reads `usageHistory.meta.ms/ttft`; `/api/usage/proxy-logs` reads an in-memory proxy attempt ring | present | `nr-api/src/usage/logs.rs`, `nr-executor/src/proxy_log.rs`. `Egress` sends record every physical attempt; an executor with its own client gets one row per upstream attempt. Both carry `connectionId`. Media handlers and quota or probe calls with their own client are not recorded | S | proxy log covers chat traffic only for own-client sends |
 | Logs page | `/dashboard/console-log{,/requests,/timeline,/activity,/proxy}` | present | `web/src/components/logs/`; the request log stores messages and reply text only, so the Provider request/response tabs fill only from rows Busbar wrote | - | none |
-| Other Busbar routes without a Rust twin | `/api/usage/{activity,errors,history,logs,request-log,request-log/[id],request-logs}` | present | `nr-api/src/usage/logs.rs`; dashboard session or CLI token only, never an API key | - | none |
+| Other Busbar routes without a Busbar 2 twin | `/api/usage/{activity,errors,history,logs,request-log,request-log/[id],request-logs}` | present | `nr-api/src/usage/logs.rs`; dashboard session or CLI token only, never an API key | - | none |
+| Gateway-wide API-key access | Node accepts any unrestricted API key on `/v1/usage`, `/v1/files` and `/v1/batches`; Busbar 2 refuses API keys on gateway-wide usage, files, batches, Headroom, MCP, CLI tool-status and model-catalog-sync routes | intended difference | `nr-auth/src/key_routes.rs` `is_operator_route`; gateway-wide routes require dashboard or CLI authorization, preventing one key from reading shared usage or other callers' files and batches | - | API keys cannot use these gateway-wide routes |
 | Client sessions | `role` in the session cookie, client login by API key, signup with the master password, `/api/auth/status` role fields, client route and page gate, one lockout for all modes | present (stricter) | `nr-auth/src/client_routes.rs`, `nr-server/src/pages.rs`, `tests/busbar_client_session.rs`. Differences: the key row is re-read on every request (disable, delete, expiry, rotation end the session) and a password change ends client sessions; no key in the token; a client login does not reset the lockout; signup honours TOTP and the remote default-password block; a client may open only its five pages; SSO-only mode refuses signup and the login page hides client login | - | none |
 | Client data (connections, usage, quota, token saver, hidden models, playground) | own rows only, by `ownerKeyId` and key id | present (stricter) | `nr-auth/src/client_routes.rs` `CLIENT_ROUTES`, `nr-api/src/{providers/connections,providers/client_rules,usage/client,admin/settings}.rs`, `nr-server/tests/busbar_client_data.rs`, `web/src/components/client/`. Differences: secrets are masked in every client answer; a client connection is an API key or cookie for a listed hosted provider with a fixed field list (no URL, proxy, local profile or compatible node); the connection test ignores the request body; `headroomUrl` is neither shown nor writable; usage rows carry `apiKeyId` (older rows match on the plaintext key); request details are filtered before paging; the playground runs on the client key under its limits | - | rows written by a Rust build older than `apiKeyId` are not shown to a client |
-| Login page, client sidebar, request-error toasts, Busbar name and logo | Email field, Create client account, five-entry sidebar with email chip, toasts from `/api/usage/errors`, name, logo, title and manifest as Busbar | present | `web/src/components/{LoginView,Sidebar,TopBar}.svelte`, `web/src/lib/{brand,requestErrorToast}.ts`, `pages.rs` `branded_asset` | - | a client gets no toasts (Busbar shows every user's errors); TOTP issuer, donate links and the update command still say 9router |
-| Media request logs | see 1.0.61 | missing | see 1.0.61 | M | see 1.0.61 |
+| Login page, client sidebar, request-error toasts, Busbar name and logo | Email field, Create client account, five-entry sidebar with email chip, toasts from `/api/usage/errors`, name, logo, title and manifest as Busbar | present | `web/src/components/{LoginView,Sidebar,TopBar}.svelte`, `web/src/lib/{brand,requestErrorToast}.ts`, `pages.rs` `branded_asset` | - | a client gets no toasts (Busbar shows every user's errors); TOTP issuer and donate links still retain upstream branding |
+| Media request logs | see 1.0.61 | present | see 1.0.61 | - | none |
 | Custom model fields | `caps` (vision, audioInput, videoInput, imageOutput, audioOutput, videoOutput, reasoning), `transport` (`gemini-live` for STT), `upstreamModelId` (System One custom models) | present | `nr-providers/src/custom_caps.rs`, `nr-chat/src/model_list.rs`, `nr-api/src/media/stt.rs`, `media/forward_conn.rs` | - | none |
 | Usage rows written by Rust | Busbar writes `usageHistory.apiKey` = raw key, `status` default `ok`, `meta` = `{ms, ttft}`; per-key spend is `SUM(cost) WHERE apiKey = <raw key>` (`src/sse/services/keyLimits.js:getKeySpendUsd`); per-key usage views filter `apiKey = ?` | different | `meta` now carries `ms` and `ttft`. `status` stays `success`: no Busbar query filters on status and its UI reads `success` as ok. `apiKey` stays masked (owner's decision) | - | per-key budgets and usage views in Busbar do not count Rust rows |
 | Per-key spend reads (budgets, token quotas, `/me/*`, team spend, pruning carryover) | `WHERE apiKey = <raw key>` | different | Rows match on `apiKeyId`. A row without one matches on the raw key, or on the mask only while no other key has that mask (`nr-db/src/repo/key_ledger.rs`) | - | two keys with one mask: their old id-less masked rows count for neither |
@@ -223,41 +221,27 @@ Source: `git diff 4d2a8484 f6e48ce8` (the release is merged but newer than the `
 | Connection note in client views; video poll naming another account's provider | note shown; pinned id resolved without scope | different (stricter) | `providers/connections.rs` `view`, `media/video.rs` `poll_provider` | - | none |
 | Vertex token cache, per-model bucket with a client session id | keyed by `client_email`; by session id alone | different (stricter) | keyed by a digest of the whole credential; by key id and session id | - | none |
 
-## 4. Missing and different rows, worst first, grouped in slices of work
+## 4. Open parity work
 
-Slices touch separate files, so they can run in parallel. Shared file: `nr-db/src/settings.rs`; land slice 0 first.
+The items below are confirmed gaps or behavior differences. Unconfirmed items stay labeled as such.
 
-**Slice 0, settings fields (`nr-db/src/settings.rs`, `nr-api/src/admin/settings_validate.rs`)**
-add typed fields and defaults for `enableObservability` (read), `observabilityMaxRecords`, `observabilityBatchSize`,
-`observabilityFlushIntervalMs`, `observabilityMaxJsonSize`, `customPromptEnabled`, `customPrompt`,
-`headroomCompressUserMessages`, `claudeClassifierCompat`, `webSearchRouteModel`, `webSearchFallbackProvider`,
-`webFetchFallbackProvider`, `serverPort`, `dnsToolEnabled`, `routerModel` as list.
+Settings already implemented include web search/fetch route settings and `serverPort`. `claudeClassifierCompat` is
+accepted and stored, but behavior remains unconfirmed. Open setting parity includes `customPromptEnabled`,
+`customPrompt`, `headroomCompressUserMessages`, `routerModel` as a list, and observability options; see section 2.
 
-1. **Port** (slice A: `nr-core/src/config.rs`, `nr-server/src/{cli,serve,cmd}.rs`): default 20128, read `serverPort`/`port.json`. Every client breaks otherwise. S.
-2. **Request-detail logging on by default** (slice B: `nr-chat/src/usage_log.rs`, `nr-api/src/system/database_maintenance.rs`, `nr-db/src/usage/write.rs`): honour `enableObservability` (default off), `observabilityMaxRecords`, `MaxJsonSize`. Prompts stored that Busbar never stored. M.
-3. (done) **Claude extra usage block** (slice C: `nr-api/src/usage/live/claude.rs`, `usage/quota_hooks.rs`, `nr-chat/src/connections.rs`): `blockExtraUsage` default on. Paid overage. M.
-4. **Usage rows** (slice B, same files as 2): `status` `ok`, `meta` with `ms` and `ttft`; decide on the key column. Budgets reset on rollback. S to M.
-5. (done) **SAML attribute names** (slice D: `nr-auth/src/sso/saml.rs`): read `samlAttributeEmail`, `samlAttributeName`, add the claim fallback list. Lockout. S.
-6. **Bare-model failover** (slice E: `nr-chat/src/resolution.rs`, `nr-chat/src/service.rs`, `nr-chat/src/fallback.rs`). M.
-7. **`maxConcurrent`** (slice E, `nr-chat/src/connections.rs`). M.
-8. **Native web search and fetch interception, `webSearchRouteModel`, fallback providers** (slice F: new `nr-chat/src/web_intercept/*`; one hook in `service.rs` after slice E). L.
-9. **Error classification and parking** (slice G: `nr-providers/src/errors.rs`, `nr-chat/src/retry.rs`; `fallback.rs` after slice E): empty-turn 502 parks nothing, `rate_limit_exceeded`, "exceeded your current quota" as backoff, 402 and reset caps, Responses idle timeout 120 s (`nr-executor/src/stall.rs`). S.
-10. **Key budget semantics** (slice H: `nr-policy/src/budget.rs`, `nr-chat/src/budget_gate.rs`): UTC day and month, Busbar error codes, sliding RPM. S.
-11. **Token-saver and chat settings** (slice I: `nr-chat/src/token_saver.rs`, `nr-tokensaver/src/headroom_client.rs`, `nr-chat/src/smart_router.rs`): `customPrompt`, `headroomCompressUserMessages`, `claudeClassifierCompat`, `routerModel` list. S each.
-12. **Media** (slice J: `nr-api/src/media/stt.rs` plus a new `stt_claude.rs`, media request logs in `nr-api/src/media/*`, custom `transport` and `upstreamModelId` in `media/forward.rs`): `cc/transcribe`, log rows for 1.0.61 handlers. M.
-13. **Log routes and tables** (slice K: `nr-api/src/usage/*`, `nr-db/src/schema/tables.rs`, `web/`): activity log, request timeline, proxy log, request-log routes. M.
-14. (done) **Bedrock** (slice L: `nr-api/src/providers/models_list.rs`, `nr-executor/src/providers/bedrock.rs`): inference-profile refresh, empty thinking strip. M.
-15. (done) **Custom model caps** (slice M: `nr-providers/src/custom_caps.rs`, `nr-db/src/repo/aliases.rs`): `audioInput`, `videoInput`, `audioOutput`, `videoOutput`. S.
-16. **Capability probe and evidence** (slice N: `nr-api/src/media/tools_model_probe.rs`, new route file, `nr-db/src/schema/tables.rs` after slice K). L.
-17. **Smaller items** (slice O: `nr-server/src/mitm/*` for `dnsToolEnabled`; `nr-executor/src/providers/opencode_forward.rs` for the `terminal` alias; `nr-executor/src/pool.rs` for the stale-socket replay; `nr-executor/src/responses_body.rs` for the chat `max_completion_tokens` floor; `CLAUDE_CLI_VERSION` in `nr-chat/src/lanes/claude_version.rs`). S each.
-18. **Browser providers and pxpipe** (slice P): `qwen-web`, `muse-web`, `chatgpt-web`, `pxpipe*`. L each; no Rust browser driver exists. Refuse at start when a connection or `pxpipeEnabled` needs them, as phase 0 does for keys.
+1. **Settings**: `customPromptEnabled`, `customPrompt`, `headroomCompressUserMessages`, `routerModel` array form, and observability controls remain unported.
+2. **Media**: `cc/transcribe` / `claude/transcribe` voice dictation remains missing. Other media usage logging is present.
+3. **Web tools**: interception differs from Busbar; the exact request/response behavior and restrictions are in section 3.
+4. **Browser-only providers and pxpipe**: `qwen-web`, `muse-web`, `chatgpt-web`, and `pxpipe*` remain unimplemented; the Rust server has no browser driver or PXPipe renderer.
+5. **Behavior differences**: UTC budget resets, selected error codes and rate-limit parking, thinking-signature retry, some smart-router forms and usage rows differ; see the corresponding rows above.
+6. **Coverage**: rerun the comparison against future Busbar releases, since the 1.0.80 baseline does not include later changes.
 
-## Local trust and password rules (security review before the first beta)
+## Local trust and password rules
 
-Where rs-router differs from 9router-go, and from Node Busbar where said:
+These notes compare Busbar 2 with the original Node app:
 
 - "This machine" means a loopback peer with no forwarding header and a loopback `Host` and `Origin`. A proxy that rewrites `Host` to a loopback name and adds no header still looks local: set `X-Forwarded-For` on it, or set a password or `INITIAL_PASSWORD` before exposing the gateway.
-- `/api/settings/database` takes an owner session, the CLI token or the correct password, also with login switched off. The `x-9r-password` header uses login's lockout counters, is refused in SSO-only mode or with two-factor login on, and refuses the default password from another machine. Node also wants a session or the CLI token.
+- `/api/settings/database` takes an owner session, the CLI token or the correct password, also with login switched off. The `x-9r-password` header uses login's lockout counters, is refused in SSO-only mode or with two-factor login on, and refuses the default password from another machine. The Node app also wants a session or the CLI token.
 - `POST /api/auth/reset-password` takes the CLI token, or an owner session on this machine (Node also allows a local caller with login switched off).
 - `POST /api/setup` works on this machine or with the CLI token.
 - From another machine the default password is refused even with `newPassword`.
