@@ -1,10 +1,8 @@
-//! Busbar's desktop window: `busbar-app <url>` shows the dashboard at `<url>` in the web engine
-//! the operating system ships. `busbar --app` starts the gateway and then runs this binary.
+//! Busbar's desktop window. `busbar --app` starts the local gateway; `busbar --app --remote`
+//! connects to a saved or newly entered server.
 
-// No console window when started from a shortcut; windows::attach_console brings stderr back.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-// macOS always has WebKit, so only the others fall back to a browser.
 #[cfg(not(target_os = "macos"))]
 mod browser;
 #[cfg(target_os = "linux")]
@@ -13,22 +11,52 @@ mod linux;
 mod macos;
 #[cfg(windows)]
 mod windows;
+mod app;
 
-use std::process::ExitCode;
+use std::{process::ExitCode, sync::OnceLock};
+
+static APP: OnceLock<app::App> = OnceLock::new();
 
 fn main() -> ExitCode {
     #[cfg(windows)]
     self::windows::attach_console();
-    let mut args = std::env::args().skip(1);
-    let (Some(url), None) = (args.next(), args.next()) else {
-        eprintln!("usage: busbar-app <http(s) url of the dashboard>");
-        return ExitCode::from(2);
-    };
-    if !is_web_url(&url) {
+
+    let mut remote = false;
+    let mut url = None;
+    let mut local_url = None;
+    let mut next_is_app_url = false;
+    for arg in std::env::args().skip(1) {
+        if arg == "--remote" {
+            remote = true;
+        } else if arg == "--app" {
+            next_is_app_url = true;
+        } else if let Some(value) = arg.strip_prefix("--app=") {
+            url = Some(value.to_owned());
+        } else if let Some(value) = arg.strip_prefix("--local-url=") {
+            local_url = Some(value.to_owned());
+        } else if arg.starts_with('-') {
+            eprintln!("usage: busbar-app [--remote] [--app[=<url>]]");
+            return ExitCode::from(2);
+        } else if next_is_app_url {
+            next_is_app_url = false;
+            url = Some(arg);
+        } else if url.replace(arg).is_some() {
+            eprintln!("usage: busbar-app [--remote] [--app[=<url>]]");
+            return ExitCode::from(2);
+        }
+    }
+    if url.is_none() && local_url.is_some() { remote = false; }
+    let url = url.or(local_url).filter(|value| !value.is_empty());
+    if let Some(url) = &url && !is_web_url(url) {
         eprintln!("busbar-app: not an http(s) url: {url}");
         return ExitCode::from(2);
     }
-    match show(&url) {
+    #[cfg(target_os = "macos")]
+    if macos::activate_running() {
+        return ExitCode::SUCCESS;
+    }
+    let app = APP.get_or_init(|| app::App::new(remote, url.as_deref()));
+    match show(app) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("busbar-app: {error}");
@@ -38,41 +66,48 @@ fn main() -> ExitCode {
 }
 
 #[cfg(target_os = "linux")]
-fn show(url: &str) -> Result<(), String> {
-    match linux::show(url) {
-        Err(linux::Error::NoEngine(reason)) => browser::open_app_window(url).map_err(|_| {
-            format!(
-                "{reason}\nInstall WebKitGTK 4.1 (Debian/Ubuntu: libwebkit2gtk-4.1-0, Fedora: webkit2gtk4.1, \
+fn show(app: &'static app::App) -> Result<(), String> {
+    let page = app.start_page();
+    match linux::show(app) {
+        Err(linux::Error::NoEngine(reason)) => match page {
+            app::Page::Url(url) => browser::open_app_window(&url).map_err(|_| {
+                format!(
+                    "{reason}\nInstall WebKitGTK 4.1 (Debian/Ubuntu: libwebkit2gtk-4.1-0, Fedora: webkit2gtk4.1, \
                  Arch: webkit2gtk-4.1) or a Chromium browser, or open {url} in any browser."
-            )
-        }),
+                )
+            }),
+            app::Page::Html(_) => Err(format!("{reason}\nA web engine is required for the connect page.")),
+        },
         Err(linux::Error::Failed(reason)) => Err(reason),
         Ok(()) => Ok(()),
     }
 }
 
 #[cfg(windows)]
-fn show(url: &str) -> Result<(), String> {
+fn show(app: &'static app::App) -> Result<(), String> {
     use self::windows::Error;
-    match self::windows::show(url) {
-        Err(Error::NoEngine(reason)) => browser::open_app_window(url).map_err(|_| {
-            format!(
-                "{reason}\nInstall the Microsoft Edge WebView2 Runtime \
+    let page = app.start_page();
+    match self::windows::show(app) {
+        Err(Error::NoEngine(reason)) => match page {
+            app::Page::Url(url) => browser::open_app_window(&url).map_err(|_| {
+                format!(
+                    "{reason}\nInstall the Microsoft Edge WebView2 Runtime \
                  (https://developer.microsoft.com/microsoft-edge/webview2/) or Chrome or Edge, \
                  or open {url} in any browser."
-            )
-        }),
+                )
+            }),
+            app::Page::Html(_) => Err(format!("{reason}\nA web engine is required for the connect page.")),
+        },
         Err(Error::Failed(reason)) => Err(reason),
         Ok(()) => Ok(()),
     }
 }
 
 #[cfg(target_os = "macos")]
-fn show(url: &str) -> Result<(), String> {
-    macos::show(url)
+fn show(app: &'static app::App) -> Result<(), String> {
+    macos::show(app)
 }
 
-/// Only these may be handed to the system: a page must not launch `file:` or custom handlers.
 fn is_web_url(url: &str) -> bool {
     ["http://", "https://"]
         .iter()

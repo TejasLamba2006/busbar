@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 description = "Desktop window for the Busbar dashboard"
 
+[dependencies]
+serde_json.workspace = true
+
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
 
@@ -16,6 +19,9 @@ windows = { version = "0.62", features = [
     "Win32_System_Com",
     "Win32_System_LibraryLoader",
     "Win32_System_Console",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+    "Win32_Security_Credentials",
     "Win32_UI_HiDpi",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
@@ -31,16 +37,22 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
     "NSAlert",
     "NSApplication",
     "NSButton",
+    "NSCell",
     "NSControl",
     "NSEvent",
     "NSGraphics",
+    "objc2-core-foundation",
     "NSMenu",
     "NSMenuItem",
     "NSOpenPanel",
     "NSPanel",
+    "NSSavePanel",
+    "NSStatusBar",
+    "NSStatusItem",
+    "NSStatusBarButton",
     "NSResponder",
     "NSRunningApplication",
-    "NSSavePanel",
+    "libc",
     "NSTextField",
     "NSView",
     "NSWindow",
@@ -58,6 +70,9 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
     "NSURL",
     "NSURLRequest",
     "NSURLResponse",
+    "NSData",
+    "NSProcessInfo",
+    "NSDictionary",
 ] }
 objc2-web-kit = { version = "0.3", default-features = false, features = [
     "std",
@@ -71,9 +86,13 @@ objc2-web-kit = { version = "0.3", default-features = false, features = [
     "WKNavigationAction",
     "WKNavigationDelegate",
     "WKNavigationResponse",
+    "WKScriptMessage",
     "WKOpenPanelParameters",
-    "WKPreferences",
+    "WKScriptMessageHandler",
     "WKUIDelegate",
+    "WKUserContentController",
+    "WKUserScript",
+    "WKPreferences",
     "WKWebView",
     "WKWebViewConfiguration",
     "WKWindowFeatures",

@@ -19,17 +19,18 @@ use crate::{
 /// A window that cannot open (no display, no web engine) reports it within this time.
 const FAILURE_WINDOW: Duration = Duration::from_millis(1500);
 
-/// Opens `remote`, or the local gateway after starting it when it is not running.
+/// Opens `remote`, the local gateway, or the app's remote-server chooser.
 pub fn open(
     out: &mut dyn Write,
     paths: &Paths,
     local: &str,
     forward: &[String],
     remote: Option<&str>,
+    remote_mode: bool,
 ) -> anyhow::Result<()> {
     let window = proc::self_executable()?.with_file_name(format!("busbar-app{}", std::env::consts::EXE_SUFFIX));
     anyhow::ensure!(window.is_file(), "the app is not part of this installation: {} is missing", window.display());
-    if remote.is_none() {
+    if remote.is_none() && !remote_mode {
         ensure_running(out, paths, local, forward, &|p, u, a| daemon::start(p, u, a))?;
     }
 
@@ -38,8 +39,14 @@ pub fn open(
         fs::create_dir_all(dir)?;
     }
     let mut command = Command::new(&window);
+    if remote_mode {
+        command.arg("--remote");
+    } else if let Some(remote) = remote {
+        command.arg("--remote").arg(format!("--app={remote}"));
+    } else {
+        command.arg(format!("--local-url={local}"));
+    }
     command
-        .arg(remote.unwrap_or(local))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(fs::File::create(&log).with_context(|| format!("cannot write {}", log.display()))?);
