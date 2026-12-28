@@ -11,6 +11,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -106,13 +107,36 @@ def screenshot(shots: pathlib.Path, name: str):
     except Exception as error:  # a runner may forbid screen capture
         print(f"no screenshot: {error}")
 
+def ask_to_close(app):
+    # Without /F this asks the window to close, like its close button.
+    subprocess.run(["taskkill", "/PID", str(app.pid)], check=False)
+
+
+def windows_tray(binary: str, url: str, shots: pathlib.Path, settings: pathlib.Path) -> None:
+    """Closing keeps the app in the tray until the setting says quit."""
+    reports.clear()
+    app = subprocess.Popen([binary, url])
+    try:
+        wait_for(lambda: "done" in reports, app)
+        ask_to_close(app)
+        time.sleep(5)
+        screenshot(shots, "tray")
+        assert app.poll() is None, "closing the window ended the app instead of keeping it in the tray"
+        assert json.loads(settings.read_text())["noticeShown"], "the first close did not say that Busbar keeps running"
+    finally:
+        app.kill()
+        app.wait(30)
+    settings.write_text(json.dumps({"closeAction": "Quit"}))
+
+
 def close_window(app):
     if sys.platform == "win32":
-        # Without /F this asks the window to close, like its close button.
-        subprocess.run(["taskkill", "/PID", str(app.pid)], check=False)
+        ask_to_close(app)
     else:
         app.terminate()
-    return app.wait(30)
+    code = app.wait(30)
+    # macOS has no handler for the signal, so it ends the app directly.
+    return 0 if sys.platform == "darwin" and code == -signal.SIGTERM else code
 
 def run(binary: str, url: str, shots: pathlib.Path, name: str) -> list[str]:
     reports.clear()
@@ -462,6 +486,9 @@ def main() -> None:
     shots.mkdir(parents=True, exist_ok=True)
     server, url = serve(Handler)
     url += "/"
+    if sys.platform == "win32":
+        os.environ["APPDATA"] = tempfile.mkdtemp()
+        windows_tray(binary, url, shots, pathlib.Path(os.environ["APPDATA"], "Busbar", "settings.json"))
     first = run(binary, url, shots, "first")
     assert "popup=null" in first, "a popup opened inside the app"
     if linux:
