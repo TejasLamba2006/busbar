@@ -140,14 +140,8 @@ fn context_limit_keeps_the_tool_pairing_intact() {
         "max_tokens": 4096,
     });
     let out = apply(&body, 20000, 200000, 4096).expect("apply");
-    for message in out["messages"].as_array().into_iter().flatten() {
-        for block in message["content"].as_array().into_iter().flatten() {
-            assert_ne!(
-                block["type"], "tool_result",
-                "an orphaned tool_result survived the trim"
-            );
-        }
-    }
+    // The result belongs to the current turn, so its call stays with it and only the first turn goes.
+    assert_eq!(out["messages"].as_array().unwrap()[..], body["messages"].as_array().unwrap()[1..]);
 }
 
 // go: internal/handlers/chat/key_context_limit_test.go::TestContextLimitKeepsTheOpenAIToolPairingIntact
@@ -164,12 +158,7 @@ fn context_limit_keeps_the_openai_tool_pairing_intact() {
         "max_tokens": 4096,
     });
     let out = apply(&body, 20000, 200000, 4096).expect("apply");
-    for message in out["messages"].as_array().into_iter().flatten() {
-        assert_ne!(
-            message["role"], "tool",
-            "an orphaned role:\"tool\" message survived the trim: {message}"
-        );
-    }
+    assert_eq!(out["messages"].as_array().unwrap()[..], body["messages"].as_array().unwrap()[1..]);
 }
 
 // go: internal/handlers/chat/key_context_limit_test.go::TestContextLimitWithoutACeilingLeavesTheBodyAlone

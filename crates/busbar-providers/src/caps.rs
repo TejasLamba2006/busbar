@@ -602,6 +602,8 @@ fn capabilities_with(provider: &str, model: &str, literal_ids: bool) -> Capabili
         bare
     };
     let lower = bare.to_ascii_lowercase();
+    // Display names ("DeepSeek V4.1 Flash") match the same rows as ids.
+    let dashed = lower.replace([' ', '_'], "-");
     if let Some(caps) = command_code_capabilities(provider, model) {
         return caps;
     }
@@ -652,7 +654,7 @@ fn capabilities_with(provider: &str, model: &str, literal_ids: bool) -> Capabili
         }
     } else if let Some(row) = PATTERN_CAPABILITIES
         .iter()
-        .find(|row| glob_matches(&row.pattern, &lower))
+        .find(|row| glob_matches(&row.pattern, &lower) || glob_matches(&row.pattern, &dashed))
     {
         caps = merge_capabilities(caps, row.caps.clone());
     }

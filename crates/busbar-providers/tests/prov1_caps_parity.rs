@@ -549,3 +549,13 @@ fn register_provider_token_limits_minimax() {
     );
     live_limits::clear_live_provider_token_limits();
 }
+
+// A V4.1 id spelled without the dot is not taken for the text-only V4.
+#[test]
+fn every_deepseek_v4_1_spelling_reads_images() {
+    for model in ["deepseek-v4.1", "deepseek-v4-1-flash", "deepseek/deepseek-v41-flash", "DeepSeek V4.1 Flash", "deepseek_v4.1"] {
+        let caps = busbar_providers::caps::get_capabilities_for_model("custom", model);
+        assert!(caps.vision && caps.reasoning, "{model}: {caps:?}");
+    }
+    assert!(!busbar_providers::caps::get_capabilities_for_model("custom", "deepseek-v4-pro").vision);
+}
