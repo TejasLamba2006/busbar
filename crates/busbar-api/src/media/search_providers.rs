@@ -29,6 +29,7 @@ pub(crate) fn get_search_url(
     match provider {
         "brave-search" => brave_url(target, body),
         "desearch" => desearch_url(target, body),
+        "jina-reader" => jina_url(target, body),
         "specstream" => specstream_url(target, body),
         _ => Ok(target.to_owned()),
     }
@@ -132,6 +133,34 @@ fn desearch_url(target: &str, body: &[u8]) -> Result<String, SearchBuildError> {
     Ok(url.to_string())
 }
 
+/// Jina takes the query in the path and one `site` per included domain.
+fn jina_url(target: &str, body: &[u8]) -> Result<String, SearchBuildError> {
+    let input: SearchInput = parse(body)?;
+    let query = query(&input)?;
+    let mut url = Url::parse(target).map_err(|_| SearchBuildError("invalid search URL"))?;
+    url.path_segments_mut()
+        .map_err(|()| SearchBuildError("invalid search URL"))?
+        .pop_if_empty()
+        .push(&query);
+    let given = |value: &Option<String>| value.clone().filter(|value| !value.is_empty());
+    let mut params = url.query_pairs_mut();
+    params.append_pair("num", &input.max_results(20).to_string());
+    for domain in input.domain_filter.iter().flatten().filter(|domain| !domain.starts_with('-')) {
+        params.append_pair("site", domain);
+    }
+    if input.search_type.as_deref() == Some("news") {
+        params.append_pair("type", "news");
+    }
+    if let Some(country) = given(&input.country) {
+        params.append_pair("gl", &country.to_lowercase());
+    }
+    if let Some(language) = given(&input.language) {
+        params.append_pair("hl", &language);
+    }
+    drop(params);
+    Ok(url.into())
+}
+
 fn specstream_url(target: &str, body: &[u8]) -> Result<String, SearchBuildError> {
     let input: SearchInput = parse(body)?;
     let query = query(&input)?;
@@ -163,6 +192,17 @@ mod tests {
 
     fn brave_url(target: &str, body: &str) -> Result<String, String> {
         get_search_url("brave-search", target, body.as_bytes()).map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn jina_puts_the_query_in_the_path_and_repeats_site() {
+        let build = |body: &str| get_search_url("jina-reader", "https://s.jina.ai", body.as_bytes()).map_err(|error| error.to_string());
+        assert_eq!(
+            build(r#"{"query":"open source/licensing?","max_results":50,"country":"ID","language":"id","domain_filter":["example.com","example.org","-spam.example"]}"#).unwrap(),
+            "https://s.jina.ai/open%20source%2Flicensing%3F?num=20&site=example.com&site=example.org&gl=id&hl=id"
+        );
+        assert_eq!(build(r#"{"query":"x","search_type":"news"}"#).unwrap(), "https://s.jina.ai/x?num=5&type=news");
+        assert!(build("{}").is_err());
     }
 
     // go: internal/handlers/media/brave_search_test.go::TestBraveSearchParams_MapsQueryParams

@@ -2750,7 +2750,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         api_key_optional_with: None,
         passthrough_models: false,
         media_priority: 0,
-        service_kinds: &[ServiceKind::WebFetch],
+        service_kinds: &[ServiceKind::WebFetch, ServiceKind::WebSearch],
         hidden_kinds: &[],
         website: Some("https://jina.ai/reader"),
         notice: Some(Notice {

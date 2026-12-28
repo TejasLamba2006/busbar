@@ -105,6 +105,7 @@ All accept `query` + `max_results`. Optional fields vary:
 | `searchapi` | country, language, pagination | none |
 | `youcom` | country, language, time_range, domain_filter, full_page | none |
 | `searxng` | language, time_range | Self-hosted, **noAuth** |
+| `jina-reader` | country, language, domain_filter (include only), news | needs a Jina key; each search spends Jina tokens |
 | `xquik` | X/Twitter search operators, language, cursor pagination | `queryType: Latest/Top`, `cursor` (options) |
 
 Provider IS the model, `"provider":"tavily" ≡ "model":"tavily"`.

@@ -163,3 +163,51 @@ async fn resolve_search_url_public_hostname_allowed() {
     let got = resolve_search_url(&config, Some(&psd), config.search_url.unwrap()).await;
     assert_eq!(got.as_deref(), Ok("https://public.searxng.example/search"));
 }
+
+/// Jina Search through `jina-reader`: a GET without page bodies, answered in the shared result shape.
+#[tokio::test]
+async fn jina_search_reads_the_results_and_passes_errors_on() {
+    for (reply, answer) in [
+        (StatusCode::OK, r#"{"data":[{"title":"T","url":"https://example.com/a","description":"D","date":"2026-01-02"}]}"#),
+        (StatusCode::PAYMENT_REQUIRED, r#"{"detail":"Payment required"}"#),
+    ] {
+        let seen: Arc<Mutex<Vec<(String, axum::http::HeaderMap, Bytes)>>> = Arc::default();
+        let log = seen.clone();
+        let address = serve(Router::new().fallback(axum::routing::get(move |uri: Uri, headers: axum::http::HeaderMap, body: Bytes| {
+            let log = log.clone();
+            async move {
+                log.lock().unwrap().push((uri.to_string(), headers, body));
+                (reply, [("content-type", "application/json")], answer)
+            }
+        })))
+        .await;
+        let (_dir, state) = state();
+        seed_connection(&state, "conn-jina", "jina-reader", "apikey", 1, json!({"apiKey":"jina_test_key","allowPrivateNetworking":true}));
+        let connection = state.repo.get_provider_connection_by_id("conn-jina").unwrap().unwrap();
+        let caller = axum::http::HeaderMap::from_iter([(axum::http::header::ACCEPT, "text/plain".parse().unwrap())]);
+        let (response, ..) = crate::media::forward_conn::attempt(
+            &state, &connection, br#"{"model":"jina-reader","query":"open source","max_results":3}"#, "application/json",
+            "jina-reader", "webSearch", &format!("http://{address}"), "GET", &caller,
+        )
+        .await;
+        assert_eq!(response.status(), reply);
+        let body: Value = serde_json::from_slice(&axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap()).unwrap();
+        {
+            let calls = seen.lock().unwrap();
+            let (uri, headers, sent) = &calls[0];
+            assert_eq!(uri, "/open%20source?num=3");
+            assert_eq!(headers["authorization"], "Bearer jina_test_key");
+            assert_eq!(headers.get_all("accept").iter().collect::<Vec<_>>(), ["application/json"]);
+            assert_eq!(headers["x-respond-with"], "no-content");
+            assert!(sent.is_empty());
+        }
+        if reply != StatusCode::OK {
+            assert_eq!(body["detail"], "Payment required");
+            continue;
+        }
+        let hit = &body["results"][0];
+        assert_eq!((&hit["title"], &hit["url"]), (&json!("T"), &json!("https://example.com/a")));
+        assert_eq!((&hit["snippet"], &hit["published_at"]), (&json!("D"), &json!("2026-01-02")));
+        assert_eq!(body["usage"]["search_cost_usd"], Value::Null);
+    }
+}

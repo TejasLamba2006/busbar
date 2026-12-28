@@ -13,6 +13,7 @@ pub(super) struct SearchInput {
     pub language: Option<String>,
     pub search_type: Option<String>,
     pub speed: Option<String>,
+    pub domain_filter: Option<Vec<String>>,
 }
 
 pub(super) fn sanitize_query(query: &str) -> Option<String> {

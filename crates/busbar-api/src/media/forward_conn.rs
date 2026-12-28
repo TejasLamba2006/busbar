@@ -257,6 +257,14 @@ pub(super) async fn attempt(
             request = request.header(name, value);
         }
     }
+    let jina_search = kind == "webSearch" && connection.provider == "jina-reader";
+    if jina_search {
+        // `headers` replaces the caller's Accept. Without no-content Jina fetches every result page.
+        request = request.headers(header::HeaderMap::from_iter([
+            (header::ACCEPT, header::HeaderValue::from_static("application/json")),
+            (header::HeaderName::from_static("x-respond-with"), header::HeaderValue::from_static("no-content")),
+        ]));
+    }
     match request.send().await {
         Err(_) => (error(StatusCode::BAD_GATEWAY, "upstream request failed"), true, None),
         Ok(response) => {
@@ -272,9 +280,10 @@ pub(super) async fn attempt(
             }
             let lock_model = if kind == "webSearch" { format!("websearch:{}", connection.provider) } else { model.to_owned() };
             crate::media::stt::finish_success(state, connection, &lock_model);
-            if kind == "systemone" || kind == "webFetch" {
+            if kind == "systemone" || kind == "webFetch" || jina_search {
                 let bytes = match response.bytes().await {
                     Ok(bytes) if kind == "systemone" => unwrap_systemone_result(bytes),
+                    Ok(bytes) if jina_search => super::web_response::normalize_jina_search(bytes),
                     Ok(bytes) => super::web_response::normalize_fetch_response(&connection.provider, bytes),
                     Err(_) => return (error(StatusCode::BAD_GATEWAY, "upstream response read failed"), true, None),
                 };

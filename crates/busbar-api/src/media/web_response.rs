@@ -45,3 +45,24 @@ pub(crate) fn normalize_fetch_response(provider: &str, body: Bytes) -> Bytes {
     }
     body
 }
+
+/// Jina's `{data:[…]}` as the `results` list the search docs describe. Jina bills tokens per
+/// search, so there is no USD cost to report.
+pub(crate) fn normalize_jina_search(body: Bytes) -> Bytes {
+    let Ok(value) = serde_json::from_slice::<Value>(&body) else {
+        return body;
+    };
+    let retrieved_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let results: Vec<Value> = value
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map(|(index, item)| {
+            json!({"title":item.get("title"),"url":item.get("url"),"snippet":item.get("description"),"position":index+1,"published_at":item.get("date"),"citation":{"provider":"jina-reader","retrieved_at":retrieved_at,"rank":index+1}})
+        })
+        .collect();
+    let normalized = json!({"provider":"jina-reader","results":results,"answer":null,"usage":{"queries_used":1,"search_cost_usd":null},"errors":[]});
+    serde_json::to_vec(&normalized).map_or(body, Bytes::from)
+}

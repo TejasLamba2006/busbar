@@ -901,6 +901,8 @@ pub(super) static KNOWN_PROVIDERS: &[(&str, ProviderConfig)] = &[
             base_url: Some("https://r.jina.ai"),
             auth_header: Some("Authorization"),
             auth_scheme: Some(AuthScheme::Bearer),
+            search_url: Some("https://s.jina.ai"),
+            search_method: Some(HttpMethod::Get),
             fetch_url: Some("https://r.jina.ai"),
             fetch_method: Some(HttpMethod::Get),
             ..ProviderConfig::EMPTY
