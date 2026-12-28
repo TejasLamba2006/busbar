@@ -271,7 +271,7 @@ async fn redeem_glm_reset_card_uncertain_failures() {
             .await,
         )
         .await;
-        assert_eq!(status, StatusCode::BAD_GATEWAY, "{resp}");
+        assert_eq!(status, StatusCode::FAILED_DEPENDENCY, "{resp}");
         assert_eq!(resp["reset"], false);
         assert_eq!(resp["uncertain"], true);
         assert_eq!(resp["code"], "uncertain");

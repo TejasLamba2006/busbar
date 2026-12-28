@@ -1342,13 +1342,13 @@
                     disabled={isLoading || rowBusy || resetCreditConsuming}
                     onclick={() => openResetCredits(conn)}
                     aria-label="Redeem a {conn.provider === 'claude' ? 'Claude' : 'Codex'} reset credit"
-                    title={resetCreditCount > 0
+                    title={resetCreditCount
                       ? `Redeem a ${conn.provider === 'claude' ? 'Claude' : 'Codex'} reset credit (${resetCreditCount} available)`
                       : `Check ${conn.provider === 'claude' ? 'Claude' : 'Codex'} reset credits`}
-                    class="flex h-11 sm:h-8 min-w-10 items-center justify-center gap-1 rounded-lg border px-2 text-2xs font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60 {resetCreditCount > 0 ? 'border-primary/30 bg-primary/5 text-primary hover:bg-primary/10' : 'border-border-subtle bg-surface-2 text-text-muted'}"
+                    class="flex h-11 sm:h-8 min-w-10 items-center justify-center gap-1 rounded-lg border px-2 text-2xs font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60 {resetCreditCount ? 'border-primary/30 bg-primary/5 text-primary hover:bg-primary/10' : 'border-border-subtle bg-surface-2 text-text-muted'}"
                   >
                     <span class="material-symbols-outlined text-[15px]">restart_alt</span>
-                    <span>{resetCreditCount}</span>
+                    <span>{resetCreditCount ?? '?'}</span>
                   </button>
                 {/if}
 

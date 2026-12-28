@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use super::{
     live::{self, usage_do},
     quota::{RUNTIME, UsageRuntime},
-    reset_credits::{plain_error, read_body},
+    reset_credits::{PROVIDER_FAILED, plain_error, read_body},
 };
 use crate::{ApiState, media::error_json::json_error};
 
@@ -101,7 +101,7 @@ fn cards_error(message: &str) -> Response {
             "GLM token expired. Re-authenticate the connection to refresh reset cards.",
         );
     }
-    plain_error(StatusCode::BAD_GATEWAY, message)
+    plain_error(PROVIDER_FAILED, message)
 }
 
 pub(super) async fn list_cards(state: &ApiState, runtime: &UsageRuntime, id: &str) -> Response {
@@ -123,7 +123,7 @@ pub(super) async fn list_cards(state: &ApiState, runtime: &UsageRuntime, id: &st
 fn uncertain(already_used: bool) -> Response {
     // Never forward an upstream 401: the dashboard client reads any 401 as an expired session.
     (
-        StatusCode::BAD_GATEWAY,
+        PROVIDER_FAILED,
         Json(json!({
             "reset": false,
             "alreadyUsed": already_used,

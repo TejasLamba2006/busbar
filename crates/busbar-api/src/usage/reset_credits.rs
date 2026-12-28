@@ -64,6 +64,10 @@ async fn consume_claude_route(
     consume_claude(&state, &RUNTIME, &id, body.as_deref()).await
 }
 
+/// The provider refused or could not be reached. Not a 502: Cloudflare swaps the body of a 502 or
+/// 504 for its own page, and the reason never reaches the dashboard.
+pub(super) const PROVIDER_FAILED: StatusCode = StatusCode::FAILED_DEPENDENCY;
+
 /// At most 8 KiB; `None` when the body could not be read.
 pub(super) async fn read_body(request: Request<Body>) -> Option<Vec<u8>> {
     let bytes = axum::body::to_bytes(request.into_body(), 8 * 1024)
@@ -80,12 +84,12 @@ pub(super) fn plain_error(status: StatusCode, message: &str) -> Response {
 /// A 401 is never passed through: the dashboard client treats any 401 as an expired session and
 /// logs the user out, and an upstream rejecting its own token is not that.
 fn reset_credit_error(error: &CodexError) -> Response {
-    let mut status = StatusCode::BAD_GATEWAY;
+    let mut status = PROVIDER_FAILED;
     let mut payload = json!({"outcome": "error"});
     if let CodexError::Reset(typed) = error {
-        status = StatusCode::from_u16(typed.status).unwrap_or(StatusCode::BAD_GATEWAY);
-        if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
-            status = StatusCode::BAD_GATEWAY;
+        status = StatusCode::from_u16(typed.status).unwrap_or(PROVIDER_FAILED);
+        if status.is_server_error() || matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
+            status = PROVIDER_FAILED;
         }
         payload["error"] = json!(typed.message);
         payload["code"] = json!(typed.code);
@@ -97,7 +101,7 @@ fn reset_credit_error(error: &CodexError) -> Response {
 
 fn untyped_error(message: String) -> Response {
     (
-        StatusCode::BAD_GATEWAY,
+        PROVIDER_FAILED,
         Json(json!({"outcome": "error", "error": message})),
     )
         .into_response()
@@ -392,7 +396,11 @@ pub(super) async fn list_claude(state: &ApiState, runtime: &UsageRuntime, id: &s
         }
     };
     if reply.status != 200 {
-        return untyped_error(format!("claude usage returned status {}", reply.status));
+        return untyped_error(match reply.status {
+            429 => "Claude is limiting usage checks right now. Try again in a few minutes.".into(),
+            401 | 403 => "Claude refused this login. Refresh the quota, and sign in again if this stays.".into(),
+            status => format!("Claude could not list the resets (status {status}). Try again shortly."),
+        });
     }
     let usage: Value = serde_json::from_slice(&reply.body).unwrap_or(Value::Null);
     let Some(ember) = usage.get("cedar_ember").and_then(Value::as_object) else {
@@ -459,7 +467,7 @@ pub(super) async fn consume_claude(
     let key = idempotency_key(&body);
     if org.is_empty() {
         return plain_error(
-            StatusCode::BAD_GATEWAY,
+            PROVIDER_FAILED,
             "failed to resolve Anthropic organization UUID for connection",
         );
     }

@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use super::{
     live,
     quota::{RUNTIME, UsageRuntime},
-    reset_credits::{plain_error, read_body},
+    reset_credits::{PROVIDER_FAILED, plain_error, read_body},
 };
 use crate::{ApiState, media::error_json::json_error};
 
@@ -103,7 +103,7 @@ pub(super) async fn list_claimable(state: &ApiState, runtime: &UsageRuntime, id:
     };
     match live::claimable_plans(&state.http, &runtime.endpoints.zcode, &jwt, &device_id).await {
         Ok(plans) => Json(json!({"connectionId": id, "plans": plans})).into_response(),
-        Err(error) => plain_error(StatusCode::BAD_GATEWAY, &error.message),
+        Err(error) => plain_error(PROVIDER_FAILED, &error.message),
     }
 }
 
@@ -164,7 +164,7 @@ pub(super) async fn claim(
             } else {
                 result.message.clone()
             };
-            (StatusCode::BAD_GATEWAY, Json(json!({"claimed": false, "planId": plan_id, "code": result.code, "message": message}))).into_response()
+            (PROVIDER_FAILED, Json(json!({"claimed": false, "planId": plan_id, "code": result.code, "message": message}))).into_response()
         }
     }
 }

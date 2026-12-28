@@ -90,8 +90,11 @@ describe('getCodexResetCreditCount', () => {
   it('clamps negatives to zero and rejects nonsense', () => {
     expect(getCodexResetCreditCount({ raw: { resetCredits: { availableCount: -4 } } } as never)).toBe(0)
     expect(getCodexResetCreditCount({ raw: { resetCredits: { availableCount: 'many' } } } as never)).toBe(0)
-    expect(getCodexResetCreditCount(undefined)).toBe(0)
-    expect(getCodexResetCreditCount({ quotas: [] } as never)).toBe(0)
+  })
+  it('does not call an unread count zero', () => {
+    expect(getCodexResetCreditCount(undefined)).toBeNull()
+    expect(getCodexResetCreditCount({ quotas: [] } as never)).toBeNull()
+    expect(getCodexResetCreditCount({ raw: { resetCredits: { availableCount: 0 } } } as never)).toBe(0)
   })
 })
 

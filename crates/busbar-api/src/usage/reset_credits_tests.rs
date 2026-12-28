@@ -286,9 +286,25 @@ async fn codex_reset_credit_upstream_auth_failure_is_not_a_401() {
         );
         assert_eq!(
             status,
-            StatusCode::BAD_GATEWAY,
+            StatusCode::FAILED_DEPENDENCY,
             "upstream {upstream}: {body}"
         );
+    }
+}
+
+/// Cloudflare replaces the body of a 502 or 504, so the reason must travel under another status.
+#[tokio::test]
+async fn a_refused_claude_reset_list_says_why() {
+    for (upstream, words) in [(429_u16, "limiting usage checks"), (401, "refused this login"), (503, "status 503")] {
+        let (_dir, state) = state();
+        let mock = serve(move |_| Reply::status(upstream)).await;
+        let mut endpoints = Endpoints::default();
+        endpoints.claude.usage = mock.url.clone();
+        seed(&state, "claude-1", "claude", "oauth", &claude_data("tok-1", "org-123"));
+        let (status, body) =
+            body_json(list_claude(&state, &runtime(endpoints, Duration::ZERO), "claude-1").await).await;
+        assert_eq!(status, StatusCode::FAILED_DEPENDENCY, "upstream {upstream}: {body}");
+        assert!(body["error"].as_str().is_some_and(|error| error.contains(words)), "upstream {upstream}: {body}");
     }
 }
 
