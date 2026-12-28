@@ -149,6 +149,12 @@ fn deep_relay_is_usage_eligible() {
     assert!(is_usage_eligible_connection(&conn("deeprelay", "apikey")));
 }
 
+#[test]
+fn openrouter_is_usage_eligible() {
+    assert_listed("openrouter", true, true);
+    assert!(is_usage_eligible_connection(&conn("openrouter", "apikey")));
+}
+
 // go: internal/handlers/dashboard/usage_free_pi_test.go::TestFreePiIsUsageEligible
 #[test]
 fn free_pi_is_usage_eligible() {

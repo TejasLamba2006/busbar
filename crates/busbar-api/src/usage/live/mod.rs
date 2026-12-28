@@ -26,6 +26,7 @@ pub(crate) mod minimax;
 mod ollama;
 mod opencode_zen;
 mod opendesign;
+mod openrouter;
 mod qoder;
 mod zcode;
 mod zed;

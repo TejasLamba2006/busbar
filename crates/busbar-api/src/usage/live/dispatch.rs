@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::{
     UsageResult, antigravity, autoclaw, claude, clinepass, cloudflare, codebuddy, codex,
     connection_base_url, cursor, deepseek, first_non_empty, free_pi, freebuff, glm, google_ai_plan,
-    grokcli, groq_commandcode, kiro, minimax, ollama, opencode_zen, opendesign, psd_str, qoder,
+    grokcli, groq_commandcode, kiro, minimax, ollama, opencode_zen, opendesign, openrouter, psd_str, qoder,
     usage_creds, zcode, zed,
 };
 
@@ -30,6 +30,7 @@ pub(crate) struct Endpoints {
     pub synthetic: String,
     pub zed: String,
     pub(in crate::usage) opendesign: opendesign::OpenDesign,
+    pub(in crate::usage) openrouter: openrouter::OpenRouterUrls,
     pub(in crate::usage) antigravity: antigravity::Hosts,
     pub(in crate::usage) cursor: cursor::Urls,
     pub zcode: String,
@@ -61,6 +62,7 @@ impl Default for Endpoints {
             synthetic: "https://api.synthetic.new/v2/quotas".into(),
             zed: zed::CLOUD_BASE_URL.into(),
             opendesign: opendesign::OpenDesign::new(opendesign::CONTROL_HOST),
+            openrouter: openrouter::OpenRouterUrls::default(),
             antigravity: antigravity::Hosts::default(),
             cursor: cursor::Urls::default(),
             zcode: zcode::DEFAULT_ORIGIN.into(),
@@ -132,6 +134,9 @@ pub(in crate::usage) async fn fetch_provider_usage(
             freebuff::fetch_freebuff_usage(client, first_non_empty(&[access_token, api_key, &auth]), &connection_base_url(data)).await
         }
         "opendesign" => opendesign::fetch_open_design_usage(client, &endpoints.opendesign, data).await,
+        "openrouter" => {
+            openrouter::fetch_openrouter_usage(client, &endpoints.openrouter, first_non_empty(&[api_key, access_token])).await
+        }
         "minimax-code" | "minimax-code-global" => {
             let site = minimax::site_for(provider);
             minimax::fetch_minimax_code_usage(client, site.as_ref(), provider, access_token, &psd_str(&psd, &["realUserID"])).await
