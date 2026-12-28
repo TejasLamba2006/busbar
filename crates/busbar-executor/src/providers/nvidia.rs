@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use busbar_core::Result;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::{ExecRequest, ExecResponse, Executor, OpenAiExecutor};
 
@@ -30,6 +30,14 @@ pub(crate) fn sanitize_body(body: &mut Value) {
         object.remove(key);
     }
     normalize_reasoning(object);
+    // Asks this model's chat template for an answer that is not empty.
+    if object.get("model").and_then(Value::as_str) == Some("nvidia/nemotron-3.5-lightning-30b-a3b") {
+        let kwargs = object.entry("chat_template_kwargs").or_insert_with(|| json!({}));
+        if !kwargs.is_object() {
+            *kwargs = json!({});
+        }
+        kwargs["force_nonempty_content"] = json!(true);
+    }
     if object
         .get("model")
         .and_then(Value::as_str)

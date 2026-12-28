@@ -185,3 +185,20 @@ fn go_sanitize_nim_body_drops_minimax_thinking() {
         assert_eq!(out.get("thinking").is_none(), dropped, "{model}: {out}");
     }
 }
+
+#[test]
+fn nemotron_lightning_is_told_to_answer_with_content() {
+    const MODEL: &str = "nvidia/nemotron-3.5-lightning-30b-a3b";
+    for (kwargs, want) in [
+        (Value::Null, json!({"force_nonempty_content": true})),
+        (json!({"enable_thinking": false}), json!({"enable_thinking": false, "force_nonempty_content": true})),
+        (json!({"force_nonempty_content": false}), json!({"force_nonempty_content": true})),
+    ] {
+        let out = sanitized(json!({"model": MODEL, "messages": [], "chat_template_kwargs": kwargs}));
+        assert_eq!(out["chat_template_kwargs"], want);
+    }
+    assert!(sanitized(json!({"model": MODEL})).get("chat_template_kwargs").is_some());
+    for model in ["nvidia/nemotron-3-super-120b-a12b", "nemotron-3.5-lightning-30b-a3b"] {
+        assert!(sanitized(json!({"model": model})).get("chat_template_kwargs").is_none(), "{model}");
+    }
+}
