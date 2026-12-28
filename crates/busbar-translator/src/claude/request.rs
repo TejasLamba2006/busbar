@@ -669,6 +669,14 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn a_large_output_limit_is_not_lowered_on_the_way_to_openai() {
+        for model in ["muse-ember-1.1", "deepseek-v4-flash"] {
+            let source = json!({"model":model,"max_tokens":128_000,"messages":[{"role":"user","content":"hi"}]});
+            assert_eq!(translate_claude_to_openai_request(&source)["max_tokens"], 128_000, "{model}");
+        }
+    }
+
+    #[test]
     fn converts_openai_chat_requests_to_claude_messages() {
         let source = json!({"model":"claude-sonnet-5-5","max_tokens":128,"messages":[{"role":"user","content":"hi"}]});
         let result = translate_openai_to_claude_request(&source);

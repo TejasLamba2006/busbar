@@ -136,3 +136,25 @@ async fn the_capacity_adapter_respects_the_keys_allowed_models() {
         assert_eq!(text.hits() == 1, !reaches, "{allowed:?}");
     }
 }
+
+/// A nested combo is judged by its members, so one that can read the image goes ahead of a
+/// text-only member and keeps the adapter pool out.
+#[tokio::test]
+async fn a_capable_nested_combo_is_used_before_the_adapter_pool() {
+    let text = spawn_mock(|_, _| Reply::ok("text")).await;
+    let nested = spawn_mock(|_, _| Reply::ok("nested")).await;
+    let pool = spawn_mock(|_, _| Reply::ok("pool")).await;
+    let f = fixture();
+    f.upstream_conn("deepseek", "conn-text", 1, &text.url);
+    f.upstream_conn("openai", "conn-nested", 1, &nested.url);
+    f.upstream_conn("mistral", "conn-pool", 1, &pool.url);
+    combo_row(&f, "seeing", json!(["openai/gpt-4o"]));
+    combo_row(&f, "middle", json!(["seeing"]));
+    combo_row(&f, "main", json!(["deepseek/deepseek-chat", "middle"]));
+    f.raw_settings(r#"{"capacityAdapter":{"vision":{"enabled":true,"models":["mistral/pixtral-12b"]}}}"#);
+    let body = json!({"model": "main", "messages": [{"role": "user", "content": [
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}},
+    ]}]});
+    call(&f.app(), "/chat/completions", &body).await;
+    assert_eq!((text.hits(), nested.hits(), pool.hits()), (0, 1, 0));
+}

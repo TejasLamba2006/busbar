@@ -748,3 +748,30 @@ async fn codex_image_route_uses_access_token_when_api_key_is_empty() {
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].1, "Bearer access-token");
 }
+
+/// An image without token counts is still one request in the usage history, streamed or not.
+#[tokio::test]
+async fn an_image_without_token_counts_is_recorded_once() {
+    for (accept, model, sent) in [
+        ("application/json", "gpt-5.6-sol", "codex/gpt-5.6-sol-image"),
+        ("text/event-stream", "gpt-5.6-sol", "codex/gpt-5.6-sol-image"),
+    ] {
+        let (_dir, state) = state();
+        let (base, _) = mock_upstream(vec![]).await;
+        seed_connection(&state, "conn-codex-img", "codex", "apikey", 1, json!({"apiKey":"sk-codex-TEST","baseUrl":base}));
+        let (status, _, body) = post_request(
+            router().route_layer(axum::middleware::from_fn_with_state(state.clone(), crate::media::meter::meter)),
+            &state,
+            "/images/generations",
+            "application/json",
+            json!({"model":sent,"prompt":"a red fox","stream":accept == "text/event-stream"}).to_string().into_bytes(),
+            &[("accept", accept)],
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+        assert!(state.chat.usage_writer.flush(std::time::Duration::from_secs(5)));
+        let rows = state.repo.get_recent_usage_history(50).unwrap();
+        assert_eq!(rows.iter().map(|row| row.model.as_str()).collect::<Vec<_>>(), [model], "{accept}");
+        assert_eq!((rows[0].prompt_tokens, rows[0].completion_tokens), (0, 0));
+    }
+}

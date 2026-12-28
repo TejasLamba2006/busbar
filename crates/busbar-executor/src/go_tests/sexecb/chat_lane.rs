@@ -506,3 +506,34 @@ async fn forward_open_ai_mislabelled_sse_closes_upstream_body() {
     }
     panic!("upstream body was never closed: the relay dropped its Close");
 }
+
+/// A network chunk may end inside a UTF-8 character; both halves reach the client.
+#[tokio::test]
+async fn a_character_split_over_two_chunks_stays_whole() {
+    let ollama = "{\"model\":\"m\",\"message\":{\"role\":\"assistant\",\"content\":\"漢字\"},\"done\":true}\n";
+    let openai = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"漢字\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+    for (provider, content_type, body) in [
+        ("ollama", "application/x-ndjson", ollama),
+        ("ollama-local", "application/x-ndjson", ollama),
+        ("ollama", "text/event-stream", openai),
+    ] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1/chat/completions", listener.local_addr().unwrap());
+        let cut = body.find('漢').unwrap() + 1;
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _ = socket.read(&mut [0; 8192]).await;
+            let head = format!("HTTP/1.1 200 OK\r\ncontent-type: {content_type}\r\nconnection: close\r\n\r\n");
+            socket.write_all(head.as_bytes()).await.unwrap();
+            for part in [&body.as_bytes()[..cut], &body.as_bytes()[cut..]] {
+                socket.write_all(part).await.unwrap();
+                socket.flush().await.unwrap();
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        });
+        let request = json!({"model":"m","messages":[{"role":"user","content":"hi"}],"stream":true});
+        let response = forward(provider, &url, ProviderFormat::OpenAi, ClientFormat::Chat, request, true).await.unwrap();
+        let (out, failed) = drain(response).await;
+        assert!(!failed && out.contains("漢字"), "{provider} {content_type}: {out}");
+    }
+}
