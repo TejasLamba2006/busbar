@@ -852,6 +852,8 @@ fn format_levels(fmt: &str) -> Option<&'static [&'static str]> {
 const PATTERN_THINKING: &[(&str, &str, &[&str])] = &[
     ("", "*gemini*omni*", &["high"]),
     ("", "*gemini*argon*", LEVEL_LMH),
+    // The Antigravity id that names the high tier does not go above it.
+    ("", "*gemini*hydrogen-high*", LEVEL_LMH),
     ("", "*gemini*hydrogen*", &["low", "medium", "high", "xhigh"]),
     ("", "*gemini-4*", LEVEL_LMH),
     ("", "*gemini-3.8*", LEVEL_LMH),

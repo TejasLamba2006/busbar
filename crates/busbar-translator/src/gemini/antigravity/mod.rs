@@ -209,10 +209,14 @@ pub fn antigravity_upstream_model(model: &str) -> String {
 /// `reasoning_effort` / `output_config.effort` / `reasoning.effort`, then
 /// `thinking.budget_tokens` (>16384 high, <=4096 low, else medium).
 pub fn antigravity_effort_tier(model: &str, client_body: &Value) -> String {
+    normalize_tier(requested_effort(model, client_body))
+}
+
+fn requested_effort(model: &str, client_body: &Value) -> String {
     if let Some(i) = model.find('(')
         && model.ends_with(')')
     {
-        return normalize_tier(model[i + 1..model.len() - 1].trim().to_lowercase());
+        return model[i + 1..model.len() - 1].trim().to_lowercase();
     }
     fn nonempty(v: Option<&Value>) -> Option<&str> {
         v.and_then(Value::as_str).filter(|s| !s.is_empty())
@@ -221,7 +225,7 @@ pub fn antigravity_effort_tier(model: &str, client_body: &Value) -> String {
         .or_else(|| nonempty(client_body.pointer("/output_config/effort")))
         .or_else(|| nonempty(client_body.pointer("/reasoning/effort")));
     if let Some(effort) = effort {
-        return normalize_tier(effort.trim().to_lowercase());
+        return effort.trim().to_lowercase();
     }
     let budget = client_body
         .pointer("/thinking/budget_tokens")
@@ -251,7 +255,13 @@ fn normalize_tier(level: String) -> String {
 pub fn antigravity_tiered_model(model: &str, client_body: &Value) -> String {
     let lowered = model.trim().to_lowercase();
     let base = strip_parenthesised_suffix(&lowered);
-    let tier = antigravity_effort_tier(model, client_body);
+    let effort = requested_effort(model, client_body);
+    if matches!(effort.as_str(), "xhigh" | "max")
+        && let Some(resolved) = lookup(ANTIGRAVITY_UPSTREAM_MODEL_IDS, &format!("{base}-xhigh"))
+    {
+        return resolved.to_owned();
+    }
+    let tier = normalize_tier(effort);
     if !tier.is_empty()
         && let Some(resolved) = lookup(ANTIGRAVITY_UPSTREAM_MODEL_IDS, &format!("{base}-{tier}"))
     {

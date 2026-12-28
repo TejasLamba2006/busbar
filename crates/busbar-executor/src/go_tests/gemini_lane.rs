@@ -752,3 +752,29 @@ async fn forward_gemini_refuses_dot_model() {
     }
     assert_eq!(server.hits(), 0, "refused before dialing");
 }
+
+/// An Antigravity id that names a tier keeps it, and the effort sent with it does not contradict it.
+#[test]
+fn a_tiered_antigravity_model_keeps_the_promoted_effort() {
+    for (model, effort, wire, level) in [
+        ("gemini-4-hydrogen-xhigh", "xhigh", "gemini-4-hydrogen-xhigh", Some("XHIGH")),
+        ("gemini-4-hydrogen-xhigh", "max", "gemini-4-hydrogen-xhigh", Some("XHIGH")),
+        ("gemini-4-hydrogen-xhigh", "low", "gemini-4-hydrogen-xhigh", Some("LOW")),
+        ("gemini-4-hydrogen-high", "xhigh", "gemini-4-hydrogen-high", Some("HIGH")),
+        ("gemini-4-hydrogen", "xhigh", "gemini-4-hydrogen-xhigh", Some("XHIGH")),
+        ("gemini-4-hydrogen", "high", "gemini-4-hydrogen-high", Some("HIGH")),
+        ("gemini-4-argon", "xhigh", "gemini-4-argon-high", Some("HIGH")),
+        ("gemini-4-neon-xhigh", "xhigh", "gemini-4-neon-xhigh", None),
+        ("claude-opus-5-5-max", "max", "claude-opus-5-5-max", None),
+    ] {
+        let mut request = hello("s");
+        request["model"] = json!(model);
+        request["reasoning_effort"] = json!(effort);
+        let (sent, _) = crate::gemini_lane::native_request_body(&call("http://x", "proj", model), &request).unwrap();
+        let sent: Value = serde_json::from_slice(&sent).unwrap();
+        assert_eq!(sent["model"], wire, "{model} {effort}");
+        if let Some(level) = level {
+            assert_eq!(sent.pointer("/request/generationConfig/thinkingConfig/thinkingLevel"), Some(&json!(level)), "{model} {effort}");
+        }
+    }
+}

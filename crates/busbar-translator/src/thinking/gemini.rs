@@ -1,7 +1,7 @@
 //! ThinkingConfig builders and token floors for Gemini APIs.
 use super::{
     Intent,
-    levels::{to_budget, to_gemini_thinking_level},
+    levels::{to_budget, to_gemini_thinking_level, to_level},
 };
 use serde_json::{Value, json};
 
@@ -38,6 +38,11 @@ pub fn gemini_config_for(
             } else {
                 to_gemini_thinking_level(Some(intent))
             };
+            if matches!(to_level(Some(intent)).as_str(), "xhigh" | "max" | "ultra")
+                && supported.iter().any(|candidate| candidate == "xhigh")
+            {
+                level = "xhigh";
+            }
             if !supported.is_empty() && !supported.iter().any(|candidate| candidate == level) {
                 level = supported
                     .iter()
