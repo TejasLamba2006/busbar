@@ -265,6 +265,11 @@ pub fn resolve_egress_with(
 
     if !data.proxy_pool_id.is_empty() {
         let id = &data.proxy_pool_id;
+        if crate::proxy_pool::connection_pool_rotation(id).is_some() {
+            return Err(EgressError::PoolUnusable(
+                "the connection rotates over proxy pools but no active pool is left".into(),
+            ));
+        }
         let pool = match repo.get_proxy_pool(id) {
             Ok(Some(pool)) => pool,
             _ => {

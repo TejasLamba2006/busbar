@@ -5,10 +5,11 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use busbar_chat::connections::{SelectCtx, conn_rotation_strategy};
-use busbar_chat::egress::describe_egress;
+use busbar_chat::egress::{describe_egress, resolve_call_egress, resolve_egress_with};
 use busbar_chat::conn_data::ConnectionData;
 use busbar_chat::proxy_pool::{
-    NoUsablePool, advance_pool_cursor_past, apply_provider_proxy_pool, reset_pool_rotation_cursor,
+    NoUsablePool, ProxyWalk, WalkTarget, advance_pool_cursor_past, advance_walk_target,
+    apply_provider_proxy_pool, reset_pool_rotation_cursor,
     resolve_provider_proxy_pool, resolve_provider_proxy_pool_id, rotated_active_proxy_pool_within,
 };
 use busbar_db::repo::{RequestMemo, is_proxy_pool_rotation};
@@ -34,6 +35,77 @@ fn rotation_fixture(settings: &str, pools: usize) -> (Fixture, Vec<String>) {
     f.raw_settings(settings);
     let ids = insert_pools(&f, pools);
     (f, ids)
+}
+
+/// "Random" and "round-robin" on one account are stored as a marker in place of the pool id.
+#[test]
+fn a_connection_that_rotates_leaves_through_the_active_pools() {
+    let _guard = serial();
+    reset_pool_rotation_cursor("freepi");
+    let (f, ids) = rotation_fixture("{}", 2);
+    for marker in ["__rotate_rr__", "__rotate_random__"] {
+        let stored = json!({"providerSpecificData": {"proxyPoolId": marker}}).to_string();
+        let mut seen = HashSet::new();
+        for _ in 0..40 {
+            let egress = resolve_call_egress(&f.repo, "freepi", &stored, "").expect(marker);
+            assert!(ids.contains(&egress.pool_id), "{marker}: {:?}", egress.pool_id);
+            seen.insert(egress.pool_id);
+        }
+        assert_eq!(seen.len(), 2, "{marker} must use every active pool");
+    }
+}
+
+#[test]
+fn a_connection_that_rotates_uses_a_vercel_relay_only_as_the_last_pool() {
+    let _guard = serial();
+    reset_pool_rotation_cursor("freepi");
+    let (f, ids) = rotation_fixture("{}", 1);
+    let relay = json!({"name": "relay", "proxyUrl": "https://r.vercel.app", "type": "vercel"});
+    insert_pool(&f, "relay", &relay.to_string(), true, "2020-01-01T00:00:00Z");
+    for marker in ["__rotate_rr__", "__rotate_random__"] {
+        for _ in 0..20 {
+            let mut data = ConnectionData { proxy_pool_id: marker.into(), ..ConnectionData::default() };
+            apply_provider_proxy_pool(&mut data, &f.repo, None, "freepi", &none());
+            assert_eq!(data.proxy_pool_id, ids[0], "{marker}");
+        }
+        let mut data = ConnectionData { proxy_pool_id: marker.into(), ..ConnectionData::default() };
+        apply_provider_proxy_pool(&mut data, &f.repo, None, "freepi", &excluded(&[&ids[0]]));
+        assert_eq!(data.proxy_pool_id, "relay", "{marker}");
+    }
+}
+
+#[test]
+fn a_connection_that_rotates_is_refused_without_an_active_pool() {
+    let f = fixture();
+    let stored = json!({"providerSpecificData": {"proxyPoolId": "__rotate_random__"}}).to_string();
+    let error = resolve_call_egress(&f.repo, "freepi", &stored, "")
+        .expect_err("going direct would publish the host's IP");
+    assert!(error.to_string().contains("no active pool is left"), "{error}");
+}
+
+#[test]
+fn a_connection_that_rotates_moves_on_when_its_pool_fails() {
+    let _guard = serial();
+    reset_pool_rotation_cursor("freepi");
+    let (f, ids) = rotation_fixture("{}", 2);
+    let mut data = ConnectionData {
+        proxy_pool_id: "__rotate_rr__".into(),
+        ..ConnectionData::default()
+    };
+    apply_provider_proxy_pool(&mut data, &f.repo, None, "freepi", &none());
+    let first = data.proxy_pool_id.clone();
+    let walk = ProxyWalk::default();
+    walk.begin_connection("conn", &first);
+    resolve_egress_with(&f.repo, &data, "", Some(&walk)).expect("first egress");
+    let pool = f.repo.get_proxy_pool(&first).expect("read pool").expect("pool");
+    let mut pools = HashMap::new();
+    let next = advance_walk_target(
+        &f.repo, &walk, "freepi", &pool, data.proxy_rotate, None, &mut pools,
+    );
+    let Some(WalkTarget::Pool(next)) = next else {
+        panic!("the failed pool must be followed by the other active one");
+    };
+    assert!(ids.contains(&next.id) && next.id != first, "{:?} after {first:?}", next.id);
 }
 
 // go: internal/handlers/chat/proxy_rotation_test.go::TestResolveProviderProxyPoolID_RotatesAcrossActivePools

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, type ProviderConnection, type ProxyPool } from '../../api/client'
+  import { ROTATING_POOLS } from './proxyBadge'
 
   interface Props {
     show?: boolean
@@ -138,6 +139,21 @@
             <div class="text-2xs text-text-muted">Distribute active proxy pools round-robin</div>
           </div>
         </button>
+
+        {#each ROTATING_POOLS as option}
+          <button
+            type="button"
+            onclick={() => handleApplyProxyPool(option.id)}
+            disabled={isApplyingProxy || activeProxyPools.length === 0}
+            class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left border border-border hover:bg-surface-2 transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            <span class="material-symbols-outlined text-primary text-lg">shuffle</span>
+            <div>
+              <div class="text-xs font-medium text-text-main">{option.name}</div>
+              <div class="text-2xs text-text-muted">{option.hint}</div>
+            </div>
+          </button>
+        {/each}
 
         <button
           type="button"

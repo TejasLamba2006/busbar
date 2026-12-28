@@ -51,6 +51,13 @@ describe('proxyBadgeInfo', () => {
     expect(info.displayText).toBe('Pool: SG Proxy')
   })
 
+  test('a rotating connection is named, and fails only without an active pool', () => {
+    const rotating = conn({ proxyPoolId: '__rotate_random__' })
+    expect(proxyBadgeInfo(rotating, [pool()]).displayText).toBe('Pool: Random pool')
+    expect(proxyBadgeInfo(rotating, [pool()]).variant).toBe('success')
+    expect(proxyBadgeInfo(rotating, [pool({ isActive: false })]).variant).toBe('error')
+  })
+
   test('missing pool falls back to the id with an (inactive/missing) label', () => {
     const info = proxyBadgeInfo(conn({ proxyPoolId: 'pool-gone' }), [pool()])
     expect(info.variant).toBe('error')

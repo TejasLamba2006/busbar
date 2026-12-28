@@ -31,6 +31,7 @@ pub(super) fn routes() -> Router<ApiState> {
 }
 fn proxy_pool_bindings(state: &ApiState) -> Result<HashMap<String, usize>, busbar_db::Error> {
     let mut counts = HashMap::new();
+    let mut rotating = false;
     for connection in state.repo.get_provider_connections("", false)? {
         let Ok(data) = serde_json::from_str::<Value>(&connection.data) else {
             continue;
@@ -41,11 +42,11 @@ fn proxy_pool_bindings(state: &ApiState) -> Result<HashMap<String, usize>, busba
                 .and_then(Value::as_str)
         });
         if let Some(id) = id {
+            rotating |= busbar_chat::proxy_pool::connection_pool_rotation(id).is_some();
             *counts.entry(id.to_owned()).or_default() += 1;
         }
     }
     let settings = busbar_db::settings::get_settings(&state.db)?;
-    let mut rotating = false;
     for (provider, strategy) in settings.provider_strategies {
         if busbar_db::repo::is_proxy_pool_rotation(&strategy.proxy_rotate_strategy)
             && busbar_providers::registry::get(provider.as_str()).is_some_and(|config| config.no_auth)

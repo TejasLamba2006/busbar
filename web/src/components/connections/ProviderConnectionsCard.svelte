@@ -16,7 +16,7 @@
   import { isConnectionError } from './types'
   import { isBannedConnection, appealUrl } from '../../lib/ban'
   import { planLabel } from '../../lib/planBadge'
-  import { proxyBadgeInfo } from './proxyBadge'
+  import { ROTATING_POOLS, proxyBadgeInfo } from './proxyBadge'
   import {
     badgeFor,
     canProbeRow,
@@ -1228,6 +1228,16 @@ let supportsReconnect = $derived(
                             >
                               None
                             </button>
+                            {#each ROTATING_POOLS as option}
+                              <button
+                                type="button"
+                                onclick={() => assignProxyPool(conn, option.id)}
+                                title={option.hint}
+                                class="flex w-full items-center px-3 py-1.5 text-xs hover:bg-surface-2 transition-colors cursor-pointer {assignedPoolId === option.id ? 'text-primary font-medium' : 'text-text-main'}"
+                              >
+                                {option.name}
+                              </button>
+                            {/each}
                             {#each proxyPools as pool}
                               <button
                                 type="button"

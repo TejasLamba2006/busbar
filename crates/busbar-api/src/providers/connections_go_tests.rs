@@ -623,6 +623,19 @@ async fn provider_connection_name_lookup_distinguishes_provider_and_auth_type() 
     );
 }
 
+#[tokio::test]
+async fn update_connection_accepts_proxy_rotation() {
+    let (_file, state) = test_state();
+    connection(&state, "conn-rotate", "openai", json!({"apiKey":"sk-existing"}));
+    for marker in ["__rotate_random__", "__rotate_rr__"] {
+        let (status, _) = update(&state, "conn-rotate", json!({"proxyPoolId": marker})).await;
+        assert_eq!(status, StatusCode::OK, "{marker}");
+        let row = state.repo.get_provider_connection_by_id("conn-rotate").unwrap().unwrap();
+        let data: Value = serde_json::from_str(&row.data).unwrap();
+        assert_eq!(data["proxyPoolId"], marker);
+    }
+}
+
 // go: internal/handlers/dashboard/connections_proxypool_test.go::TestHandleUpdateConnection_ProxyPoolBinding
 #[tokio::test]
 async fn update_connection_rejects_unknown_proxy_pool_without_mutation() {

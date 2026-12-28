@@ -817,7 +817,9 @@ async fn update_connection(
             .map(str::trim)
             .filter(|value| !value.is_empty() && *value != "__none__");
         if let Some(pool_id) = pool_id {
-            if state.repo.get_proxy_pool(pool_id).ok().flatten().is_none() {
+            if busbar_chat::proxy_pool::connection_pool_rotation(pool_id).is_none()
+                && state.repo.get_proxy_pool(pool_id).ok().flatten().is_none()
+            {
                 return error(StatusCode::BAD_REQUEST, "Proxy pool not found");
             }
             data.insert("proxyPoolId".into(), json!(pool_id));

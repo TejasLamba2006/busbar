@@ -407,6 +407,39 @@ pub fn resolve_provider_proxy_pool(repo: &Repo, provider: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The rotation a connection asks for by storing one of these markers where a pool id goes, so
+/// each request leaves through another active pool.
+pub fn connection_pool_rotation(pool_id: &str) -> Option<&'static str> {
+    match pool_id {
+        "__rotate_random__" => Some("random"),
+        "__rotate_rr__" => Some("round-robin"),
+        _ => None,
+    }
+}
+
+/// The next pool of a connection that rotates. A Vercel relay cuts a stream after 60 s, so it is
+/// used only when no other pool is left.
+fn rotated_connection_pool(
+    repo: &Repo,
+    provider: &str,
+    strategy: &str,
+    excluded: &HashSet<String>,
+) -> Result<String, NoUsablePool> {
+    let first = rotated_active_proxy_pool_within(repo, provider, strategy, excluded)?;
+    let mut skipped = excluded.clone();
+    let mut pick = first.clone();
+    while !pick.is_empty()
+        && matches!(repo.get_proxy_pool(&pick), Ok(Some(pool)) if pool.r#type == "vercel")
+    {
+        skipped.insert(pick);
+        match rotated_active_proxy_pool_within(repo, provider, strategy, &skipped) {
+            Ok(next) => pick = next,
+            Err(NoUsablePool) => return Ok(first),
+        }
+    }
+    Ok(pick)
+}
+
 /// Binds the provider-level pool to a connection that has none of its own (Go
 /// `applyProviderProxyPool`). An explicit per-connection binding wins unless that pool already
 /// refused this turn; with every pool excluded the binding is dropped.
@@ -417,6 +450,16 @@ pub fn apply_provider_proxy_pool(
     provider: &str,
     excluded: &HashSet<String>,
 ) {
+    if let Some(strategy) = connection_pool_rotation(&data.proxy_pool_id) {
+        data.proxy_rotate = Some(strategy);
+        // With no pool left the marker stays and the egress refuses it: never the host's own IP.
+        if let Ok(pool) = rotated_connection_pool(repo, provider, strategy, excluded)
+            && !pool.is_empty()
+        {
+            data.proxy_pool_id = pool;
+        }
+        return;
+    }
     if !data.proxy_pool_id.is_empty() {
         if !excluded.contains(&data.proxy_pool_id) {
             return;
@@ -647,12 +690,14 @@ pub enum WalkTarget {
 
 /// Records the just-failed proxy and selects the next egress: any remaining unrefused proxy of the
 /// current pool, and once that is exhausted (immediately so for single-URL imported pools) the next
-/// active pool of provider-level rotation (Go `advanceWalkTarget`). `None` ends the walk.
+/// active pool of the connection's own rotation (`rotate`) or the provider-level one (Go
+/// `advanceWalkTarget`). `None` ends the walk.
 pub fn advance_walk_target(
     repo: &Repo,
     walk: &ProxyWalk,
     provider: &str,
     pool: &ProxyPool,
+    rotate: Option<&str>,
     settings: Option<&SettingsData>,
     pools: &mut HashMap<String, Option<Arc<ProxyPool>>>,
 ) -> Option<WalkTarget> {
@@ -667,7 +712,11 @@ pub fn advance_walk_target(
     }
     loop {
         let excluded = walk.excluded_pools();
-        let next = resolve_provider_proxy_pool_id(repo, provider, &excluded, settings).ok()?;
+        let next = match rotate {
+            Some(strategy) => rotated_connection_pool(repo, provider, strategy, &excluded),
+            None => resolve_provider_proxy_pool_id(repo, provider, &excluded, settings),
+        }
+        .ok()?;
         if next.is_empty() || excluded.contains(&next) {
             return None;
         }

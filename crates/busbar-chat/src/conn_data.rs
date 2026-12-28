@@ -29,6 +29,9 @@ pub struct ConnectionData {
     pub is_media_active: Option<bool>,
     pub disabled_kinds: Vec<String>,
     pub provider_specific_data: Map<String, Value>,
+    /// How the connection rotates over the active pools, when it names no single one.
+    #[serde(skip)]
+    pub proxy_rotate: Option<&'static str>,
     #[serde(skip)]
     pub resolved_proxy_url: String,
     #[serde(skip)]

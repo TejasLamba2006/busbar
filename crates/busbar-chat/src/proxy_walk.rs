@@ -70,6 +70,7 @@ impl ChatState {
                 walk,
                 provider,
                 &pool,
+                selected.data.proxy_rotate,
                 settings.as_deref(),
                 &mut pools,
             ) else {
