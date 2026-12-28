@@ -68,7 +68,8 @@ async fn first_token_before_timeout_completes_stream() {
         &["openai/gpt-4o", "deepseek/deepseek-chat"],
         "fallback",
     );
-    set_first_token_timeout(&f, "token-ready", 50);
+    // Far above the mock's answer time, so a busy machine cannot run into it.
+    set_first_token_timeout(&f, "token-ready", 10_000);
     let (status, _, body) = call(
         &f.app(),
         "/chat/completions",
