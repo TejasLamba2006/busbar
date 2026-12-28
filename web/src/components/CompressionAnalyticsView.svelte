@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { onDestroy, type Snippet } from 'svelte'
+  import { poll } from './logs/ui'
+  import Skeleton from './Skeleton.svelte'
+  import { untrack, type Snippet } from 'svelte'
   import {
     api,
     type CompressionAnalyticsSummary,
@@ -33,13 +35,14 @@
   let loading = $state(true)
   let stats = $state<CompressionAnalyticsSummary | null>(null)
   let autoRefresh = $state(false)
-  let refreshTimer: ReturnType<typeof setInterval> | null = null
   let hoveredTrendHour = $state<{ hour: string; count: number; tokensSaved: number } | null>(null)
 
   async function loadData() {
     loading = true
+    const wanted = since
     try {
-      stats = await api.getCompressionAnalytics(since)
+      const next = await api.getCompressionAnalytics(wanted)
+      if (wanted === since) stats = next
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
       notifications.error(msg, 'Failed to load compression analytics')
@@ -103,23 +106,9 @@
     loadData()
   })
 
-  onDestroy(() => {
-    if (refreshTimer) clearInterval(refreshTimer)
-  })
-
   $effect(() => {
-    if (autoRefresh) {
-      if (!refreshTimer) {
-        refreshTimer = setInterval(() => {
-          loadData()
-        }, 15000)
-      }
-    } else {
-      if (refreshTimer) {
-        clearInterval(refreshTimer)
-        refreshTimer = null
-      }
-    }
+    // Untracked: what a refresh reads must not restart the timer.
+    if (autoRefresh) return poll(async () => untrack(loadData), 15000)
   })
 
   // Derived calculations
@@ -235,19 +224,22 @@
     </p>
   </div>
 
+  {#if loading && !stats}
+    <Skeleton variant="stats" rows={4} />
+    <Skeleton variant="table" rows={6} />
+  {:else}
   <!-- Hero StatCards -->
   <!-- Seven cards over track counts that divide them evenly. `lg:grid-cols-7`
        with six cards inside left the ROI card outside the grid, where it spanned
        nothing and left an empty column on wide screens (issue #200). -->
-  <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
+  <div class="grid grid-cols-2 gap-px sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
     <!-- Total Requests -->
-    <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between">
+    <div class="flex min-w-0 flex-col justify-between bg-surface p-4 outline outline-border-subtle">
       <div class="flex items-center justify-between text-text-muted">
-        <span class="text-xs font-medium uppercase tracking-wider">Total Requests</span>
-        <span class="material-symbols-outlined text-[20px] text-brand-500">compress</span>
+        <span class="text-xs font-medium">Total Requests</span>
       </div>
       <div class="mt-3">
-        <div class="text-2xl font-bold text-text-main">{totalAttempts.toLocaleString()}</div>
+        <div class="text-2xl font-semibold tabular-nums text-text-main">{totalAttempts.toLocaleString()}</div>
         <p class="text-xs text-text-subtle mt-1 truncate">
           {stats?.totalSkipped ? `${stats.totalSkipped} skipped` : 'Processed runs'}
         </p>
@@ -255,13 +247,12 @@
     </div>
 
     <!-- Tokens Saved -->
-    <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between">
+    <div class="flex min-w-0 flex-col justify-between bg-surface p-4 outline outline-border-subtle">
       <div class="flex items-center justify-between text-text-muted">
-        <span class="text-xs font-medium uppercase tracking-wider">Tokens Saved</span>
-        <span class="material-symbols-outlined text-[20px] text-emerald-500">token</span>
+        <span class="text-xs font-medium">Tokens Saved</span>
       </div>
       <div class="mt-3">
-        <div class="text-2xl font-bold text-emerald-500">
+        <div class="text-2xl font-semibold tabular-nums text-text-main">
           {(stats?.totalTokensSaved ?? 0).toLocaleString()}
         </div>
         <p class="text-xs text-text-subtle mt-1 truncate">Prompt reduction</p>
@@ -269,13 +260,12 @@
     </div>
 
     <!-- Avg Savings -->
-    <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between">
+    <div class="flex min-w-0 flex-col justify-between bg-surface p-4 outline outline-border-subtle">
       <div class="flex items-center justify-between text-text-muted">
-        <span class="text-xs font-medium uppercase tracking-wider">Avg Savings</span>
-        <span class="material-symbols-outlined text-[20px] text-blue-400">percent</span>
+        <span class="text-xs font-medium">Avg Savings</span>
       </div>
       <div class="mt-3">
-        <div class="text-2xl font-bold text-text-main">
+        <div class="text-2xl font-semibold tabular-nums text-text-main">
           {stats?.avgSavingsPct ? `${stats.avgSavingsPct}%` : '0%'}
         </div>
         <p class="text-xs text-text-subtle mt-1 truncate">Per request savings</p>
@@ -283,13 +273,12 @@
     </div>
 
     <!-- Avg Duration -->
-    <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between">
+    <div class="flex min-w-0 flex-col justify-between bg-surface p-4 outline outline-border-subtle">
       <div class="flex items-center justify-between text-text-muted">
-        <span class="text-xs font-medium uppercase tracking-wider">Avg Duration</span>
-        <span class="material-symbols-outlined text-[20px] text-purple-400">timer</span>
+        <span class="text-xs font-medium">Avg Duration</span>
       </div>
       <div class="mt-3">
-        <div class="text-2xl font-bold text-text-main">
+        <div class="text-2xl font-semibold tabular-nums text-text-main">
           {stats?.avgDurationMs ?? 0}ms
         </div>
         <p class="text-xs text-text-subtle mt-1 truncate">Compression overhead</p>
@@ -297,13 +286,12 @@
     </div>
 
     <!-- Usage Receipts -->
-    <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between">
+    <div class="flex min-w-0 flex-col justify-between bg-surface p-4 outline outline-border-subtle">
       <div class="flex items-center justify-between text-text-muted">
-        <span class="text-xs font-medium uppercase tracking-wider">Receipts</span>
-        <span class="material-symbols-outlined text-[20px] text-cyan-400">receipt_long</span>
+        <span class="text-xs font-medium">Receipts</span>
       </div>
       <div class="mt-3">
-        <div class="text-2xl font-bold text-text-main">
+        <div class="text-2xl font-semibold tabular-nums text-text-main">
           {(stats?.realUsage?.requestsWithReceipts ?? 0).toLocaleString()}
         </div>
         <p class="text-xs text-text-subtle mt-1 truncate">
@@ -313,26 +301,24 @@
     </div>
 
     <!-- Est. Cost Saved -->
-    <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between">
+    <div class="flex min-w-0 flex-col justify-between bg-surface p-4 outline outline-border-subtle">
       <div class="flex items-center justify-between text-text-muted">
-        <span class="text-xs font-medium uppercase tracking-wider">Est. Saved</span>
-        <span class="material-symbols-outlined text-[20px] text-emerald-400">attach_money</span>
+        <span class="text-xs font-medium">Est. Saved</span>
       </div>
       <div class="mt-3">
-        <div class="text-2xl font-bold text-emerald-500">
+        <div class="text-2xl font-semibold tabular-nums text-text-main">
           {costIn(stats?.realUsage?.estimatedUsdSaved ?? 0)}
         </div>
         <p class="text-xs text-text-subtle mt-1 truncate">Estimated USD saved</p>
       </div>
     </div>
     <!-- ROI Speed -->
-    <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between col-span-2 sm:col-span-1 lg:col-span-2 xl:col-span-1">
+    <div class="flex min-w-0 flex-col justify-between bg-surface p-4 outline outline-border-subtle col-span-2 sm:col-span-1 lg:col-span-2 xl:col-span-1">
       <div class="flex items-center justify-between text-text-muted">
-        <span class="text-xs font-medium uppercase tracking-wider">ROI Speed</span>
-        <span class="material-symbols-outlined text-[20px] text-emerald-400">bolt</span>
+        <span class="text-xs font-medium">ROI Speed</span>
       </div>
       <div class="mt-3">
-        <div class="text-2xl font-bold text-emerald-500">
+        <div class="text-2xl font-semibold tabular-nums text-text-main">
           {(stats?.roiTokensPerMs ?? 0).toLocaleString()} <span class="text-xs font-normal text-text-muted">tok/ms</span>
         </div>
         <p class="text-xs text-text-subtle mt-1 truncate">
@@ -348,7 +334,7 @@
     <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
         <h3 class="text-sm font-semibold text-text-main flex items-center gap-1.5">
-          <span class="material-symbols-outlined text-[18px] text-brand-500">monitoring</span>
+          <span class="material-symbols-outlined text-[18px] text-text-muted">monitoring</span>
           Hourly Token Savings Trend
         </h3>
         <p class="text-xs text-text-subtle">Tokens saved over recent hours.</p>
@@ -356,7 +342,7 @@
 
       {#if hoveredTrendHour}
         <div class="flex flex-wrap items-center gap-2.5 px-3 py-1.5 rounded-xl bg-surface-2 border border-border text-xs shadow-sm">
-          <span class="font-semibold text-text-muted flex items-center gap-1 font-mono text-[11px]">
+          <span class="font-semibold text-text-muted flex items-center gap-1 font-mono text-2xs">
             <span class="material-symbols-outlined text-[14px]">schedule</span>
             {hoveredTrendHour.hour.replace('T', ' ').replace(':00:00Z', ':00')}
           </span>
@@ -366,7 +352,7 @@
           <span class="text-emerald-500">Tokens Saved: <strong class="font-mono">{hoveredTrendHour.tokensSaved.toLocaleString()}</strong></span>
         </div>
       {:else}
-        <div class="text-[11px] text-text-subtle hidden sm:block">
+        <div class="text-2xs text-text-subtle hidden sm:block">
           Hover over any column to inspect hourly savings
         </div>
       {/if}
@@ -374,7 +360,7 @@
 
     {#if trendUnavailable}
       <div class="py-12 text-center text-xs text-text-subtle">
-        The hourly trend needs a bounded window — over "All time" it is one
+        The hourly trend needs a bounded window. Over "All time" it is one
         bucket per hour since the ledger began. Pick a shorter period to see it.
       </div>
     {:else if !stats?.trend || stats.trend.length === 0}
@@ -393,13 +379,13 @@
           >
             <!-- Bar -->
             <div
-              class="w-full rounded-t transition-all duration-200 bg-emerald-500 hover:bg-emerald-400 {isHovered ? 'ring-2 ring-brand-500 shadow-md brightness-110' : ''}"
+              class="w-full rounded-t transition duration-200 bg-emerald-500 hover:bg-emerald-400 {isHovered ? 'ring-2 ring-brand-500 shadow-md brightness-110' : ''}"
               style="height: {heightPct}%"
             ></div>
           </div>
         {/each}
       </div>
-      <div class="flex flex-wrap items-center justify-between text-[11px] text-text-subtle mt-2 pt-2 border-t border-border-subtle gap-2">
+      <div class="flex flex-wrap items-center justify-between text-2xs text-text-subtle mt-2 pt-2 border-t border-border-subtle gap-2">
         <span>Hourly Buckets</span>
         <span>Window: {since.toUpperCase()}</span>
       </div>
@@ -414,7 +400,7 @@
     <div class="rounded-2xl border border-border bg-surface p-5 shadow-sm space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-semibold text-text-main flex items-center gap-1.5">
-          <span class="material-symbols-outlined text-[18px] text-brand-500">tune</span>
+          <span class="material-symbols-outlined text-[18px] text-text-muted">tune</span>
           Breakdown by Mode
         </h3>
         <span class="text-xs text-text-muted">{modeList.length} mode(s)</span>
@@ -429,21 +415,21 @@
           {#each modeList as m}
             <div class="space-y-1.5">
               <div class="flex flex-wrap items-center justify-between text-xs gap-1">
-                <span class="font-semibold text-text-main uppercase font-mono">{m.mode}</span>
+                <span class="font-semibold text-text-main font-mono">{m.mode}</span>
                 <span class="text-text-muted">
                   <span class="text-text-main font-medium">{m.count}</span> runs •
                   <span class="text-emerald-500 font-mono">{m.tokensSaved.toLocaleString()}</span> tokens
                   {#if m.avgSavingsPct > 0}
-                    • {m.avgSavingsPct}% avg
+                    , {m.avgSavingsPct}% avg
                   {/if}
                   {#if m.skipped > 0}
-                    • <span class="text-amber-500">{m.skipped} skipped</span>
+                    , <span class="text-amber-500">{m.skipped} skipped</span>
                   {/if}
                 </span>
               </div>
               <div class="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
                 <div
-                  class="h-full rounded-full bg-primary transition-all duration-300"
+                  class="h-full rounded-full bg-primary transition duration-300"
                   style="width: {m.pct}%"
                 ></div>
               </div>
@@ -459,7 +445,7 @@
     <div class="rounded-2xl border border-border bg-surface p-5 shadow-sm space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-semibold text-text-main flex items-center gap-1.5">
-          <span class="material-symbols-outlined text-[18px] text-brand-500">dns</span>
+          <span class="material-symbols-outlined text-[18px] text-text-muted">dns</span>
           Breakdown by Provider
         </h3>
         <span class="text-xs text-text-muted">
@@ -479,7 +465,7 @@
             <div class="space-y-1.5">
               <div class="flex flex-wrap items-center justify-between text-xs gap-1">
                 <span class="font-semibold text-text-main flex items-center gap-2">
-                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  <span class="w-2 h-2 bg-emerald-500"></span>
                   {p.provider}
                 </span>
                 <span class="text-text-muted">
@@ -489,7 +475,7 @@
               </div>
               <div class="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
                 <div
-                  class="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                  class="h-full rounded-full bg-emerald-500 transition duration-300"
                   style="width: {p.pct}%"
                 ></div>
               </div>
@@ -505,7 +491,7 @@
     <div class="rounded-2xl border border-border bg-surface p-5 shadow-sm space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-semibold text-text-main flex items-center gap-1.5">
-          <span class="material-symbols-outlined text-[18px] text-brand-500">model_training</span>
+          <span class="material-symbols-outlined text-[18px] text-text-muted">model_training</span>
           Breakdown by Model
         </h3>
         <span class="text-xs text-text-muted">
@@ -524,20 +510,20 @@
           {#each modelList as m}
             <div class="space-y-1.5">
               <div class="flex flex-wrap items-center justify-between text-xs gap-1">
-                <span class="font-semibold text-text-main font-mono text-[11px] truncate max-w-[140px]" title={m.model}>
+                <span class="font-semibold text-text-main font-mono text-2xs truncate max-w-[140px]" title={m.model}>
                   {m.model}
                 </span>
-                <span class="text-text-muted text-[11px]">
+                <span class="text-text-muted text-2xs">
                   <span class="text-text-main font-medium">{m.count}</span> runs •
                   <span class="text-cyan-400 font-mono font-medium">{m.tokensSaved.toLocaleString()}</span> tokens
                   {#if m.avgSavingsPct > 0}
-                    • {m.avgSavingsPct}%
+                    , {m.avgSavingsPct}%
                   {/if}
                 </span>
               </div>
               <div class="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
                 <div
-                  class="h-full rounded-full bg-blue-500 transition-all duration-300"
+                  class="h-full rounded-full bg-blue-500 transition duration-300"
                   style="width: {m.pct}%"
                 ></div>
               </div>
@@ -555,12 +541,12 @@
     <div class="flex items-center justify-between">
       <div>
         <h3 class="text-sm font-semibold text-text-main flex items-center gap-1.5">
-          <span class="material-symbols-outlined text-[18px] text-brand-500">trophy</span>
+          <span class="material-symbols-outlined text-[18px] text-text-muted">trophy</span>
           Top 10 Biggest Token Savers
         </h3>
         <p class="text-xs text-text-subtle">Individual requests with the highest prompt token reduction.</p>
       </div>
-      <span class="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-semibold text-text-muted">
+      <span class="rounded bg-surface-2 px-2.5 py-1 text-xs font-semibold text-text-muted">
         {stats?.topSavers?.length ?? 0} request(s)
       </span>
     </div>
@@ -588,7 +574,7 @@
           <tbody class="divide-y divide-border-subtle">
             {#each stats.topSavers as s (s.requestId || s.timestamp)}
               <tr class="hover:bg-surface-2/60 transition-colors">
-                <td class="py-2.5 px-3 font-mono text-[11px] text-text-main">
+                <td class="py-2.5 px-3 font-mono text-2xs text-text-main">
                   <div class="flex items-center gap-1.5 max-w-[140px]">
                     <span class="truncate" title={s.requestId || '-'}>{s.requestId || '-'}</span>
                     {#if s.requestId}
@@ -607,10 +593,10 @@
                   {s.timestamp ? s.timestamp.slice(0, 16).replace('T', ' ') : '-'}
                 </td>
                 <td class="py-2.5 px-3 text-text-muted">
-                  <span class="font-medium text-text-main">{s.provider}</span> / <span class="font-mono text-[11px]">{s.model}</span>
+                  <span class="font-medium text-text-main">{s.provider}</span> / <span class="font-mono text-2xs">{s.model}</span>
                 </td>
                 <td class="py-2.5 px-3">
-                  <span class="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-mono font-semibold uppercase text-brand-500">
+                  <span class="rounded bg-surface-2 px-1.5 py-0.5 text-2xs font-mono font-semibold text-brand-500">
                     {s.mode}
                   </span>
                 </td>
@@ -642,36 +628,37 @@
   {#if isPanelVisible('compression.receipts')}
   <div class="rounded-2xl border border-border bg-surface p-5 shadow-sm">
     <h3 class="text-sm font-semibold text-text-main mb-3 flex items-center gap-1.5">
-      <span class="material-symbols-outlined text-[18px] text-brand-500">receipt_long</span>
+      <span class="material-symbols-outlined text-[18px] text-text-muted">receipt_long</span>
       Upstream Usage Receipts Telemetry
     </h3>
 
     <div class="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-4 pt-2">
       <div class="p-3 rounded-xl bg-surface-2/60 border border-border-subtle">
-        <div class="text-[11px] font-medium text-text-muted uppercase">Prompt Tokens</div>
+        <div class="text-2xs font-medium text-text-muted">Prompt Tokens</div>
         <div class="text-lg font-bold text-text-main mt-1 font-mono">
           {(stats?.realUsage?.promptTokens ?? 0).toLocaleString()}
         </div>
       </div>
       <div class="p-3 rounded-xl bg-surface-2/60 border border-border-subtle">
-        <div class="text-[11px] font-medium text-text-muted uppercase">Completion Tokens</div>
+        <div class="text-2xs font-medium text-text-muted">Completion Tokens</div>
         <div class="text-lg font-bold text-text-main mt-1 font-mono">
           {(stats?.realUsage?.completionTokens ?? 0).toLocaleString()}
         </div>
       </div>
       <div class="p-3 rounded-xl bg-surface-2/60 border border-border-subtle">
-        <div class="text-[11px] font-medium text-text-muted uppercase">Total Tokens</div>
+        <div class="text-2xs font-medium text-text-muted">Total Tokens</div>
         <div class="text-lg font-bold text-text-main mt-1 font-mono">
           {(stats?.realUsage?.totalTokens ?? 0).toLocaleString()}
         </div>
       </div>
       <div class="p-3 rounded-xl bg-surface-2/60 border border-border-subtle">
-        <div class="text-[11px] font-medium text-text-muted uppercase">Cache Read Tokens</div>
+        <div class="text-2xs font-medium text-text-muted">Cache Read Tokens</div>
         <div class="text-lg font-bold text-cyan-400 mt-1 font-mono">
           {(stats?.realUsage?.cacheReadTokens ?? 0).toLocaleString()}
         </div>
       </div>
     </div>
   </div>
+  {/if}
   {/if}
 </div>

@@ -212,12 +212,12 @@
           bind:value={presetSearch}
           placeholder="Filter presets…"
           aria-label="Filter presets"
-          class="min-w-[240px] flex-1 px-3 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs placeholder:text-text-subtle"
+          class="min-w-[240px] flex-1 px-3 py-1.5 rounded-control text-text-main text-xs placeholder:text-text-subtle border border-field bg-surface"
         />
         <select
           bind:value={presetSort}
           aria-label="Sort presets"
-          class="px-2 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs outline-none"
+          class="px-2 py-1.5 rounded-control text-text-main text-xs outline-none border border-field bg-surface"
         >
           <option value="name-asc">Name A→Z</option>
           <option value="name-desc">Name Z→A</option>
@@ -229,7 +229,7 @@
         <select
           bind:value={presetPageSize}
           aria-label="Rows per page"
-          class="px-2 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs outline-none"
+          class="px-2 py-1.5 rounded-control text-text-main text-xs outline-none border border-field bg-surface"
         >
           <option value={10}>10 / page</option>
           <option value={20}>20 / page</option>
@@ -266,7 +266,7 @@
           Select all ({filteredPresets.length})
         </label>
         {#if selectedPresetIds.size > 0}
-          <span class="inline-flex items-center rounded-[6px] bg-brand-500/10 border border-brand-500/30 px-1.5 py-0.5 text-[11px] font-semibold text-brand-500">{selectedPresetIds.size} selected</span>
+          <span class="inline-flex items-center rounded-md bg-brand-500/10 border border-brand-500/30 px-1.5 py-0.5 text-2xs font-semibold text-brand-500">{selectedPresetIds.size} selected</span>
         {/if}
       </div>
       {#if selectedPresetIds.size > 0}
@@ -303,17 +303,17 @@
                 <span class="text-sm text-text-main truncate">{preset.name || preset.id || 'Untitled'}</span>
                 {#if preset.kind}
                   <span
-                    class="px-1.5 py-0.5 rounded-[6px] bg-surface-3 border border-border-subtle text-[10px] font-semibold uppercase text-text-main shrink-0"
+                    class="px-1.5 py-0.5 rounded-md bg-surface-3 border border-border-subtle text-2xs font-semibold text-text-main shrink-0"
                     >{preset.kind}</span
                   >
                 {/if}
               </div>
-              <div class="text-[11px] text-text-subtle truncate">
-                {preset.id}{preset.geminiSafety ? ' · safety' : ''}{presetEnabled(preset) ? '' : ' · off'}{preset.source ? ' · ' + preset.source : ''}{preset.keywords?.length
-                  ? ' · ' + preset.keywords.length + ' keyword' + (preset.keywords.length > 1 ? 's' : '')
-                  : ''}{preset.excludes?.length ? ' · ' + preset.excludes.length + ' excluded' : ''}
+              <div class="text-2xs text-text-subtle truncate">
+                {preset.id}{preset.geminiSafety ? ', safety' : ''}{presetEnabled(preset) ? '' : ', off'}{preset.source ? ', ' + preset.source : ''}{preset.keywords?.length
+                  ? ', ' + preset.keywords.length + ' keyword' + (preset.keywords.length > 1 ? 's' : '')
+                  : ''}{preset.excludes?.length ? ', ' + preset.excludes.length + ' excluded' : ''}
                 {#if presetUsage[preset.id ?? ''] !== undefined}
-                  · <span class="text-text-muted">{presetUsage[preset.id ?? '']} hit{presetUsage[preset.id ?? ''] === 1 ? '' : 's'}</span>
+                  , <span class="text-text-muted">{presetUsage[preset.id ?? '']} hit{presetUsage[preset.id ?? ''] === 1 ? '' : 's'}</span>
                 {/if}
               </div>
             </div>
@@ -337,7 +337,7 @@
                 <span class="material-symbols-outlined text-[16px]">content_copy</span>
               </button>
               {#if confirmDeleteId === presetKey}
-                <button type="button" onclick={() => removePreset(presetKey)} class="text-xs text-error font-medium hover:underline">Confirm</button>
+                <button type="button" onclick={() => removePreset(presetKey)} class="text-xs text-danger font-medium hover:underline">Confirm</button>
                 <button type="button" onclick={() => (confirmDeleteId = null)} class="text-xs text-text-subtle hover:underline">Cancel</button>
               {:else}
                 <button
@@ -345,7 +345,7 @@
                   onclick={() => removePreset(presetKey)}
                   aria-label={`Delete ${preset.name || presetKey}`}
                   title="Delete"
-                  class="text-text-subtle hover:text-error leading-none"
+                  class="text-text-subtle hover:text-danger leading-none"
                 >
                   <span class="material-symbols-outlined text-[16px]">delete</span>
                 </button>

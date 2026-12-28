@@ -191,14 +191,14 @@ describe('persona page, per-key scope', () => {
       await page.getByLabel('API key to resolve as').selectOption({ label: 'e2e-persona-key' })
       await page.getByRole('button', { name: 'Resolve' }).click()
 
-      await page.getByText('Only this key injects — global does not').waitFor({ timeout: SLOW })
+      await page.getByText('Only this key injects: global does not').waitFor({ timeout: SLOW })
 
       // The verdict sentence is the summary; the columns are the evidence. The
       // global column must read as not injected, otherwise a swapped pair would
       // still produce the same verdict sentence.
       const globalColumn = page
         .getByText('empty scope')
-        .locator('xpath=ancestor::div[contains(@class,"rounded-[10px]")][1]')
+        .locator('xpath=ancestor::div[contains(@class,"rounded-control")][1]')
       await globalColumn.waitFor({ timeout: SLOW })
       expect(await globalColumn.getByText('NOT INJECTED').count()).toBeGreaterThan(0)
     },

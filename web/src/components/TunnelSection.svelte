@@ -8,20 +8,6 @@
   import Toggle from '../lib/ui/Toggle.svelte'
   import EndpointUrlRow from './EndpointUrlRow.svelte'
   import TunnelCloudflareTab from './tunnel/TunnelCloudflareTab.svelte'
-  import {
-    AlertCircle,
-    AlertTriangle,
-    Check,
-    CloudUpload,
-    Copy,
-    ExternalLink,
-    Eye,
-    EyeOff,
-    Loader2,
-    Settings as SettingsIcon,
-    Shield,
-    X,
-  } from 'lucide-svelte'
 
   interface Props {
     settings?: Settings
@@ -69,6 +55,9 @@
   let tunnelRotatedAt = $state('')
   let tunnelConnectionState = $state('')
   let isTunnelLoading = $state(false)
+  // "Not connected" is a claim; it needs one answered status read.
+  let statusRead = $state(false)
+  let statusFailed = $state(false)
   let tunnelStatusText = $state('')
   let tunnelError = $state<string | null>(null)
   // One modal carries both expose paths, so there is a single visibility flag
@@ -200,6 +189,7 @@
   }
 
   function applyTunnelStatus(status: TunnelStatusResponse) {
+    statusRead = true
     if (status.tunnel) {
       tunnelEnabled = !!(status.tunnel.settingsEnabled ?? status.tunnel.enabled)
       tunnelRunning = !!status.tunnel.running
@@ -287,6 +277,7 @@
   }
 
   async function loadTunnelState() {
+    statusFailed = false
     try {
       const [settingsRes, tunnelRes] = await Promise.all([
         api.getSettings().catch(() => null),
@@ -300,6 +291,7 @@
         tunnelWorkerUrl = settingsRes.tunnelWorkerUrl || ''
       }
       if (tunnelRes) applyTunnelStatus(tunnelRes)
+      else statusFailed = true
     } catch {
       // silent
     }
@@ -420,7 +412,7 @@
   let tunnelConnectingLabel = $derived.by(() => {
     if (tunnelStarting) return 'Tunnel start in progress...'
     if (tunnelEverReachable) return 'Tunnel reconnecting...'
-    if (tunnelConnectionState === 'connecting' && tunnelRunning) return 'Tunnel connected but not answering — check the origin port'
+    if (tunnelConnectionState === 'connecting' && tunnelRunning) return 'Tunnel connected but not answering. Check the origin port'
     return 'Tunnel checking...'
   })
 
@@ -685,16 +677,27 @@
   // tells the reader how long the hidden value is.
 </script>
 
+{#snippet unreadStatus()}
+  {#if statusFailed}
+    <span class="text-danger" role="alert">Status unavailable.</span>
+    <button type="button" class="font-medium text-danger underline" onclick={loadTunnelState}>Retry</button>
+  {:else}
+    <span>Checking…</span>
+  {/if}
+{/snippet}
+
 {#snippet tunnelStatus()}
   {#if isTunnelLoading}
-    <Loader2 class="w-3.5 h-3.5 animate-spin text-brand-500" />
+    <span class="material-symbols-outlined text-[16px] animate-spin text-brand-500" aria-hidden="true">progress_activity</span>
     <span class="truncate">{tunnelStatusText || 'Creating tunnel...'}</span>
   {:else if tunnelError}
-    <AlertCircle class="w-3.5 h-3.5 shrink-0 text-danger" />
+    <span class="material-symbols-outlined text-[16px] shrink-0 text-danger" aria-hidden="true">error</span>
     <span class="truncate">{tunnelError}</span>
   {:else if tunnelEnabled}
-    <Loader2 class="w-3.5 h-3.5 animate-spin text-amber-500" />
+    <span class="material-symbols-outlined text-[16px] animate-spin text-amber-500" aria-hidden="true">progress_activity</span>
     <span class="truncate">{tunnelConnectingLabel}</span>
+  {:else if !statusRead}
+    {@render unreadStatus()}
   {:else}
     <span>Not connected</span>
   {/if}
@@ -702,14 +705,16 @@
 
 {#snippet tailscaleStatus()}
   {#if isTailscaleLoading}
-    <Loader2 class="w-3.5 h-3.5 animate-spin text-indigo-400" />
+    <span class="material-symbols-outlined text-[16px] animate-spin text-indigo-400" aria-hidden="true">progress_activity</span>
     <span class="truncate">{tailscaleStatusText || 'Connecting...'}</span>
   {:else if tailscaleError}
-    <AlertCircle class="w-3.5 h-3.5 shrink-0 text-danger" />
+    <span class="material-symbols-outlined text-[16px] shrink-0 text-danger" aria-hidden="true">error</span>
     <span class="truncate">{tailscaleError}</span>
   {:else if tailscaleEnabled}
-    <Loader2 class="w-3.5 h-3.5 animate-spin text-amber-500" />
+    <span class="material-symbols-outlined text-[16px] animate-spin text-amber-500" aria-hidden="true">progress_activity</span>
     <span class="truncate">{tailscaleEverReachable ? 'Tailscale reconnecting...' : 'Tailscale checking...'}</span>
+  {:else if !statusRead}
+    {@render unreadStatus()}
   {:else}
     <span>Not connected</span>
   {/if}
@@ -728,7 +733,7 @@
   {#if tunnelRotation}
     <div class="rounded-lg border border-warning/30 bg-warning/10 p-2.5 space-y-1.5">
       <p class="text-xs font-semibold text-text-main">Tunnel URL changed</p>
-      <p class="text-[11px] text-text-muted leading-relaxed">
+      <p class="text-2xs text-text-muted leading-relaxed">
         The tunnel reconnected and now serves a new address
         {tunnelRotation.when ? ` (${tunnelRotation.when})` : ''}. Anything still pointed at
         <span class="font-mono break-all">{tunnelRotation.previous}</span> will fail until it is updated. The stable URL
@@ -741,7 +746,6 @@
 {#if showTailscaleRow}
   <EndpointUrlRow
     label="Tailscale"
-    labelClass="text-indigo-400"
     active={tailscaleRunning && !!tailscaleUrl}
     menuLabel="Tailscale actions"
     urlValue={tailscaleUrl}
@@ -754,7 +758,7 @@
     <!-- Pre-enable security gate banner (upstream isLoginUnsafe) -->
     {#if isLoginUnsafe && !tunnelEnabled && !tailscaleEnabled}
       <div class="mt-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs">
-        <AlertTriangle class="w-4 h-4 shrink-0 text-amber-500" />
+        <span class="material-symbols-outlined text-[18px] shrink-0 text-amber-500" aria-hidden="true">warning</span>
         <p class="flex-1 leading-relaxed">{unsafeReason}</p>
         <a
           href="/dashboard/profile"
@@ -775,9 +779,9 @@
       <div class="mt-4 flex flex-col gap-2">
         {#if !requireApiKey}
           <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs">
-            <AlertTriangle class="w-4 h-4 shrink-0 text-amber-500" />
+            <span class="material-symbols-outlined text-[18px] shrink-0 text-amber-500" aria-hidden="true">warning</span>
             <p class="flex-1 leading-relaxed">
-              Require API key is disabled — your endpoint is publicly accessible without authentication.
+              Require API key is off. Your endpoint is public and needs no authentication.
             </p>
             <button
               type="button"
@@ -790,11 +794,11 @@
         {/if}
         {#if isLoginUnsafe}
           <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs">
-            <AlertTriangle class="w-4 h-4 shrink-0 text-amber-500" />
+            <span class="material-symbols-outlined text-[18px] shrink-0 text-amber-500" aria-hidden="true">warning</span>
             <p class="flex-1 leading-relaxed">
               {!requireLogin
-                ? 'Require login is disabled — anyone can access your dashboard via tunnel.'
-                : 'Dashboard uses the default password — change it in Profile settings.'}
+                ? 'Require login is off. Anyone can open your dashboard through the tunnel.'
+                : 'The dashboard uses the default password. Change it in Settings.'}
             </p>
             <a
               href="/dashboard/profile"
@@ -900,7 +904,7 @@
        starts inside the panel — a Toggle, a select, a drag that ends on the
        backdrop — does not close the modal on its way out. -->
   <div
-    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
     onclick={(e) => {
       if (e.target === e.currentTarget) showTunnelSettingsModal = false
     }}
@@ -916,7 +920,7 @@
             class="text-text-muted hover:text-text-main cursor-pointer"
             aria-label="Close tunnel settings"
           >
-            <X class="w-4 h-4" />
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
           </button>
         </div>
         <div class="flex gap-1" role="tablist" aria-label="Expose path">
@@ -931,7 +935,7 @@
               : 'border-transparent text-text-muted hover:text-text-main'}"
           >
             <span class="flex items-center justify-center gap-1.5">
-              <SettingsIcon class="w-3.5 h-3.5" />
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">settings</span>
               Global
             </span>
           </button>
@@ -946,7 +950,7 @@
               : 'border-transparent text-text-muted hover:text-text-main'}"
           >
             <span class="flex items-center justify-center gap-1.5">
-              <CloudUpload class="w-3.5 h-3.5" />
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">cloud_upload</span>
               Cloudflare
             </span>
           </button>
@@ -961,7 +965,7 @@
               : 'border-transparent text-text-muted hover:text-text-main'}"
           >
             <span class="flex items-center justify-center gap-1.5">
-              <Shield class="w-3.5 h-3.5" />
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">shield</span>
               Tailscale
             </span>
           </button>
@@ -996,7 +1000,7 @@
             {#if tailscaleEnabled && tailscaleRunning}
               <div class="rounded-xl border border-indigo-500/25 bg-indigo-500/5 p-3 space-y-2">
                 <div class="flex items-center gap-2">
-                  <span class="w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                  <span class="w-1.5 h-1.5 bg-success shrink-0"></span>
                   <p class="text-xs font-semibold text-text-main">Funnel connected</p>
                 </div>
                 <div class="flex items-center gap-2">
@@ -1010,9 +1014,9 @@
                     title="Copy Tailscale URL"
                   >
                     {#if copiedId === 'ts_settings_url'}
-                      <Check class="w-4 h-4 text-success" />
+                      <span class="material-symbols-outlined text-[18px] text-success" aria-hidden="true">check</span>
                     {:else}
-                      <Copy class="w-4 h-4" />
+                      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>
                     {/if}
                   </button>
                 </div>
@@ -1022,7 +1026,7 @@
                 <p class="text-xs text-text-muted leading-relaxed">
                   Tailscale CLI is not installed or detected on your system path. Install it to use Funnel.
                 </p>
-                <div class="p-2 rounded-lg bg-bg border border-border font-mono text-[11px] text-text-main select-all">
+                <div class="p-2 rounded-lg bg-bg border border-border font-mono text-2xs text-text-main select-all">
                   curl -fsSL https://tailscale.com/install.sh | sh
                 </div>
               </div>
@@ -1036,8 +1040,8 @@
                  did not work has to appear where they are looking. -->
             {#if tailscaleError}
               <div class="rounded-xl border border-danger/30 bg-danger/10 p-3 flex items-start gap-2">
-                <AlertCircle class="w-4 h-4 shrink-0 mt-0.5 text-danger" />
-                <p class="text-[11px] text-red-600 dark:text-red-400 leading-relaxed">{tailscaleError}</p>
+                <span class="material-symbols-outlined text-[18px] shrink-0 mt-0.5 text-danger" aria-hidden="true">error</span>
+                <p class="text-2xs text-red-600 dark:text-red-400 leading-relaxed">{tailscaleError}</p>
               </div>
             {/if}
           </section>
@@ -1055,17 +1059,17 @@
                 id="tailscale-auth-mode"
                 value={tailscaleAuthMode}
                 onchange={(e) => selectTailscaleAuthMode(e.currentTarget.value as 'interactive' | 'key')}
-                class="w-full text-sm bg-bg border border-border rounded-lg px-3 py-2 text-text-main cursor-pointer focus:outline-none focus:border-indigo-500/50"
+                class="w-full text-sm rounded-lg px-3 py-2 text-text-main cursor-pointer border border-field bg-surface"
               >
                 <option value="interactive">Interactive login</option>
                 <option value="key">Auth key</option>
               </select>
-              <p class="text-[11px] text-text-muted leading-relaxed">
+              <p class="text-2xs text-text-muted leading-relaxed">
                 {#if tailscaleAuthMode === 'interactive'}
                   Opens a Tailscale login page in your browser to authorise this machine. Best for a desktop or a laptop you
                   can reach.
                 {:else}
-                  Authenticates without a browser. The only option on a headless gateway — a server, a container, or a Pi has
+                  Authenticates without a browser. The only option on a headless gateway: a server, a container or a Pi has
                   nowhere to open a login page.
                 {/if}
               </p>
@@ -1081,7 +1085,7 @@
                   bind:value={tailscaleAuthKey}
                   placeholder="tskey-auth-..."
                   autocomplete="off"
-                  class="flex-1 min-w-0 font-mono text-xs bg-bg border border-border rounded-lg px-3 py-2 text-text-main placeholder:text-text-subtle focus:outline-none focus:border-indigo-500/50"
+                  class="flex-1 min-w-0 font-mono text-xs rounded-lg px-3 py-2 text-text-main placeholder:text-text-subtle border border-field bg-surface"
                 />
                 <button
                   type="button"
@@ -1091,13 +1095,13 @@
                   aria-label={showTailscaleKey ? 'Hide Tailscale auth key' : 'Show Tailscale auth key'}
                 >
                   {#if showTailscaleKey}
-                    <EyeOff class="w-4 h-4" />
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility_off</span>
                   {:else}
-                    <Eye class="w-4 h-4" />
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
                   {/if}
                 </button>
                 </div>
-                <p class="text-[11px] text-text-subtle leading-relaxed">
+                <p class="text-2xs text-text-subtle leading-relaxed">
                   From the Tailscale admin console → Settings → Keys. Stored once the connection succeeds, so the gateway can
                   re-authenticate on its own if the key expires.
                 </p>
@@ -1110,8 +1114,8 @@
             {#if isTailscaleLoading && tailscaleAuthUrl}
               <div class="rounded-xl border border-indigo-500/25 bg-indigo-500/5 p-3 space-y-2">
                 <p class="text-xs font-semibold text-text-main">Login required</p>
-                <p class="text-[11px] text-text-muted leading-relaxed">
-                  Open the Tailscale login page to authorise this machine, then come back — the connection continues on its
+                <p class="text-2xs text-text-muted leading-relaxed">
+                  Open the Tailscale login page to authorise this machine, then come back. The connection continues on its
                   own.
                 </p>
                 <button
@@ -1119,7 +1123,7 @@
                   onclick={() => window.open(tailscaleAuthUrl, '_blank')}
                   class="w-full py-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
                 >
-                  <ExternalLink class="w-3.5 h-3.5" />
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">open_in_new</span>
                   Open login page
                 </button>
               </div>
@@ -1130,7 +1134,7 @@
           <section class="space-y-3">
             <div class="space-y-0.5">
               <h4 class="text-xs font-semibold text-text-main">Cloudflare behaviour</h4>
-              <p class="text-[11px] text-text-muted leading-relaxed">
+              <p class="text-2xs text-text-muted leading-relaxed">
                 Rebuild the Cloudflare tunnel after a network change, a wake from sleep, or an unexpected exit.
               </p>
             </div>
@@ -1147,9 +1151,9 @@
           <section class="space-y-3 pt-4 border-t border-border">
             <div class="space-y-0.5">
               <h4 class="text-xs font-semibold text-text-main">Tailscale behaviour</h4>
-              <p class="text-[11px] text-text-muted leading-relaxed">
+              <p class="text-2xs text-text-muted leading-relaxed">
                 Re-establish the funnel after a network change or a wake from sleep. The Tailscale daemon itself is left
-                alone — it reconnects on its own and restarting it would discard your login.
+                alone: it reconnects on its own and restarting it would discard your login.
               </p>
             </div>
             <div class="flex items-center justify-between gap-3">
@@ -1165,9 +1169,9 @@
           <section class="space-y-3 pt-4 border-t border-border">
             <div class="space-y-0.5">
               <h4 class="text-xs font-semibold text-text-main">Dashboard access</h4>
-              <p class="text-[11px] text-text-muted leading-relaxed">
+              <p class="text-2xs text-text-muted leading-relaxed">
                 When enabled, the dashboard can be reached through whichever tunnel is running. A login is still
-                required — the tunnel decides who can reach the door, not who gets in.
+                required: the tunnel decides who can reach the door, not who gets in.
               </p>
             </div>
             <div class="flex items-center justify-between gap-3">
@@ -1182,9 +1186,9 @@
           <section class="space-y-3 pt-4 border-t border-border">
             <div class="space-y-0.5">
               <h4 class="text-xs font-semibold text-text-main">Visibility</h4>
-              <p class="text-[11px] text-text-muted leading-relaxed">
+              <p class="text-2xs text-text-muted leading-relaxed">
                 Hide the Tunnel and Tailscale rows while neither is running. They come back the moment one is
-                enabled — this tidies the card, it does not remove the controls.
+                enabled: this tidies the card, it does not remove the controls.
               </p>
             </div>
             <div class="flex items-center justify-between gap-3">
@@ -1207,7 +1211,7 @@
           <!-- Global has no primary action of its own: every switch on it saves
                the moment it is flipped, so a footer button would only close the
                modal. Close is already in the header, one row up. -->
-          <p class="text-[11px] text-text-muted text-center leading-relaxed">
+          <p class="text-2xs text-text-muted text-center leading-relaxed">
             Changes save as you make them.
           </p>
         {:else if tunnelSettingsTab === 'cloudflare'}
@@ -1282,7 +1286,7 @@
 <!-- MODAL: Disable Cloudflare Tunnel -->
 {#if showDisableTunnelModal}
   <div
-    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
     onclick={(e) => {
       if (e.target === e.currentTarget) showDisableTunnelModal = false
     }}
@@ -1296,7 +1300,7 @@
           class="text-text-muted hover:text-text-main cursor-pointer"
           aria-label="Close"
         >
-          <X class="w-4 h-4" />
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
         </button>
       </div>
       <p class="text-sm text-text-muted leading-relaxed">
@@ -1324,7 +1328,7 @@
 <!-- MODAL: Disable Tailscale -->
 {#if showDisableTailscaleModal}
   <div
-    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
     onclick={(e) => {
       if (e.target === e.currentTarget) showDisableTailscaleModal = false
     }}
@@ -1338,7 +1342,7 @@
           class="text-text-muted hover:text-text-main cursor-pointer"
           aria-label="Close"
         >
-          <X class="w-4 h-4" />
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
         </button>
       </div>
       <p class="text-sm text-text-muted leading-relaxed">

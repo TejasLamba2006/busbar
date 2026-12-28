@@ -281,7 +281,7 @@
     if (!id) return ''
     for (const preset of presets) {
       if (preset.keywords && matchesAnyJailbreakKeyword(id, preset.keywords)) {
-        return `Keyword in "${preset.name || preset.id}" already covers this id — binding is optional.`
+        return `Keyword in "${preset.name || preset.id}" already covers this id: binding is optional.`
       }
     }
     return ''
@@ -309,7 +309,7 @@
         aria-selected={bindModalTab === 'single'}
         onclick={() => (bindModalTab = 'single')}
         class="flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors {bindModalTab === 'single'
-          ? 'bg-brand-500 text-white shadow-sm'
+          ? 'bg-strip text-on-strip'
           : 'text-text-muted hover:text-text-main'}"
       >
         Single
@@ -320,7 +320,7 @@
         aria-selected={bindModalTab === 'many'}
         onclick={() => (bindModalTab = 'many')}
         class="flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors {bindModalTab === 'many'
-          ? 'bg-brand-500 text-white shadow-sm'
+          ? 'bg-strip text-on-strip'
           : 'text-text-muted hover:text-text-main'}"
       >
         Bulk
@@ -343,7 +343,7 @@
             list="jailbreak-model-catalog"
             disabled={!!bindingEditId}
             placeholder="deepseek-v4-flash"
-            class="w-full px-3 py-2 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-sm font-code outline-none focus:border-brand-500 disabled:opacity-50"
+            class="w-full px-3 py-2 rounded-control text-text-main text-sm font-code outline-none disabled:opacity-50 border border-field bg-surface"
           />
         </label>
         <label class="block space-y-1.5">
@@ -362,11 +362,11 @@
               }}
               placeholder="Search presets…"
               aria-label="Search presets"
-              class="w-full px-3 py-2 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-sm placeholder:text-text-subtle outline-none focus:border-brand-500"
+              class="w-full px-3 py-2 rounded-control text-text-main text-sm placeholder:text-text-subtle outline-none border border-field bg-surface"
             />
             {#if bindPresetDropdownOpen}
               <ul
-                class="absolute z-10 mt-1 w-full max-h-48 overflow-y-auto rounded-[10px] border border-border-subtle bg-surface shadow-lg divide-y divide-border"
+                class="absolute z-10 mt-1 w-full max-h-48 overflow-y-auto rounded-control border border-border-subtle bg-surface shadow-lg divide-y divide-border"
               >
                 <li>
                   <button
@@ -398,7 +398,7 @@
                         : ''}"
                     >
                       {preset.name || preset.id}
-                      {#if preset.kind}<span class="ml-1.5 text-[10px] text-text-subtle uppercase">{preset.kind}</span>{/if}
+                      {#if preset.kind}<span class="ml-1.5 text-2xs text-text-subtle">{preset.kind}</span>{/if}
                     </button>
                   </li>
                 {/each}
@@ -409,7 +409,7 @@
             {/if}
           </div>
         </label>
-        {#if bindError}<p class="text-xs text-error">{bindError}</p>{/if}
+        {#if bindError}<p class="text-xs text-danger">{bindError}</p>{/if}
         {#if bindHint}<p class="text-xs text-text-muted">{bindHint}</p>{/if}
         {#if bindingEditId}
           <label class="flex items-center gap-2 cursor-pointer select-none">
@@ -437,18 +437,18 @@
           bind:value={bulkArmSearch}
           placeholder="Filter models…  (/^deepseek for regex)"
           aria-label="Filter models"
-          class="w-full px-3 py-2 rounded-[10px] bg-surface-2 border border-border-subtle text-sm text-text-main font-code placeholder:text-text-subtle"
+          class="w-full px-3 py-2 rounded-control text-sm text-text-main font-code placeholder:text-text-subtle border border-field bg-surface"
         />
-        <p class="text-[11px] text-text-subtle">
+        <p class="text-2xs text-text-subtle">
           Fuzzy by default: spacing and a one or two character slip still match, so
           <span class="font-code text-text-muted">deepseek chat</span> finds
           <span class="font-code text-text-muted">deepseek/chat-v3</span>. Start with
           <span class="font-code text-text-muted">/</span> for an exact RE2 regex, matched
-          case-insensitively — e.g. <span class="font-code text-text-muted">/^deepseek</span> or
+          case-insensitively, for example <span class="font-code text-text-muted">/^deepseek</span> or
           <span class="font-code text-text-muted">/(kimi|glm)-\d</span>.
         </p>
         {#if bulkArmRegexError}
-          <p class="text-[11px] text-error">{bulkArmRegexError}</p>
+          <p class="text-2xs text-danger">{bulkArmRegexError}</p>
         {/if}
       </div>
 
@@ -470,7 +470,7 @@
              all read as the header of the list below rather than part of the
              search hint. -->
         <div class="flex items-center justify-between gap-2 pt-3 border-t border-border-subtle">
-          <span class="text-[11px] text-text-subtle">
+          <span class="text-2xs text-text-subtle">
             {bulkArmFiltered.length} match{bulkArmFiltered.length === 1 ? '' : 'es'}
             {#if bulkArmModels.length > 200} (first 200 shown){/if}
           </span>
@@ -483,7 +483,7 @@
             Select all matches
           </button>
         </div>
-        <ul class="divide-y divide-border rounded-[10px] border border-border-subtle overflow-y-auto max-h-[40vh]">
+        <ul class="divide-y divide-border rounded-control border border-border-subtle overflow-y-auto max-h-[40vh]">
           {#each bulkArmFiltered as id (id)}
             <li>
               <label class="flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-surface-2">
@@ -512,10 +512,10 @@
             placeholder="Search presets…"
             aria-label="Search presets"
             onfocus={() => (bulkArmPresetDropdownOpen = true)}
-            class="w-full px-3 py-2 rounded-[10px] bg-surface-2 border border-border-subtle text-sm text-text-main placeholder:text-text-subtle outline-none focus:border-brand-500"
+            class="w-full px-3 py-2 rounded-control text-sm text-text-main placeholder:text-text-subtle outline-none border border-field bg-surface"
           />
           {#if bulkArmPresetDropdownOpen}
-            <ul class="absolute z-10 mt-1 w-full max-h-48 overflow-y-auto rounded-[10px] border border-border-subtle bg-surface shadow-lg divide-y divide-border">
+            <ul class="absolute z-10 mt-1 w-full max-h-48 overflow-y-auto rounded-control border border-border-subtle bg-surface shadow-lg divide-y divide-border">
               <li>
                 <button
                   type="button"
@@ -541,7 +541,7 @@
                     class="w-full text-left px-3 py-2 text-sm text-text-main hover:bg-surface-2 truncate"
                   >
                     {preset.name || preset.id}
-                    {#if preset.kind}<span class="ml-1.5 text-[10px] text-text-subtle uppercase">{preset.kind}</span>{/if}
+                    {#if preset.kind}<span class="ml-1.5 text-2xs text-text-subtle">{preset.kind}</span>{/if}
                   </button>
                 </li>
               {/each}

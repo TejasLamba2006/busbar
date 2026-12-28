@@ -1,4 +1,14 @@
+<script module lang="ts">
+  import type { Period as SavedPeriod, StatsData as SavedStats } from './types'
+
+  /** The last numbers read, so coming back to the page shows them while it loads. */
+  let lastRead: { period: SavedPeriod; stats: SavedStats } | undefined
+</script>
+
 <script lang="ts">
+  import { onDestroy } from 'svelte'
+  import Button from '../../lib/ui/Button.svelte'
+  import Skeleton from '../Skeleton.svelte'
   import { api, getAuthHeaders, normalizeLastError, type ProviderConnection, type ProviderNode } from '../../api/client'
   import { PROVIDER_CATALOG } from '../../lib/providers'
   import {
@@ -22,13 +32,13 @@
   import SectionMenu from './SectionMenu.svelte'
   import SummaryKpiCards from './SummaryKpiCards.svelte'
   import UsageBreakdownTable from './UsageBreakdownTable.svelte'
-  import UsageByAPIKeyTable from './UsageByAPIKeyTable.svelte'
   import RequestDetailsTab from './RequestDetailsTab.svelte'
   import UsageChart from './UsageChart.svelte'
   import ProviderTopologyCard from './ProviderTopologyCard.svelte'
   import ComboFlowCard from './ComboFlowCard.svelte'
   import { usageBlocks, isPanelVisible } from '../../lib/usagePanel.svelte'
   import Card from '../../lib/ui/Card.svelte'
+  import { fmtTokens } from '../../lib/compactNumber'
   import { emailPrivacy, formatEmailLabel } from '../../lib/privacy'
   interface Props {
     connections?: ProviderConnection[]
@@ -48,8 +58,10 @@
   // section they picked after a browser-back navigation restored the old path.
   // svelte-ignore state_referenced_locally
   let section = $state<UsageSection>(USAGE_SECTION_BY_TAB[tab] ?? 'overview')
-  let period = $state<Period>('today')
+  let period = $state<Period>(lastRead?.period ?? 'today')
   let isFetching = $state(false)
+  // The window the figures on screen belong to; a poll of the same window is not "busy".
+  let readPeriod = $state<Period | undefined>(lastRead?.period)
 
   // The two optional Overview panels start collapsed and say so with a chevron,
   // the same affordance the Details panels use. Collapsed is a view state, not a
@@ -88,7 +100,7 @@
     if (desired && desired !== tab) onNavigate(desired)
   })
 
-  let stats = $state<StatsData>({})
+  let stats = $state<StatsData>(lastRead?.stats ?? {})
   let activeRequests = $state<ActiveRequestItem[]>([])
   let pulseProvider = $state<string>('')
   let lastProvider = $state<string>('')
@@ -149,11 +161,26 @@
    * replace: replacing would blank the table for four seconds out of every
    * five.
    */
+  // One read at a time: on a large history a read can take longer than the poll
+  // interval. Picking another period or leaving the page cancels the running one.
+  let reading: { period: Period; views?: string; controller: AbortController } | null = null
+  let fullReadDue = false
+  onDestroy(() => reading?.controller.abort())
+
   async function loadStats(targetPeriod: Period, views?: string) {
+    if (reading && reading.period === targetPeriod) {
+      // A totals-only read is running and everything was asked for: do that next.
+      if (views !== 'none' && reading.views === 'none') fullReadDue = true
+      return
+    }
+    reading?.controller.abort()
+    fullReadDue = false
+    const current = { period: targetPeriod, views, controller: new AbortController() }
+    reading = current
     isFetching = true
     try {
-      const res = await api.getUsageStats(targetPeriod, views)
-      if (res) {
+      const res = await api.getUsageStats(targetPeriod, views, current.controller.signal)
+      if (res && reading === current) {
         statsError = ''
         // A totals-only poll carries empty breakdown maps, so only the fields
         // it actually fills are merged. A plain spread would blank the
@@ -176,6 +203,8 @@
                 pending: res.pending,
               }
             : res
+        lastRead = { period: targetPeriod, stats }
+        readPeriod = targetPeriod
         if (Array.isArray(res.activeRequests)) {
           activeRequests = res.activeRequests
         }
@@ -191,6 +220,7 @@
         }
       }
     } catch (err) {
+      if (current.controller.signal.aborted) return
       // A broken read used to arrive as a zeroed 200 and land on screen as
       // "no traffic this period". The server now answers 500, so the failure
       // has to be named here or it vanishes into the console while the
@@ -198,7 +228,11 @@
       statsError = normalizeLastError(err) || 'Usage could not be loaded.'
       console.error('Failed to load usage stats:', err)
     } finally {
-      isFetching = false
+      if (reading === current) {
+        reading = null
+        isFetching = false
+        if (fullReadDue) loadStats(targetPeriod)
+      }
     }
   }
 
@@ -379,6 +413,12 @@
       }
     }, 5000)
 
+    // A hidden tab does not poll, so coming back reads at once.
+    const onVisible = () => {
+      if (section === 'overview' && !document.hidden) loadStats(period, 'none')
+    }
+    document.addEventListener('visibilitychange', onVisible)
+
     // The breakdown maps change slowly enough that a table four seconds stale
     // reads the same as a fresh one, and this keeps them current without
     // paying the per-poll cost.
@@ -393,6 +433,7 @@
       if (controller) controller.abort()
       if (reconnectTimeout) clearTimeout(reconnectTimeout)
       if (pulseTimer) clearTimeout(pulseTimer)
+      document.removeEventListener('visibilitychange', onVisible)
       clearInterval(pollTimer)
       clearInterval(breakdownTimer)
     }
@@ -523,6 +564,17 @@
 
     return list
   })
+
+  /** Nothing has been read yet, so there is nothing to call empty. */
+  const firstRead = $derived(stats.totalRequests === undefined && !statsError)
+  const hasHistory = $derived((stats.recentRequests?.length ?? 0) > 0)
+  const isEmpty = $derived(stats.totalRequests === 0 && topologyProviders.length === 0 && activeRequests.length === 0)
+  // With nothing recorded at all, every panel would repeat that; the totals and one hint are enough.
+  const overviewBlocks = $derived(
+    stats.totalRequests === undefined && statsError
+      ? []
+      : usageBlocks('overview').filter((block) => block.key === 'overview.kpi' || !(firstRead || (isEmpty && !hasHistory)))
+  )
 </script>
 
 <!-- The section picker, defined once here and handed to the sections that put
@@ -563,7 +615,7 @@
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       {@render sectionMenu()}
 
-      <PeriodSelect value={period} busy={isFetching} onChange={(next) => (period = next)} />
+      <PeriodSelect value={period} busy={isFetching && !firstRead && readPeriod !== period} onChange={(next) => (period = next)} />
     </div>
   {/if}
 
@@ -573,13 +625,13 @@
   {#if section === 'overview' && statsError}
     <div
       role="alert"
-      class="flex flex-col gap-2 rounded-[14px] border border-red-500/30 bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+      class="flex flex-col gap-2 rounded-panel border border-red-500/30 bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
     >
       <div class="flex min-w-0 items-start gap-2">
         <span class="material-symbols-outlined mt-px text-[18px] text-red-600 dark:text-red-400" aria-hidden="true">error</span>
         <div class="min-w-0">
-          <p class="text-sm font-medium text-text-main">Usage could not be loaded. The figures below are from the last successful read.</p>
-          <p class="mt-0.5 break-words text-[11px] text-text-muted">{statsError}</p>
+          <p class="text-sm font-medium text-text-main">Usage could not be loaded.{stats.totalRequests === undefined ? '' : ' The figures below are from the last successful read.'}</p>
+          <p class="mt-0.5 break-words text-2xs text-text-muted">{statsError}</p>
         </div>
       </div>
       <button
@@ -598,9 +650,14 @@
          is one panel, except for the map + Recent Requests row: those two share
          one grid row while both are visible and adjacent, and fall apart into
          full-width blocks once the arrangement separates them. -->
-    {#each usageBlocks('overview') as block (block.key)}
+    {#each overviewBlocks as block (block.key)}
       {#if block.key === 'overview.kpi'}
-        <SummaryKpiCards {stats} />
+        <SummaryKpiCards {stats} live />
+        {#if firstRead}
+          <Skeleton variant="table" rows={8} />
+        {:else if isEmpty}
+          {@render emptyUsage()}
+        {/if}
       {:else if block.key === 'overview.comboFlow'}
         <!-- Combo flow: router -> combo -> members, only while a combo is in use
              (or just finished). The provider map keeps its own animation. The
@@ -620,7 +677,7 @@
               >
               <div class="min-w-0">
                 <h2 class="font-headline text-sm font-bold text-text-main">Combo flow</h2>
-                <p class="font-body text-xs text-text-muted">Router → combo → members, live</p>
+                <p class="font-body text-xs text-text-muted">Which member of the combo is answering, live</p>
               </div>
             </div>
             {@render panelToggle(comboFlowOpen, 'Combo flow', () => (comboFlowOpen = !comboFlowOpen))}
@@ -637,7 +694,11 @@
           {/if}
         </Card>
       {:else if block.key === 'overview.topology+overview.recent'}
-        <div class="grid min-w-0 grid-cols-1 items-stretch gap-2 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+        <div
+          class="grid min-w-0 grid-cols-1 items-stretch gap-2 {isEmpty
+            ? ''
+            : 'lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]'}"
+        >
           {@render topologyMap()}
           {@render recentRequestsCard()}
         </div>
@@ -676,7 +737,7 @@
                   onclick={() => (trendMode = 'costs')}
                   class="rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer {trendMode ===
                   'costs'
-                    ? 'bg-brand-500 text-white shadow-sm'
+                    ? 'bg-strip text-on-strip'
                     : 'text-text-muted hover:text-text-main'}"
                 >
                   Costs
@@ -686,7 +747,7 @@
                   onclick={() => (trendMode = 'tokens')}
                   class="rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer {trendMode ===
                   'tokens'
-                    ? 'bg-brand-500 text-white shadow-sm'
+                    ? 'bg-strip text-on-strip'
                     : 'text-text-muted hover:text-text-main'}"
                 >
                   Tokens
@@ -702,9 +763,7 @@
           {/if}
         </Card>
       {:else if block.key === 'overview.breakdown'}
-        <UsageBreakdownTable {stats} {providerNodes} />
-      {:else if block.key === 'overview.byApiKey'}
-        <UsageByAPIKeyTable {period} />
+        <UsageBreakdownTable {stats} {providerNodes} {period} />
       {/if}
     {/each}
   {:else if section === 'cache'}
@@ -733,7 +792,26 @@
     />
   {/if}
 </div>
+{#snippet emptyUsage()}
+  <div class="flex flex-col gap-3 border border-border-subtle bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div class="min-w-0">
+      <h2 class="text-sm font-semibold text-text-main">
+        {hasHistory ? 'No requests in this period' : 'No requests yet'}
+      </h2>
+      <p class="mt-0.5 max-w-prose text-sm text-text-muted">
+        {hasHistory
+          ? 'Pick a longer period above to see earlier requests.'
+          : 'Point a client at your endpoint with an API key and send a first request. It shows up here right away.'}
+      </p>
+    </div>
+    {#if !hasHistory}
+      <Button size="sm" onclick={() => onNavigate('endpoint')}>Open Endpoint & Key</Button>
+    {/if}
+  </div>
+{/snippet}
+
 {#snippet topologyMap()}
+  {#if !isEmpty}
   <ProviderTopologyCard
     providers={topologyProviders}
     {activeRequests}
@@ -742,15 +820,15 @@
     {errorProvider}
     onRefresh={() => loadStats(period)}
   />
+  {/if}
 {/snippet}
 
 {#snippet recentRequestsCard()}
   <div
-    class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-4 flex min-w-0 flex-col overflow-hidden"
-    style="height: 480px"
+    class="flex max-h-[480px] min-w-0 flex-col overflow-hidden rounded-panel border border-border-subtle bg-surface p-4"
   >
     <div class="px-1 py-2 border-b border-border shrink-0">
-      <span class="text-xs font-semibold text-text-muted uppercase tracking-wide">Recent Requests</span>
+      <span class="text-xs font-semibold text-text-muted">Recent Requests</span>
     </div>
 
     {#if !stats.recentRequests || stats.recentRequests.length === 0}
@@ -774,12 +852,12 @@
               <th class="py-1.5 pr-3 text-right font-semibold text-text-muted whitespace-nowrap">When</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-border/50 font-mono text-[11px]">
+          <tbody class="divide-y divide-border/50 font-mono text-2xs">
             {#each stats.recentRequests as req}
               <tr class="hover:bg-bg-subtle transition-colors">
                 <td class="py-1.5 pl-3 align-middle">
                   <span
-                    class="mx-auto block w-1.5 h-1.5 rounded-full {req.status === 'ok' || req.status === 'success'
+                    class="mx-auto block w-1.5 h-1.5 {req.status === 'ok' || req.status === 'success'
                       ? 'bg-success'
                       : req.status === 'canceled'
                         ? 'bg-text-muted'
@@ -787,18 +865,21 @@
                   ></span>
                 </td>
                 <td class="py-1.5 pr-2 min-w-0">
-                  <span class="inline-flex items-center gap-1 max-w-full truncate font-mono text-[11px]" title={req.loopWarning ? `⚠️ ${req.loopWarning} · ${req.model}` : req.model}>
+                  <span class="inline-flex items-center gap-1 max-w-full truncate font-mono text-2xs" title={req.loopWarning ? `${req.loopWarning} · ${req.model}` : req.model}>
                     {#if req.loopWarning}
-                      <span class="text-amber-500 text-[11px] shrink-0">⚠️</span>
+                      <span class="text-amber-500 text-2xs shrink-0"></span>
                     {/if}
                     <span class="truncate">{req.model}</span>
                   </span>
                 </td>
-                <td class="py-1.5 pr-3 text-right whitespace-nowrap">
-                  <span class="text-primary">{fmt(req.promptTokens)}↑</span>
-                  <span class="text-success">{fmt(req.completionTokens)}↓</span>
+                <td
+                  class="py-1.5 pr-3 text-right whitespace-nowrap"
+                  title="{fmt(req.promptTokens)} in, {fmt(req.completionTokens)} out"
+                >
+                  <span class="text-primary">{fmtTokens(req.promptTokens)}↑</span>
+                  <span class="text-success">{fmtTokens(req.completionTokens)}↓</span>
                 </td>
-                <td class="py-1.5 pr-3 text-right text-text-muted whitespace-nowrap text-[10px]">
+                <td class="py-1.5 pr-3 text-right text-text-muted whitespace-nowrap text-2xs">
                   {timeAgo(req.timestamp)}
                 </td>
               </tr>

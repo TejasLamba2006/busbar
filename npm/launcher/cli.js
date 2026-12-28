@@ -15,7 +15,7 @@ function fail(message, code = 1) {
 // What the Node CLI of busbar-ai 1.x accepted before the command word and the Rust binary does not.
 // "stop" prints the replacement and exits; "drop" notes it and runs on without the flag.
 const UPDATE = ["stop", "update is done with npm: npm install -g busbar-ai@beta, then 'busbar restart'"];
-const SKIP_UPDATE = ["drop", "--skip-update was ignored: an npm installation never updates itself"];
+const SKIP_UPDATE = ["drop", "--skip-update was ignored: automatic updates stay off until you turn them on"];
 const RETIRED_FLAGS = Object.setPrototypeOf({
   "--update": UPDATE, "--skip-update": SKIP_UPDATE,
   "-v": ["stop", "-v is gone: use --version"],
@@ -65,8 +65,7 @@ try {
   fail(`the platform package ${name} is not installed (installed with --omit=optional?); reinstall with: npm install -g busbar-ai@${pkg.version}`);
 }
 
-// BUSBAR_RUNTIME makes the binary use Busbar's port, data directory and name.
-const child = spawn(binary, args, { stdio: "inherit", env: { ...process.env, BUSBAR_RUNTIME: "1" } });
+const child = spawn(binary, args, { stdio: "inherit" });
 child.on("error", (error) => fail(`cannot run ${binary}: ${error.message}`));
 
 // On a terminal SIGINT, SIGHUP and SIGQUIT already reach the child through the process group, and a

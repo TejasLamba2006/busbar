@@ -15,7 +15,7 @@ export interface PruneUsageResult {
   carriedTokens?: number
   cutoff: string
 }
-// Typed API client for 9router-go Native Dashboard
+// Typed API client for the Busbar dashboard
 
 export interface ProviderConnection {
   id: string
@@ -68,6 +68,22 @@ export interface Combo {
   customPrompt?: string
   /** Derived server-side: the members the rules currently own. */
   autoMembers?: string[]
+  /** Set on a combo the gateway builds and refreshes itself. */
+  origin?: 'default-free' | 'default-promo' | null
+}
+
+/** One entry of the bell in the top bar: a provider or a promo that came or went. */
+export interface ProviderNotification {
+  id: string
+  kind: 'provider_new' | 'promo_new' | 'promo_ending' | 'promo_ended'
+  provider: string
+  providerName: string
+  title: string
+  body: string
+  /** A day, `YYYY-MM-DD`. */
+  endsAt: string | null
+  createdAt: string
+  read: boolean
 }
 
 /** One smart-select rule: a pattern plus the membership it currently owns. */
@@ -618,7 +634,7 @@ export interface HermesProfile {
   alias: string | null
   model: string | null
   baseUrl: string | null
-  has9Router: boolean
+  hasBusbar: boolean
 }
 
 export interface HermesProfilesResponse {
@@ -657,7 +673,7 @@ export interface HermesSettingsResponse {
   installed: boolean
   profile?: { name: string; dir: string; isDefault: boolean }
   settings: HermesSettings | null
-  has9Router?: boolean
+  hasBusbar?: boolean
   configPath?: string
   message?: string
 }

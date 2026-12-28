@@ -1,8 +1,11 @@
-# Install rs-router
+# Install Busbar
 
 ## Busbar 2 beta from npm
 
-For Linux (glibc 2.34 or newer for the app window; the server runs on any), macOS and Windows x64:
+Packages exist for Linux (x64, arm64), macOS (Intel, Apple silicon) and Windows (x64). The Linux server is statically
+linked (musl). The app window needs WebKitGTK 4.1 on Linux (the Linux window binary is built on Ubuntu 22.04, so it
+needs that system's glibc or newer) or WebView2 on Windows; macOS uses the system WebKit. Where no web engine is found
+on Linux or Windows, the dashboard opens in a Chromium-based browser window when one is installed.
 
 ```sh
 npm install -g busbar-ai@beta
@@ -10,9 +13,12 @@ busbar start      # server in the background, http://localhost:20128
 busbar --app      # dashboard in its own window, starts the server when needed
 ```
 
-It uses the same data directory as Busbar 1.x (`~/.busbar`, on Windows `%APPDATA%\busbar`). Back that directory up and
-read the [migration guide](MIGRATION.md) first. The app window needs WebKitGTK 4.1 on Linux and WebView2 on Windows;
-without them the dashboard still works in a browser. Update with `npm install -g busbar-ai@beta` after `busbar stop`.
+Busbar 2 uses the Busbar 1.x data directory (`~/.busbar`, or `%APPDATA%\busbar` on Windows). Back it up and read the
+[migration guide](MIGRATION.md) before the first start. Update with the "Update now"
+button in the dashboard, or with `npm install -g busbar-ai@beta` and `busbar restart`. On Windows run `busbar stop`
+first. "Automatic updates" in the settings installs new versions by itself on Linux and macOS.
+
+`--port`, `--host` and `--save-port` are global options; put them before the command. `busbar --port 3000 start` works; `busbar start --port 3000` does not. `--save-port` persists selected port in `port.json`.
 
 ## Before others can reach the server
 
@@ -28,11 +34,12 @@ proxy_set_header X-Forwarded-Proto $scheme;
 
 ## Build from source
 
-Built and tested with Rust 1.100 (edition 2024). From the repository root:
+Use a current stable Rust, and Bun for the dashboard. From the repository root:
 
 ```sh
-cargo build --release -p nr-server
-./target/release/rs-router serve
+(cd web && bun install && bun run build)
+cargo build --release -p busbar-server
+./target/release/busbar serve
 ```
 
 Server defaults and data files are documented in the [README](../README.md).
@@ -45,28 +52,34 @@ Run the installer from a clone of this repository:
 bash packaging/install.sh
 ```
 
-It builds `nr-server` in release mode and installs `rs-router` to `~/.local/bin/rs-router`. Ensure `~/.local/bin` is in `PATH`.
+It builds `busbar-server` in release mode and installs `busbar` to `~/.local/bin/busbar`. Ensure `~/.local/bin` is in `PATH`.
+Build the dashboard first (see above), or the installed server has none.
 
 ## systemd user service
 
-Install the binary first. This checked-in unit uses the same `rs-router.service` identity, `rs-router serve` command, restart policy, and binary-directory working directory as `rs-router service install`, with a loopback bind override for safety:
+Install the binary first. The checked-in unit uses the `busbar.service` identity, starts `busbar serve`, restarts
+always, and binds to loopback for safety. `busbar service install` also installs a platform-appropriate autostart
+service; its generated systemd unit sets `HOST=127.0.0.1`.
 
 ```sh
 mkdir -p ~/.config/systemd/user
-cp packaging/rs-router.service ~/.config/systemd/user/
+cp packaging/busbar.service ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now rs-router.service
+systemctl --user enable --now busbar.service
 ```
 
-Inspect logs with `journalctl --user -u rs-router.service`. The unit starts `rs-router serve`, binds `127.0.0.1`, and uses `~/.9router` by default. `rs-router service install` generates this unit with `HOST=127.0.0.1` when `HOST` and `BIND_ADDR` are unset. To run after logout, enable lingering with `loginctl enable-linger "$USER"` where supported.
+Inspect logs with `journalctl --user -u busbar.service`. The checked-in unit uses `~/.busbar`. To run after logout,
+enable lingering with `loginctl enable-linger "$USER"` where supported.
 
 ## Docker
 
-Build from the repository root and run with a persistent data mount:
+Build the dashboard first (see above), then build from the repository root and run with a persistent data mount:
 
 ```sh
-docker build -f packaging/Dockerfile -t rs-router .
-docker run --rm -p 20130:20130 -v rs-router-data:/data -e DATA_DIR=/data rs-router
+docker build -f packaging/Dockerfile -t busbar .
+docker run --rm -p 20128:20128 -v busbar-data:/data -e DATA_DIR=/data busbar
 ```
 
-The image binds to all container interfaces by default. Keep the data volume for database and generated secrets. Set `INITIAL_PASSWORD` or change the default `123456` password locally before exposing the dashboard publicly; remote login with the unchanged default is blocked.
+The image binds to all container interfaces by default. Keep the data volume for the database and generated secrets.
+Set `INITIAL_PASSWORD` or change the default `123456` password locally before exposing the dashboard publicly;
+remote login with the unchanged default is blocked.

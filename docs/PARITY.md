@@ -18,8 +18,7 @@ The API answers these with an explicit error or "unavailable", never with a made
 
 - `/changelog` falls back to the notes built into the binary. Go downloads the notes of its own repository.
 - The Codex quota probe leaves through the connection's proxy or relay. Go dials it directly.
-- `rs-router update` and automatic updates do nothing until `UPDATE_REPO` names a repository, and only accept
-  `rs-router` assets with a matching checksum. The binary can never replace itself with 9router-go.
+- Updates come from npm (`busbar-ai`), not from release files on GitHub. Go's `UPDATE_REPO` and `UPDATE_URL` are not read.
 - Replies are sent with `TCP_NODELAY`.
 - Up to 4096 usage writes wait in memory (Go: 256), written in batches. Beyond that both drop rows and log a warning.
 - A custom JSON or AutoClaw call is sent to the upstream once, whatever the transport does.

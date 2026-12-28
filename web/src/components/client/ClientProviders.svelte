@@ -11,7 +11,7 @@
   import Toggle from '../../lib/ui/Toggle.svelte'
   import { shortName } from './shortName'
 
-  // The server refuses these whatever the form offers (crates/nr-api providers/client_rules.rs).
+  // The server refuses these whatever the form offers (crates/busbar-api providers/client_rules.rs).
   const LOCAL = ['comfyui', 'coqui', 'ollama-local', 'sdwebui', 'searxng', 'tortoise']
   const KEYED = ['apikey', 'freeTier', 'webCookie']
 
@@ -110,7 +110,7 @@
     })
 
   const field =
-    'w-full px-3 py-2 rounded-[10px] bg-surface-2 border border-border-subtle text-sm text-text-main outline-none focus:border-brand-500'
+    'w-full px-3 py-2 rounded-control bg-surface-2 border border-border-subtle text-sm text-text-main outline-none focus:border-brand-500'
 </script>
 
 <div class="flex min-w-0 flex-col gap-4">

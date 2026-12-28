@@ -156,7 +156,7 @@
     }
     if (!cb || (!cb.raw && !cb.error)) return false
     if (cb.error) {
-      oauthError = `Login failed: ${cb.error}${cb.errorDesc ? ` — ${cb.errorDesc}` : ''}`
+      oauthError = `Login failed: ${cb.error}${cb.errorDesc ? `: ${cb.errorDesc}` : ''}`
       try {
         clearCallback(window.localStorage)
       } catch {
@@ -269,7 +269,7 @@
           errorDescription?: string
         }
         if (data.error) {
-          oauthError = `Login failed: ${data.error}${data.errorDescription ? ` — ${data.errorDescription}` : ''}`
+          oauthError = `Login failed: ${data.error}${data.errorDescription ? `: ${data.errorDescription}` : ''}`
           return
         }
         const raw = data.code || data.token || data.raw || ''
@@ -283,10 +283,10 @@
         }
         return
       }
-      if (e.data?.type === '9router-oauth-success' && e.data?.provider === 'antigravity') {
+      if (e.data?.type === 'busbar-oauth-success' && e.data?.provider === 'antigravity') {
         isOpen = false
         onConnected()
-      } else if (e.data?.type === '9router-oauth-error' && e.data?.provider === 'antigravity') {
+      } else if (e.data?.type === 'busbar-oauth-error' && e.data?.provider === 'antigravity') {
         oauthError = `Login failed: ${e.data.error || 'Unknown error'}`
       }
     }
@@ -1252,13 +1252,13 @@
 {#if isOpen}
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
-        class="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in"
+        class="absolute inset-0 bg-black/50 fade-in"
         onclick={closeOAuthModal}
         role="presentation"
       ></div>
-    <div class="relative w-full bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in max-w-lg p-6">
+    <div class="relative w-full bg-surface border border-border-subtle rounded-panel shadow-[var(--shadow-elev)] fade-in max-w-lg p-6">
       <div class="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
-        <h2 class="text-lg font-semibold text-text-main">
+        <h2 class="min-w-0 break-words text-lg font-semibold text-text-main">
           {reconnectConnectionId ? 'Reconnect' : 'Connect'} {providerName}
         </h2>
         <button
@@ -1296,7 +1296,7 @@
 
       <div class="flex items-center gap-3 my-3">
         <div class="flex-1 h-px bg-border"></div>
-        <span class="text-xs text-text-muted uppercase tracking-wider">
+        <span class="text-xs text-text-muted">
           {providerId === 'freebuff'
             ? 'Authorization link & manual check'
             : isClineOAuth
@@ -1321,22 +1321,22 @@
         {/if}
         {#if providerId === 'cursor'}
           <div class="space-y-2 p-3 border border-border rounded-md bg-sidebar/50">
-            <p class="text-[11px] text-text-muted">Get it from Cursor IDE's <span class="font-mono">state.vscdb</span> (<span class="font-mono">cursorAuth/accessToken</span> + <span class="font-mono">storage.serviceMachineId</span>):</p>
+            <p class="text-2xs text-text-muted">Get it from Cursor IDE's <span class="font-mono">state.vscdb</span> (<span class="font-mono">cursorAuth/accessToken</span> + <span class="font-mono">storage.serviceMachineId</span>):</p>
             <input
               bind:value={specialToken}
               placeholder="Access token (cursorAuth/accessToken)"
-              class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background focus:outline-none focus:border-primary font-mono"
+              class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
             />
             <input
               bind:value={specialExtra}
               placeholder="Machine ID (storage.serviceMachineId)"
-              class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background focus:outline-none focus:border-primary font-mono"
+              class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
             />
             <button
               type="button"
               onclick={cursorAutoImportNow}
               disabled={isConnecting}
-              class="w-full py-1.5 text-xs font-semibold rounded-[8px] bg-surface-2 hover:bg-surface-3 text-text-main border border-border disabled:opacity-50 cursor-pointer"
+              class="w-full py-1.5 text-xs font-semibold rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main border border-border disabled:opacity-50 cursor-pointer"
             >
               {isConnecting ? 'Reading…' : 'Auto-import from Cursor on this host'}
             </button>
@@ -1344,34 +1344,34 @@
         {/if}
         {#if providerId === 'gitlab'}
           <div class="space-y-2 p-3 border border-border rounded-md bg-sidebar/50">
-            <p class="text-[11px] text-text-muted">Or use a Personal Access Token (in addition to the OAuth login above):</p>
+            <p class="text-2xs text-text-muted">Or use a Personal Access Token (in addition to the OAuth login above):</p>
             <input
               bind:value={specialToken}
               type="password"
               placeholder="GitLab PAT (scope api, read_user)"
-              class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background focus:outline-none focus:border-primary font-mono"
+              class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
             />
             <input
               bind:value={specialBaseUrl}
               placeholder="Base URL (default https://gitlab.com)"
-              class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background focus:outline-none focus:border-primary font-mono"
+              class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
             />
           </div>
         {/if}
         {#if providerId === 'iflow'}
           <div class="space-y-2 p-3 border border-border rounded-md bg-sidebar/50">
-            <p class="text-[11px] text-text-muted">Or use a platform.iflow.cn cookie (in addition to the OAuth login above):</p>
+            <p class="text-2xs text-text-muted">Or use a platform.iflow.cn cookie (in addition to the OAuth login above):</p>
             <input
               bind:value={specialToken}
               placeholder="Cookie (must contain BXAuth=...)"
-              class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background focus:outline-none focus:border-primary font-mono"
+              class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
             />
           </div>
         {/if}
         {#if deviceUserCode}
           <div class="p-3 border border-border rounded-md bg-sidebar/50 text-center">
-            <p class="text-[11px] text-text-muted mb-1">Enter this code on the login page that opened:</p>
-            <p class="text-2xl font-mono font-bold tracking-[0.3em] text-text-main select-all">{deviceUserCode}</p>
+            <p class="text-2xs text-text-muted mb-1">Enter this code on the login page that opened:</p>
+            <p class="text-2xl font-mono font-bold text-text-main select-all">{deviceUserCode}</p>
           </div>
         {/if}
         {#if oauthAuthUrl}
@@ -1381,7 +1381,7 @@
             <input
               readonly
               value={oauthAuthUrl}
-              class="flex-1 px-2.5 py-1.5 text-xs border border-border rounded-md bg-background text-text-muted select-all font-mono"
+              class="flex-1 px-2.5 py-1.5 text-xs rounded-md bg-background text-text-muted select-all font-mono border border-field bg-surface"
             />
             <button
               type="button"
@@ -1405,23 +1405,23 @@
 
         {#if providerId === 'gitlab'}
           <div class="grid grid-cols-1 gap-2 p-3 border border-border rounded-md bg-sidebar/50 mb-1">
-            <p class="text-[11px] text-text-muted">Self-hosted GitLab / own OAuth app (optional — defaults to gitlab.com without a client):</p>
+            <p class="text-2xs text-text-muted">Self-hosted GitLab / own OAuth app (optional, defaults to gitlab.com without a client):</p>
             <input
               bind:value={gitlabBaseUrl}
               placeholder="Base URL (default https://gitlab.com)"
-              class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background focus:outline-none focus:border-primary font-mono"
+              class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
             />
             <div class="grid grid-cols-2 gap-2">
               <input
                 bind:value={gitlabClientId}
                 placeholder="OAuth Client ID"
-                class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background focus:outline-none focus:border-primary font-mono"
+                class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
               />
               <input
                 bind:value={gitlabClientSecret}
                 type="password"
                 placeholder="OAuth Client Secret"
-                class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background focus:outline-none focus:border-primary font-mono"
+                class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
               />
             </div>
           </div>
@@ -1444,15 +1444,15 @@
               : providerId === 'commandcode-go'
                 ? 'http://localhost:20130/callback?apiKey=...&state=...&userId=...'
                 : `${dashboardCallback()}?code=...&state=...`}
-            class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background focus:outline-none focus:border-primary font-mono"
+            class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
           />
-          <p class="text-[11px] text-text-muted mt-1">
+          <p class="text-2xs text-text-muted mt-1">
             {providerId === 'freebuff'
               ? 'If the browser lands on /onboard, finish onboarding in the Freebuff tab, then paste the URL above or click Check & Connect.'
               : isClineOAuth
-                ? 'Log in via the Cline tab that opened — the connection completes automatically. If it fails, copy the redirect URL (containing code=...) here and click Connect.'
+                ? 'Log in via the Cline tab that opened. The connection completes automatically. If it fails, copy the redirect URL (containing code=...) here and click Connect.'
                 : oauthAuthUrl
-                  ? 'Complete the login in the browser tab — the connection completes automatically. If it fails, copy the full URL from the browser here.'
+                  ? 'Complete the login in the browser tab. The connection completes automatically. If it fails, copy the full URL from the browser here.'
                   : 'Paste the access token here, then click Connect.'}
           </p>
         </div>
@@ -1473,14 +1473,14 @@
               }
             }}
             disabled={isConnecting || isPollingDevice}
-            class="flex-1 py-1.5 text-xs font-semibold rounded-[8px] bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:opacity-50 cursor-pointer"
+            class="flex-1 py-1.5 text-xs font-semibold rounded-lg bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:opacity-50 cursor-pointer"
           >
             {isConnecting || isPollingDevice ? 'Checking…' : deviceUserCode ? 'Check now' : providerId === 'freebuff' ? 'Check & Connect' : 'Connect'}
           </button>
           <button
             type="button"
             onclick={closeOAuthModal}
-            class="flex-1 py-1.5 text-xs font-semibold rounded-[8px] bg-surface-2 hover:bg-surface-3 text-text-main border border-border cursor-pointer"
+            class="flex-1 py-1.5 text-xs font-semibold rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main border border-border cursor-pointer"
           >
             Cancel
           </button>

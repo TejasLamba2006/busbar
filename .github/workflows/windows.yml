@@ -21,6 +21,13 @@ permissions:
 env:
   # The runner has no NASM; aws-lc ships the assembled objects.
   AWS_LC_SYS_PREBUILT_NASM: 1
+  # This binary is only tested, never shipped (npm.yml builds that one), so skip the slow link-time optimisation.
+  CARGO_PROFILE_RELEASE_LTO: "off"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # The dashboard is embedded into the binary from web/dist, which is not committed.
@@ -55,23 +62,27 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows
+          save-if: ${{ github.ref == 'refs/heads/rust-rewrite' }}
       - name: Clippy
-        run: cargo clippy --locked -p nr-server -- -D warnings
+        run: cargo clippy --locked -p busbar-server -- -D warnings
       - name: Build
-        run: cargo build --locked --release -p nr-server
+        run: cargo build --locked --release -p busbar-server
       - name: Smoke test (start, health, status, chat, restart, stop)
         timeout-minutes: 10
         run: |
-          # npm ships the binary as busbar.exe, and that name makes it run as Busbar.
-          cp target/release/rs-router.exe "$RUNNER_TEMP/busbar.exe"
+          # The copy runs from outside the build folder, as an installed one does.
+          cp target/release/busbar.exe "$RUNNER_TEMP/busbar.exe"
           bash .github/scripts/windows-smoke.sh "$(cygpath -u "$RUNNER_TEMP")/busbar.exe"
       # Integration tests of the other crates drive Unix signals, shell scripts and file modes.
       - name: Unit tests
         if: ${{ !cancelled() }}
         run: >
           cargo test --locked --no-fail-fast --lib
-          -p nr-core -p nr-db -p nr-auth -p nr-api -p nr-chat -p nr-executor -p nr-oauth
-          -p nr-policy -p nr-providers -p nr-resilience -p nr-server -p nr-tokensaver -p nr-translator
+          -p busbar-core -p busbar-db -p busbar-auth -p busbar-api -p busbar-chat -p busbar-executor -p busbar-oauth
+          -p busbar-policy -p busbar-providers -p busbar-resilience -p busbar-server -p busbar-tokensaver -p busbar-translator
       - name: Config, file and database tests
         if: ${{ !cancelled() }}
-        run: cargo test --locked --no-fail-fast --tests -p nr-core -p nr-db -p nr-auth
+        run: cargo test --locked --no-fail-fast --tests -p busbar-core -p busbar-db -p busbar-auth

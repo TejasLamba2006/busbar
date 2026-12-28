@@ -18,13 +18,13 @@ const VERSION = JSON.parse(readFileSync(join(root, "npm/launcher/package.json"),
 mkdirSync(join(root, ".tmp"), { recursive: true });
 const work = mkdtempSync(join(root, ".tmp/npm-test-"));
 
-// Stands in for rs-router: echoes its arguments, exits with a chosen code, or waits for a signal.
+// Stands in for busbar: echoes its arguments, exits with a chosen code, or waits for a signal.
 const STUB = `#!/usr/bin/env node
 const { writeFileSync } = require("node:fs");
 const [mode, ...rest] = process.argv.slice(2);
 if (mode === "args") process.stdout.write(JSON.stringify(rest));
 else if (mode === "exit") process.exit(Number(rest[0]));
-else if (process.argv.includes("flags")) process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), busbar: process.env.BUSBAR_RUNTIME }));
+else if (process.argv.includes("flags")) process.stdout.write(JSON.stringify({ argv: process.argv.slice(2) }));
 else if (mode === "wait") {
   if (rest[1] === "handle") process.on("SIGTERM", () => { writeFileSync(rest[0] + ".term", ""); process.exit(3); });
   writeFileSync(rest[0], String(process.pid));
@@ -62,7 +62,7 @@ describe("busbar-ai launcher", { skip: !RUNNABLE.includes(key) && `the stub bina
   before(() => {
     const stub = join(work, "stub");
     mkdirSync(stub);
-    for (const name of ["rs-router", "busbar-app", "rs-router.exe", "busbar-app.exe"]) writeFileSync(join(stub, name), STUB);
+    for (const name of ["busbar", "busbar-app", "busbar.exe", "busbar-app.exe"]) writeFileSync(join(stub, name), STUB);
     const out = join(work, "pkgs");
     mkdirSync(join(work, "tgz"));
     execFileSync("node", [join(root, "npm/build.mjs"), out, ...KEYS.map((k) => `${k}=${stub}`)]);
@@ -135,10 +135,10 @@ describe("busbar-ai launcher", { skip: !RUNNABLE.includes(key) && `the stub bina
     });
   });
 
-  test("the old CLI's flags reach the binary, which is told it runs as Busbar", async () => {
+  test("the old CLI's flags reach the binary", async () => {
     const args = ["-p", "3000", "--save-port", "--host", "127.0.0.1", "-n", "-l", "-t", "flags"];
     const { stdout } = await run(busbar(full), args);
-    assert.deepEqual(JSON.parse(stdout), { argv: args, busbar: "1" });
+    assert.deepEqual(JSON.parse(stdout), { argv: args });
   });
 
   test("a retired no-op flag is dropped with a note", async () => {

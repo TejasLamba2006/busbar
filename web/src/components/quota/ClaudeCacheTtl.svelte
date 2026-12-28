@@ -42,30 +42,30 @@
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="min-w-0">
       <p class="text-sm font-semibold text-text-main">Prompt cache TTL (Claude)</p>
-      <p class="text-[11px] text-text-muted">
-        Window {BRAND.slug} pins on the system + tools head anchors of every Claude request.
+      <p class="text-2xs text-text-muted">
+        Window {BRAND.name} pins on the system + tools head anchors of every Claude request.
       </p>
     </div>
     <select
       value={ttl}
       onchange={onChange}
       disabled={saving}
-      class="rounded-md border border-border bg-background px-2 py-1 text-xs focus:border-primary focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+      class="rounded-md bg-background px-2 py-1 text-xs cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 border border-field bg-surface"
     >
       <option value="5m">5 minutes (default)</option>
       <option value="1h">1 hour</option>
     </select>
   </div>
   {#if error}
-    <p class="mt-2 text-[11px] text-red-500">{error}</p>
+    <p class="mt-2 text-2xs text-red-500">{error}</p>
   {/if}
-  <div class="mt-3 grid gap-2 text-[11px] leading-relaxed sm:grid-cols-2">
+  <div class="mt-3 grid gap-2 text-2xs leading-relaxed sm:grid-cols-2">
     <div
       class="rounded-lg border px-3 py-2 {ttl === '5m'
         ? 'border-primary/40 bg-primary/5'
         : 'border-border-subtle bg-surface-2'}"
     >
-      <p class="font-semibold text-text-main">5 minutes — cache write 1.25x</p>
+      <p class="font-semibold text-text-main">5 minutes: cache write 1.25x</p>
       <p class="mt-1 text-text-muted">
         Cheapest per written token. Choose this when you work in bursts: nearly every turn lands
         inside 5 minutes, so the prefix is read back instead of written again. A pause longer than 5
@@ -77,10 +77,10 @@
         ? 'border-primary/40 bg-primary/5'
         : 'border-border-subtle bg-surface-2'}"
     >
-      <p class="font-semibold text-text-main">1 hour — cache write 2x</p>
+      <p class="font-semibold text-text-main">1 hour: cache write 2x</p>
       <p class="mt-1 text-text-muted">
         Costs 60% more per written token but survives an idle break of up to an hour. Choose this
-        only if you routinely stop for 5–60 minutes between turns: the resumed turn then reads the
+        only if you routinely stop for 5 to 60 minutes between turns: the resumed turn then reads the
         prefix instead of rewriting it. Under a 5-minute pause it buys nothing, and past an hour it
         has expired anyway.
       </p>

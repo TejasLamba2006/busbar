@@ -19,6 +19,17 @@ export interface ProviderCatalogItem {
   id: string
   name: string
   category: 'oauth' | 'free' | 'freeTier' | 'apikey' | 'webCookie' | 'custom'
+  /** What using it costs right now. A promo that ended is served as standard. */
+  tier?: 'free' | 'promo' | 'standard'
+  /** Only on a running promo; `endsAt` is a day, null when nobody published one. */
+  promo?: { endsAt: string | null; note?: string }
+  /** What the provider says a free or promo account gets; null when nobody has checked. */
+  freeLimits?: {
+    limits: { label: string; value: string; applies?: string }[]
+    source?: string
+    /** The day the source was read, YYYY-MM-DD. */
+    checked?: string
+  } | null
   alias?: string
   /**
    * The prefix this provider's model ids are published under — what
@@ -128,6 +139,13 @@ let loaded = false
 /** Resolves when the catalog has been fetched. Rejects on a failed fetch. */
 let inflight: Promise<void> | null = null
 
+const catalogListeners = new Set<() => void>()
+/** Runs `listener` once the catalog has arrived; the returned function takes it back. */
+export function onProviderCatalog(listener: () => void): () => void {
+  catalogListeners.add(listener)
+  return () => catalogListeners.delete(listener)
+}
+
 export async function loadProviderCatalog(): Promise<void> {
   if (loaded) return
   if (inflight) return inflight
@@ -153,7 +171,8 @@ export async function loadProviderCatalog(): Promise<void> {
     PROVIDER_CATALOG_MAP.clear()
     for (const p of PROVIDER_CATALOG) PROVIDER_CATALOG_MAP.set(p.id, p)
     loaded = true
-  })()
+    for (const listener of catalogListeners) listener()
+  })().finally(() => (inflight = null))
   return inflight
 }
 

@@ -10,6 +10,7 @@
     padding = 'md',
     hover = false,
     elev = false,
+    stackAction = false,
     id,
     class: klass = '',
     children
@@ -21,6 +22,8 @@
     padding?: 'none' | 'xs' | 'sm' | 'md' | 'lg'
     hover?: boolean
     elev?: boolean
+    /** Puts a wide action under the title on a phone. */
+    stackAction?: boolean
     id?: string
     class?: string
     children?: Snippet
@@ -30,30 +33,26 @@
     none: '',
     xs: 'p-3',
     sm: 'p-4',
-    md: 'p-6',
+    md: 'p-4 sm:p-6',
     lg: 'p-8',
   }
 </script>
 
 <div
   {id}
-  class="bg-surface border border-border-subtle rounded-[14px] {elev
-    ? 'shadow-[var(--shadow-elev)]'
-    : 'shadow-[var(--shadow-soft)]'} {hover
-    ? 'hover:shadow-[var(--shadow-warm)] hover:border-brand-500/30 transition-all cursor-pointer'
+  class="rounded-panel border border-border-subtle bg-surface {elev ? 'shadow-[var(--shadow-elev)]' : ''} {hover
+    ? 'cursor-pointer transition-colors hover:border-text-subtle'
     : ''} {paddings[padding]} {klass}"
 >
   {#if title || action}
-    <div class="flex items-center justify-between mb-4">
-      <div class="flex items-center gap-3">
+    <div class="mb-4 flex items-start justify-between gap-4 {stackAction ? 'flex-col sm:flex-row' : ''}">
+      <div class="flex min-w-0 items-start gap-2.5">
         {#if icon}
-          <div class="p-2 rounded-[10px] bg-bg text-text-muted">
-            {@render icon()}
-          </div>
+          <span class="mt-0.5 shrink-0 text-text-muted">{@render icon()}</span>
         {/if}
-        <div>
+        <div class="min-w-0">
           {#if title}
-            <h3 class="text-text-main font-semibold">{title}</h3>
+            <h3 class="font-semibold text-text-main">{title}</h3>
           {/if}
           {#if subtitle}
             <p class="text-sm text-text-muted">{subtitle}</p>
@@ -61,7 +60,7 @@
         </div>
       </div>
       {#if action}
-        <div>{@render action()}</div>
+        <div class="shrink-0">{@render action()}</div>
       {/if}
     </div>
   {/if}

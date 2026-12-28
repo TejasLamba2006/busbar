@@ -32,15 +32,15 @@
 </script>
 
 {#if value._truncated}
-  <div class="rounded-[10px] border border-warning/30 bg-warning/10 p-3 text-xs text-text-main">
+  <div class="rounded-control border border-warning/30 bg-warning/10 p-3 text-xs text-text-main">
     Payload cut at the {maxJsonKB || '?'} KB limit (original {value._originalSize ? size(value._originalSize) : 'unknown'}). Raise the limit in the
     logging settings to keep more.
-    {#if value._preview}<pre class="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-text-muted">{value._preview}</pre>{/if}
+    {#if value._preview}<pre class="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-2xs text-text-muted">{value._preview}</pre>{/if}
   </div>
 {:else}
   <div class="flex flex-col gap-2">
     {#if value._shrunk}
-      <div class="rounded-[10px] border border-warning/30 bg-warning/10 p-2 text-xs text-text-main">
+      <div class="rounded-control border border-warning/30 bg-warning/10 p-2 text-xs text-text-main">
         Long text was trimmed to {value._shrunk.stringLimit} characters per field{value._shrunk.arrayKeep
           ? `, and long lists keep only the first 2 and the latest ${value._shrunk.arrayKeep} items`
           : ''} (original {size(value._shrunk.originalSize)}).
@@ -56,7 +56,7 @@
       </div>
     </div>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: a scrolling region must be reachable by keyboard -->
-    <pre tabindex="0" aria-label="Payload" class="max-h-[60vh] overflow-auto rounded-[10px] bg-surface-2 p-3 font-mono text-[11px] leading-relaxed text-text-main {wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'}">{#if shown.length <= RENDER_CAP}{@html highlightJson(shown)}{:else}{shown}{/if}</pre>
+    <pre tabindex="0" aria-label="Payload" class="max-h-[60vh] overflow-auto rounded-control bg-surface-2 p-3 font-mono text-2xs leading-relaxed text-text-main {wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'}">{#if shown.length <= RENDER_CAP}{@html highlightJson(shown)}{:else}{shown}{/if}</pre>
     {#if !showAll && matched.length > RENDER_CAP}
       <Button size="sm" variant="outline" onclick={() => (showAll = true)}>Show all ({size(matched.length)})</Button>
     {/if}

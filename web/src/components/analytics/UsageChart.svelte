@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Skeleton from '../Skeleton.svelte'
   // Usage trend chart for the Overview section (issue #280: visualization under
   // Recent Requests, above the usage breakdown filter). Port of
   // techysy/10router's UsageChart, drawn as plain SVG — the dashboard ships no
@@ -23,6 +24,7 @@
     tokens: number
     cost: number
     byModel: Record<string, number>
+    costByModel: Record<string, number>
   }
 
   interface Series {
@@ -93,18 +95,24 @@
     }
   })
 
+  /** The split the chart draws: tokens or cost per model family. */
+  const split = (b: ChartBucket) => (viewMode === 'costs' ? b.costByModel : b.byModel) ?? {}
+  const amount = (n: number) => (viewMode === 'costs' ? `~${costIn(n)}` : fmtTokens(n))
+
   // Rank families by period total, keep the top six and fold the tail into
-  // "other" so the legend stays bounded.
+  // "other" so the legend stays bounded. The server sends an "other" of its own,
+  // which belongs to that tail however large it is: two entries of one name
+  // broke the keyed list and left the panel on its skeleton.
   const families = $derived.by((): Series[] => {
     const totals = new Map<string, number>()
     for (const b of buckets) {
-      for (const [family, tokens] of Object.entries(b.byModel || {})) {
-        totals.set(family, (totals.get(family) || 0) + (tokens || 0))
+      for (const [family, value] of Object.entries(split(b))) {
+        totals.set(family, (totals.get(family) || 0) + (value || 0))
       }
     }
     const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1])
-    const kept = ranked.slice(0, MAX_SERIES)
-    const tail = ranked.slice(MAX_SERIES)
+    const kept = ranked.filter(([family]) => family !== 'other').slice(0, MAX_SERIES)
+    const tail = ranked.filter((entry) => !kept.includes(entry))
     const series: Series[] = kept.map(([family, total], i) => ({
       family,
       total,
@@ -120,17 +128,17 @@
     return series
   })
 
-  const keptFamilies = $derived(families.slice(0, MAX_SERIES).map((s) => s.family))
+  const keptFamilies = $derived(families.filter((s) => s.family !== 'other').map((s) => s.family))
 
   // Per-bucket stack: cumulative token height of each series, bottom-up.
   const stack = $derived(
     buckets.map((b) => {
       const values = families.map((s) =>
         s.family === 'other'
-          ? Object.entries(b.byModel || {})
+          ? Object.entries(split(b))
               .filter(([family]) => !keptFamilies.includes(family))
               .reduce((sum, [, t]) => sum + (t || 0), 0)
-          : b.byModel?.[s.family] || 0
+          : split(b)[s.family] || 0
       )
       const cumulative: number[] = []
       let acc = 0
@@ -142,7 +150,7 @@
     })
   )
 
-  const maxTotal = $derived(Math.max(1, ...stack.map((s) => s.total)))
+  const maxTotal = $derived(Math.max(...stack.map((s) => s.total), 0) || 1)
   const hasData = $derived(stack.some((s) => s.total > 0))
   const step = $derived(buckets.length > 1 ? WIDTH / (buckets.length - 1) : WIDTH)
 
@@ -200,9 +208,9 @@
     if (stack.length === 0) return ''
     const top = stack.map((s, i) => `${xAt(i)},${yAt(s.cumulative[band] || 0)}`).join(' L ')
     const bottom = stack
-      .map((s, i) => {
+      .map((_, i) => {
         const idx = stack.length - 1 - i
-        const lower = band === 0 ? 0 : s.cumulative[band - 1] || 0
+        const lower = band === 0 ? 0 : stack[idx].cumulative[band - 1] || 0
         return `${xAt(idx)},${yAt(lower)}`
       })
       .join(' L ')
@@ -212,10 +220,7 @@
 
 <div class="flex min-w-0 flex-col gap-3">
   {#if loading}
-    <div class="flex items-center justify-center py-12 text-text-muted text-xs">
-      <span class="material-symbols-outlined animate-spin text-[20px] mr-2" aria-hidden="true">progress_activity</span>
-      Loading chart...
-    </div>
+    <Skeleton variant="lines" rows={6} />
   {:else if failed}
     <div class="py-10 text-center text-xs text-text-muted">Usage chart could not be loaded.</div>
   {:else if !hasData}
@@ -264,7 +269,7 @@
         <div
           role="status"
           aria-live="polite"
-          class="mt-2 rounded-[10px] border border-border bg-surface-2 px-3 py-2 text-[11px] text-text-main"
+          class="mt-2 rounded-control border border-border bg-surface-2 px-3 py-2 text-2xs text-text-main"
         >
           <div class="font-semibold text-text-muted">{stack[hovered].bucket.label}</div>
           <div class="mt-1 flex items-center justify-between gap-3">
@@ -283,7 +288,7 @@
                   <span class="w-2 h-2 rounded-sm" style="background: {s.color}"></span>
                   {s.family}
                 </span>
-                <span class="font-mono">{fmtTokens(value)}</span>
+                <span class="font-mono">{amount(value)}</span>
               </div>
             {/if}
           {/each}
@@ -291,24 +296,24 @@
       {/if}
     </div>
 
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-text-muted pt-2 border-t border-border-subtle">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-text-muted pt-2 border-t border-border-subtle">
       {#each families as s (s.family)}
         <span class="flex items-center gap-1.5">
           <span class="w-2.5 h-2.5 rounded-sm" style="background: {s.color}"></span>
           {s.family}
         </span>
       {/each}
-      <span class="ml-auto font-mono">Peak {fmtTokens(maxTotal)}</span>
+      <span class="ml-auto font-mono">Peak {amount(maxTotal)}</span>
     </div>
 
-    <div class="flex justify-between text-[10px] text-text-subtle">
+    <div class="flex justify-between text-2xs text-text-subtle">
       <span>{buckets[0]?.label}</span>
       <span>{buckets[buckets.length - 1]?.label}</span>
     </div>
 
     <!-- The drawn areas carry no text a screen reader can read and the tooltip
          only opens under a pointer, so the same numbers are here as a table. -->
-    <details class="text-[11px] text-text-muted" bind:open={tableOpen}>
+    <details class="text-2xs text-text-muted" bind:open={tableOpen}>
       <summary class="cursor-pointer select-none">View table</summary>
       {#if tableOpen}
         <table class="mt-2 w-full border-collapse text-left" aria-label="Usage trend table">

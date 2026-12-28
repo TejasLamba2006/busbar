@@ -1,5 +1,5 @@
-// 9router-go Service Worker
-const CACHE_NAME = '9router-go-static-v2'
+// Busbar service worker
+const CACHE_NAME = 'busbar-static-v1'
 
 self.addEventListener('install', () => {
   self.skipWaiting()

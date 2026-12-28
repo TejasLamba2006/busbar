@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { ChevronRight, Globe, Layers, Plus, Search, Trash2, X } from 'lucide-svelte'
-  import { api, type Combo, type ProviderConnection } from '../../api/client'
+  import ProviderIcon from '../connections/ProviderIcon.svelte'
+  import Skeleton from '../Skeleton.svelte'
+  import { api, type Combo, type ProviderConnection, type ProviderNode } from '../../api/client'
   import { getProvidersByKind, type ProviderCatalogItem } from '../../lib/providers'
   import Badge from '../../lib/ui/Badge.svelte'
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
@@ -8,11 +9,18 @@
   interface Props {
     connections?: ProviderConnection[]
     combos?: Combo[]
+    connectionsLoading?: boolean
+    connectionsError?: string
+    retryConnections?: () => void
+    providerNodes?: ProviderNode[]
+    providerNodesLoading?: boolean
+    providerNodesError?: string
+    retryProviderNodes?: () => void
     onRefresh: () => void
     onSelectProvider: (kind: 'webSearch' | 'webFetch', providerId: string) => void
   }
 
-  let { connections = [], combos = [], onRefresh, onSelectProvider }: Props = $props()
+  let { connections = [], combos = [], onRefresh, onSelectProvider, connectionsLoading = false, connectionsError = '', retryConnections, providerNodesLoading = false, providerNodesError = '', retryProviderNodes }: Props = $props()
 
   let searchProviders = $derived(getProvidersByKind('webSearch'))
   let fetchProviders = $derived(getProvidersByKind('webFetch'))
@@ -111,20 +119,18 @@
   }
 </script>
 
-{#snippet sectionBlock(title: string, Icon: any, kind: 'webSearch' | 'webFetch', providers: ProviderCatalogItem[], sectionCombos: Combo[])}
+{#snippet sectionBlock(title: string, icon: string, kind: 'webSearch' | 'webFetch', providers: ProviderCatalogItem[], sectionCombos: Combo[])}
   <div class="space-y-4">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="flex items-center gap-2.5">
-        <div class="size-8 rounded-lg bg-brand-500/10 flex items-center justify-center text-brand-500">
-          <Icon class="w-4 h-4" />
-        </div>
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">{icon}</span>
         <div class="flex items-center gap-2">
           <h2 class="text-base font-semibold text-text-main">{title}</h2>
-          <span class="text-xs text-text-muted">({providers.length} providers · {sectionCombos.length} combos)</span>
+          <span class="text-xs text-text-muted">({providers.length} providers, {sectionCombos.length} combos)</span>
         </div>
       </div>
       <Button size="sm" onclick={() => openCreateDialog(kind)}>
-        <Plus class="w-3.5 h-3.5 mr-1" /> Create Combo
+        <span class="material-symbols-outlined text-[16px] mr-1" aria-hidden="true">add</span> Create Combo
       </Button>
     </div>
 
@@ -139,10 +145,8 @@
             onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && openManageDialog(combo)}
             class="group cursor-pointer text-left focus:outline-none"
           >
-            <div class="p-2.5 rounded-xl border border-border bg-surface hover:border-brand-500/40 hover:bg-black/[0.01] dark:hover:bg-white/[0.01] transition-all flex min-w-0 items-center gap-3">
-              <div class="size-6 rounded-md bg-brand-500/10 flex items-center justify-center shrink-0">
-                <Layers class="w-3.5 h-3.5 text-brand-500" />
-              </div>
+            <div class="p-2.5 border border-border-subtle bg-surface transition-colors hover:bg-surface-2 flex min-w-0 items-center gap-3">
+              <span class="material-symbols-outlined text-text-muted text-[16px]" aria-hidden="true">layers</span>
               <code class="text-sm font-mono font-medium flex-1 truncate text-text-main group-hover:text-brand-500 transition-colors">
                 {combo.name}
               </code>
@@ -152,16 +156,16 @@
               <div class="flex flex-wrap items-center gap-1 sm:shrink-0">
                 {#each models.slice(0, 6) as model}
                   {@const pid = model.includes('/') ? model.split('/')[0] : model}
-                  <div class="size-5 rounded flex items-center justify-center bg-black/5 dark:bg-white/5 border border-border/40 overflow-hidden" title={pid}>
-                    <ProviderArtwork id={pid} alt={pid} class="size-3.5 object-contain text-[8px] leading-none font-semibold" />
+                  <div class="size-5 rounded flex items-center justify-center bg-surface-2 border border-border/40 overflow-hidden" title={pid}>
+                    <ProviderArtwork id={pid} alt={pid} class="size-3.5 object-contain text-2xs leading-none font-semibold" />
                   </div>
                 {/each}
                 {#if models.length > 6}
-                  <span class="text-[10px] text-text-muted ml-1">+{models.length - 6}</span>
+                  <span class="text-2xs text-text-muted ml-1">+{models.length - 6}</span>
                 {/if}
               </div>
-              <span class="text-[11px] text-text-muted shrink-0 font-medium">{models.length} {models.length === 1 ? 'model' : 'models'}</span>
-              <ChevronRight class="w-4 h-4 text-text-muted group-hover:text-text-main transition-colors shrink-0" />
+              <span class="text-2xs text-text-muted shrink-0 font-medium">{models.length} {models.length === 1 ? 'model' : 'models'}</span>
+              <span class="material-symbols-outlined text-[18px] text-text-muted group-hover:text-text-main transition-colors shrink-0" aria-hidden="true">chevron_right</span>
             </div>
           </div>
         {/each}
@@ -181,13 +185,11 @@
           }}
           class="group block text-left focus:outline-none"
         >
-          <div class="p-3 rounded-xl border border-border bg-surface hover:border-brand-500/40 hover:bg-black/[0.01] dark:hover:bg-white/[0.01] transition-all {stats.allDisabled ? 'opacity-50' : ''}">
+          <div class="p-3 border border-border-subtle bg-surface transition-colors hover:bg-surface-2 {stats.allDisabled ? 'opacity-50' : ''}">
             <div class="flex min-w-0 items-center gap-3">
-              <div class="size-8 rounded-lg flex items-center justify-center shrink-0 border border-border/40 overflow-hidden" style="background-color: {p.color && p.color.length > 7 ? p.color : (p.color ?? '#888') + '15'}">
-                <ProviderArtwork id={p.id} alt={p.name} class="size-5 object-contain rounded text-[10px] leading-none font-semibold" />
-              </div>
+              <ProviderIcon id={p.id} />
               <div class="min-w-0 flex-1">
-                <h3 class="font-semibold text-sm text-text-main group-hover:text-brand-500 transition-colors truncate">{p.name}</h3>
+                <h3 class="font-semibold text-sm text-text-main truncate">{p.name}</h3>
                 <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
                   {#if p.noAuth}
                     <Badge variant="success" size="sm">Ready</Badge>
@@ -217,9 +219,18 @@
 {/snippet}
 
 <div class="flex flex-col gap-8 animate-fade-in">
-  {@render sectionBlock('Web Search', Search, 'webSearch', searchProviders, searchCombos)}
+  {#if connectionsLoading || providerNodesLoading}
+    <Skeleton variant="grid" rows={4} />
+  {/if}
+  {#if connectionsError || providerNodesError}
+    <div class="space-y-1" role="alert">
+      {#if connectionsError}<p class="text-xs text-danger">Connections failed: {connectionsError} <button type="button" class="underline" onclick={retryConnections}>Retry</button></p>{/if}
+      {#if providerNodesError}<p class="text-xs text-danger">Provider data failed: {providerNodesError} <button type="button" class="underline" onclick={retryProviderNodes}>Retry</button></p>{/if}
+    </div>
+  {/if}
+  {@render sectionBlock('Web Search', 'search', 'webSearch', searchProviders, searchCombos)}
   <div class="border-t border-border"></div>
-  {@render sectionBlock('Web Fetch', Globe, 'webFetch', fetchProviders, fetchCombos)}
+  {@render sectionBlock('Web Fetch', 'language', 'webFetch', fetchProviders, fetchCombos)}
 </div>
 
 {#if creatingKind}
@@ -232,11 +243,11 @@
     <div class="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-base font-semibold text-text-main">Create {creatingKind === 'webSearch' ? 'Web Search' : 'Web Fetch'} Combo</h3>
-        <button onclick={() => (creatingKind = null)} class="text-text-muted hover:text-text-main cursor-pointer"><X class="w-5 h-5" /></button>
+        <button onclick={() => (creatingKind = null)} class="text-text-muted hover:text-text-main cursor-pointer"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span></button>
       </div>
       <div>
         <label for="new-combo-name" class="block text-xs font-medium text-text-muted mb-1">Combo Name</label>
-        <input id="new-combo-name" type="text" bind:value={newComboName} class="w-full px-3 py-2 text-sm rounded-lg border border-border bg-bg text-text-main focus:outline-none focus:border-brand-500" placeholder="e.g. search-combo-1" />
+        <input id="new-combo-name" type="text" bind:value={newComboName} class="w-full px-3 py-2 text-sm rounded-lg text-text-main border border-field bg-surface" placeholder="e.g. search-combo-1" />
       </div>
       <div class="flex justify-end gap-2 pt-2">
         <Button variant="secondary" size="sm" onclick={() => (creatingKind = null)}>Cancel</Button>
@@ -256,11 +267,11 @@
     <div class="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between">
         <h3 class="text-base font-semibold text-text-main">Manage Combo</h3>
-        <button onclick={() => (managingCombo = null)} class="text-text-muted hover:text-text-main cursor-pointer"><X class="w-5 h-5" /></button>
+        <button onclick={() => (managingCombo = null)} class="text-text-muted hover:text-text-main cursor-pointer"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span></button>
       </div>
       <div>
         <label for="edit-combo-name" class="block text-xs font-medium text-text-muted mb-1">Combo Name</label>
-        <input id="edit-combo-name" type="text" bind:value={manageName} class="w-full px-3 py-2 text-sm rounded-lg border border-border bg-bg text-text-main focus:outline-none focus:border-brand-500" />
+        <input id="edit-combo-name" type="text" bind:value={manageName} class="w-full px-3 py-2 text-sm rounded-lg text-text-main border border-field bg-surface" />
       </div>
       <div>
         <span class="block text-xs font-medium text-text-muted mb-2">Provider Models in Combo</span>
@@ -271,7 +282,7 @@
             {#each manageModels as model, idx}
               <div class="flex items-center justify-between px-3 py-1.5 rounded-lg border border-border bg-bg text-xs">
                 <span class="font-mono">{model}</span>
-                <button type="button" onclick={() => removeModelFromManage(idx)} class="text-red-500 hover:text-red-600 cursor-pointer" title="Remove"><X class="w-4 h-4" /></button>
+                <button type="button" onclick={() => removeModelFromManage(idx)} class="text-red-500 hover:text-red-600 cursor-pointer" title="Remove"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
               </div>
             {/each}
           </div>
@@ -286,13 +297,13 @@
               disabled={isAdded}
               class="px-2.5 py-1 text-xs rounded-lg border border-border bg-surface-2 hover:bg-surface-3 text-text-main flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <Plus class="w-3.5 h-3.5" /> {p.name}
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span> {p.name}
             </button>
           {/each}
         </div>
       </div>
       <div class="flex items-center justify-between pt-4 border-t border-border">
-        <Button variant="danger" size="sm" onclick={handleDeleteCombo}><Trash2 class="w-4 h-4 mr-1" /> Delete</Button>
+        <Button variant="danger" size="sm" onclick={handleDeleteCombo}><span class="material-symbols-outlined text-[18px] mr-1" aria-hidden="true">delete</span> Delete</Button>
         <div class="flex gap-2">
           <Button variant="secondary" size="sm" onclick={() => (managingCombo = null)}>Cancel</Button>
           <Button size="sm" loading={isSubmitting} onclick={handleSaveCombo}>Save Changes</Button>

@@ -136,7 +136,7 @@ describe('model picker reads the live catalogue (#1556)', () => {
       // ...and the pill it drew is the live-only id, not a static-bundle entry.
       expect(await pill.count()).toBe(1)
       // The resolved capability block reaches the pill's marks.
-      expect(await pill.getByTitle('Vision — Supports image input').count()).toBe(1)
+      expect(await pill.getByTitle('Vision: Supports image input').count()).toBe(1)
       expect(await pill.getByTitle('Reasoning / Thinking').count()).toBe(1)
     },
     120_000

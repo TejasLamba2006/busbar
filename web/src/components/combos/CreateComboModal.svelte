@@ -1,14 +1,4 @@
 <script lang="ts">
-  import {
-    ArrowDown,
-    ArrowUp,
-    Brain,
-    Eye,
-    GripVertical,
-    Layers,
-    Plus,
-    X
-  } from 'lucide-svelte'
   import type { Combo, ComboRulesPreview, SmartRule } from '../../api/client'
   import { api } from '../../api/client'
   import { getModelCaps } from '../../lib/models'
@@ -391,7 +381,7 @@
         placeholder="my-combo"
         error={modalNameError}
       />
-      <p class="text-[10px] text-text-muted mt-0.5">
+      <p class="text-2xs text-text-muted mt-0.5">
         Only letters, numbers, -, _ and . allowed
       </p>
     </div>
@@ -403,9 +393,9 @@
         bind:value={customPrompt}
         placeholder="Leave empty to use the global system prompt"
         rows={3}
-        class="w-full min-h-[80px] rounded border border-border bg-surface px-2.5 py-1.5 text-sm text-text-main focus:outline-none focus:border-brand-500"
+        class="w-full min-h-[80px] rounded px-2.5 py-1.5 text-sm text-text-main border border-field bg-surface"
       />
-      <p class="text-[10px] text-text-muted mt-0.5">
+      <p class="text-2xs text-text-muted mt-0.5">
         Optional system prompt used only by this combo. When set, it replaces the
         global custom prompt prefix/suffix for requests routed through this combo.
       </p>
@@ -415,7 +405,7 @@
          name rather than in the card's right column. -->
     <div class="rounded-lg border border-border bg-surface-2 p-3">
       <div class="flex items-center gap-2">
-        <span class="material-symbols-outlined text-[18px] text-brand-500">timer</span>
+        <span class="material-symbols-outlined text-[18px] text-text-muted">timer</span>
         <label for="combo-response-timeout" class="text-sm font-medium">Model response timeout</label>
         <div class="ml-auto flex items-center gap-1.5">
           <input
@@ -426,7 +416,7 @@
             step="any"
             placeholder="Off"
             bind:value={timeoutInput}
-            class="w-24 rounded-lg border bg-surface px-2.5 py-1.5 text-sm text-text-main focus:outline-none focus:border-brand-500 {timeoutError ? 'border-red-500' : 'border-border'}"
+            class="w-24 rounded-lg px-2.5 py-1.5 text-sm text-text-main border border-field bg-surface {timeoutError ? 'border-red-500' : 'border-border'}"
           />
           <span class="text-sm text-text-muted">seconds</span>
         </div>
@@ -448,7 +438,7 @@
             placeholder={String(DEFAULT_FIRST_TOKEN_GRACE_SECONDS)}
             disabled={!timeoutMs}
             bind:value={graceInput}
-            class="w-24 rounded-lg border bg-surface px-2.5 py-1.5 text-sm text-text-main focus:outline-none focus:border-brand-500 disabled:cursor-not-allowed {graceError ? 'border-red-500' : 'border-border'}"
+            class="w-24 rounded-lg px-2.5 py-1.5 text-sm text-text-main disabled:cursor-not-allowed border border-field bg-surface {graceError ? 'border-red-500' : 'border-border'}"
           />
           <span class="text-sm text-text-muted">seconds</span>
         </div>
@@ -472,21 +462,21 @@
         <button
           type="button"
           onclick={addRule}
-          class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-brand-500 hover:bg-brand-500/10 transition-colors cursor-pointer"
+          class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-medium text-brand-500 hover:bg-brand-500/10 transition-colors cursor-pointer"
         >
-          <Plus class="w-3 h-3" />
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">add</span>
           <span>Add rule</span>
         </button>
       </div>
-      <p class="text-[10px] text-text-muted mb-2">
+      <p class="text-2xs text-text-muted mb-2">
         A model that matches a rule joins this combo by itself, and leaves it when it disappears.
         Models you pick below are yours to keep.
       </p>
       {#if rules.length === 0}
         <div
-          class="text-center py-3 border border-dashed border-black/10 dark:border-white/10 rounded-lg bg-black/[0.01] dark:bg-white/[0.01] text-[11px] text-text-muted italic"
+          class="text-center py-3 border border-dashed border-border-subtle rounded-lg bg-surface-2 text-2xs text-text-muted italic"
         >
-          No rules — this combo holds only the models you picked.
+          No rules: this combo holds only the models you picked.
         </div>
       {:else}
         <div class="flex flex-col gap-2">
@@ -505,7 +495,7 @@
                   value={rule.pattern}
                   oninput={(e) => (rule.pattern = e.currentTarget.value)}
                   placeholder="kenari/deepseek*"
-                  class="min-w-0 flex-1 rounded border border-border bg-surface px-2 py-1 font-mono text-xs text-text-main focus:outline-none focus:border-brand-500"
+                  class="min-w-0 flex-1 rounded px-2 py-1 font-mono text-xs text-text-main border border-field bg-surface"
                 />
                 <button
                   type="button"
@@ -513,14 +503,14 @@
                   class="shrink-0 rounded p-1 text-text-muted hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer"
                   title="Remove rule"
                 >
-                  <X class="w-3.5 h-3.5" />
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">close</span>
                 </button>
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <select
                   value={rule.mode}
                   onchange={(e) => (rule.mode = e.currentTarget.value as SmartRule['mode'])}
-                  class="rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500 cursor-pointer"
+                  class="rounded px-1.5 py-0.5 text-2xs text-text-main cursor-pointer border border-field bg-surface"
                   title="How the pattern is matched"
                 >
                   {#each SMART_RULE_MODES as mode (mode.value)}
@@ -530,23 +520,23 @@
                 <select
                   value={rule.effect}
                   onchange={(e) => (rule.effect = e.currentTarget.value as SmartRule['effect'])}
-                  class="rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500 cursor-pointer"
+                  class="rounded px-1.5 py-0.5 text-2xs text-text-main cursor-pointer border border-field bg-surface"
                   title="Add matching models, or keep them out"
                 >
                   <option value="include">Add</option>
                   <option value="exclude">Exclude</option>
                 </select>
-                <label class="flex items-center gap-1 text-[10px] text-text-muted" title="0 means no cap">
+                <label class="flex items-center gap-1 text-2xs text-text-muted" title="0 means no cap">
                   <span>max</span>
                   <input
                     type="number"
                     min="0"
                     value={rule.maxMembers}
                     oninput={(e) => (rule.maxMembers = Math.max(0, Number(e.currentTarget.value) || 0))}
-                    class="w-14 rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500"
+                    class="w-14 rounded px-1.5 py-0.5 text-2xs text-text-main border border-field bg-surface"
                   />
                 </label>
-                <label class="flex items-center gap-1 text-[10px] text-text-muted" title="Also match embedding, image, tts and stt models">
+                <label class="flex items-center gap-1 text-2xs text-text-muted" title="Also match embedding, image, tts and stt models">
                   <input
                     type="checkbox"
                     checked={rule.allKinds}
@@ -556,7 +546,7 @@
                   <span>all kinds</span>
                 </label>
               </div>
-              <p class="text-[10px] text-text-muted">
+              <p class="text-2xs text-text-muted">
                 {smartRuleSummary(rule, rulePreviewFor(rule.id))}
               </p>
             </div>
@@ -572,18 +562,18 @@
             type="button"
             onclick={loadMatchingModels}
             disabled={isLoadingModels}
-            class="inline-flex items-center gap-1.5 rounded-lg border border-brand-500/40 bg-brand-500/10 px-2.5 py-1.5 text-[11px] font-medium text-brand-500 hover:bg-brand-500/20 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-brand-500/40 bg-brand-500/10 px-2.5 py-1.5 text-2xs font-medium text-brand-500 hover:bg-brand-500/20 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {#if isLoadingModels}
               <span class="size-3 animate-spin rounded-full border-2 border-brand-500/30 border-t-brand-500"></span>
               <span>Loading…</span>
             {:else}
-              <Layers class="w-3.5 h-3.5" />
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">layers</span>
               <span>Load matching models</span>
             {/if}
           </button>
           {#if loadDelta}
-            <span class="text-[10px] {loadDelta.added > 0 || loadDelta.removed > 0 ? 'text-text-muted' : 'text-text-subtle'}">
+            <span class="text-2xs {loadDelta.added > 0 || loadDelta.removed > 0 ? 'text-text-muted' : 'text-text-subtle'}">
               {loadDelta.added > 0 || loadDelta.removed > 0
                 ? `+${loadDelta.added} match${loadDelta.added === 1 ? '' : 'es'}${loadDelta.removed > 0 ? `, −${loadDelta.removed} stale` : ''}`
                 : 'already up to date'}
@@ -592,10 +582,10 @@
         </div>
       {/if}
       {#if loadError}
-        <p class="mt-1 text-[10px] text-red-600 dark:text-red-400 break-words">{loadError}</p>
+        <p class="mt-1 text-2xs text-red-600 dark:text-red-400 break-words">{loadError}</p>
       {/if}
       {#if rulePreviewError}
-        <p class="mt-1 text-[10px] text-red-600 dark:text-red-400 break-words">{rulePreviewError}</p>
+        <p class="mt-1 text-2xs text-red-600 dark:text-red-400 break-words">{rulePreviewError}</p>
       {/if}
       <!-- What the rules would put in the combo, with a per-model exclude.
            Excluding here records the model in the owning rule's excluded list
@@ -604,14 +594,14 @@
       {#if previewMembers.length > 0}
         <div class="mt-2 rounded-lg border border-border bg-surface-2 p-2">
           <div class="flex items-center justify-between mb-1">
-            <span class="text-[10px] font-medium text-text-muted">
+            <span class="text-2xs font-medium text-text-muted">
               {previewMembers.length} model{previewMembers.length === 1 ? '' : 's'} would join
             </span>
             <button
               type="button"
               onclick={loadMatchingModels}
               disabled={isLoadingModels}
-              class="text-[10px] font-medium text-brand-500 hover:underline cursor-pointer disabled:opacity-50"
+              class="text-2xs font-medium text-brand-500 hover:underline cursor-pointer disabled:opacity-50"
             >
               Load all
             </button>
@@ -620,7 +610,7 @@
             {#each previewMembers as member}
               {@const owner = ruleOwning(member)}
               <span
-                class="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-main"
+                class="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-1.5 py-0.5 font-mono text-2xs text-text-main"
                 title={owner ? `owned by rule ${owner.id}` : 'already a member'}
               >
                 <span class="truncate max-w-[220px]">{member}</span>
@@ -631,7 +621,7 @@
                     class="shrink-0 rounded p-0.5 text-text-muted hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer"
                     title="Exclude this model from the rule that claims it"
                   >
-                    <X class="w-2.5 h-2.5" />
+                    <span class="material-symbols-outlined text-[13px]" aria-hidden="true">close</span>
                   </button>
                 {/if}
               </span>
@@ -652,7 +642,7 @@
           <select
             value={sortKey}
             onchange={(e) => applySort(e.currentTarget.value as ComboSortKey)}
-            class="rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500 cursor-pointer shrink-0"
+            class="rounded px-1.5 py-0.5 text-2xs text-text-main cursor-pointer shrink-0 border border-field bg-surface"
             title="Reorder the members once. You can drag anything back afterwards."
           >
             {#each COMBO_SORT_OPTIONS as opt (opt.value)}
@@ -660,14 +650,14 @@
             {/each}
           </select>
           {#if sortNote}
-            <span class="text-[10px] text-text-subtle shrink-0">{sortNote}</span>
+            <span class="text-2xs text-text-subtle shrink-0">{sortNote}</span>
           {/if}
           <button
             type="button"
             onclick={onOpenModelPicker}
-            class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-brand-500 hover:bg-brand-500/10 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-medium text-brand-500 hover:bg-brand-500/10 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
           >
-            <Plus class="w-3 h-3 shrink-0" />
+            <span class="material-symbols-outlined text-[14px] shrink-0" aria-hidden="true">add</span>
             <span>Add Models Manually</span>
           </button>
           <!-- Test Models: dead/alive check for draft models -->
@@ -675,11 +665,11 @@
             type="button"
             disabled={models.length === 0 || isTestingDraft}
             onclick={handleTestDraftModels}
-            class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-text-muted hover:text-text-main hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
+            class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-medium text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
             title={models.length === 0 ? "No models to test" : isTestingDraft ? "Testing draft models..." : "Test draft models (Dead/Alive check)"}
           >
             {#if isTestingDraft}
-              <span class="material-symbols-outlined animate-spin text-[12px] text-brand-500 shrink-0">progress_activity</span>
+              <span class="material-symbols-outlined animate-spin text-xs text-brand-500 shrink-0">progress_activity</span>
             {:else}
               <span class="material-symbols-outlined text-[13px] shrink-0">play_circle</span>
             {/if}
@@ -688,7 +678,7 @@
           {#if Object.keys(draftTestResults).length > 0}
             {@const alive = Object.values(draftTestResults).filter((r) => r.ok).length}
             {@const total = Object.keys(draftTestResults).length}
-            <span class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0 whitespace-nowrap">
+            <span class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-2xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0 whitespace-nowrap">
               {alive}/{total} Alive
             </span>
           {/if}
@@ -696,8 +686,8 @@
       </div>
 
       {#if models.length === 0}
-        <div class="text-center py-4 border border-dashed border-black/10 dark:border-white/10 rounded-lg bg-black/[0.01] dark:bg-white/[0.01]">
-          <Layers class="w-6 h-6 text-text-muted mx-auto mb-1 opacity-50" />
+        <div class="text-center py-4 border border-dashed border-border-subtle rounded-lg bg-surface-2">
+          <span class="material-symbols-outlined text-[24px] text-text-muted mx-auto mb-1 opacity-50" aria-hidden="true">layers</span>
           <p class="text-xs text-text-muted">No models added yet</p>
         </div>
       {:else}
@@ -713,8 +703,8 @@
               ondrop={(e) => handleDrop(e, idx)}
               ondragend={handleDragEnd}
             >
-              <GripVertical class="w-3.5 h-3.5 text-text-muted cursor-grab active:cursor-grabbing shrink-0" />
-              <span class="text-[10px] font-medium text-text-muted w-3 text-center shrink-0">{idx + 1}</span>
+              <span class="material-symbols-outlined text-[16px] text-text-muted cursor-grab active:cursor-grabbing shrink-0" aria-hidden="true">drag_indicator</span>
+              <span class="text-2xs font-medium text-text-muted w-3 text-center shrink-0">{idx + 1}</span>
               {#if editingIdx === idx}
                 <input
                   autofocus
@@ -724,13 +714,13 @@
                     if (e.key === 'Enter') commitEdit(idx)
                     if (e.key === 'Escape') editingIdx = null
                   }}
-                  class="min-w-0 flex-1 rounded border border-brand-500/40 bg-white px-1.5 py-0.5 font-mono text-xs text-text-main outline-none dark:bg-black/20"
+                  class="min-w-0 flex-1 rounded px-1.5 py-0.5 font-mono text-xs text-text-main outline-none border border-field bg-surface"
                 />
               {:else}
                 {@const res = draftTestResults[model]}
                 {@const isModelActive = isTestingDraft && draftActiveModel === model}
                 <div
-                  class="min-w-0 flex-1 cursor-text truncate rounded px-1.5 py-0.5 font-mono text-xs text-text-main hover:bg-black/5 dark:hover:bg-white/5"
+                  class="min-w-0 flex-1 cursor-text truncate rounded px-1.5 py-0.5 font-mono text-xs text-text-main hover:bg-surface-2"
                   onclick={() => startEdit(idx, model)}
                   onkeydown={(e) => e.key === 'Enter' && startEdit(idx, model)}
                   role="textbox"
@@ -742,7 +732,7 @@
                     title={res ? (res.ok ? `Alive · ${res.latencyMs}ms` : `Dead · ${res.error || 'Failed'}`) : isModelActive ? 'Testing...' : 'Click to edit'}
                   >
                     {#if isModelActive}
-                      <span class="material-symbols-outlined animate-spin text-[12px] text-brand-500">progress_activity</span>
+                      <span class="material-symbols-outlined animate-spin text-xs text-brand-500">progress_activity</span>
                     {:else if res}
                       <span class="material-symbols-outlined text-[13px] {res.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
                         {res.ok ? 'check_circle' : 'cancel'}
@@ -750,19 +740,19 @@
                     {/if}
                     <span>{model}</span>
                     {#if res?.ok}
-                      <span class="text-[10px] opacity-75 font-sans font-normal">{res.latencyMs}ms</span>
+                      <span class="text-2xs opacity-75 font-sans font-normal">{res.latencyMs}ms</span>
                     {/if}
                   </code>
                 </div>
               {/if}
               {#if caps.vision}
-                <span class="inline-flex shrink-0" title="Vision — Supports image input">
-                  <Eye class="w-3 h-3 text-blue-500" />
+                <span class="inline-flex shrink-0" title="Vision: Supports image input">
+                  <span class="material-symbols-outlined text-[14px] text-blue-500" aria-hidden="true">visibility</span>
                 </span>
               {/if}
               {#if caps.reasoning}
-                <span class="inline-flex shrink-0" title="Reasoning — Supports reasoning / thinking">
-                  <Brain class="w-3 h-3 text-amber-500" />
+                <span class="inline-flex shrink-0" title="Reasoning: Supports reasoning / thinking">
+                  <span class="material-symbols-outlined text-[14px] text-amber-500" aria-hidden="true">psychology</span>
                 </span>
               {/if}
               <div class="flex shrink-0 items-center gap-0.5">
@@ -770,28 +760,28 @@
                   type="button"
                   onclick={() => moveModel(idx, -1)}
                   disabled={idx === 0}
-                  class="p-0.5 rounded {idx === 0 ? 'text-text-muted/20 cursor-not-allowed' : 'text-text-muted hover:text-brand-500 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer'}"
+                  class="p-0.5 rounded {idx === 0 ? 'text-text-muted/20 cursor-not-allowed' : 'text-text-muted hover:text-brand-500 hover:bg-surface-2 cursor-pointer'}"
                   title="Move up"
                 >
-                  <ArrowUp class="w-3 h-3" />
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_upward</span>
                 </button>
                 <button
                   type="button"
                   onclick={() => moveModel(idx, 1)}
                   disabled={idx === models.length - 1}
-                  class="p-0.5 rounded {idx === models.length - 1 ? 'text-text-muted/20 cursor-not-allowed' : 'text-text-muted hover:text-brand-500 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer'}"
+                  class="p-0.5 rounded {idx === models.length - 1 ? 'text-text-muted/20 cursor-not-allowed' : 'text-text-muted hover:text-brand-500 hover:bg-surface-2 cursor-pointer'}"
                   title="Move down"
                 >
-                  <ArrowDown class="w-3 h-3" />
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_downward</span>
                 </button>
               </div>
               <button
                 type="button"
                 onclick={() => removeModel(idx)}
-                class="p-0.5 hover:bg-red-500/10 rounded text-text-muted hover:text-red-500 transition-all cursor-pointer"
+                class="p-0.5 hover:bg-red-500/10 rounded text-text-muted hover:text-red-500 transition cursor-pointer"
                 title="Remove"
               >
-                <X class="w-3 h-3" />
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
               </button>
             </div>
           {/each}

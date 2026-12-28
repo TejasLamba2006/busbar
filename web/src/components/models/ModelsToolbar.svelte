@@ -58,7 +58,7 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2">
-  <div class="relative min-w-0 flex-1 sm:max-w-sm">
+  <div class="relative min-w-0 basis-full sm:max-w-sm sm:flex-1 sm:basis-0">
     <span
       class="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-text-muted"
     >
@@ -71,7 +71,7 @@
       value={search}
       oninput={(e) => onSearch(e.currentTarget.value)}
       aria-label="Search models"
-      class="h-8 w-full rounded-[8px] border border-border bg-background pl-8 pr-8 text-xs text-text-main placeholder:text-text-muted focus:border-brand-500/50 focus:outline-none focus:ring-1 focus:ring-brand-500/40"
+      class="h-8 w-full rounded-lg bg-background pl-8 pr-8 text-xs text-text-main placeholder:text-text-muted border border-field bg-surface"
     />
     {#if search}
       <button
@@ -85,7 +85,7 @@
     {/if}
   </div>
 
-  <div class="inline-flex overflow-hidden rounded-[8px] border border-border text-[11px]">
+  <div class="inline-flex overflow-hidden rounded-lg border border-border text-2xs">
     {#each FILTERS as filter (filter.id)}
       <button
         type="button"
@@ -97,7 +97,7 @@
           : 'bg-background text-text-muted hover:bg-surface-2 hover:text-text-main'}"
       >
         {filter.label}
-        <span class="font-code text-[10px] tabular-nums text-text-muted">
+        <span class="font-code text-2xs tabular-nums text-text-muted">
           {filter.id === 'all'
             ? totals.models
             : filter.id === 'enabled'
@@ -109,8 +109,8 @@
   </div>
 
   <div class="ml-auto flex items-center gap-2">
-    <span class="hidden text-[11px] text-text-muted sm:inline">
-      {shown.total} of {totals.models} shown · {totals.enabled} published · {totals.disabled} disabled
+    <span class="hidden text-2xs text-text-muted sm:inline">
+      {shown.total} of {totals.models} shown, {totals.enabled} published, {totals.disabled} disabled
     </span>
 
     <span class="flex items-center gap-1 sm:hidden">
@@ -120,7 +120,7 @@
         disabled={busy || shown.disabled === 0}
         aria-label="Enable shown"
         title="Enable every model the current search and filter show"
-        class="inline-flex size-8 items-center justify-center rounded-[8px] border border-border bg-surface-2 text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main disabled:cursor-not-allowed disabled:opacity-40"
+        class="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-surface-2 text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main disabled:cursor-not-allowed disabled:opacity-40"
       >
         <span class="material-symbols-outlined text-[16px]">visibility</span>
       </button>
@@ -130,7 +130,7 @@
         disabled={busy || shown.enabled === 0}
         aria-label="Disable shown"
         title="Disable every model the current search and filter show"
-        class="inline-flex size-8 items-center justify-center rounded-[8px] border border-border bg-surface-2 text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main disabled:cursor-not-allowed disabled:opacity-40"
+        class="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-surface-2 text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main disabled:cursor-not-allowed disabled:opacity-40"
       >
         <span class="material-symbols-outlined text-[16px]">block</span>
       </button>

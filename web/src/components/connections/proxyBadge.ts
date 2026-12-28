@@ -1,5 +1,11 @@
 import type { ProviderConnection, ProxyPool } from '../../api/client'
 
+/** Stored where a pool id goes: each request leaves through another active pool. */
+export const ROTATING_POOLS = [
+  { id: '__rotate_random__', name: 'Random pool', hint: 'A random active pool for each request' },
+  { id: '__rotate_rr__', name: 'Round-robin', hint: 'The next active pool for each request' }
+]
+
 export interface ProxyBadgeInfo {
   /** True when the connection is bound to a pool or a legacy per-connection proxy. */
   hasAnyProxy: boolean
@@ -28,6 +34,7 @@ export function proxyBadgeInfo(
   const psd = (conn.providerSpecificData as Record<string, unknown> | undefined) || {}
   const poolId = typeof psd.proxyPoolId === 'string' && psd.proxyPoolId ? psd.proxyPoolId : null
   const pool = poolId ? pools.find((p) => p.id === poolId) || null : null
+  const rotating = ROTATING_POOLS.find((p) => p.id === poolId)
 
   const legacyUrl = typeof psd.connectionProxyUrl === 'string' ? psd.connectionProxyUrl : ''
   const hasLegacyProxy = psd.connectionProxyEnabled === true && !!legacyUrl
@@ -46,9 +53,9 @@ export function proxyBadgeInfo(
 
   return {
     hasAnyProxy,
-    variant: pool?.isActive === true ? 'success' : 'error',
-    displayText: pool
-      ? `Pool: ${pool.name}`
+    variant: (rotating ? pools.some((p) => p.isActive) : pool?.isActive === true) ? 'success' : 'error',
+    displayText: rotating || pool
+      ? `Pool: ${(rotating ?? pool)?.name}`
       : poolId
         ? `Pool: ${poolId} (inactive/missing)`
         : `Legacy: ${legacyUrl}`,

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Proves that a Busbar database opened by rs-router and opened again by Busbar loses nothing.
+"""Proves that a Busbar database opened by the Rust build and opened again by Busbar 1.x loses nothing.
 
 Busbar's own repos (scripts/busbar_migration_fixture.mjs) fill a throwaway data dir with every table and
-Busbar-only field, rs-router opens it and changes a few things over its HTTP API, then Busbar reads it back.
+Busbar-only field, busbar opens it and changes a few things over its HTTP API, then Busbar reads it back.
 Run it without internet, so no provider can be reached:
 
-    unshare -rn python3 scripts/busbar_migration_check.py <rs-router binary>
+    unshare -rn python3 scripts/busbar_migration_check.py <busbar binary>
 
 Needs node (22.5+) and a Busbar checkout (default ~/Desktop/Source-Codes/busbar, or BUSBAR_DIR).
 """
@@ -99,7 +99,7 @@ def start(data, home, log):
         if process.poll() is not None:
             break
         time.sleep(0.1)
-    raise SystemExit("rs-router did not start")
+    raise SystemExit("busbar did not start")
 
 
 def stop(process):
@@ -184,7 +184,7 @@ def compare_tables(before, after, touched, created, only=None, loose=False):
                 want = patch(parsed(table, row))
                 got = parsed(table, {c: found.get(c) for c in row})
                 for column in want:
-                    if table == "settings" and column == "data":  # rs-router adds its own keys; every Busbar key must stay
+                    if table == "settings" and column == "data":  # busbar adds its own keys; every Busbar key must stay
                         want[column] = {k: v for k, v in want[column].items() if got[column].get(k) != v}
                         got[column] = {k: got[column].get(k) for k in want[column]}
                     if want[column] != got.get(column):
@@ -227,13 +227,13 @@ def main():
 
         running = start(data, home, log)
         browser = Client()
-        check("rs-router: login with Busbar's bcrypt password", browser.call("POST", "/api/auth/login", {"password": PASSWORD})[0] == 200)
+        check("rust: login with Busbar's bcrypt password", browser.call("POST", "/api/auth/login", {"password": PASSWORD})[0] == 200)
         keys = ids["keys"]
-        touched, created = {}, {("activityLog", "*")}  # rs-router logs its own activity there
+        touched, created = {}, {("activityLog", "*")}  # busbar logs its own activity there
 
         def call(name, method, path, body=None, headers=None, ok=(200, 201)):
             status, answer = browser.call(method, path, body, headers)
-            check(f"rs-router: {name}", status in ok, f"{status} {str(answer)[:300]}")
+            check(f"rust: {name}", status in ok, f"{status} {str(answer)[:300]}")
             return answer
 
         # Reads first: a dashboard visit must not rewrite anything.
@@ -300,7 +300,7 @@ def main():
 
         listed = call("GET /api/connections (freepi row)", "GET", "/api/connections?provider=free-pi")
         names = [c.get("name") for c in (listed if isinstance(listed, list) else listed.get("connections", []))]
-        check("rs-router: the freepi row is listed under free-pi", "free pi" in names, str(names))
+        check("rust: the freepi row is listed under free-pi", "free pi" in names, str(names))
         freepi = next(c["id"] for c in view_before["providerConnections"] if c["name"] == "free pi")
         call("PUT connection of the freepi row", "PUT", f"/api/connections/{freepi}", {"name": "free pi renamed"})
         touched[("providerConnections", (freepi,))] = lambda row: {"name": "free pi renamed", "provider": "freepi", "data": row["data"]}
@@ -308,7 +308,7 @@ def main():
         before_requests = len(Upstream.seen)
         status, answer = Client().call("POST", "/v1/chat/completions", {"model": "bbn/m1", "max_tokens": 5, "messages": [{"role": "user", "content": "ping"}]},
                                       {"authorization": f"Bearer {keys['plain']['key']}"})
-        check("rs-router: chat through a Busbar key and node reached upstream", status == 200 and "pong" in json.dumps(answer) and len(Upstream.seen) > before_requests,
+        check("rust: chat through a Busbar key and node reached upstream", status == 200 and "pong" in json.dumps(answer) and len(Upstream.seen) > before_requests,
               f"{status} {str(answer)[:300]} {Upstream.seen[-1:]}")
         touched[("_meta", ("totalRequestsLifetime",))] = lambda row: {"value": str(int(row["value"]) + 1)}  # the chat above is one request
         created.update({("usageHistory", "*"), ("usageDaily", "*"), ("requestDetails", "*")})
@@ -321,15 +321,15 @@ def main():
         schema_after, indexes_after = columns(db)
         changed = [t for t, cols in schema_before.items() if schema_after[t][:len(cols)] != cols]
         check("schema: every Busbar column keeps its type, default and key", not changed, str(changed))
-        dropped = sorted(indexes_before - indexes_after)  # rs-router drops idx_uh_provider on purpose; Busbar adds it back when it opens the file
+        dropped = sorted(indexes_before - indexes_after)  # busbar drops idx_uh_provider on purpose; Busbar adds it back when it opens the file
         added = sorted(set(after["settings"][(1,)] and json.loads(after["settings"][(1,)]["data"])) - set(json.loads(before["settings"][(1,)]["data"])))
-        print(f"info  settings keys rs-router added: {added}")
+        print(f"info  settings keys busbar added: {added}")
         tables = [r[0] for r in sqlite3.connect(db).execute("select name from sqlite_master where type='table'") if r[0] not in PRIMARY_KEYS]
-        print(f"info  tables rs-router added: {len(tables)}")
+        print(f"info  tables busbar added: {len(tables)}")
         check("database integrity", sqlite3.connect(db).execute("pragma integrity_check").fetchone()[0] == "ok")
         view_after = busbar("read", data, work)
         check("busbar: opens the database again and reads every repo", True)
-        check(f"schema: Busbar's indexes are back after it opened the file (rs-router dropped {dropped})", not indexes_before - columns(db)[1])
+        check(f"schema: Busbar's indexes are back after it opened the file (busbar dropped {dropped})", not indexes_before - columns(db)[1])
         for section in ("proxyPools", "combos", "modelAliases", "customModels", "mitmAlias", "pricing", "capabilityEvidence", "activity"):
             check(f"busbar view {section}: {len(view_before[section])} entries", len(view_after[section]) >= len(view_before[section]))
 
@@ -337,12 +337,12 @@ def main():
             return {row["id"]: row for row in rows}
 
         accounts = {c["name"]: c for c in view_after["providerConnections"]}
-        check("busbar view: a connection rs-router created keeps its email", accounts.get("rs oauth", {}).get("email") == "Rs@Example.com", str(accounts.get("rs oauth")))
+        check("busbar view: a connection busbar created keeps its email", accounts.get("rs oauth", {}).get("email") == "Rs@Example.com", str(accounts.get("rs oauth")))
         check("busbar view: a connection of provider ollama-cloud stays ollama-cloud", accounts["ollama cloud"]["provider"] == "ollama-cloud")
         check("busbar view: a connection of provider freepi stays freepi", accounts["free pi renamed"]["provider"] == "freepi")
         check("busbar view: Busbar's own oauth connection keeps its email", accounts["claude acct"]["email"] == "Person@Example.com")
         nodes = by_id(view_after["providerNodes"])
-        check("busbar view: node keeps serviceKinds and unknown fields after an rs-router edit",
+        check("busbar view: node keeps serviceKinds and unknown fields after an busbar edit",
               nodes[node].get("serviceKinds") == ["llm", "embedding"] and nodes[node].get("futureNodeField") == {"a": 1}, str(nodes[node]))
         old_keys, new_keys = by_id(view_before["apiKeys"]), by_id(view_after["apiKeys"])
         for name, key in keys.items():
@@ -355,7 +355,7 @@ def main():
               and all(view_after["disabledModels"][k] == v for k, v in view_before["disabledModels"].items() if k != "global"))
         check("busbar view: request details and usage history readable", "error" not in view_after["requestDetails"] and len(view_after["usageHistory"]) >= 3)
 
-        # Backup export and import (nr-api/src/system/database_export.rs) on a pristine copy.
+        # Backup export and import (busbar-api/src/system/database_export.rs) on a pristine copy.
         pristine = data + ".busbar-copy"
         running = start(pristine, home, log)
         browser = Client()
@@ -372,13 +372,13 @@ def main():
         compare_tables(before, restored, {}, set(), only=("apiKeys", "providerConnections", "providerNodes", "proxyPools", "combos", "settings", "kv"),
                        loose=True)
 
-        # The other direction: a database rs-router created is a database Busbar can open.
+        # The other direction: a database busbar created is a database Busbar can open.
         fresh = os.path.join(root, "fresh")
         running = start(fresh, home, log)
         stop(running)
         running = None
         view = busbar("read", fresh, work)
-        check("busbar: opens a database rs-router created and reads every repo", isinstance(view["settings"], dict))
+        check("busbar: opens a database busbar created and reads every repo", isinstance(view["settings"], dict))
         check("busbar: filled its additive tables and columns into it",
               all(columns(os.path.join(fresh, "db", "data.sqlite"))[0][t] for t in ("activityLog", "modelCapabilityEvidence")) and
               "accessRestricted" in {c[0] for c in columns(os.path.join(fresh, "db", "data.sqlite"))[0]["apiKeys"]})

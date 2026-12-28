@@ -1,6 +1,5 @@
 <script lang="ts">
   import { BRAND } from '../lib/brand'
-  import { Check, CloudUpload, Copy, Loader2, X } from 'lucide-svelte'
   import { api, type APIKey } from '../api/client'
   import { copyToClipboard } from '../lib/clipboard'
   import {
@@ -220,7 +219,7 @@
 <!-- MODAL: Create API Key -->
 {#if isOpen}
   <div
-    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
     onclick={(e) => {
       // Clicking the backdrop closes, matching every other overlay on this
       // dashboard (Tunnel Settings below). The handler sits on the backdrop
@@ -247,7 +246,7 @@
           }}
           class="text-text-muted hover:text-text-main cursor-pointer"
         >
-          <X class="w-4 h-4" />
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
         </button>
       </div>
       <!-- Single / Bulk. The same segmented control the Proxy Pools dialog
@@ -285,14 +284,14 @@
           <select
             id="key-preset-input"
             bind:value={createKeyPreset}
-            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
+            class="w-full px-3 py-2 rounded-lg text-sm text-text-main border border-field bg-surface"
           >
-            <option value={NO_PRESET_ID}>Plain key — no preset</option>
+            <option value={NO_PRESET_ID}>Plain key: no preset</option>
             {#each BUYER_PRESETS as preset (preset.id)}
               <option value={preset.id}>{preset.label}</option>
             {/each}
           </select>
-          <p class="text-[11px] text-text-subtle">
+          <p class="text-2xs text-text-subtle">
             {BUYER_PRESETS.find((p) => p.id === createKeyPreset)?.description ??
               'No model allowlist, spend cap or expiry. The key can call every model the gateway serves.'}
           </p>
@@ -306,7 +305,7 @@
             type="text"
             bind:value={newKeyName}
             placeholder="Production Key"
-            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
+            class="w-full px-3 py-2 rounded-lg text-sm text-text-main border border-field bg-surface"
           />
         </div>
 
@@ -319,9 +318,9 @@
             type="email"
             bind:value={newKeyClientEmail}
             placeholder="client@example.com"
-            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
+            class="w-full px-3 py-2 rounded-lg text-sm text-text-main border border-field bg-surface"
           />
-          <p class="text-[10px] text-text-subtle">
+          <p class="text-2xs text-text-subtle">
             Makes this key a client account: it reaches only that client's own connections.
           </p>
         </div>
@@ -335,9 +334,9 @@
             type="text"
             bind:value={newKeyQuota}
             placeholder="10M"
-            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
+            class="w-full px-3 py-2 rounded-lg text-sm text-text-main border border-field bg-surface"
           />
-          <p class="text-[10px] text-text-subtle">
+          <p class="text-2xs text-text-subtle">
             Lifetime tokens this key may spend. Once spent, requests are refused with 429.
           </p>
         </div>
@@ -351,9 +350,9 @@
             type="text"
             bind:value={newKeyContextLimit}
             placeholder="200K"
-            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
+            class="w-full px-3 py-2 rounded-lg text-sm text-text-main border border-field bg-surface"
           />
-          <p class="text-[10px] text-text-subtle">
+          <p class="text-2xs text-text-subtle">
             Context window one request may use. A longer conversation is trimmed instead of refused.
           </p>
         </div>
@@ -365,7 +364,7 @@
             class="flex-1 py-2 px-4 rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white font-semibold text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
           >
             {#if isSubmittingKey}
-              <Loader2 class="w-3.5 h-3.5 animate-spin" />
+              <span class="material-symbols-outlined text-[16px] animate-spin" aria-hidden="true">progress_activity</span>
               <span>Creating...</span>
             {:else}
               <span>Create</span>
@@ -391,16 +390,16 @@
       <div class="space-y-3">
         <div class="space-y-1">
           <label for="bulk-keys-input" class="block text-xs font-semibold text-text-muted">
-            One key per line — <span class="font-code">name | machineId</span>
+            One key per line: <span class="font-code">name | machineId</span>
           </label>
           <textarea
             id="bulk-keys-input"
             bind:value={bulkKeyText}
             rows={7}
             placeholder={'office | m-abc-123\nlaptop\n| m-def-456'}
-            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-xs font-mono text-text-main placeholder:text-text-subtle focus:outline-none focus:border-brand-500 resize-y"
+            class="w-full px-3 py-2 rounded-lg text-xs font-mono text-text-main placeholder:text-text-subtle resize-y border border-field bg-surface"
           />
-          <p class="text-[11px] text-text-subtle">
+          <p class="text-2xs text-text-subtle">
             Both halves are optional. A blank name becomes <span class="font-code">Key N</span>.
           </p>
         </div>
@@ -411,23 +410,23 @@
               {bulkEntries.length} key{bulkEntries.length === 1 ? '' : 's'} will be created
             </p>
             {#each bulkEntries.slice(0, 8) as entry (entry.name + entry.machineId)}
-              <p class="text-[11px] font-mono text-text-muted truncate">
+              <p class="text-2xs font-mono text-text-muted truncate">
                 {entry.name || '(unnamed)'}{entry.machineId ? ` · ${entry.machineId}` : ''}
               </p>
             {/each}
             {#if bulkEntries.length > 8}
-              <p class="text-[11px] text-text-subtle">+{bulkEntries.length - 8} more</p>
+              <p class="text-2xs text-text-subtle">+{bulkEntries.length - 8} more</p>
             {/if}
           </div>
         {/if}
 
         {#if bulkProblems.length > 0}
-          <div class="rounded-lg border border-error/30 bg-error/10 px-3 py-2 space-y-1">
-            <p class="text-xs font-semibold text-error">
+          <div class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 space-y-1">
+            <p class="text-xs font-semibold text-danger">
               {bulkProblems.length} problem{bulkProblems.length === 1 ? '' : 's'} to fix first
             </p>
             {#each bulkProblems.slice(0, 6) as problem (problem.line + problem.reason)}
-              <p class="text-[11px] text-error/90">{problem.reason}</p>
+              <p class="text-2xs text-danger/90">{problem.reason}</p>
             {/each}
           </div>
         {/if}
@@ -447,7 +446,7 @@
             class="flex-1 py-2 px-4 rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white font-semibold text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
           >
             {#if bulkKeyBusy}
-              <Loader2 class="w-3.5 h-3.5 animate-spin" />
+              <span class="material-symbols-outlined text-[16px] animate-spin" aria-hidden="true">progress_activity</span>
               <span>Creating…</span>
             {:else}
               <span>Create {bulkEntries.length || ''}</span>
@@ -473,7 +472,7 @@
 <!-- MODAL: Bulk Keys Created -->
 {#if bulkKeyResults.length > 0}
   <div
-    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
     onclick={(e) => {
       if (e.target === e.currentTarget) {
         bulkKeyResults = []
@@ -493,7 +492,7 @@
         <p class="text-sm font-bold">Save these keys now!</p>
         <p class="text-xs leading-relaxed">
           This is the only time the secrets are shown. Each one can be revealed again from the
-          table below, but anyone who reaches this dashboard can read it there — treat the file
+          table below, but anyone who reaches this dashboard can read it there. Treat the file
           you download as a credential.
         </p>
       </div>
@@ -507,7 +506,7 @@
               {result.name}{result.machineId ? ` · ${result.machineId}` : ''}
             </p>
             <div class="flex items-center gap-2">
-              <code class="flex-1 min-w-0 font-mono text-[11px] text-text-main break-all sm:truncate">{result.key}</code>
+              <code class="flex-1 min-w-0 font-mono text-2xs text-text-main break-all sm:truncate">{result.key}</code>
               <button
                 type="button"
                 onclick={() => copy(result.key, `bulk_${result.key}`)}
@@ -515,9 +514,9 @@
                 aria-label={`Copy key for ${result.name}`}
               >
                 {#if copiedId === `bulk_${result.key}`}
-                  <Check class="w-3.5 h-3.5 text-success" />
+                  <span class="material-symbols-outlined text-[16px] text-success" aria-hidden="true">check</span>
                 {:else}
-                  <Copy class="w-3.5 h-3.5" />
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
                 {/if}
               </button>
             </div>
@@ -531,7 +530,7 @@
           onclick={downloadBulkKeys}
           class="flex-1 py-2 px-4 rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-semibold text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
         >
-          <CloudUpload class="w-3.5 h-3.5" />
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">cloud_upload</span>
           <span>Download .txt</span>
         </button>
         <button
@@ -552,7 +551,7 @@
 
 {#if newlyCreatedKey}
   <div
-    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
     onclick={(e) => {
       if (e.target === e.currentTarget) newlyCreatedKey = null
     }}
@@ -575,7 +574,7 @@
           type="text"
           value={newlyCreatedKey}
           readonly
-          class="flex-1 font-mono text-xs bg-bg border border-border rounded-lg px-3 py-2 text-text-main select-all"
+          class="flex-1 font-mono text-xs rounded-lg px-3 py-2 text-text-main select-all border border-field bg-surface"
         />
         <button
           type="button"
@@ -583,10 +582,10 @@
           class="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-surface-2 hover:bg-surface-3 border border-border text-xs font-semibold text-text-main cursor-pointer"
         >
           {#if copiedId === 'created_key'}
-            <Check class="w-3.5 h-3.5 text-success" />
+            <span class="material-symbols-outlined text-[16px] text-success" aria-hidden="true">check</span>
             <span>Copied!</span>
           {:else}
-            <Copy class="w-3.5 h-3.5" />
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
             <span>Copy</span>
           {/if}
         </button>

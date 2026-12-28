@@ -48,7 +48,7 @@
   }
 
   function sharePct(pct: number | null | undefined): string {
-    return pct === null || pct === undefined ? '' : ` · ${pct}%`
+    return pct === null || pct === undefined ? '' : `, ${pct}%`
   }
 </script>
 
@@ -56,13 +56,13 @@
   <div class="flex flex-wrap items-center justify-between gap-2">
     <p class="font-body text-xs text-text-muted max-w-xl leading-relaxed">
       One snapshot of the box and the gateway: host stats, entity counts, the 7-day leaders and
-      breaker/DB health. Names and numbers only — no key value ever leaves the server.
+      breaker/DB health. Names and numbers only: no key value ever leaves the server.
     </p>
     <button
       type="button"
       onclick={load}
       disabled={loading}
-      class="inline-flex items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-1 text-[11px] font-medium text-text-muted transition-colors hover:text-text-main cursor-pointer disabled:opacity-50"
+      class="inline-flex items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-1 text-2xs font-medium text-text-muted transition-colors hover:text-text-main cursor-pointer disabled:opacity-50"
     >
       <span class="material-symbols-outlined text-[13px] {loading ? 'animate-spin' : ''}">sync</span>
       Refresh
@@ -77,76 +77,76 @@
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <!-- Host -->
       <div class="rounded-lg border border-border bg-surface-2/40 p-3 space-y-1.5">
-        <h4 class="text-[10px] font-semibold uppercase tracking-wide text-text-muted/70">Host</h4>
+        <h4 class="text-2xs font-semibold text-text-muted/70">Host</h4>
         {#if summary.system}
-          <p class="font-code text-[11px] text-text-main truncate" title={summary.system.hostname}>
-            {summary.system.hostname} · {summary.system.os}
+          <p class="font-code text-2xs text-text-main truncate" title={summary.system.hostname}>
+            {summary.system.hostname}, {summary.system.os}
           </p>
-          <p class="text-[11px] text-text-muted">
-            {summary.system.cpuModel || 'CPU'} ({summary.system.cpuCores} cores) · load {formatLoad(summary.system.load)}
+          <p class="text-2xs text-text-muted">
+            {summary.system.cpuModel || 'CPU'} ({summary.system.cpuCores} cores), load {formatLoad(summary.system.load)}
           </p>
-          <p class="text-[11px] text-text-muted">
+          <p class="text-2xs text-text-muted">
             RAM {formatBytes(summary.system.memFreeBytes)} free of {formatBytes(summary.system.memTotalBytes)}
           </p>
           {#if summary.system.disk}
-            <p class="text-[11px] text-text-muted">
-              Disk {formatBytes(summary.system.disk.usedBytes)} used · {formatBytes(summary.system.disk.availBytes)} avail
+            <p class="text-2xs text-text-muted">
+              Disk {formatBytes(summary.system.disk.usedBytes)} used, {formatBytes(summary.system.disk.availBytes)} avail
             </p>
           {/if}
-          <p class="text-[11px] text-text-muted">
-            Up {formatUptime(summary.system.uptimeSec)} · gateway {formatUptime(summary.system.appUptimeSec)}
+          <p class="text-2xs text-text-muted">
+            Up {formatUptime(summary.system.uptimeSec)}, gateway {formatUptime(summary.system.appUptimeSec)}
           </p>
         {:else}
-          <p class="text-[11px] text-text-muted">Host stats unavailable on this platform.</p>
+          <p class="text-2xs text-text-muted">Host stats unavailable on this platform.</p>
         {/if}
       </div>
 
       <!-- Entities -->
       <div class="rounded-lg border border-border bg-surface-2/40 p-3 space-y-1.5">
-        <h4 class="text-[10px] font-semibold uppercase tracking-wide text-text-muted/70">Entities</h4>
-        <p class="text-[11px] text-text-muted">
+        <h4 class="text-2xs font-semibold text-text-muted/70">Entities</h4>
+        <p class="text-2xs text-text-muted">
           Providers <span class="font-semibold text-text-main">{summary.providers.total}</span>
           ({summary.providers.active} active)
         </p>
-        <p class="text-[11px] text-text-muted">
+        <p class="text-2xs text-text-muted">
           Proxy pools <span class="font-semibold text-text-main">{summary.proxies.pools}</span>
           ({summary.proxies.activePools} active, {summary.proxies.totalProxies} proxies)
         </p>
-        <p class="text-[11px] text-text-muted">
+        <p class="text-2xs text-text-muted">
           Combos <span class="font-semibold text-text-main">{summary.combos.total}</span>
-          · Keys <span class="font-semibold text-text-main">{summary.keys.total}</span>
+          , Keys <span class="font-semibold text-text-main">{summary.keys.total}</span>
         </p>
       </div>
 
       <!-- Leaders -->
       <div class="rounded-lg border border-border bg-surface-2/40 p-3 space-y-1.5">
-        <h4 class="text-[10px] font-semibold uppercase tracking-wide text-text-muted/70">7-day leaders</h4>
+        <h4 class="text-2xs font-semibold text-text-muted/70">7-day leaders</h4>
         {#if summary.fastest}
-          <p class="text-[11px] text-text-muted">
+          <p class="text-2xs text-text-muted">
             Fastest <span class="font-semibold text-text-main">{summary.fastest.name}</span>
             ({summary.fastest.meanMs} ms, {summary.fastest.samples} samples)
           </p>
         {/if}
         {#if summary.mostUsed}
-          <p class="text-[11px] text-text-muted">
+          <p class="text-2xs text-text-muted">
             Most used <span class="font-semibold text-text-main">{summary.mostUsed.name}</span>
             ({summary.mostUsed.requests} req, {summary.mostUsed.tokens} tok{sharePct(summary.mostUsed.sharePct)})
           </p>
         {/if}
         {#if summary.mostUsedKey}
-          <p class="text-[11px] text-text-muted">
+          <p class="text-2xs text-text-muted">
             Top key <span class="font-semibold text-text-main">{summary.mostUsedKey.name}</span>
             ({summary.mostUsedKey.requests} req{sharePct(summary.mostUsedKey.sharePct)})
           </p>
         {/if}
         {#if summary.mostKeys}
-          <p class="text-[11px] text-text-muted">
+          <p class="text-2xs text-text-muted">
             Most keys <span class="font-semibold text-text-main">{summary.mostKeys.name}</span>
             ({summary.mostKeys.total}, {summary.mostKeys.active} active{sharePct(summary.mostKeys.sharePct)})
           </p>
         {/if}
         {#if !summary.fastest && !summary.mostUsed && !summary.mostUsedKey && !summary.mostKeys}
-          <p class="text-[11px] text-text-muted">No traffic in the last 7 days.</p>
+          <p class="text-2xs text-text-muted">No traffic in the last 7 days.</p>
         {/if}
       </div>
     </div>
@@ -154,14 +154,14 @@
     <!-- Health -->
     <div class="flex flex-wrap items-center gap-2">
       <span
-        class="rounded-full px-2 py-0.5 text-[10px] font-semibold {summary.health.db === 'ok'
+        class="rounded px-2 py-0.5 text-2xs font-semibold {summary.health.db === 'ok'
           ? 'border border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-400'
           : 'border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400'}"
       >
         DB {summary.health.db}
       </span>
       <span
-        class="rounded-full px-2 py-0.5 text-[10px] font-semibold {summary.health.breakersOpen > 0
+        class="rounded px-2 py-0.5 text-2xs font-semibold {summary.health.breakersOpen > 0
           ? 'border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400'
           : 'border border-border text-text-muted'}"
       >
@@ -169,6 +169,6 @@
       </span>
     </div>
   {:else if !loading}
-    <p class="text-[11px] text-text-muted">No summary yet.</p>
+    <p class="text-2xs text-text-muted">No summary yet.</p>
   {/if}
 </div>

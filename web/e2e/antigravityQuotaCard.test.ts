@@ -28,7 +28,7 @@ async function shot(name: string): Promise<void> {
   await page
     .locator('[data-plan-badge]')
     .first()
-    .locator('xpath=ancestor::div[contains(@class,"rounded-[14px]")][1]')
+    .locator('xpath=ancestor::div[contains(@class,"rounded-panel")][1]')
     .screenshot({ path: `${dir}/${name}.png` })
 }
 
@@ -49,7 +49,7 @@ async function seed(page: Page, baseURL: string, provider: string, name: string)
  * card's heading, which holds the provider label.
  */
 function cardFor(name: string) {
-  return page.locator('div.rounded-\\[14px\\]').filter({ hasText: name }).last()
+  return page.locator('div.rounded-panel').filter({ hasText: name }).last()
 }
 
 beforeAll(async () => {

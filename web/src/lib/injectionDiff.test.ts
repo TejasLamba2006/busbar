@@ -154,7 +154,7 @@ describe('extractResult', () => {
       choices: [{ message: { reasoning_content: 'thinking...' } }],
     })
     expect(out.text).toBe('thinking...')
-    expect(out.note).toBe('reasoning only — no final answer')
+    expect(out.note).toBe('reasoning only: no final answer')
     expect(out.failed).toBe(false)
   })
 

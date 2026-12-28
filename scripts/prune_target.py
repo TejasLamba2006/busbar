@@ -7,7 +7,7 @@ now, freed = time.time(), 0
 for target in ("target", "target-snap", "target-b"):
     base = f"{target}/debug/build"
     for crate in os.listdir(base) if os.path.isdir(base) else []:
-        if not crate.startswith("nr-"):
+        if not crate.startswith("busbar-"):
             continue
         for unit in os.listdir(f"{base}/{crate}"):
             path = f"{base}/{crate}/{unit}"

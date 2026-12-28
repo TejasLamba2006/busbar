@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { Plus, Trash2 } from 'lucide-svelte'
   import { getAuthHeaders } from '../../api/client'
   import {
     PI_CONTEXT_WINDOWS,
@@ -29,7 +28,7 @@
   let toAdd = $state('')
 
   onMount(async () => {
-    const parsed = readPiModels({ providers: { '9router': { models: initialEntries } } })
+    const parsed = readPiModels({ providers: { busbar: { models: initialEntries } } })
     if (parsed) {
       selectedModels = parsed.ids
       modelCaps = parsed.caps
@@ -116,7 +115,7 @@
 
 <div class="space-y-3">
   <div class="flex items-center gap-2">
-    <select bind:value={toAdd} data-testid="pi-model-select" class="flex-1 px-2 py-1.5 rounded-lg bg-surface-2 border border-border text-xs">
+    <select bind:value={toAdd} data-testid="pi-model-select" class="flex-1 px-2 py-1.5 rounded-lg text-xs border border-field bg-surface">
       <option value="">Add model…</option>
       {#each availableModels as m}
         {#if !selectedModels.includes(m)}
@@ -125,7 +124,7 @@
       {/each}
     </select>
     <button type="button" onclick={() => addModel(toAdd)} class="px-3 py-1.5 rounded-lg bg-brand-500 text-white text-xs font-semibold">
-      <Plus class="w-3.5 h-3.5 inline" /> Add
+      <span class="material-symbols-outlined text-[16px] inline" aria-hidden="true">add</span> Add
     </button>
   </div>
 
@@ -134,23 +133,23 @@
     <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-2">
       <div class="flex items-center justify-between">
         <span class="text-xs font-mono text-text-main">{id}</span>
-        <button type="button" onclick={() => removeModel(id)} class="text-error text-xs">
-          <Trash2 class="w-3.5 h-3.5" />
+        <button type="button" onclick={() => removeModel(id)} class="text-danger text-xs">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
         </button>
       </div>
 
       <div class="grid grid-cols-2 gap-2">
         <div class="space-y-1">
-          <span class="text-[10px] font-bold text-text-muted">Context window</span>
-          <select value={caps.contextWindow} onchange={(e) => setCap(id, 'contextWindow', Number((e.target as HTMLSelectElement).value))} class="w-full px-2 py-1 rounded bg-surface border border-border text-xs">
+          <span class="text-2xs font-bold text-text-muted">Context window</span>
+          <select value={caps.contextWindow} onchange={(e) => setCap(id, 'contextWindow', Number((e.target as HTMLSelectElement).value))} class="w-full px-2 py-1 rounded text-xs border border-field bg-surface">
             {#each capOptions(PI_CONTEXT_WINDOWS, caps.contextWindow) as v}
               <option value={v}>{v}</option>
             {/each}
           </select>
         </div>
         <div class="space-y-1">
-          <span class="text-[10px] font-bold text-text-muted">Max tokens</span>
-          <select value={caps.maxTokens} onchange={(e) => setCap(id, 'maxTokens', Number((e.target as HTMLSelectElement).value))} class="w-full px-2 py-1 rounded bg-surface border border-border text-xs">
+          <span class="text-2xs font-bold text-text-muted">Max tokens</span>
+          <select value={caps.maxTokens} onchange={(e) => setCap(id, 'maxTokens', Number((e.target as HTMLSelectElement).value))} class="w-full px-2 py-1 rounded text-xs border border-field bg-surface">
             {#each capOptions(PI_MAX_TOKENS, caps.maxTokens) as v}
               <option value={v}>{v}</option>
             {/each}
@@ -170,10 +169,10 @@
       </div>
 
       <div class="space-y-1">
-        <span class="text-[10px] font-bold text-text-muted">Thinking levels</span>
+        <span class="text-2xs font-bold text-text-muted">Thinking levels</span>
         <div class="flex flex-wrap gap-2">
           {#each PI_THINKING_LEVELS as level}
-            <label class="flex items-center gap-1 text-[11px]">
+            <label class="flex items-center gap-1 text-2xs">
               <input type="checkbox" checked={(caps.thinkingLevels ?? PI_DEFAULT_THINKING_LEVELS).includes(level)} onchange={() => toggleLevel(id, level)} />
               {level}
             </label>

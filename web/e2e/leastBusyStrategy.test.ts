@@ -26,7 +26,7 @@ let page: Page
 
 /** The card holding the strategy picker: the select's own settings section. */
 function strategyCard(page: Page) {
-  return page.locator('#fallback-strat').locator('xpath=ancestor::div[contains(@class,"rounded-")][1]')
+  return page.locator('#fallback-strat').locator('xpath=ancestor::section[1]')
 }
 
 beforeAll(async () => {

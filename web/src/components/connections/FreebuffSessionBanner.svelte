@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { RotateCcw, ArrowLeftRight, AlertTriangle, CircleAlert } from 'lucide-svelte'
   import type {
     FreebuffSessionStatusResponse,
     FreebuffSessionSwitchResponse,
@@ -143,7 +142,7 @@
       case 'unauthorized':
         return 'Freebuff rejected this account’s token. Re-connect the account, or pick another one from the connections list.'
       case 'banned':
-        return 'Freebuff banned this account. Add a different account — re-authenticating this one will not help.'
+        return 'Freebuff banned this account. Add a different account: re-authenticating this one will not help.'
       case 'country_blocked':
         return 'Freebuff does not serve this region for this account.'
       default:
@@ -173,7 +172,7 @@
       if (res.switched === false) {
         refundNotice = `Already on ${switchModel}.`
       } else if (res.freebucksRefund && res.freebucksRefund > 0) {
-        refundNotice = `Ended your previous session — ${res.freebucksRefund} Freebucks refunded. Now on ${res.currentModel}.`
+        refundNotice = `Ended your previous session: ${res.freebucksRefund} Freebucks refunded. Now on ${res.currentModel}.`
       } else {
         refundNotice = isActive
           ? `Ended your previous session and switched to ${res.currentModel}.`
@@ -189,11 +188,11 @@
 
 <div class="mt-4 p-4 rounded-xl border {tone.card} text-xs flex items-start gap-3 leading-relaxed shadow-xs">      <span class="text-base shrink-0 leading-none">
     {#if countryBlocked || status === 'banned'}
-      <AlertTriangle class="w-4 h-4" />
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">warning</span>
     {:else if isActive}
-      🔒
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">lock</span>
     {:else}
-      <CircleAlert class="w-4 h-4" />
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">error</span>
     {/if}
   </span>
 
@@ -211,7 +210,7 @@
         {/if}
         {#if session?.connectionName}
           <span class="font-normal text-xs {tone.muted} ml-1.5">
-            · Account: <span class="font-mono font-medium px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10">{session.connectionName}</span>
+            · Account: <span class="font-mono font-medium px-1.5 py-0.5 rounded bg-surface-2">{session.connectionName}</span>
           </span>
         {/if}
       </p>
@@ -220,9 +219,9 @@
         title="Refresh session status"
         disabled={isLoading}
         onclick={onRefresh}
-        class="p-1 rounded-md {tone.muted} hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+        class="p-1 rounded-md {tone.muted} hover:bg-surface-2 transition-colors cursor-pointer"
       >
-        <RotateCcw class="w-3.5 h-3.5 {isLoading ? 'animate-spin' : ''}" />
+        <span class="material-symbols-outlined text-[16px] {isLoading ? 'animate-spin' : ''}" aria-hidden="true">restart_alt</span>
       </button>
     </div>
 
@@ -232,14 +231,14 @@
       <p class="mt-1 font-medium">
         Region flagged{session?.countryCode ? ` (${session.countryCode})` : ''}: {session?.countryBlockReason ??
           'country_not_allowed'}. Only a short list of countries (US, CA, GB, and parts of the EU/APAC) gets Freebuff's
-        full-access tier — elsewhere the account runs on limited access and some requests can be refused.
+        full-access tier. Elsewhere the account runs on limited access and some requests can be refused.
       </p>
     {/if}
 
     {#if session?.accessTier || sessionsUsed || freebucksBalance !== null}
       <div class="mt-1.5 flex items-center gap-2 flex-wrap {tone.muted}">
         {#if session?.accessTier}
-          <span class="px-1.5 py-0.5 rounded border border-black/10 dark:border-white/20 uppercase text-[10px] font-semibold">
+          <span class="px-1.5 py-0.5 rounded border border-black/10 dark:border-white/20 text-2xs font-semibold">
             {session.accessTier}
           </span>
         {/if}
@@ -247,7 +246,7 @@
           <span>{sessionsUsed}</span>
         {/if}
         {#if freebucksBalance !== null}
-          <span>· {freebucksBalance} Freebucks</span>
+          <span>{freebucksBalance} Freebucks</span>
         {/if}
         {#if session?.countryCode && !countryBlocked}
           <span>· {session.countryCode}</span>
@@ -262,15 +261,15 @@
             <button
               type="button"
               onclick={() => onSelectConnection?.(conn.id)}
-              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer {selectedConnectionId === conn.id ? 'bg-primary text-white border-primary shadow-xs' : 'border-border bg-surface-2 hover:bg-surface-3 text-text-main'}"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer {selectedConnectionId === conn.id ? 'bg-strip text-on-strip border-strip shadow-xs' : 'border-border bg-surface-2 hover:bg-surface-3 text-text-main'}"
             >
               <span>{conn.name}</span>
               {#if conn.currentModel}
-                <span class="font-mono text-[10px] {selectedConnectionId === conn.id ? 'text-white/90 bg-black/20' : 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'} px-1 py-0.5 rounded">
+                <span class="font-mono text-2xs {selectedConnectionId === conn.id ? 'text-white/90 bg-black/20' : 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'} px-1 py-0.5 rounded">
                   {conn.currentModel.split('/').pop()}
                 </span>
               {:else if conn.status === 'banned'}
-                <span class="text-[10px] text-red-500 font-semibold">(banned)</span>
+                <span class="text-2xs text-red-500 font-semibold">(banned)</span>
               {/if}
             </button>
           {/each}
@@ -284,7 +283,7 @@
         <select
           bind:value={selectedModel}
           disabled={isSwitching}
-          class="min-w-0 max-w-full px-2 py-1 text-xs rounded-md border {tone.button} bg-background text-text-main focus:outline-none font-mono cursor-pointer disabled:opacity-50"
+          class="min-w-0 max-w-full px-2 py-1 text-xs rounded-md border border-field bg-surface {tone.button} bg-background text-text-main font-mono cursor-pointer disabled:opacity-50"
         >
           {#each models as model (model.id)}
             <option value={model.id}>{model.id}</option>
@@ -299,7 +298,7 @@
           onclick={handleSwitch}
           class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md border {tone.button} transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          <ArrowLeftRight class="w-3.5 h-3.5 {isSwitching ? 'animate-pulse' : ''}" />
+          <span class="material-symbols-outlined text-[16px] {isSwitching ? 'animate-pulse' : ''}" aria-hidden="true">sync_alt</span>
           {isSwitching ? 'Working…' : actionLabel}
         </button>
       </div>
@@ -307,7 +306,7 @@
 
     {#if switchError}
       <p class="mt-1.5 text-red-600 dark:text-red-400">
-        Failed: {switchError}{isActive ? ' — the current session is still active.' : ''}
+        Failed: {switchError}{isActive ? '. The current session is still active.' : ''}
       </p>
     {/if}
     {#if refundNotice}

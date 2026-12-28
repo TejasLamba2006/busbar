@@ -49,7 +49,7 @@ export interface BuyerPresetMetadata {
 export const BUYER_PRESETS: readonly BuyerPreset[] = [
   {
     id: 'buyer-chat-monthly',
-    label: 'Buyer — chat, $10/month',
+    label: 'Buyer: chat, $10/month',
     description: 'Chat models only, $10 per month, hard stop at the cap, key expires in 30 days.',
     models: ['*/deepseek-chat', '*/gpt-5.5-mini', '*/claude-sonnet*'],
     limitMicros: 10_000_000,
@@ -60,7 +60,7 @@ export const BUYER_PRESETS: readonly BuyerPreset[] = [
   },
   {
     id: 'buyer-chat-unlimited',
-    label: 'Buyer — chat, no cap',
+    label: 'Buyer: chat, no cap',
     description: 'Chat models only, no spend or token cap. Use for a trusted buyer or a trial.',
     models: ['*/deepseek-chat', '*/gpt-5.5-mini', '*/claude-sonnet*'],
     limitMicros: 0,
@@ -71,7 +71,7 @@ export const BUYER_PRESETS: readonly BuyerPreset[] = [
   },
   {
     id: 'buyer-full-30d',
-    label: 'Buyer — all models, 30 days',
+    label: 'Buyer: all models, 30 days',
     description: 'Every model the gateway can route, key expires in 30 days, no spend cap.',
     models: [],
     limitMicros: 0,

@@ -1,4 +1,4 @@
-# slice Api1 crate=nr-api pending=239 files=62
+# slice Api1 crate=busbar-api pending=239 files=62
 internal/clientconfig/atomicwrite_posix_test.go (1 pending): TestWriteExclusiveBackup_ModeIgnoresUmask
 internal/clientconfig/atomicwrite_test.go (3 pending): TestWriteFileAtomic_WriteFailsMidway TestWriteFileAtomic_SyncFails TestWriteFileAtomic_RenameFails
 internal/clientconfig/atomicwrite_windows_test.go (5 pending): TestJunction_EvalSymlinksIsBlindAndReadlinkIsNot TestResolveGuard_JunctionOutOfBase TestRenameWithRetry_TransientLockRecovers TestRenameWithRetry_PersistentLockFailsClearly TestRenameWithRetry_NonLockErrorIsImmediate

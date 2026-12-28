@@ -277,7 +277,7 @@
           {#if activeApiKey}
             {activeApiKey.slice(0, 8)}{'•'.repeat(Math.min(20, Math.max(0, activeApiKey.length - 8)))}
           {:else if connectionCount > 0}
-            <span class="text-text-muted italic">Using stored key(s) · {connectionCount} connection{connectionCount > 1 ? 's' : ''}</span>
+            <span class="text-text-muted italic">Using stored key(s), {connectionCount} connection{connectionCount > 1 ? 's' : ''}</span>
           {:else}
             <span class="text-text-muted italic">No key configured</span>
           {/if}
@@ -293,7 +293,7 @@
           <input
             bind:value={selectedModel}
             placeholder="e.g. kokoro or Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16"
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+            class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
           />
         </div>
       </div>
@@ -303,7 +303,7 @@
         <div class="w-full min-w-0 flex-1">
           <select
             bind:value={selectedModel}
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+            class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"
           >
             {#each ttsModels as m (m.id)}
               <option value={m.id}>{m.name || m.id}</option>
@@ -370,7 +370,7 @@
           <input
             bind:value={voiceId}
             placeholder={providerId === 'selfhosted-tts' ? 'e.g. af_heart or vivian (optional)' : 'Custom voice ID or name...'}
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+            class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
           />
         </div>
       </div>
@@ -382,7 +382,7 @@
       <div class="w-full min-w-0 flex-1 relative">
         <input
           bind:value={input}
-          class="w-full px-3 py-1.5 pr-7 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+          class="w-full px-3 py-1.5 pr-7 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
         />
         {#if input}
           <button
@@ -402,7 +402,7 @@
       <div class="w-full min-w-0 flex-1">
         <select
           bind:value={responseFormat}
-          class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+          class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"
         >
           <option value="mp3">MP3 (Binary)</option>
           <option value="json">JSON (base64 audio)</option>
@@ -413,7 +413,7 @@
     <!-- Request curl snippet -->
     <div class="mt-2">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-1.5">
-        <span class="text-xs font-semibold text-text-muted uppercase tracking-wider">Request</span>
+        <span class="text-xs font-semibold text-text-muted">Request</span>
         <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
           <button
             type="button"
@@ -445,8 +445,8 @@
     {#if audioUrl}
       <div class="mt-2">
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-1.5">
-          <span class="text-xs font-semibold text-text-muted uppercase tracking-wider">
-            Response {#if latency}<span class="font-normal normal-case">⚡ {latency}ms</span>{/if}
+          <span class="text-xs font-semibold text-text-muted">
+            Response {#if latency}<span class="font-normal normal-case">{latency}ms</span>{/if}
           </span>
           <a
             href={audioUrl}
@@ -461,7 +461,7 @@
 
         {#if jsonResponse}
           <div class="mt-3">
-            <span class="text-xs font-semibold text-text-muted uppercase tracking-wider">JSON Response</span>
+            <span class="text-xs font-semibold text-text-muted">JSON Response</span>
             <pre class="mt-1 bg-sidebar rounded-lg px-3 py-2.5 text-xs font-mono text-text-main overflow-x-auto whitespace-pre-wrap break-all">
 {JSON.stringify({
   format: jsonResponse.format,
@@ -473,7 +473,7 @@
       </div>
     {:else}
       <div class="mt-2">
-        <span class="text-xs font-semibold text-text-muted uppercase tracking-wider">Response</span>
+        <span class="text-xs font-semibold text-text-muted">Response</span>
         <pre class="mt-1.5 bg-sidebar rounded-lg px-3 py-2.5 text-xs font-mono text-text-main overflow-x-auto whitespace-pre-wrap break-all opacity-50">{DEFAULT_TTS_RESPONSE_EXAMPLE}</pre>
       </div>
     {/if}
@@ -483,8 +483,7 @@
 <!-- Select Language Modal -->
 {#if modalOpen}
   <div
-    class="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
-    style="background-color: rgba(0,0,0,0.6); backdrop-filter: blur(2px);"
+    class="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center"
     onclick={() => (modalOpen = false)}
     onkeydown={(e) => { if (e.key === 'Escape') modalOpen = false }}
     role="dialog"
@@ -514,7 +513,7 @@
         <input
           bind:value={modalSearch}
           placeholder="Search language..."
-          class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+          class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"
         />
       </div>
 

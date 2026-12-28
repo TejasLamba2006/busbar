@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Check, Copy, Play } from 'lucide-svelte'
   import Badge from '../../lib/ui/Badge.svelte'
   import Card from '../../lib/ui/Card.svelte'
   import type { MediaKind } from './mediaTypes'
@@ -47,7 +46,7 @@
         onclick={onTest}
         class="p-1.5 rounded-md border border-border hover:bg-surface-2 text-text-muted hover:text-text-main transition-colors cursor-pointer disabled:opacity-50"
       >
-        <Play class="w-3.5 h-3.5 {isTesting ? 'animate-spin' : ''}" />
+        <span class="material-symbols-outlined text-[16px] {isTesting ? 'animate-spin' : ''}" aria-hidden="true">play_arrow</span>
       </button>
       <button
         type="button"
@@ -56,9 +55,9 @@
         class="p-1.5 rounded-md border border-border hover:bg-surface-2 text-text-muted hover:text-text-main transition-colors cursor-pointer"
       >
         {#if isCopied}
-          <Check class="w-3.5 h-3.5 text-success" />
+          <span class="material-symbols-outlined text-[16px] text-success" aria-hidden="true">check</span>
         {:else}
-          <Copy class="w-3.5 h-3.5" />
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
         {/if}
       </button>
     </div>

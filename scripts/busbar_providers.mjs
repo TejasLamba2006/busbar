@@ -1,18 +1,19 @@
 // Writes the Busbar providers the Rust registry lacks, from Busbar's committed registry and its own code:
-//   crates/nr-providers/src/registry/busbar_data.rs            registry rows, aliases, model lists
-//   crates/nr-providers/tests/fixtures/busbar_provider_golden.json   URL, auth and headers Busbar builds for a chat request
-//   node scripts/busbar_providers.mjs [busbar checkout]
+//   crates/busbar-providers/src/registry/busbar_data.rs            registry rows, aliases, model lists
+//   crates/busbar-providers/tests/fixtures/busbar_provider_golden.json   URL, auth and headers Busbar builds for a chat request
+//   node scripts/busbar_providers.mjs <busbar checkout>      (or set BUSBAR_REPO)
 // Prints the collisions, the providers left out and the Busbar fields with no Rust counterpart.
 // Busbar's committed sources are copied out first, so the checkout and ~/.busbar stay untouched.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const root = resolve(import.meta.dirname, "..");
-const checkout = resolve(process.argv[2] || join(homedir(), "Desktop/Source-Codes/busbar"));
+const source = process.argv[2] || process.env.BUSBAR_REPO;
+if (!source) throw new Error("name the Busbar checkout: node scripts/busbar_providers.mjs <path>, or set BUSBAR_REPO");
+const checkout = resolve(source);
 mkdirSync(join(root, ".tmp"), { recursive: true });
 const work = mkdtempSync(join(root, ".tmp/busbar-providers-"));
 process.on("exit", () => rmSync(work, { recursive: true, force: true }));
@@ -47,7 +48,7 @@ const { PROVIDER_CAPABILITIES } = await load("open-sse/providers/capabilities.js
 const { PROVIDER_PRICING } = await load("open-sse/providers/pricing.js");
 
 // ---- what the Rust registry already owns -----------------------------------------------------
-const crate = join(root, "crates/nr-providers");
+const crate = join(root, "crates/busbar-providers");
 const rust = (path) => readFileSync(join(crate, "src", path), "utf8");
 const rustIds = new Set([...rust("registry/known_data.rs").matchAll(/^    \(\n        "([^"]+)",\n        ProviderConfig \{/gm)].map((m) => m[1]));
 if (rustIds.size < 100) throw new Error("could not read the Rust provider ids");
@@ -77,8 +78,10 @@ const collisions = [];
 const present = [];
 const generated = [];
 
-// Providers with a hand-written Rust executor (crates/nr-executor); their registry row is still generated.
-const RUST_EXECUTOR = new Set(["perch", "utim"]);
+// Providers with a hand-written Rust executor (crates/busbar-executor); their registry row is still generated.
+const RUST_EXECUTOR = new Set(["perch"]);
+// Providers taken out of this product although Busbar still lists them.
+const REMOVED = { utim: "UTIM Playground does not work" };
 // Providers Busbar serves from a real browser page: Rust has no browser to drive.
 const BROWSER_ONLY = {
   "chatgpt-web": "serves image only (its chat is parked) and drives a logged-in chatgpt.com page that solves Sentinel and proof of work; Rust has no browser",
@@ -87,7 +90,6 @@ const BROWSER_ONLY = {
 };
 const sortedHeaders = (headers) => headers.filter(([name]) => name.toLowerCase() !== "anthropic-version")
   .map(([name, value]) => [name.toLowerCase(), value]).sort(([a], [b]) => (a < b ? -1 : 1));
-const WIRE_PATH = { openai: "/chat/completions", claude: "/messages", "openai-responses": "/responses" };
 
 // What Busbar's DefaultExecutor sends for one wire of a provider: `lane` is a transports[] entry, none = the default transport.
 function wireRequest(entry, lane) {
@@ -104,12 +106,8 @@ function wireRequest(entry, lane) {
   if (!auth.combined || auth.hooks?.length) return { reason: "credential header is computed per request" };
   const authValue = auth.scheme === "bearer" ? `Bearer ${PROBE}` : PROBE;
   if (built[auth.header] !== authValue) return { reason: `auth header ${auth.header} is not what Busbar's executor sends` };
-  const path = new URL(url.replace("{accountId}", "x")).pathname.replace(/\/$/, "");
-  if (!path.endsWith(WIRE_PATH[format])) {
-    return { reason: `base URL ${url} names no ${format} endpoint (${WIRE_PATH[format]}); Busbar posts the request body to it unchanged` };
-  }
   if (/\{(?!accountId\})/.test(url)) return { reason: `base URL ${url} has a placeholder Rust does not fill` };
-  // nr-chat adds anthropic-version itself on a Messages lane.
+  // busbar-chat adds anthropic-version itself on a Messages lane.
   const headers = Object.entries(built).filter(([name]) => name !== auth.header && name.toLowerCase() !== "content-type" && !(format === "claude" && name.toLowerCase() === "anthropic-version"));
   return { format, url, auth, authValue, headers };
 }
@@ -155,6 +153,10 @@ for (const entry of [...REGISTRY].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     continue;
   }
   const out = (reason) => leftOut.push([id, reason]);
+  if (REMOVED[id]) {
+    out(REMOVED[id]);
+    continue;
+  }
   if (reserved.has(id)) collisions.push([id, "id", id, reserved.get(id)]);
   const dedicated = RUST_EXECUTOR.has(id);
   if (hasSpecializedExecutor(id) && !dedicated) {
@@ -179,7 +181,7 @@ for (const entry of [...REGISTRY].sort((a, b) => (a.id < b.id ? -1 : 1))) {
       continue;
     }
   } else if (entry.systemoneConfig?.authHeader !== "bearer" || entry.systemoneConfig.authType !== "apikey") {
-    out("media-only provider: its adapter lives in nr-api, which this change does not touch");
+    out("media-only provider: its adapter lives in busbar-api, which this change does not touch");
     continue;
   }
   if (reserved.has(id)) {
@@ -247,7 +249,7 @@ function configRow({ entry, chat }) {
   if (chat?.headers.length) {
     add("static_headers", `&[\n${chat.headers.map(([name, value]) => `                (${lit(name)}, ${lit(value)}),`).join("\n")}\n            ]`);
   }
-  // nr-api's Sarvam lane (media/audio_native.rs) sends the multipart request Busbar's `transcribeSarvam` does.
+  // busbar-api's Sarvam lane (media/audio_native.rs) sends the multipart request Busbar's `transcribeSarvam` does.
   add("stt_url", entry.sttConfig?.format === "sarvam-stt" ? opt(entry.sttConfig.baseUrl) : null);
   add("systemone_url", opt(systemone?.baseUrl));
   add("systemone_path", opt(systemone?.path));
@@ -326,6 +328,12 @@ for (const { entry } of generated) {
   if (formats.length) modelFormats.push(`    (${lit(entry.id)}, &[${formats.join(", ")}]),`);
   if (upstream.length) upstreamIds.push(`    (${lit(entry.id)}, &[${upstream.join(", ")}]),`);
   if (kinds.length) modelKinds.push(`    (${lit(entry.id)}, &[${kinds.map(([id, kind]) => `(${lit(id)}, ${lit(kind)})`).join(", ")}]),`);
+}
+
+// Hand-written Rust rows whose model ids Busbar renames on the way out.
+for (const entry of REGISTRY.filter(({ id }) => ["blackbox", "deepseek", "xiaomi-mimo"].includes(id))) {
+  const renamed = entry.models.filter((model) => model.upstreamModelId && model.upstreamModelId !== model.id);
+  upstreamIds.push(`    (${lit(entry.id)}, &[${renamed.map((model) => `(${lit(model.id)}, ${lit(model.upstreamModelId)})`).join(", ")}]),`);
 }
 
 const providerRows = generated.map(configRow);

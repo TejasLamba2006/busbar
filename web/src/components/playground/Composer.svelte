@@ -30,7 +30,7 @@
   const canSend = $derived(ready && (mode === 'stt' ? attachments.length === 1 : !!text.trim() || (mode === 'chat' && attachments.length > 0)))
   let problem = $state('')
 
-  const field = 'w-full rounded-[10px] border border-border-subtle bg-surface-2 px-3 py-1.5 text-xs text-text-main outline-none focus:border-brand-500'
+  const field = 'w-full rounded-control border border-border-subtle bg-surface-2 px-3 py-1.5 text-xs text-text-main outline-none focus:border-brand-500'
 
   function pick(event: Event) {
     const input = event.currentTarget as HTMLInputElement
@@ -57,7 +57,7 @@
 
 <div class="flex flex-col gap-2">
   {#if mode === 'chat'}
-    <details class="rounded-[10px] border border-border-subtle px-3 py-2">
+    <details class="rounded-control border border-border-subtle px-3 py-2">
       <summary class="cursor-pointer select-none text-xs text-text-muted">Settings and tools</summary>
       <div class="mt-2 grid gap-2 sm:grid-cols-2">
         <label class="text-xs text-text-muted sm:col-span-2">System prompt<textarea bind:value={settings.system} rows="2" class={field}></textarea></label>
@@ -88,7 +88,7 @@
   {/if}
 
   {#if mode !== 'stt'}
-    <textarea bind:value={text} {onkeydown} rows="3" aria-label="Prompt" placeholder={info.hint} class="w-full resize-y rounded-[10px] border border-border-subtle bg-surface-2 px-3 py-2 text-sm text-text-main outline-none placeholder:text-text-subtle focus:border-brand-500"></textarea>
+    <textarea bind:value={text} {onkeydown} rows="3" aria-label="Prompt" placeholder={info.hint} class="w-full resize-y rounded-control px-3 py-2 text-sm text-text-main outline-none placeholder:text-text-subtle border border-field bg-surface"></textarea>
   {:else}
     <p class="text-xs text-text-subtle">{info.hint}</p>
   {/if}
@@ -100,7 +100,7 @@
       <Button size="sm" icon="send" onclick={onsend} disabled={!canSend}>{mode === 'stt' ? 'Transcribe' : mode === 'chat' ? 'Send' : 'Generate'}</Button>
     {/if}
     {#if mode === 'chat' || mode === 'stt'}
-      <label class="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-[8px] px-3 text-xs font-semibold text-text-muted focus-within:outline-2 focus-within:outline-brand-500 hover:bg-surface-2 sm:h-7">
+      <label class="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-text-muted focus-within:outline-2 focus-within:outline-brand-500 hover:bg-surface-2 sm:h-7">
         <span class="material-symbols-outlined text-[18px]" aria-hidden="true">attach_file</span>
         {mode === 'stt' ? 'Choose audio' : 'Attach'}
         <input type="file" class="sr-only" multiple={mode === 'chat'} accept={mode === 'stt' ? 'audio/*,video/mp4,video/webm' : undefined} onchange={pick} />

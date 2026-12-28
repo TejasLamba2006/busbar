@@ -35,7 +35,7 @@ let page: Page
  * the select is the combobox inside the card that carries the combo's name.
  */
 function strategySelect(page: Page) {
-  return page.locator('div.rounded-\\[14px\\]').filter({ hasText: COMBO_NAME }).getByRole('combobox').first()
+  return page.locator('div.rounded-panel').filter({ hasText: COMBO_NAME }).getByRole('combobox').first()
 }
 
 beforeAll(async () => {

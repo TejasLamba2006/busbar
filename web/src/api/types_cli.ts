@@ -2,7 +2,7 @@
 export interface CliToolSettingsResponse {
   tool: string
   installed: boolean
-  has9Router?: boolean
+  hasBusbar?: boolean
   files?: Array<{ path: string; format: string; purpose: string }>
   plan?: Array<{ path: string; purpose: string; removeFile?: boolean; edits?: Array<{ keyPath: string[] }> }>
   currentConfig?: {
@@ -214,9 +214,9 @@ export interface SystemVersionInfo {
   currentVersion: string
   latestVersion?: string
   hasUpdate?: boolean
-  downloadUrl?: string
-  releaseNotes?: string
-  goVersion?: string
+  /** Whether this installation can update itself; `updateHint` says why not. */
+  canUpdate?: boolean
+  updateHint?: string
   os?: string
   arch?: string
   checkedAt?: string
@@ -328,6 +328,18 @@ export interface UsageByAPIKeyItem {
   cost: number
   /** When the key last made a request inside the window. */
   lastUsed: string
+  /** The same spend, one row per provider and model. */
+  models: {
+    provider: string
+    model: string
+    requests: number
+    errors: number
+    promptTokens: number
+    completionTokens: number
+    cachedTokens: number
+    cost: number
+    lastUsed: string
+  }[]
 }
 
 export interface UsageByAPIKeyTotals {

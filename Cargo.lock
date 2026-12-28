@@ -365,7 +365,7 @@ dependencies = [
  "sha1 0.10.7",
  "sync_wrapper",
  "tokio",
- "tokio-tungstenite 0.29.0",
+ "tokio-tungstenite",
  "tower",
  "tower-layer",
  "tower-service",
@@ -575,8 +575,58 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
+name = "busbar-api"
+version = "2.0.0-beta.6"
+dependencies = [
+ "async-stream",
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "busbar-auth",
+ "busbar-chat",
+ "busbar-core",
+ "busbar-db",
+ "busbar-executor",
+ "busbar-policy",
+ "busbar-providers",
+ "busbar-resilience",
+ "busbar-tokensaver",
+ "busbar-translator",
+ "bytes",
+ "chrono",
+ "flate2",
+ "futures",
+ "hex",
+ "hmac 0.12.1",
+ "http",
+ "libc",
+ "md-5 0.10.6",
+ "parking_lot",
+ "rand 0.9.5",
+ "regex",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "toml_edit",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-normalization",
+ "url",
+ "uuid",
+ "zip",
+]
+
+[[package]]
 name = "busbar-app"
-version = "2.0.0-beta.2"
+version = "2.0.0-beta.6"
 dependencies = [
  "block2",
  "libc",
@@ -584,8 +634,391 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-web-kit",
+ "serde_json",
  "webview2-com",
  "windows",
+]
+
+[[package]]
+name = "busbar-auth"
+version = "2.0.0-beta.6"
+dependencies = [
+ "aes-gcm 0.10.3",
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "bcrypt",
+ "busbar-core",
+ "busbar-db",
+ "busbar-policy",
+ "busbar-resilience",
+ "bytes",
+ "chrono",
+ "flate2",
+ "futures",
+ "hex",
+ "hmac 0.12.1",
+ "http",
+ "http-body",
+ "http-body-util",
+ "rand 0.9.5",
+ "reqwest",
+ "rsa 0.9.10",
+ "serde",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "subtle",
+ "tempfile",
+ "tokio",
+ "tower",
+ "tracing",
+ "url",
+ "xml-sec",
+]
+
+[[package]]
+name = "busbar-chat"
+version = "2.0.0-beta.6"
+dependencies = [
+ "async-stream",
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "busbar-auth",
+ "busbar-core",
+ "busbar-db",
+ "busbar-executor",
+ "busbar-policy",
+ "busbar-providers",
+ "busbar-resilience",
+ "busbar-tokensaver",
+ "busbar-translator",
+ "bytes",
+ "chrono",
+ "futures",
+ "hex",
+ "http",
+ "parking_lot",
+ "rand 0.9.5",
+ "regex",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "urlencoding",
+ "uuid",
+]
+
+[[package]]
+name = "busbar-core"
+version = "2.0.0-beta.6"
+dependencies = [
+ "bytes",
+ "chrono",
+ "getrandom 0.3.4",
+ "http",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "busbar-db"
+version = "2.0.0-beta.6"
+dependencies = [
+ "argon2",
+ "base64 0.22.1",
+ "busbar-core",
+ "busbar-policy",
+ "busbar-providers",
+ "chrono",
+ "hex",
+ "parking_lot",
+ "rand 0.9.5",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "busbar-executor"
+version = "2.0.0-beta.6"
+dependencies = [
+ "aes 0.8.4",
+ "async-stream",
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "busbar-core",
+ "busbar-db",
+ "busbar-policy",
+ "busbar-providers",
+ "busbar-resilience",
+ "busbar-translator",
+ "bytes",
+ "cbc 0.1.2",
+ "chrono",
+ "flate2",
+ "futures",
+ "hex",
+ "hmac 0.12.1",
+ "http",
+ "jsonschema",
+ "libc",
+ "md-5 0.10.6",
+ "parking_lot",
+ "rand 0.9.5",
+ "rcgen",
+ "regex",
+ "reqwest",
+ "ring",
+ "rsa 0.9.10",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "tracing",
+ "unicode-normalization",
+ "url",
+ "urlencoding",
+ "uuid",
+]
+
+[[package]]
+name = "busbar-oauth"
+version = "2.0.0-beta.6"
+dependencies = [
+ "aes 0.8.4",
+ "aes-gcm 0.10.3",
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "busbar-api",
+ "busbar-auth",
+ "busbar-chat",
+ "busbar-core",
+ "busbar-db",
+ "busbar-executor",
+ "busbar-providers",
+ "chrono",
+ "futures-util",
+ "hex",
+ "http",
+ "md-5 0.10.6",
+ "p256 0.13.2",
+ "rand 0.9.5",
+ "reqwest",
+ "ring",
+ "rsa 0.9.10",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "urlencoding",
+ "uuid",
+ "x25519-dalek",
+ "zbus",
+]
+
+[[package]]
+name = "busbar-policy"
+version = "2.0.0-beta.6"
+dependencies = [
+ "busbar-core",
+ "busbar-translator",
+ "chrono",
+ "chrono-tz",
+ "flate2",
+ "hex",
+ "hmac 0.12.1",
+ "jsonschema",
+ "parking_lot",
+ "rand 0.9.5",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "busbar-providers"
+version = "2.0.0-beta.6"
+dependencies = [
+ "base64 0.22.1",
+ "busbar-policy",
+ "chrono",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "busbar-resilience"
+version = "2.0.0-beta.6"
+dependencies = [
+ "async-trait",
+ "axum",
+ "busbar-translator",
+ "chrono",
+ "futures",
+ "hex",
+ "http",
+ "parking_lot",
+ "prometheus",
+ "rand 0.9.5",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "urlencoding",
+]
+
+[[package]]
+name = "busbar-server"
+version = "2.0.0-beta.6"
+dependencies = [
+ "anyhow",
+ "async-stream",
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "bcrypt",
+ "busbar-api",
+ "busbar-auth",
+ "busbar-chat",
+ "busbar-core",
+ "busbar-db",
+ "busbar-executor",
+ "busbar-oauth",
+ "busbar-policy",
+ "busbar-providers",
+ "busbar-resilience",
+ "bytes",
+ "chrono",
+ "clap",
+ "flate2",
+ "futures",
+ "hex",
+ "hmac 0.12.1",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "libc",
+ "mime_guess",
+ "rand 0.9.5",
+ "rcgen",
+ "reqwest",
+ "rusqlite",
+ "rust-embed",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "tower",
+ "tower-http 0.7.1",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "urlencoding",
+ "uuid",
+ "x509-parser",
+ "zip",
+]
+
+[[package]]
+name = "busbar-tokensaver"
+version = "2.0.0-beta.6"
+dependencies = [
+ "axum",
+ "busbar-core",
+ "busbar-db",
+ "bytes",
+ "chrono",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
+name = "busbar-translator"
+version = "2.0.0-beta.6"
+dependencies = [
+ "base64 0.22.1",
+ "busbar-core",
+ "busbar-db",
+ "busbar-providers",
+ "chrono",
+ "futures",
+ "hex",
+ "parking_lot",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
 ]
 
 [[package]]
@@ -2374,442 +2807,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nr-api"
-version = "2.0.0-beta.2"
-dependencies = [
- "async-stream",
- "async-trait",
- "axum",
- "base64 0.22.1",
- "bytes",
- "chrono",
- "flate2",
- "futures",
- "hex",
- "hmac 0.12.1",
- "http",
- "libc",
- "md-5 0.10.6",
- "nr-auth",
- "nr-chat",
- "nr-core",
- "nr-db",
- "nr-executor",
- "nr-policy",
- "nr-providers",
- "nr-resilience",
- "nr-tokensaver",
- "nr-translator",
- "once_cell",
- "parking_lot",
- "rand 0.9.5",
- "regex",
- "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
- "tar",
- "tempfile",
- "tokio",
- "tokio-tungstenite 0.26.2",
- "toml_edit",
- "tower",
- "tracing",
- "tracing-subscriber",
- "unicode-normalization",
- "url",
- "uuid",
- "zip",
-]
-
-[[package]]
-name = "nr-auth"
-version = "2.0.0-beta.2"
-dependencies = [
- "aes-gcm 0.10.3",
- "async-trait",
- "axum",
- "base64 0.22.1",
- "bcrypt",
- "bytes",
- "chrono",
- "flate2",
- "futures",
- "hex",
- "hmac 0.12.1",
- "http",
- "http-body",
- "http-body-util",
- "nr-core",
- "nr-db",
- "nr-policy",
- "nr-resilience",
- "rand 0.9.5",
- "reqwest",
- "rsa 0.9.10",
- "serde",
- "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
- "subtle",
- "tempfile",
- "tokio",
- "tower",
- "tracing",
- "url",
- "xml-sec",
-]
-
-[[package]]
-name = "nr-chat"
-version = "2.0.0-beta.2"
-dependencies = [
- "async-stream",
- "async-trait",
- "axum",
- "base64 0.22.1",
- "bytes",
- "chrono",
- "futures",
- "hex",
- "http",
- "nr-auth",
- "nr-core",
- "nr-db",
- "nr-executor",
- "nr-policy",
- "nr-providers",
- "nr-resilience",
- "nr-tokensaver",
- "nr-translator",
- "parking_lot",
- "rand 0.9.5",
- "regex",
- "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "tokio",
- "tokio-util",
- "tower",
- "tracing",
- "tracing-subscriber",
- "url",
- "urlencoding",
- "uuid",
-]
-
-[[package]]
-name = "nr-core"
-version = "2.0.0-beta.2"
-dependencies = [
- "bytes",
- "chrono",
- "getrandom 0.3.4",
- "http",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "nr-db"
-version = "2.0.0-beta.2"
-dependencies = [
- "argon2",
- "base64 0.22.1",
- "chrono",
- "hex",
- "nr-core",
- "nr-policy",
- "nr-providers",
- "parking_lot",
- "rand 0.9.5",
- "regex",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "nr-executor"
-version = "2.0.0-beta.2"
-dependencies = [
- "aes 0.8.4",
- "async-stream",
- "async-trait",
- "axum",
- "base64 0.22.1",
- "bytes",
- "cbc 0.1.2",
- "chrono",
- "flate2",
- "futures",
- "hex",
- "hmac 0.12.1",
- "http",
- "jsonschema",
- "libc",
- "md-5 0.10.6",
- "nr-core",
- "nr-db",
- "nr-policy",
- "nr-providers",
- "nr-resilience",
- "nr-translator",
- "once_cell",
- "parking_lot",
- "rand 0.9.5",
- "rcgen",
- "regex",
- "reqwest",
- "ring",
- "rsa 0.9.10",
- "rustls",
- "serde",
- "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-rustls",
- "tokio-util",
- "tracing",
- "unicode-normalization",
- "url",
- "urlencoding",
- "uuid",
-]
-
-[[package]]
-name = "nr-oauth"
-version = "2.0.0-beta.2"
-dependencies = [
- "aes 0.8.4",
- "aes-gcm 0.10.3",
- "async-trait",
- "axum",
- "base64 0.22.1",
- "chrono",
- "futures-util",
- "hex",
- "http",
- "md-5 0.10.6",
- "nr-api",
- "nr-auth",
- "nr-chat",
- "nr-core",
- "nr-db",
- "nr-executor",
- "nr-providers",
- "p256 0.13.2",
- "rand 0.9.5",
- "reqwest",
- "ring",
- "rsa 0.9.10",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-tungstenite 0.26.2",
- "tower",
- "tracing",
- "tracing-subscriber",
- "url",
- "urlencoding",
- "uuid",
- "x25519-dalek",
- "zbus",
-]
-
-[[package]]
-name = "nr-policy"
-version = "2.0.0-beta.2"
-dependencies = [
- "chrono",
- "chrono-tz",
- "flate2",
- "hex",
- "hmac 0.12.1",
- "jsonschema",
- "nr-core",
- "nr-translator",
- "parking_lot",
- "rand 0.9.5",
- "regex",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tokio",
- "tracing",
- "ureq",
- "url",
-]
-
-[[package]]
-name = "nr-providers"
-version = "2.0.0-beta.2"
-dependencies = [
- "base64 0.22.1",
- "chrono",
- "nr-policy",
- "regex",
- "reqwest",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "url",
-]
-
-[[package]]
-name = "nr-resilience"
-version = "2.0.0-beta.2"
-dependencies = [
- "async-trait",
- "axum",
- "chrono",
- "futures",
- "hex",
- "http",
- "nr-translator",
- "once_cell",
- "parking_lot",
- "prometheus",
- "rand 0.9.5",
- "reqwest",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
- "urlencoding",
-]
-
-[[package]]
-name = "nr-server"
-version = "2.0.0-beta.2"
-dependencies = [
- "anyhow",
- "async-stream",
- "async-trait",
- "axum",
- "base64 0.22.1",
- "bcrypt",
- "bytes",
- "chrono",
- "clap",
- "flate2",
- "futures",
- "hex",
- "hmac 0.12.1",
- "http",
- "http-body-util",
- "hyper",
- "hyper-util",
- "libc",
- "mime_guess",
- "nr-api",
- "nr-auth",
- "nr-chat",
- "nr-core",
- "nr-db",
- "nr-executor",
- "nr-oauth",
- "nr-policy",
- "nr-providers",
- "nr-resilience",
- "rand 0.9.5",
- "rcgen",
- "reqwest",
- "rusqlite",
- "rust-embed",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tar",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "tokio-rustls",
- "tokio-util",
- "tower",
- "tower-http 0.7.1",
- "tracing",
- "tracing-subscriber",
- "url",
- "urlencoding",
- "uuid",
- "x509-parser",
- "zip",
-]
-
-[[package]]
-name = "nr-tokensaver"
-version = "2.0.0-beta.2"
-dependencies = [
- "axum",
- "bytes",
- "chrono",
- "nr-core",
- "nr-db",
- "regex",
- "reqwest",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "tokio",
- "tokio-util",
- "tracing",
-]
-
-[[package]]
-name = "nr-translator"
-version = "2.0.0-beta.2"
-dependencies = [
- "base64 0.22.1",
- "chrono",
- "futures",
- "hex",
- "nr-core",
- "nr-db",
- "nr-providers",
- "once_cell",
- "parking_lot",
- "regex",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
- "uuid",
-]
-
-[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2935,7 +2932,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags",
+ "libc",
  "objc2",
+ "objc2-core-foundation",
  "objc2-foundation",
 ]
 
@@ -3852,7 +3851,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f"
 dependencies = [
  "aws-lc-rs",
- "log",
  "once_cell",
  "ring",
  "rustls-pki-types",
@@ -4691,9 +4689,9 @@ dependencies = [
 
 [[package]]
 name = "tokio-tungstenite"
-version = "0.26.2"
+version = "0.29.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a9daff607c6d2bf6c16fd681ccb7eecc83e4e2cdc1ca067ffaadfca5de7f084"
+checksum = "8f72a05e828585856dacd553fba484c242c46e391fb0e58917c942ee9202915c"
 dependencies = [
  "futures-util",
  "log",
@@ -4701,20 +4699,8 @@ dependencies = [
  "rustls-pki-types",
  "tokio",
  "tokio-rustls",
- "tungstenite 0.26.2",
+ "tungstenite",
  "webpki-roots 0.26.11",
-]
-
-[[package]]
-name = "tokio-tungstenite"
-version = "0.29.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f72a05e828585856dacd553fba484c242c46e391fb0e58917c942ee9202915c"
-dependencies = [
- "futures-util",
- "log",
- "tokio",
- "tungstenite 0.29.0",
 ]
 
 [[package]]
@@ -4926,25 +4912,6 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
 name = "tungstenite"
-version = "0.26.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4793cb5e56680ecbb1d843515b23b6de9a75eb04b66643e256a396d43be33c13"
-dependencies = [
- "bytes",
- "data-encoding",
- "http",
- "httparse",
- "log",
- "rand 0.9.5",
- "rustls",
- "rustls-pki-types",
- "sha1 0.10.7",
- "thiserror 2.0.21",
- "utf-8",
-]
-
-[[package]]
-name = "tungstenite"
 version = "0.29.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c01152af293afb9c7c2a57e4b559c5620b421f6d133261c60dd2d0cdb38e6b8"
@@ -4955,6 +4922,8 @@ dependencies = [
  "httparse",
  "log",
  "rand 0.9.5",
+ "rustls",
+ "rustls-pki-types",
  "sha1 0.10.7",
  "thiserror 2.0.21",
 ]
@@ -5052,34 +5021,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
-name = "ureq"
-version = "3.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d14ef2a0a9a4a8ae4425f87bf7e33a29dcbb7ccfa382d5becaae62dca7e588a4"
-dependencies = [
- "base64 0.23.1",
- "log",
- "percent-encoding",
- "rustls",
- "rustls-pki-types",
- "ureq-proto",
- "utf8-zero",
- "webpki-roots 1.0.12",
-]
-
-[[package]]
-name = "ureq-proto"
-version = "0.7.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cab9375d563e483ef4fa1268fbd7c0fefc0e39598920872e1e7eff4f05210b57"
-dependencies = [
- "base64 0.23.1",
- "http",
- "httparse",
- "log",
-]
-
-[[package]]
 name = "url"
 version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5096,18 +5037,6 @@ name = "urlencoding"
 version = "2.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
-
-[[package]]
-name = "utf-8"
-version = "0.7.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09cc8ee72d2a9becf2f2febe0205bbed8fc6615b7cb429ad062dc7b7ddd036a9"
-
-[[package]]
-name = "utf8-zero"
-version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8c0a043c9540bae7c578c88f91dda8bd82e59ae27c21baca69c8b191aaf5a6e"
 
 [[package]]
 name = "utf8_iter"

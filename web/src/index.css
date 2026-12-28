@@ -1,112 +1,192 @@
+/* Hallmark · checked: 2026-12-28 · genre: modern-minimal (inferred) · shape: app screen · theme: brand
+ * nav: folding sidebar, the current page an ink strip with a copper tap · signature: the feeder strip
+ * built: the project · redesign: full · v2.0.0 */
 @import "tailwindcss";
+@import "./palette.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * 9Router design tokens
- * Ported from decolua/9router `src/app/globals.css`:
- * warm paper light theme + charcoal dark theme, terracotta brand (#E56A4A),
- * frosted sidebar, 10/14px brand radii, soft/warm/elevated shadows.
+ * Dashboard tokens. Drawn in the Figma file "Busbar brand and dashboard", page Tokens.
+ * Graphite neutrals, one copper accent, square ends, flat surfaces.
  */
 
 @theme inline {
-  /* Brand scale (terracotta) */
-  --color-brand-50: #fdf1ed;
-  --color-brand-100: #fadccf;
-  --color-brand-200: #f4b59c;
-  --color-brand-300: #ee8d6a;
-  --color-brand-400: #ea7855;
-  --color-brand-500: #e56a4a;
-  --color-brand-600: #cc5236;
-  --color-brand-700: #a64027;
-  --color-brand-800: #7a2f1d;
-  --color-brand-900: #4d1e12;
-  --color-primary: #e56a4a;
-  --color-primary-hover: #cc5236;
-  --color-vibrancy: var(--app-sidebar);
+  /* Copper. The 500 step carries white text; copper text takes --app-accent. */
+  --color-brand-50: var(--app-accent-tint);
+  --color-brand-100: var(--app-accent-tint);
+  --color-brand-200: var(--app-accent-tint);
+  --color-brand-300: #ff8a5c;
+  --color-brand-400: #ee5f2c;
+  --color-brand-500: #c4450f;
+  --color-brand-600: #a83a0a;
+  --color-brand-700: #8c2f07;
+  --color-brand-800: #6d2505;
+  --color-brand-900: #4a1903;
+  --color-primary: #c4450f;
+  --color-primary-hover: #a83a0a;
+  --text-color-brand-300: var(--app-accent);
+  --text-color-brand-400: var(--app-accent);
+  --text-color-brand-500: var(--app-accent);
+  --text-color-brand-600: var(--app-accent);
+  --text-color-brand-700: var(--app-accent);
+  --text-color-brand-800: var(--app-accent);
+  --text-color-primary: var(--app-accent);
+  --text-color-primary-hover: var(--app-accent);
+  --color-vibrancy: var(--app-bg);
 
-  /* Semantic surfaces */
+  /* Surfaces */
   --color-bg: var(--app-bg);
   --color-bg-alt: var(--app-bg-alt);
   --color-surface: var(--app-surface);
   --color-surface-2: var(--app-surface-2);
   --color-surface-3: var(--app-surface-3);
   --color-sidebar: var(--app-sidebar);
+  --color-ink: #1a1e1b;
+  --color-paper: #f3f5f3;
+  --color-strip: var(--app-strip);
+  --color-logo: var(--app-logo);
+  --color-on-strip: var(--app-on-strip);
 
   /* Borders */
   --color-border: var(--app-border);
   --color-border-subtle: var(--app-border-subtle);
+  --color-field: var(--app-field);
 
   /* Text */
   --color-text-main: var(--app-text-main);
   --color-text-muted: var(--app-text-muted);
   --color-text-subtle: var(--app-text-subtle);
 
-  /* Status */
-  --color-danger: #cf222e;
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-info: #3b82f6;
+  /* Status: a fill that carries white text, and a text step for each theme */
+  --color-danger: var(--app-danger-fill);
+  --color-success: var(--app-success-fill);
+  --color-warning: var(--app-warning-fill);
+  --color-info: var(--app-info-fill);
+  --text-color-danger: var(--app-danger);
+  --text-color-success: var(--app-success);
+  --text-color-warning: var(--app-warning);
+  --text-color-info: var(--app-info);
 
-  /* Radii */
-  --radius-brand: 10px;
-  --radius-brand-lg: 14px;
+  /* Radii: square ends, softened just enough to read as a control */
+  --radius: 2px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
+  --radius-control: 3px;
+  --radius-panel: 4px;
 
-  /* Shadows */
-  --shadow-soft: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
-  --shadow-warm: 0 2px 12px -2px rgba(229, 106, 74, 0.18);
-  --shadow-elevated: 0 12px 28px -4px rgba(60, 50, 45, 0.06);
+  /* Only what floats casts a shadow */
+  --shadow-2xs: 0 0 #0000;
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow-md: var(--app-shadow-float);
+  --shadow-lg: var(--app-shadow-float);
+  --shadow-xl: var(--app-shadow-float);
+  --shadow-2xl: var(--app-shadow-float);
 
-  /* Fonts */
-  --font-headline: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display",
-    system-ui, sans-serif;
-  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text",
-    system-ui, sans-serif;
+  /* Type */
+  --font-sans: "Archivo", system-ui, sans-serif;
+  --font-headline: "Archivo", system-ui, sans-serif;
+  --font-body: "Archivo", system-ui, sans-serif;
+  --font-icons: "Dashboard Icons";
   --font-code: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --text-2xs: 0.71875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.78125rem;
+  --text-xs--line-height: 1.125rem;
 }
 
-/* Light theme (default) */
 :root {
   color-scheme: light;
-  --app-bg: #fdfaf6;
-  --app-bg-alt: #f7f3ee;
-  --app-surface: #ffffff;
-  --app-surface-2: #f4f4f5;
-  --app-surface-3: #e7e7e9;
-  --app-sidebar: rgba(244, 241, 236, 0.85);
-  --app-border: #e5e7eb;
-  --app-border-subtle: #f1f1f3;
-  /* A link colour that clears WCAG AA on the light surface. The brand
-     terracotta is 3.2:1 on white — fine for a button, short of the 4.5:1
-     body text needs, so links use this darker step of the same hue. */
-  --app-link: #b04429;
-  --app-text-main: #0a0a0a;
-  --app-text-muted: #6b7280;
-  --app-text-subtle: #9ca3af;
+  --app-bg: #f1f4f1;
+  --app-bg-alt: #e8ece9;
+  --app-surface: #fcfdfc;
+  --app-surface-2: #e8ece9;
+  --app-surface-3: #d8dfda;
+  --app-sidebar: #e8ece9;
+  --app-strip: #1a1e1b;
+  --app-logo: #fcfdfc;
+  --app-on-strip: #f1f4f1;
+  --app-border: #c5cec8;
+  --app-border-subtle: #dae0dc;
+  --app-field: #869089;
+  --app-text-main: #1a1e1b;
+  --app-text-muted: #525b55;
+  --app-text-subtle: #5f6862;
+  --app-accent: #a83a0a;
+  --app-accent-tint: #f8e4da;
+  --app-link: #a83a0a;
+  --app-success: #17663f;
+  --app-success-fill: #1f7a4d;
+  --app-success-tint: #dcebe2;
+  --app-warning: #7a4e00;
+  --app-warning-fill: #8f5c00;
+  --app-warning-tint: #f3e6cd;
+  --app-danger: #a81e2b;
+  --app-danger-fill: #b4232f;
+  --app-danger-tint: #f7dfe0;
+  --app-info: #245a78;
+  --app-info-fill: #2c6b8e;
+  --app-info-tint: #dbe8ef;
+  --app-neutral-fill: #525b55;
+  --app-shadow-float: 0 1px 2px rgb(26 30 27 / 0.1), 0 12px 32px -8px rgb(26 30 27 / 0.24);
+  --shadow-soft: 0 0 #0000;
+  --shadow-warm: 0 0 #0000;
+  --shadow-elev: var(--app-shadow-float);
+  --shadow-elevated: var(--app-shadow-float);
 }
 
-/* Dark theme */
-.dark {
+:root.dark {
   color-scheme: dark;
-  --app-bg: #1a1a1a;
-  --app-bg-alt: #1f1f1e;
-  --app-surface: #262626;
-  --app-surface-2: #303030;
-  --app-surface-3: #3a3a3a;
-  --app-sidebar: rgba(30, 30, 30, 0.85);
-  --app-border: #333333;
-  --app-border-subtle: #2a2a2a;
-  --app-text-main: #ededed;
-  --app-text-muted: #9ca3af;
-  --app-text-subtle: #6b7280;
-  /* The light-theme link colour is unreadable on the dark surface; this step
-     of the same hue clears 4.5:1 on it. */
-  --app-link: #ea7855;
+  --app-bg: #131614;
+  --app-bg-alt: #1b1f1c;
+  --app-surface: #1b1f1c;
+  --app-surface-2: #262b27;
+  --app-surface-3: #343b36;
+  --app-sidebar: #0d0f0e;
+  --app-strip: #e9edea;
+  --app-logo: #dfe4e0;
+  --app-on-strip: #131614;
+  --app-border: #414a44;
+  --app-border-subtle: #2b312d;
+  --app-field: #6b756e;
+  --app-text-main: #e9edea;
+  --app-text-muted: #a9b3ac;
+  --app-text-subtle: #949e97;
+  --app-accent: #ff8a5c;
+  --app-accent-tint: #3a2015;
+  --app-link: #ff8a5c;
+  --app-success: #6fc794;
+  --app-success-tint: #17301f;
+  --app-warning: #e2ab4c;
+  --app-warning-tint: #33270f;
+  --app-danger: #ff8d8d;
+  --app-danger-tint: #3a191c;
+  --app-info: #86bfdf;
+  --app-info-tint: #162a36;
+  --app-neutral-fill: #6b756e;
+  --app-shadow-float: 0 1px 2px rgb(0 0 0 / 0.5), 0 16px 40px -8px rgb(0 0 0 / 0.6);
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+h1,
+h2,
+h3 {
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 body {
   margin: 0;
-  min-height: 100vh;
+  min-height: 100dvh;
   background-color: var(--app-bg);
   color: var(--app-text-main);
   font-family: var(--font-body);
@@ -114,9 +194,70 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+table {
+  font-variant-numeric: tabular-nums;
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+:where(input, select, textarea):focus-visible {
+  outline-offset: -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* The current page in the sidebar: a feeder strip from the left edge, a gap,
+   and its copper tap on the rail. The same three parts as the mark. */
+@utility nav-strip {
+  position: relative;
+  background: linear-gradient(var(--app-strip), var(--app-strip)) left / calc(100% - 9px) 100% no-repeat;
+  color: var(--app-on-strip);
+  &::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    width: 6px;
+    background: var(--color-brand-400);
+  }
+}
+
 /* Tap target: brings a control's hit area to the 44x44px thumb minimum
  * without changing its drawn size (R-03, antislop-layoutmobile). An icon
  * button at 16px is pixel-accurate for a cursor, not for a thumb. */
+/* A select, input or textarea in a settings row. */
+@utility field-control {
+  display: block;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.4375rem 0.75rem;
+  border: 1px solid var(--app-field);
+  border-radius: var(--radius-control);
+  background-color: var(--app-surface);
+  color: var(--app-text-main);
+  font-size: 0.8125rem;
+  @media (width < 40rem) {
+    min-height: 2.5rem;
+    font-size: 1rem;
+  }
+}
+
 @utility tap-target {
   position: relative;
   &::after {
@@ -133,21 +274,6 @@ body {
   padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
 }
 
-/* Upstream landing grid background */
-.landing-grid {
-  background-image: linear-gradient(
-      to right,
-      var(--color-brand-500) 1px,
-      transparent 1px
-    ),
-    linear-gradient(to bottom, var(--color-brand-500) 1px, transparent 1px);
-  background-size: 40px 40px;
-  opacity: 0.08;
-}
-.dark .landing-grid {
-  opacity: 0.04;
-}
-
 /*
  * Self-hosted fonts.
  *
@@ -160,7 +286,7 @@ body {
  *
  * `font-display: swap` keeps the text readable while the font is still in
  * flight: the dashboard shows real content immediately instead of invisible
- * glyphs. The Material Symbols font is the one exception — it is `block`,
+ * glyphs. The icon font is the one exception — it is `block`,
  * because an icon rendered in the fallback face is a wrong glyph, and a row of
  * wrong glyphs is worse than a row of blank ones for the moment the font
  * arrives.
@@ -170,21 +296,21 @@ body {
  * characters.
  */
 @font-face {
-  font-family: 'Inter';
+  font-family: 'Archivo';
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url('./assets/fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
+  src: url('./assets/fonts/archivo-latin-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
     U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
     U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: 'Inter';
+  font-family: 'Archivo';
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url('./assets/fonts/inter-latin-ext-wght-normal.woff2') format('woff2-variations');
+  src: url('./assets/fonts/archivo-latin-ext-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
     U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
     U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
@@ -211,21 +337,46 @@ body {
 }
 
 /*
- * Material Symbols, instanced down to the axes the UI pins.
- *
- * The shipped file is the upstream variable font with its weight, grade and
- * optical-size axes pinned to the values `web/src/index.css` sets on every
- * icon anyway, and its fill axis kept at its full 0..1 range because the
- * sidebar flips it. Every glyph Material Symbols defines is still in the
- * file, so an icon name added to the catalog tomorrow renders — 3908 KB
- * became 349 KB without removing a single one.
+ * The dashboard's own icons, built by scripts/icon-font.py from scripts/icons.json.
+ * Icon names are ligatures, so a span's text is the icon it draws. The class kept
+ * its old name: the markup and the browser tests select on it.
  */
 @font-face {
-  font-family: 'Material Symbols Outlined';
+  font-family: 'Dashboard Icons';
   font-style: normal;
   font-display: block;
-  font-weight: 100 700;
-  src: url('./assets/material-symbols-outlined.woff2') format('woff2');
+  font-weight: 400;
+  src: url('./assets/icons.woff2') format('woff2');
+}
+
+@keyframes busbar-skeleton-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.loading-skeleton {
+  animation: busbar-skeleton-in 1ms ease-out 150ms backwards;
+}
+
+.loading-skeleton-block {
+  animation: busbar-skeleton-pulse 1.6s ease-in-out infinite;
+}
+
+.loading-skeleton-short {
+  max-width: 55%;
+}
+
+@keyframes busbar-skeleton-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-skeleton-block {
+    animation: none;
+  }
 }
 
 /* Custom scrollbar (kept from upstream custom-scrollbar utility) */
@@ -244,124 +395,66 @@ body {
 }
 
 ::selection {
-  background: rgba(229, 106, 74, 0.18);
+  background: color-mix(in srgb, var(--color-brand-400) 30%, transparent);
 }
 
-@keyframes disco-glow {
-  0%, 100% {
-    box-shadow: 0 0 15px rgba(229, 106, 74, 0.6), 0 0 25px rgba(245, 158, 11, 0.3);
+/* In a layer, so size and position utilities on an icon win over these. */
+@layer components {
+  .material-symbols-outlined {
+    display: inline-block;
+    flex-shrink: 0;
+    font-family: var(--font-icons);
+    font-weight: 400;
+    font-size: 24px;
+    line-height: 1;
+    letter-spacing: normal;
+    white-space: nowrap;
+    word-wrap: normal;
+    direction: ltr;
+    font-feature-settings: 'liga';
   }
-  33% {
-    box-shadow: 0 0 18px rgba(16, 185, 129, 0.6), 0 0 28px rgba(59, 130, 246, 0.3);
+
+  /* A dark mark without a background of its own, which the dark theme would swallow. */
+  .logo-plate:where(.dark, .dark *) {
+    background: var(--color-logo);
+    padding: 6%;
+    border-radius: 4px;
   }
-  66% {
-    box-shadow: 0 0 18px rgba(168, 85, 247, 0.6), 0 0 28px rgba(236, 72, 153, 0.3);
+
+  /* A provider with no logo of its own: its initials on its own colour. The
+     tint stays weak enough for the text colour of either theme to read on it. */
+  .provider-tile {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    container-type: size;
+    overflow: hidden;
+    background: color-mix(in oklab, var(--tile) 24%, var(--app-surface));
+    color: var(--app-text-main);
+    clip-path: polygon(0 0, 78% 0, 100% 22%, 100% 100%, 0 100%);
   }
-}
-.animate-disco {
-  animation: disco-glow 3s infinite ease-in-out;
+  .provider-tile > span {
+    font-size: 46cqh;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
 }
 
-/* Material Symbols styling */
-.material-symbols-outlined {
-  font-family: 'Material Symbols Outlined', sans-serif;
-  font-weight: normal;
-  font-style: normal;
-  font-size: 24px;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  display: inline-block;
-  white-space: nowrap;
-  word-wrap: normal;
-  direction: ltr;
-  -webkit-font-feature-settings: 'liga';
-  font-feature-settings: 'liga';
-  -webkit-font-smoothing: antialiased;
-  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+/* A feeder carrying a request right now: copper dashes that move to the provider. */
+.feeder-live {
+  background: repeating-linear-gradient(90deg, var(--color-brand-400) 0 12px, var(--app-accent-tint) 12px 20px);
+  background-size: 20px 100%;
+  animation: feeder-run 0.6s linear infinite;
 }
-.material-symbols-outlined.fill-1 {
-  font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+.feeder-live[data-side='left'] {
+  animation-direction: reverse;
 }
-
-/* Topology: router card pulse + electric edge beam (matching upstream 9Router).
-   The pulse and the icon shake animate transform only. They used to animate a
-   three-layer box-shadow and a drop-shadow filter as well, which made the
-   browser re-rasterise a blurred shadow and a filter region on every frame for
-   as long as a request was in flight — measured at ~1.1 s of main-thread task
-   time per 5 s on the Usage page, of which this card was ~95% (issue #381
-   follow-up). */
-@keyframes topology-router-pulse {
-  0%, 100% {
-    transform: translate(-50%, -50%) scale(1);
+@keyframes feeder-run {
+  to {
+    background-position: 20px 0;
   }
-  50% {
-    transform: translate(-50%, -50%) scale(1.05);
-  }
-}
-@keyframes topology-router-icon-shake {
-  0%, 100% { transform: rotate(0deg) scale(1); }
-  25% { transform: rotate(-5deg) scale(1.08); }
-  75% { transform: rotate(5deg) scale(1.08); }
-}
-@keyframes topology-router-label-flicker {
-  0%, 100% { text-shadow: 0 0 6px #fde047, 0 0 12px #22d3ee; }
-  50% { text-shadow: 0 0 10px #fff, 0 0 18px #facc15; }
-}
-@keyframes topology-edge-dash {
-  to { stroke-dashoffset: -36; }
-}
-@keyframes topology-edge-flicker {
-  0%, 100% { opacity: 0.85; }
-  40% { opacity: 1; }
-  55% { opacity: 0.55; }
-  70% { opacity: 0.95; }
-}
-.topology-router-core {
-  animation: topology-router-pulse 0.75s ease-in-out infinite !important;
-  border-color: #fde047 !important;
-  /* Static glow: painted once instead of on every frame of the pulse. */
-  box-shadow:
-    0 0 16px rgba(253, 224, 71, 0.4),
-    0 0 32px rgba(34, 211, 238, 0.35),
-    inset 0 0 12px rgba(250, 204, 21, 0.3);
-}
-.topology-router-icon {
-  animation: topology-router-icon-shake 0.45s ease-in-out infinite;
-}
-.topology-router-label {
-  animation: topology-router-label-flicker 0.7s ease-in-out infinite;
-}
-.topology-edge-kame {
-  stroke-dasharray: 8 6;
-  animation: topology-edge-dash 0.22s linear infinite;
-}
-.topology-edge-halo {
-  animation: topology-edge-flicker 0.18s steps(2) infinite;
-}
-.topology-edge-plasma {
-  stroke-dasharray: 14 10;
-  animation: topology-edge-dash 0.18s linear infinite, topology-edge-flicker 0.22s steps(3) infinite;
-}
-
-/* Bidirectional neural streams & shockwave impacts */
-@keyframes topology-edge-dash-reverse {
-  to { stroke-dashoffset: 36; }
-}
-@keyframes topology-node-bounce {
-  0%, 100% {
-    transform: translate(-50%, -50%) scale(1.02);
-  }
-  50% {
-    transform: translate(-50%, -50%) scale(1.06);
-  }
-}
-.topology-edge-return {
-  stroke-dasharray: 6 8;
-  animation: topology-edge-dash-reverse 0.22s linear infinite, topology-edge-flicker 0.28s steps(3) infinite;
-}
-.topology-node-active-bounce {
-  animation: topology-node-bounce 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) infinite !important;
 }
 
 /* Changelog markdown body styles */
@@ -370,7 +463,7 @@ body {
   font-weight: 700;
   margin: 1.5rem 0 0.75rem;
   padding-bottom: 0.4rem;
-  border-bottom: 1px solid var(--color-border-subtle, rgba(125, 125, 125, 0.2));
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 .changelog-body h1:first-child {
   margin-top: 0;
@@ -379,7 +472,7 @@ body {
   font-size: 1.1rem;
   font-weight: 600;
   margin: 1.25rem 0 0.5rem;
-  color: var(--color-primary, #e56a4a);
+  color: var(--app-link);
 }
 .changelog-body h3 {
   font-size: 0.95rem;
@@ -400,14 +493,14 @@ body {
   line-height: 1.6;
 }
 .changelog-body code {
-  background: var(--color-surface-2, rgba(125, 125, 125, 0.12));
+  background: var(--color-surface-2);
   padding: 0.15rem 0.4rem;
   border-radius: 4px;
   font-size: 0.85em;
-  font-family: monospace;
+  font-family: var(--font-code);
 }
 .changelog-body pre {
-  background: var(--color-surface-2, rgba(125, 125, 125, 0.12));
+  background: var(--color-surface-2);
   padding: 0.75rem 1rem;
   border-radius: 8px;
   overflow-x: auto;
@@ -418,7 +511,7 @@ body {
   padding: 0;
 }
 .changelog-body a {
-  color: var(--color-primary, #e56a4a);
+  color: var(--app-link);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -427,7 +520,7 @@ body {
 }
 .changelog-body hr {
   border: none;
-  border-top: 1px solid var(--color-border-subtle, rgba(125, 125, 125, 0.2));
+  border-top: 1px solid var(--color-border-subtle);
   margin: 1.5rem 0;
 }
 .changelog-body strong {
@@ -567,8 +660,7 @@ body {
   justify-content: space-between;
   gap: 0.4rem;
   padding: 0.6rem 0.7rem;
-  border-bottom: 1px solid var(--color-border, #334155);
-  background: linear-gradient(90deg, rgba(34, 211, 238, 0.08), transparent 60%);
+  border-bottom: 1px solid var(--color-border);
 }
 .cf-heading {
   display: flex;
@@ -577,30 +669,26 @@ body {
   min-width: 0;
 }
 .cf-kicker {
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--color-text-muted, #94a3b8);
+  font-size: 0.71875rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
 }
 .cf-name {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: #22d3ee;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--app-text-main);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .cf-strategy {
-  border-radius: 999px;
-  border: 1px solid rgba(167, 139, 250, 0.5);
-  background: rgba(167, 139, 250, 0.14);
-  color: #a78bfa;
-  font-size: 0.55rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  border-radius: 2px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface-2);
+  color: var(--app-text-muted);
+  font-size: 0.71875rem;
+  font-weight: 600;
   padding: 0.08rem 0.4rem;
-  text-transform: uppercase;
 }
 .cf-counters {
   display: flex;
@@ -608,31 +696,31 @@ body {
   gap: 0.3rem;
 }
 .cf-counters span {
-  border-radius: 999px;
+  border-radius: 2px;
   border: 1px solid transparent;
-  font-size: 0.56rem;
-  font-weight: 700;
+  font-size: 0.71875rem;
+  font-weight: 600;
   padding: 0.1rem 0.42rem;
 }
 .cf-counters span[data-kind='trying'] {
-  background: rgba(245, 158, 11, 0.15);
-  border-color: rgba(245, 158, 11, 0.45);
-  color: #f59e0b;
+  background: var(--app-warning-tint);
+  border-color: var(--app-warning);
+  color: var(--app-warning);
 }
 .cf-counters span[data-kind='connected'] {
-  background: rgba(16, 185, 129, 0.15);
-  border-color: rgba(16, 185, 129, 0.45);
-  color: #10b981;
+  background: var(--app-success-tint);
+  border-color: var(--app-success);
+  color: var(--app-success);
 }
 .cf-counters span[data-kind='failed'] {
-  background: rgba(239, 68, 68, 0.15);
-  border-color: rgba(239, 68, 68, 0.45);
-  color: #ef4444;
+  background: var(--app-danger-tint);
+  border-color: var(--app-danger);
+  color: var(--app-danger);
 }
 .cf-counters span[data-kind='idle'] {
-  background: rgba(100, 116, 139, 0.14);
-  border-color: rgba(100, 116, 139, 0.35);
-  color: var(--color-text-muted, #94a3b8);
+  background: var(--app-surface-2);
+  border-color: var(--app-border);
+  color: var(--color-text-muted);
 }
 /* the route: gateway -> combo */
 .cf-route {
@@ -640,16 +728,14 @@ body {
   align-items: center;
   gap: 0.35rem;
   padding: 0.5rem 0.6rem 0.4rem;
-  background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px);
-  background-size: 13px 13px;
 }
 .cf-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  border-radius: 0.55rem;
-  border: 1.4px solid var(--color-border, #334155);
-  background: rgba(15, 23, 42, 0.9);
+  border-radius: 3px;
+  border: 1px solid var(--color-border);
+  background: var(--app-surface);
   padding: 0.25rem 0.4rem;
   min-width: 0;
 }
@@ -660,31 +746,31 @@ body {
   flex: none;
 }
 .cf-chip span {
-  font-size: 0.6rem;
-  font-weight: 700;
+  font-size: 0.71875rem;
+  font-weight: 600;
   white-space: nowrap;
 }
 .cf-chip[data-role='router'] {
-  border-color: #facc15;
-  color: #facc15;
+  border-color: var(--app-text-main);
+  color: var(--app-text-main);
   flex: none;
 }
 .cf-chip[data-role='router'][data-state='connected'] {
-  border-color: #10b981;
-  color: #10b981;
+  border-color: var(--app-success);
+  color: var(--app-success);
 }
 .cf-chip[data-role='router'][data-state='failed'] {
-  border-color: #ef4444;
-  color: #ef4444;
+  border-color: var(--app-danger);
+  color: var(--app-danger);
 }
 .cf-chip[data-role='combo'] {
-  border-color: #22d3ee;
-  background: linear-gradient(135deg, rgba(34, 211, 238, 0.14), rgba(167, 139, 250, 0.18));
+  border-color: var(--app-text-main);
+  background: var(--app-surface-2);
   flex: 1 1 auto;
 }
 .cf-chip-icon {
-  color: #22d3ee;
-  font-size: 0.95rem;
+  color: var(--app-text-main);
+  font-size: 0.875rem;
   flex: none;
 }
 .cf-chip-text {
@@ -693,17 +779,17 @@ body {
   min-width: 0;
 }
 .cf-chip-text strong {
-  font-size: 0.66rem;
-  font-weight: 700;
-  color: #22d3ee;
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: var(--app-text-main);
   line-height: 1.15;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .cf-chip-text small {
-  font-size: 0.5rem;
-  color: var(--color-text-muted, #94a3b8);
+  font-size: 0.71875rem;
+  color: var(--color-text-muted);
   line-height: 1.15;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -715,16 +801,16 @@ body {
   flex: none;
   height: 12px;
   width: 1.6rem;
-  color: #facc15;
+  color: var(--app-text-main);
 }
 .cf-route-arrow[data-state='connected'] {
-  color: #10b981;
+  color: var(--app-success);
 }
 .cf-route-arrow[data-state='trying'] {
-  color: #f59e0b;
+  color: var(--app-warning);
 }
 .cf-route-arrow[data-state='failed'] {
-  color: #ef4444;
+  color: var(--app-danger);
 }
 .cf-route-arrow svg {
   height: 100%;
@@ -749,8 +835,8 @@ body {
   left: 0;
   height: 5px;
   width: 5px;
-  margin-top: -2.5px;
-  border-radius: 999px;
+  translate: 0 -50%;
+  border-radius: 2px;
   background: currentColor;
   animation: cf-hop 1.1s linear infinite;
 }
@@ -798,7 +884,7 @@ body {
   bottom: 0;
   width: 1.4px;
   margin-left: -0.7px;
-  background: rgba(148, 163, 184, 0.35);
+  background: var(--app-border);
 }
 .cf-row:first-child .cf-order::before {
   top: 0.55rem;
@@ -815,24 +901,24 @@ body {
   justify-content: center;
   height: 1rem;
   min-width: 1rem;
-  border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.45);
-  background: var(--color-surface, #0f172a);
-  font-size: 0.52rem;
-  font-weight: 700;
-  color: var(--color-text-muted, #94a3b8);
+  border-radius: 2px;
+  border: 1px solid var(--app-border);
+  background: var(--color-surface);
+  font-size: 0.71875rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
 }
 .cf-row[data-status='trying'] .cf-order-disc {
-  border-color: #f59e0b;
-  color: #f59e0b;
+  border-color: var(--app-warning);
+  color: var(--app-warning);
 }
 .cf-row[data-status='connected'] .cf-order-disc {
-  border-color: #10b981;
-  color: #10b981;
+  border-color: var(--app-success);
+  color: var(--app-success);
 }
 .cf-row[data-status='failed'] .cf-order-disc {
-  border-color: #ef4444;
-  color: #ef4444;
+  border-color: var(--app-danger);
+  color: var(--app-danger);
 }
 .cf-row[data-used='false'] {
   opacity: 0.62;
@@ -840,22 +926,22 @@ body {
 .cf-row-card {
   flex: 1;
   min-width: 0;
-  border-radius: 0.55rem;
-  border: 1px solid var(--color-border, #334155);
-  background: var(--color-surface, rgba(15, 23, 42, 0.6));
+  border-radius: 3px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
   padding: 0.35rem 0.45rem;
 }
 .cf-row[data-status='trying'] .cf-row-card {
-  border-color: #f59e0b;
-  background: rgba(245, 158, 11, 0.09);
+  border-color: var(--app-warning);
+  background: var(--app-warning-tint);
 }
 .cf-row[data-status='connected'] .cf-row-card {
-  border-color: #10b981;
-  background: rgba(16, 185, 129, 0.1);
+  border-color: var(--app-success);
+  background: var(--app-success-tint);
 }
 .cf-row[data-status='failed'] .cf-row-card {
-  border-color: rgba(239, 68, 68, 0.75);
-  background: rgba(239, 68, 68, 0.06);
+  border-color: var(--app-danger);
+  background: var(--app-danger-tint);
 }
 .cf-row-main {
   display: flex;
@@ -870,12 +956,12 @@ body {
   flex: none;
   height: 1.15rem;
   width: 1.15rem;
-  border-radius: 0.32rem;
-  background: color-mix(in srgb, var(--tint, #64748b) 22%, transparent);
-  border: 1px solid color-mix(in srgb, var(--tint, #64748b) 55%, transparent);
-  color: var(--tint, #94a3b8);
-  font-size: 0.48rem;
-  font-weight: 700;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--tint, var(--app-text-subtle)) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tint, var(--app-text-subtle)) 55%, transparent);
+  color: var(--tint, var(--app-text-muted));
+  font-size: 0.71875rem;
+  font-weight: 600;
 }
 .cf-row-names {
   display: flex;
@@ -884,63 +970,61 @@ body {
   flex: 1;
 }
 .cf-row-names strong {
-  font-size: 0.66rem;
-  font-weight: 700;
+  font-size: 0.78125rem;
+  font-weight: 600;
   line-height: 1.2;
-  color: var(--color-text, #e2e8f0);
+  color: var(--color-text-main);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .cf-row-names small {
-  font-size: 0.55rem;
+  font-size: 0.71875rem;
   line-height: 1.2;
-  color: var(--color-text-muted, #94a3b8);
+  color: var(--color-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .cf-latency {
   flex: none;
-  border-radius: 0.28rem;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  background: rgba(148, 163, 184, 0.1);
-  color: var(--color-text-muted, #94a3b8);
-  font-size: 0.52rem;
-  font-weight: 700;
+  border-radius: 2px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface-2);
+  color: var(--color-text-muted);
+  font-size: 0.71875rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   padding: 0.02rem 0.25rem;
 }
 .cf-row[data-status='connected'] .cf-latency {
-  border-color: rgba(16, 185, 129, 0.45);
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  border-color: var(--app-success);
+  background: var(--app-success-tint);
+  color: var(--app-success);
 }
 .cf-status {
   display: inline-flex;
   align-items: center;
   gap: 0.12rem;
   flex: none;
-  color: var(--color-text-muted, #94a3b8);
+  color: var(--color-text-muted);
 }
 .cf-status-text {
-  font-size: 0.5rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  font-size: 0.71875rem;
+  font-weight: 600;
   white-space: nowrap;
 }
 .cf-row[data-status='trying'] .cf-status {
-  color: #f59e0b;
+  color: var(--app-warning);
 }
 .cf-row[data-status='connected'] .cf-status {
-  color: #10b981;
+  color: var(--app-success);
 }
 .cf-row[data-status='failed'] .cf-status {
-  color: #ef4444;
+  color: var(--app-danger);
 }
 .cf-ico {
-  font-size: 0.78rem;
+  font-size: 0.78125rem;
 }
 .cf-spin {
   animation: cf-rotate 0.9s linear infinite;
@@ -958,45 +1042,45 @@ body {
   gap: 0.2rem;
   margin: 0.22rem 0 0;
   padding-top: 0.22rem;
-  border-top: 1px dashed rgba(148, 163, 184, 0.3);
-  font-size: 0.52rem;
-  color: var(--color-text-muted, #94a3b8);
+  border-top: 1px dashed var(--app-border);
+  font-size: 0.71875rem;
+  color: var(--color-text-muted);
   line-height: 1.25;
 }
 .cf-row[data-status='failed'] .cf-handoff {
-  color: #f87171;
+  color: var(--app-danger);
 }
 .cf-handoff-ok {
-  color: #10b981;
-  border-top-color: rgba(16, 185, 129, 0.3);
+  color: var(--app-success);
+  border-top-color: var(--app-success);
 }
 .cf-legend {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 0.6rem;
   padding: 0.45rem 0.7rem 0.55rem;
-  border-top: 1px solid var(--color-border, #334155);
-  font-size: 0.55rem;
-  color: var(--color-text-muted, #94a3b8);
+  border-top: 1px solid var(--color-border);
+  font-size: 0.71875rem;
+  color: var(--color-text-muted);
 }
 .cf-legend span::before {
   content: '';
   display: inline-block;
   height: 5px;
   width: 5px;
-  border-radius: 999px;
+  border-radius: 2px;
   margin-right: 0.25rem;
-  background: #64748b;
+  background: var(--app-text-subtle);
   vertical-align: middle;
 }
 .cf-legend span[data-kind='trying']::before {
-  background: #f59e0b;
+  background: var(--app-warning);
 }
 .cf-legend span[data-kind='connected']::before {
-  background: #10b981;
+  background: var(--app-success);
 }
 .cf-legend span[data-kind='failed']::before {
-  background: #ef4444;
+  background: var(--app-danger);
 }
 
 /*

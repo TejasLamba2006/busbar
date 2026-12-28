@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Brain, Check, Eye } from 'lucide-svelte'
 
   interface Props {
     label: string
@@ -27,7 +26,7 @@
 
   // The pill carries a boolean flag, so a cooled-down model reads as
   // temporarily unavailable rather than permanently retired.
-  const deprecatedStatusTitle = $derived(deprecated ? 'Temporarily unavailable — cooling down' : '')
+  const deprecatedStatusTitle = $derived(deprecated ? 'Temporarily unavailable: cooling down' : '')
   const deprecatedStatusLabel = $derived(deprecated ? 'Cooling down' : '')
 </script>
 
@@ -35,24 +34,24 @@
   type="button"
   {value}
   onclick={handleClick}
-  class={`px-2 py-1 rounded-xl text-xs font-medium transition-all border hover:cursor-pointer flex items-center gap-1 ${
+  class={`px-2 py-1 rounded-xl text-xs font-medium transition border hover:cursor-pointer flex items-center gap-1 ${
     isAdded
-      ? 'bg-brand-500 text-white border-brand-500 hover:bg-brand-600'
+      ? 'bg-strip text-on-strip border-strip'
       : 'bg-surface border-border text-text-main hover:border-brand-500/50 hover:bg-brand-500/5'
   }`}
 >
   {#if isAdded}
-    <Check class="w-3 h-3 shrink-0" />
+    <span class="material-symbols-outlined text-[14px] shrink-0" aria-hidden="true">check</span>
   {/if}
   <span class="truncate">{label}</span>
   {#if vision}
-    <span class="inline-flex shrink-0" title="Vision — Supports image input">
-      <Eye class={isAdded ? 'w-3 h-3 text-white/90' : 'w-3 h-3 text-blue-500'} />
+    <span class="inline-flex shrink-0" title="Vision: Supports image input">
+      <span class="material-symbols-outlined text-[14px] {isAdded ? 'text-white/90' : 'text-blue-500'}" aria-hidden="true">visibility</span>
     </span>
   {/if}
   {#if reasoning}
     <span class="inline-flex shrink-0" title="Reasoning / Thinking">
-      <Brain class={isAdded ? 'w-3 h-3 text-white/90' : 'w-3 h-3 text-amber-500'} />
+      <span class="material-symbols-outlined text-[14px] {isAdded ? 'text-white/90' : 'text-amber-500'}" aria-hidden="true">psychology</span>
     </span>
   {/if}
   {#if deprecated}

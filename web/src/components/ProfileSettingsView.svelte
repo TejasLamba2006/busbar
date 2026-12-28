@@ -1,8 +1,10 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte'
+  import SectionList from '../lib/ui/SectionList.svelte'
+  import SettingsSection from '../lib/ui/SettingsSection.svelte'
+  import SettingRow from '../lib/ui/SettingRow.svelte'
   import { BRAND } from '../lib/brand'
   import { onDestroy, onMount } from 'svelte'
-  import { Check, Download, Laptop, Loader2, RefreshCw, Save, Shield, Sliders, Upload, User, Zap } from 'lucide-svelte'
-  import Card from '../lib/ui/Card.svelte'
   import Toggle from '../lib/ui/Toggle.svelte'
   import Modal from '../lib/ui/Modal.svelte'
   import Button from '../lib/ui/Button.svelte'
@@ -32,15 +34,24 @@
   import RoutingStrategyCard from './profile/RoutingStrategyCard.svelte'
   import SsoCard from './profile/SsoCard.svelte'
   import BrandingCard from './profile/BrandingCard.svelte'
+  import AutoUpdateRow from './profile/AutoUpdateRow.svelte'
+  import { reloadAfterRestart } from '../lib/gatewayRestart'
   import { setDisplayCurrency } from '../lib/currency.svelte'
 
   interface Props {
     settings?: Settings
+    /** The first read of the settings is still running, or failed with this message. */
+    settingsLoading?: boolean
+    settingsError?: string
+    retrySettings?: () => void
     onRefresh?: () => void
   }
 
   let {
     settings = {},
+    settingsLoading = false,
+    settingsError = '',
+    retrySettings,
     onRefresh
   }: Props = $props()
 
@@ -673,21 +684,12 @@
       alert(`Failed to restart: ${err instanceof Error ? err.message : String(err)}`)
       return
     }
-    // The listener closes, then a replacement process takes the port. Give the
-    // drain a moment, then poll an authenticated endpoint: a 200 means the new
-    // process is serving, so reload instead of leaving a dead page.
-    await new Promise((resolve) => setTimeout(resolve, 2000))
-    for (let attempt = 0; attempt < 30; attempt++) {
-      try {
-        await api.getDatabaseStats()
-        window.location.reload()
-        return
-      } catch {
-        await new Promise((resolve) => setTimeout(resolve, 1000))
-      }
+    try {
+      await reloadAfterRestart()
+    } catch (err) {
+      isRestarting = false
+      alert(err instanceof Error ? err.message : String(err))
     }
-    isRestarting = false
-    alert('The gateway did not answer after a restart. Check the process log.')
   }
 
   function formatBytes(bytes?: number): string {
@@ -696,96 +698,76 @@
     const i = Math.floor(Math.log(bytes) / Math.log(1024))
     return `${(bytes / Math.pow(1024, i)).toFixed(i > 0 ? 1 : 0)} ${units[i]}`
   }
+
+  const sections = $derived([
+    { id: 'storage', label: 'Storage' },
+    { id: 'password', label: 'Password' },
+    { id: 'single-sign-on', label: 'Single sign-on' },
+    { id: 'routing', label: 'Routing' },
+    { id: 'observability', label: 'Observability' },
+    { id: 'gateway-process', label: 'Gateway process' },
+    { id: 'system-prompt', label: 'System prompt' },
+    { id: 'branding', label: 'Branding' },
+    { id: 'display', label: 'Display' },
+    ...(advancedSettings
+      ? [
+          { id: 'sidebar-entries', label: 'Sidebar entries' },
+          { id: 'usage-panels', label: 'Usage panels' },
+        ]
+      : []),
+  ])
 </script>
 
-<div class="flex flex-col gap-6">
-  <!-- PAGE HEADER & SAVE BUTTON -->
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-    <div class="space-y-1">
-      <div class="flex items-center gap-2">
-        <div class="p-2 rounded-lg bg-brand-500/10 text-brand-500">
-          <User class="w-5 h-5" />
-        </div>
-        <div>
-          <h1 class="font-headline text-2xl sm:text-3xl font-bold text-text-main tracking-tight flex items-center gap-2">
-            Settings & Profile
-          </h1>
-          <p class="font-body text-xs sm:text-sm text-text-muted">
-            System configuration, authentication credentials, and local data storage
-          </p>
-        </div>
-      </div>
-    </div>
+<div class="mx-auto w-full max-w-5xl">
+  <!-- Stays in reach: the page is one long column and one Save writes all of it. -->
+  <div class="sticky -top-4 z-20 mb-4 flex items-center justify-between gap-4 bg-bg py-3 sm:-top-6 lg:-top-8">
+    <p class="text-sm text-text-muted">Storage, sign-in, routing and display for this gateway.</p>
 
     <button
       type="button"
       onclick={handleSaveAll}
-      disabled={isSavingSettings}
-      class="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white font-semibold text-xs transition cursor-pointer shadow-md shadow-brand-500/20"
+      disabled={isSavingSettings || settingsLoading || !!settingsError}
+      class="flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-control bg-brand-500 px-4 text-xs font-semibold text-white transition-colors hover:bg-brand-600 disabled:opacity-50 sm:h-9"
     >
       {#if isSavingSettings}
-        <Loader2 class="w-3.5 h-3.5 animate-spin" />
-        <span>Saving...</span>
+        <span class="material-symbols-outlined text-[16px] animate-spin" aria-hidden="true">progress_activity</span>
+        <span>Saving…</span>
       {:else if saveSuccess}
-        <Check class="w-3.5 h-3.5" />
-        <span>Settings Saved!</span>
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check</span>
+        <span>Settings saved</span>
       {:else}
-        <Save class="w-3.5 h-3.5" />
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">save</span>
         <span>Save Changes</span>
       {/if}
     </button>
   </div>
 
-  <div
-    class="grid grid-cols-1 lg:grid-cols-2 gap-5"
-    oninput={handleSettingsInput}
-    onchange={handleSettingsInput}
-    onclick={handleSettingsInput}
-  >
+  <div class="grid grid-cols-1 gap-x-10 gap-y-4 xl:grid-cols-[13rem_minmax(0,1fr)]">
+    <SectionList {sections} sticky="xl:top-20" />
 
-    <!-- SECTION 1: Runtime Storage -->
-    <Card padding="md" class="space-y-4">
-      <div class="flex items-center justify-between pb-2 border-b border-border">
-        <div class="flex items-center gap-2">
-          <Laptop class="w-4 h-4 text-brand-500" />
-          <h2 class="text-sm font-bold text-text-main">Runtime Storage</h2>
+    <div class="min-w-0" oninput={handleSettingsInput} onchange={handleSettingsInput} onclick={handleSettingsInput}>
+      {#if settingsLoading}
+        <Skeleton variant="lines" rows={12} />
+      {:else if settingsError}
+        <div role="alert" class="flex flex-wrap items-center gap-3 border-t border-border py-7 text-sm text-text-main">
+          <span>The settings could not be loaded: {settingsError}</span>
+          <Button size="sm" variant="outline" onclick={() => retrySettings?.()}>Try again</Button>
         </div>
-        <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-success/10 text-success border border-success/20">
-          Server managed
-        </span>
-      </div>
-
-      <div class="space-y-2 text-xs">
-        <div class="p-3 rounded-xl bg-bg border border-border space-y-1">
-          <div class="text-[10px] text-text-subtle uppercase font-mono tracking-wider font-semibold">
-            Default Database Location
-          </div>
-          <div class="font-mono text-xs text-text-main font-semibold">
-            {BRAND.databasePath}
-          </div>
-          <div class="text-[11px] text-text-muted pt-1">
-            DB_PATH or DATA_DIR selects a different location.
-          </div>
-          <div class="text-[11px] text-text-subtle pt-1">
-            A new database is created on first start, and an older one gets the missing tables and columns.
-          </div>
-          <div class="text-[11px] text-text-subtle pt-1">
-            Backups are dashboard-data payloads, not a byte-for-byte copy of the live SQLite file.
-          </div>
-        </div>
-
-        <div class="flex items-center gap-2 pt-1">
-          <button
-            type="button"
-            onclick={handleDownloadBackup}
-            disabled={isDownloadingBackup || isImportingBackup}
-            class="flex-1 py-2 px-3 rounded-lg bg-surface-2 hover:bg-surface-3 border border-border text-xs font-semibold text-text-main transition cursor-pointer flex items-center justify-center gap-1.5"
-          >
-            <Download class="w-3.5 h-3.5 text-brand-500" />
-            <span>Download Backup</span>
-          </button>
-
-          <input
+      {:else}
+      <SettingsSection id="storage" title="Runtime Storage">
+        <SettingRow label="Default Database Location" layout="block">
+          {#snippet help()}
+            DB_PATH or DATA_DIR selects a different location. A new database is created on first start, and an older one
+            gets the missing tables and columns.
+          {/snippet}
+          <code class="block break-all font-mono text-xs text-text-main">{BRAND.databasePath}</code>
+        </SettingRow>
+        <SettingRow label="Backup" help="Holds the dashboard data, not a copy of the live SQLite file.">
+          <div class="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" icon="download" onclick={handleDownloadBackup} disabled={isDownloadingBackup || isImportingBackup}>
+              Download Backup
+            </Button>
+            <input
             type="file"
             data-save-hint="off"
             accept=".zip,.json,application/zip,application/json"
@@ -793,88 +775,51 @@
             onchange={handleFileSelected}
             class="hidden"
           />
-
-          <button
-            type="button"
-            onclick={() => fileInput?.click()}
-            disabled={isImportingBackup || isDownloadingBackup}
-            class="flex-1 py-2 px-3 rounded-lg bg-surface-2 hover:bg-surface-3 border border-border text-xs font-semibold text-text-main transition cursor-pointer flex items-center justify-center gap-1.5"
-          >
-            <Upload class="w-3.5 h-3.5 text-text-muted" />
-            <span>Import Backup</span>
-          </button>
-        </div>
-      </div>
-    </Card>
-
-    <!-- SECTION 2: Security & Master Password -->
-    <Card padding="md" class="space-y-4">
-      <div class="flex items-center justify-between pb-2 border-b border-border">
-        <div class="flex items-center gap-2">
-          <Shield class="w-4 h-4 text-brand-500" />
-          <h2 class="text-sm font-bold text-text-main">Security & Password</h2>
-        </div>
-      </div>
-
-      <div class="space-y-3 text-xs">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <p class="font-semibold text-text-main">Require a password</p>
-            <p class="text-[11px] text-text-subtle">
-              Off means the dashboard opens without a login for anyone who can reach
-              this port — a deliberate choice for a box behind a firewall, never for an
-              exposed one. Unset password falls back to
-              <code class="font-mono text-brand-500">123456</code>.
-            </p>
+            <Button size="sm" variant="outline" icon="upload" onclick={() => fileInput?.click()} disabled={isImportingBackup || isDownloadingBackup}>
+              Import Backup
+            </Button>
           </div>
-          <Toggle
-            checked={requireLogin}
-            size="sm"
-            label="Require a password for the dashboard"
-            onChange={(val) => (requireLogin = val)}
-          />
-        </div>
+        </SettingRow>
+      </SettingsSection>
 
-        <div class="space-y-1 pt-1">
-          <label for="session-timeout" class="block font-semibold text-text-main">Session Timeout</label>
-          <select
-            id="session-timeout"
-            bind:value={sessionTimeout}
-            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-xs text-text-main focus:outline-none focus:border-brand-500"
-          >
-            <option value="15m">15 Minutes</option>
-            <option value="1h">1 Hour</option>
-            <option value="24h">24 Hours</option>
-            <option value="7d">7 Days</option>
-            <option value="never">Never (Stay signed in)</option>
-          </select>
-        </div>
-
-        <!-- Update Password Toggle & Form -->
-        <div class="pt-2 border-t border-border/60">
-          <button
-            type="button"
-            onclick={() => (showPasswordFields = !showPasswordFields)}
-            class="text-xs font-semibold text-brand-500 hover:opacity-80 cursor-pointer"
-          >
-            {showPasswordFields ? 'Hide Change Password' : 'Change Master Password'}
-          </button>
-
+      <SettingsSection id="password" title="Security & Password">
+      <SettingRow label="Require a password" layout="switch">
+        {#snippet help()}
+          Off means the dashboard opens without a login for anyone who can reach this port: a deliberate choice for a box
+          behind a firewall, never for an exposed one. Unset password falls back to
+          <code class="font-mono text-text-main">123456</code>.
+        {/snippet}
+        <Toggle checked={requireLogin} label="Require a password for the dashboard" onChange={(val) => (requireLogin = val)} />
+      </SettingRow>
+      <SettingRow label="Session Timeout" for="session-timeout">
+        <select id="session-timeout" bind:value={sessionTimeout} class="field-control">
+          <option value="15m">15 Minutes</option>
+          <option value="1h">1 Hour</option>
+          <option value="24h">24 Hours</option>
+          <option value="7d">7 Days</option>
+          <option value="never">Never (Stay signed in)</option>
+        </select>
+      </SettingRow>
+      <SettingRow label="Master password">
+        <Button size="sm" variant="outline" onclick={() => (showPasswordFields = !showPasswordFields)}>
+          {showPasswordFields ? 'Hide Change Password' : 'Change Master Password'}
+        </Button>
+      </SettingRow>
           {#if showPasswordFields}
-            <form onsubmit={handleUpdatePassword} class="space-y-2.5 pt-3" data-save-hint="off">
+            <form onsubmit={handleUpdatePassword} class="max-w-sm space-y-3" data-save-hint="off">
               {#if passwordErrorMessage}
-                <div class="p-2.5 rounded-lg bg-danger/10 border border-danger/20 text-red-600 dark:text-red-400 text-[11px]">
+                <div class="p-2.5 rounded-lg bg-danger/10 border border-danger/20 text-red-600 dark:text-red-400 text-2xs">
                   {passwordErrorMessage}
                 </div>
               {/if}
               {#if passwordSuccessMessage}
-                <div class="p-2.5 rounded-lg bg-success/10 border border-success/20 text-success text-[11px]">
+                <div class="p-2.5 rounded-lg bg-success/10 border border-success/20 text-success text-2xs">
                   {passwordSuccessMessage}
                 </div>
               {/if}
 
               <div class="space-y-1">
-                <label for="curr-pwd" class="block text-[11px] font-semibold text-text-muted">Current Password</label>
+                <label for="curr-pwd" class="block text-sm font-medium text-text-main">Current Password</label>
                 <div class="relative">
                 <input
                   id="curr-pwd"
@@ -882,7 +827,7 @@
 
                   bind:value={currentPassword}
                   placeholder="123456"
-                  class="w-full px-3 py-1.5 rounded-lg bg-bg border border-border text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
+                  class="field-control pr-10"
                   required
                 />
                 <button
@@ -899,7 +844,7 @@
               </div>
 
               <div class="space-y-1">
-                <label for="new-pwd" class="block text-[11px] font-semibold text-text-muted">New Password</label>
+                <label for="new-pwd" class="block text-sm font-medium text-text-main">New Password</label>
                 <div class="relative">
                 <input
                   id="new-pwd"
@@ -907,7 +852,7 @@
 
                   bind:value={newPassword}
                   placeholder="At least 6 characters"
-                  class="w-full px-3 py-1.5 rounded-lg bg-bg border border-border text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
+                  class="field-control pr-10"
                   required
                 />
                 <button
@@ -924,7 +869,7 @@
               </div>
 
               <div class="space-y-1">
-                <label for="confirm-pwd" class="block text-[11px] font-semibold text-text-muted">Confirm New Password</label>
+                <label for="confirm-pwd" class="block text-sm font-medium text-text-main">Confirm New Password</label>
                 <div class="relative">
                 <input
                   id="confirm-pwd"
@@ -932,7 +877,7 @@
 
                   bind:value={confirmNewPassword}
                   placeholder="Re-enter new password"
-                  class="w-full px-3 py-1.5 rounded-lg bg-bg border border-border text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
+                  class="field-control pr-10"
                   required
                 />
                 <button
@@ -951,140 +896,106 @@
               <button
                 type="submit"
                 disabled={isUpdatingPassword}
-                class="w-full py-2 px-3 rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-semibold text-xs transition cursor-pointer"
+                class="h-10 cursor-pointer rounded-control bg-brand-500 px-4 text-xs font-semibold text-white transition-colors hover:bg-brand-600 disabled:opacity-50 sm:h-9"
               >
                 {isUpdatingPassword ? 'Updating...' : 'Update Password'}
               </button>
             </form>
           {/if}
-        </div>
-      </div>
-    </Card>
-    <SsoCard
-      bind:authMode
-      bind:oidcIssuerUrl
-      bind:oidcClientId
-      bind:oidcClientSecret
-      bind:oidcScopes
-      bind:samlEntryPoint
-      bind:samlIssuer
-      bind:samlCert
-    />
-    <RoutingStrategyCard
-      bind:fallbackStrategy
-      bind:stickyRoundRobinLimit
-      bind:comboStrategy
-      bind:comboMemberAttemptCap
-      bind:totalRequestTimeoutMs
-      bind:forceFallback
-      bind:qoderCheckin
-      bind:minimaxCheckin
-      bind:codexPlanOrderEnabled
-      bind:codexPlanOrderTiers
-      onDirty={markUnsaved}
-    />
+      </SettingsSection>
 
-    <!-- SECTION 5: Observability & Storage Retention -->
-    <Card padding="md" class="space-y-4">
-      <div class="flex items-center justify-between pb-2 border-b border-border">
-        <div class="flex items-center gap-2">
-          <Zap class="w-4 h-4 text-brand-500" />
-          <h2 class="text-sm font-bold text-text-main">Observability & Storage Retention</h2>
-        </div>
-        <Toggle
-          checked={observabilityMode !== 'off'}
-          size="sm"
-          label="Enable Observability"
-          onChange={(val) => (observabilityMode = val ? (observabilityMode === 'off' ? 'full' : observabilityMode) : 'off')}
-        />
-      </div>
+      <SsoCard
+        bind:authMode
+        bind:oidcIssuerUrl
+        bind:oidcClientId
+        bind:oidcClientSecret
+        bind:oidcScopes
+        bind:samlEntryPoint
+        bind:samlIssuer
+        bind:samlCert
+      />
+      <RoutingStrategyCard
+        bind:fallbackStrategy
+        bind:stickyRoundRobinLimit
+        bind:comboStrategy
+        bind:comboMemberAttemptCap
+        bind:totalRequestTimeoutMs
+        bind:forceFallback
+        bind:qoderCheckin
+        bind:minimaxCheckin
+        bind:codexPlanOrderEnabled
+        bind:codexPlanOrderTiers
+        onDirty={markUnsaved}
+      />
 
-      <div class="space-y-4 text-xs">
-        <p class="text-text-muted leading-relaxed">
-          Manage real-time request logging, retention limits, and storage compaction for diagnostic tables.
-        </p>
-
-        <!-- Observability Mode & Retention Controls -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div class="space-y-1">
-            <label class="text-[11px] font-medium text-text-muted">Observability Mode</label>
-            <select
-              bind:value={observabilityMode}
-              class="w-full rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-xs text-text-main focus:border-brand-500 focus:outline-none"
-            >
-              <option value="full">Full (Record all requests)</option>
-              <option value="errors_only">Errors Only (Diagnostics only)</option>
-              <option value="off">Off (Zero-Trace / Headless)</option>
-            </select>
-          </div>
-
-          <div class="space-y-1">
-            <label class="text-[11px] font-medium text-text-muted">Diagnostics Retention</label>
-            <select
-              bind:value={retentionDays}
-              class="w-full rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-xs text-text-main focus:border-brand-500 focus:outline-none"
-            >
-              <option value={1}>1 Day (STB / Low-Memory)</option>
-              <option value={3}>3 Days</option>
-              <option value={7}>7 Days (Recommended)</option>
-              <option value={14}>14 Days</option>
-              <option value={30}>30 Days</option>
-              <option value={0}>Unlimited</option>
-            </select>
-          </div>
-
-          <div class="space-y-1">
-            <label class="text-[11px] font-medium text-text-muted">Max Request Records</label>
-            <input
-              type="number"
-              bind:value={maxRequestRecords}
-              min="500"
-              step="500"
-              class="w-full rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-xs text-text-main focus:border-brand-500 focus:outline-none"
-            />
-          </div>
-
-          <div class="space-y-1">
-            <label class="text-[11px] font-medium text-text-muted">Usage Ledger Retention</label>
-            <select
-              bind:value={usageHistoryRetentionDays}
-              class="w-full rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-xs text-text-main focus:border-brand-500 focus:outline-none"
-            >
-              <option value={0}>Off (Keep Forever, Recommended)</option>
-              <option value={30}>30 Days</option>
-              <option value={90}>90 Days</option>
-              <option value={180}>180 Days</option>
-              <option value={365}>365 Days (1 Year)</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Database Storage Stats & Actions. The numbers come from the
-             admin-session stats endpoint, so an install whose dashboard is open
-             without a session (requireLogin off) fails it while every other card
-             works: the rows then read "—" and the reason is printed, instead of
-             the whole block — buttons included — vanishing. -->
-        <div class="p-3 rounded-xl bg-bg border border-border space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <SettingsSection
+        id="observability"
+        title="Observability & Storage Retention"
+        help="What is recorded about each request, and how long it is kept."
+      >
+        {#snippet action()}
+          <Toggle
+            checked={observabilityMode !== 'off'}
+            label="Enable Observability"
+            onChange={(val) => (observabilityMode = val ? (observabilityMode === 'off' ? 'full' : observabilityMode) : 'off')}
+          />
+        {/snippet}
+      <SettingRow label="Observability Mode" for="observability-mode">
+        <select id="observability-mode" bind:value={observabilityMode} class="field-control">
+          <option value="full">Full (Record all requests)</option>
+          <option value="errors_only">Errors Only (Diagnostics only)</option>
+          <option value="off">Off (Zero-Trace / Headless)</option>
+        </select>
+      </SettingRow>
+      <SettingRow label="Diagnostics Retention" for="retention-days">
+        <select id="retention-days" bind:value={retentionDays} class="field-control">
+          <option value={1}>1 Day (STB / Low-Memory)</option>
+          <option value={3}>3 Days</option>
+          <option value={7}>7 Days (Recommended)</option>
+          <option value={14}>14 Days</option>
+          <option value={30}>30 Days</option>
+          <option value={0}>Unlimited</option>
+        </select>
+      </SettingRow>
+      <SettingRow label="Max Request Records" for="max-request-records">
+        <input id="max-request-records" type="number" bind:value={maxRequestRecords} min="500" step="500" class="field-control" />
+      </SettingRow>
+      <SettingRow label="Usage Ledger Retention" for="usage-retention">
+        <select id="usage-retention" bind:value={usageHistoryRetentionDays} class="field-control">
+          <option value={0}>Off (Keep Forever, Recommended)</option>
+          <option value={30}>30 Days</option>
+          <option value={90}>90 Days</option>
+          <option value={180}>180 Days</option>
+          <option value={365}>365 Days (1 Year)</option>
+        </select>
+      </SettingRow>
+        <!-- The numbers come from the admin-session stats endpoint, so an install open without a session fails it while
+             the rest works: they then read "—" with the reason, instead of the buttons vanishing. -->
+        <SettingRow label="Database" layout="block">
+          <div class="space-y-3">
+          {#if !dbStats && !dbStatsError}
+            <Skeleton variant="lines" rows={2} />
+          {:else}
+          <div class="grid gap-x-10 gap-y-1.5 text-sm sm:grid-cols-2">
             <div>
               <span class="text-text-muted">Database File Size: </span>
-              <span class="font-mono font-semibold text-text-main"
+              <span class="font-medium tabular-nums text-text-main"
                 >{dbStats ? formatBytes(dbStats.databaseSizeBytes) : '—'}</span
               >
             </div>
             <div>
               <span class="text-text-muted">Request Details: </span>
-              <span class="font-mono font-semibold text-text-main"
+              <span class="font-medium tabular-nums text-text-main"
                 >{dbStats ? `${(dbStats.requestDetailsCount ?? 0).toLocaleString()} rows` : '—'}</span
               >
             </div>
             <div>
               <span class="text-text-muted">Usage Ledger: </span>
-              <span class="font-mono font-semibold text-text-main"
+              <span class="font-medium tabular-nums text-text-main"
                 >{dbStats ? `${(dbStats.usageHistoryCount ?? 0).toLocaleString()} rows` : '—'}</span
               >
               {#if dbStats?.usageHistoryOldestTimestamp}
-                <span class="text-[10px] text-text-subtle font-mono ml-1"
+                <span class="ml-1 text-xs text-text-subtle"
                   >(since {dbStats.usageHistoryOldestTimestamp.slice(0, 10)})</span
                 >
               {/if}
@@ -1092,18 +1003,19 @@
             {#if !dbStats || (dbStats.reclaimableBytes ?? 0) > 0}
               <div>
                 <span class="text-text-muted">Reclaimable: </span>
-                <span class="font-mono font-semibold text-amber-500"
+                <span class="font-medium tabular-nums text-text-main"
                   >{dbStats ? formatBytes(dbStats.reclaimableBytes ?? 0) : '—'}</span
                 >
               </div>
             {/if}
           </div>
+          {/if}
 
           {#if dbStatsError}
             <div
-              class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-500"
+              class="flex flex-wrap items-center gap-2 text-xs text-warning"
             >
-              <span>Storage stats unavailable — {dbStatsError}</span>
+              <span>Storage stats unavailable: {dbStatsError}</span>
               <button
                 type="button"
                 onclick={loadDbStats}
@@ -1114,285 +1026,158 @@
             </div>
           {/if}
 
-          <div class="flex flex-wrap gap-2 pt-1 border-t border-border-subtle/60">
-            <button
-              type="button"
-              onclick={handlePrune}
-              disabled={isPruning}
-              class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-2 hover:bg-surface-3 border border-border text-xs text-text-main font-medium transition cursor-pointer disabled:opacity-50"
-            >
-              <span>{isPruning ? 'Pruning...' : 'Prune Expired Records'}</span>
-            </button>
-            <button
-              type="button"
-              onclick={handlePruneUsage}
-              disabled={isPruningUsage || (dbStats !== null && (dbStats.usageHistoryCount ?? 0) === 0)}
-              class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-2 hover:bg-surface-3 border border-border text-xs text-text-main font-medium transition cursor-pointer disabled:opacity-50"
-            >
-              <span>{isPruningUsage ? 'Pruning Ledger...' : 'Prune Usage History'}</span>
-            </button>
-            <button
-              type="button"
-              onclick={handleVacuum}
-              disabled={isVacuuming}
-              class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-500/10 hover:bg-brand-500/20 border border-brand-500/30 text-xs text-brand-500 font-semibold transition cursor-pointer disabled:opacity-50"
-            >
-              <span>{isVacuuming ? 'Compacting...' : 'Compact Database (VACUUM)'}</span>
-            </button>
+          <div class="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onclick={handlePrune} disabled={isPruning}>
+          {isPruning ? 'Pruning...' : 'Prune Expired Records'}
+        </Button>
+        <Button size="sm" variant="outline" onclick={handlePruneUsage} disabled={isPruningUsage || (dbStats !== null && (dbStats.usageHistoryCount ?? 0) === 0)}>
+          {isPruningUsage ? 'Pruning Ledger...' : 'Prune Usage History'}
+        </Button>
+        <Button size="sm" variant="outline" onclick={handleVacuum} disabled={isVacuuming}>
+          {isVacuuming ? 'Compacting...' : 'Compact Database (VACUUM)'}
+        </Button>
           </div>
-        </div>
-      </div>
-    </Card>
+          </div>
+        </SettingRow>
+      </SettingsSection>
 
-    <!-- Gateway process -->
-    <Card id="gateway-process" padding="md" class="space-y-3">
-      <div class="flex items-center gap-2 pb-2 border-b border-border">
-        <RefreshCw class="w-4 h-4 text-brand-500" />
-        <h2 class="text-sm font-bold text-text-main">Gateway Process</h2>
-      </div>
-      <p class="text-xs text-text-muted leading-relaxed">
-        Restart the gateway binary in place. In-flight requests are dropped and the dashboard reconnects once the
-        replacement is listening. Docker containers exit and come back only when their restart policy allows it.
-      </p>
-      <button
-        type="button"
-        onclick={handleRestartGateway}
-        disabled={isRestarting}
-        class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-500/10 hover:bg-brand-500/20 border border-brand-500/30 text-xs text-brand-500 font-semibold transition cursor-pointer disabled:opacity-50"
+      <SettingsSection id="gateway-process" title="Gateway Process">
+        <SettingRow
+          label="Restart"
+          help="Replaces the running gateway in place. In-flight requests are dropped and the dashboard reconnects once the new process is listening. Docker containers exit and come back only when their restart policy allows it."
+        >
+          <Button size="sm" variant="outline" onclick={handleRestartGateway} disabled={isRestarting}>
+            <span class="material-symbols-outlined text-[16px] {isRestarting ? 'animate-spin' : ''}" aria-hidden="true">refresh</span>
+            {isRestarting ? 'Restarting...' : 'Restart Gateway'}
+          </Button>
+        </SettingRow>
+        <AutoUpdateRow />
+      </SettingsSection>
+
+      <SettingsSection
+        id="system-prompt"
+        title="Global System Prompt & Anti-Poisoning"
+        help="Text added to the system prompt of every request, for OpenAI Chat, Claude Messages and Responses bodies alike."
       >
-        <RefreshCw class="w-3.5 h-3.5 {isRestarting ? 'animate-spin' : ''}" />
-        <span>{isRestarting ? 'Restarting...' : 'Restart Gateway'}</span>
-      </button>
-    </Card>
-
-    <!-- SECTION 6: Global System Prompt & Anti-Poisoning -->
-    <Card padding="md" class="space-y-4">
-      <div class="flex items-center justify-between pb-2 border-b border-border">
-        <div class="flex items-center gap-2">
-          <Shield class="w-4 h-4 text-brand-500" />
-          <h2 class="text-sm font-bold text-text-main">Global System Prompt &amp; Anti-Poisoning</h2>
-        </div>
-        <Toggle
-          checked={enableSystemPrompt}
-          size="sm"
-          label="Enable Global System Prompt"
-          onChange={(val: boolean) => (enableSystemPrompt = val)}
-        />
-      </div>
-
-      <div class="space-y-4 text-xs">
-        <p class="text-text-muted leading-relaxed">
-          The prefix is placed at the very start of every request's system prompt and the suffix at its
-          very end, for OpenAI Chat, Claude Messages and Responses bodies alike. Put identity rules in
-          the prefix and non-negotiable constraints in the suffix: the suffix is the model's last word
-          before the user's content.
-        </p>
-
-        <div class="flex justify-end">
-          <button
-            type="button"
-            onclick={loadAntiPoisoningPreset}
-            class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-500/10 hover:bg-brand-500/20 border border-brand-500/30 text-xs text-brand-500 font-semibold transition cursor-pointer"
-          >
-            <span>Load Anti-Poisoning Preset</span>
-          </button>
-        </div>
-
-        <div class="space-y-1">
-          <label for="sys-prompt-prefix" class="block font-semibold text-text-main">Prefix</label>
+        {#snippet action()}
+          <Toggle checked={enableSystemPrompt} label="Enable Global System Prompt" onChange={(val: boolean) => (enableSystemPrompt = val)} />
+        {/snippet}
+        <SettingRow
+          label="Prefix"
+          for="sys-prompt-prefix"
+          help="Placed at the very start. Put identity rules here."
+          layout="block"
+        >
           <textarea
             id="sys-prompt-prefix"
             bind:value={systemPromptPrefix}
             rows="4"
             spellcheck="false"
             placeholder="Identity and invariants read before anything else."
-            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
+            class="field-control"
           ></textarea>
-        </div>
+        </SettingRow>
+        <SettingRow
+          label="Suffix"
+          for="sys-prompt-suffix"
+          help="Placed at the very end, so it is the last thing the model reads before the user's content. Put firm constraints here."
+          layout="block"
+        >
+          <div class="space-y-3">
+            <textarea
+              id="sys-prompt-suffix"
+              bind:value={systemPromptSuffix}
+              rows="4"
+              spellcheck="false"
+              placeholder="Constraints the model must hold after reading user content."
+              class="field-control"
+            ></textarea>
+            <Button size="sm" variant="outline" onclick={loadAntiPoisoningPreset}>Load Anti-Poisoning Preset</Button>
+          </div>
+        </SettingRow>
+      </SettingsSection>
 
-        <div class="space-y-1">
-          <label for="sys-prompt-suffix" class="block font-semibold text-text-main">Suffix</label>
-          <textarea
-            id="sys-prompt-suffix"
-            bind:value={systemPromptSuffix}
-            rows="4"
-            spellcheck="false"
-            placeholder="Constraints the model must hold after reading user content."
-            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
-          ></textarea>
-        </div>
-      </div>
-    </Card>
-    <BrandingCard
-      bind:appName
-      bind:appLogoUrl
-      bind:appDescription
-      bind:appTagline
-      bind:loginLogo
-      bind:trayAppName
-      bind:trayIcon
-      {onRefresh}
-    />
-    <!-- SECTION: Display. Unit abbreviation, the usage-detail default, an
-         advanced-settings disclosure that unfolds the currency rates, the
-         per-panel Usage list and the sidebar features, and the display currency
-         itself. The switches here are localStorage preferences that apply at
-         once, like the two toggles at the top: every change still raises the
-         save reminder, because the currency they sit beside is a saved setting. -->
-    <Card padding="md" class="space-y-4">
-      <div class="flex items-center justify-between pb-2 border-b border-border">
-        <div class="flex items-center gap-2">
-          <Sliders class="w-4 h-4 text-brand-500" />
-          <h2 class="text-sm font-bold text-text-main">Display</h2>
-        </div>
-      </div>
+      <BrandingCard
+        bind:appName
+        bind:appLogoUrl
+        bind:appDescription
+        bind:appTagline
+        bind:loginLogo
+        bind:trayAppName
+        bind:trayIcon
+        {onRefresh}
+      />
 
-      <div class="flex items-center justify-between gap-3">
-        <div class="min-w-0">
-          <p class="text-xs font-semibold text-text-main">Unit abbreviation</p>
-          <p class="text-[11px] text-text-subtle">Large numbers as 亿/万 (zh) or M/B (en); off → full numbers</p>
-        </div>
-        <Toggle
-          checked={compactUnits}
-          size="sm"
-          label="Unit abbreviation"
-          onChange={(val: boolean) => {
+      <!-- The switches here are localStorage preferences that apply at once. They still raise the save reminder, because
+           the currency they sit beside is a saved setting. -->
+      <SettingsSection id="display" title="Display">
+      <SettingRow label="Unit abbreviation" layout="switch" help="Shortens large numbers, for example 1.2M. Off shows them in full.">
+        <Toggle checked={compactUnits} label="Unit abbreviation" onChange={(val: boolean) => {
             setCompactUnits(val)
             compactUnits = isCompactUnitsEnabled()
-          }}
-        />
-      </div>
-
-      <div class="flex items-center justify-between gap-3">
-        <div class="min-w-0">
-          <p class="text-xs font-semibold text-text-main">Advanced settings</p>
-          <p class="text-[11px] text-text-subtle">
-            Unfolds the currency rates, the Sidebar card and the per-panel Usage list below. Folding
-            them back changes nothing about what they do.
-          </p>
-        </div>
-        <Toggle
-          checked={advancedSettings}
-          size="sm"
-          label="Advanced settings"
-          onChange={(val: boolean) => {
+          }} />
+      </SettingRow>
+      <SettingRow label="Advanced settings" layout="switch" help="Shows the currency rates, the sidebar entries and the usage panels below. Hiding them changes nothing about what they do.">
+        <Toggle checked={advancedSettings} label="Advanced settings" onChange={(val: boolean) => {
             setAdvancedSettingsVisible(val)
             advancedSettings = isAdvancedSettingsVisible()
-          }}
-        />
-      </div>
-      <div class="flex items-center justify-between gap-3">
-        <div class="min-w-0">
-          <p class="text-xs font-semibold text-text-main">Provider card toggle</p>
-          <p class="text-[11px] text-text-subtle">
-            Show the on/off switch on each provider card permanently on desktop
-            instead of revealing it on hover.
-          </p>
-        </div>
-        <Toggle
-          checked={providerTogglePersistent}
-          size="sm"
-          label="Provider card toggle persistence"
-          onChange={(val) => {
+          }} />
+      </SettingRow>
+      <SettingRow label="Provider card toggle" layout="switch" help="Always show the on/off switch on each provider card on desktop, instead of only on hover.">
+        <Toggle checked={providerTogglePersistent} label="Provider card toggle persistence" onChange={(val) => {
             setProviderTogglePersistent(val)
             providerTogglePersistent = val
-          }}
-        />
-      </div>
-      <div class="flex items-center justify-between gap-3">
-        <div class="min-w-0">
-          <p class="text-xs font-semibold text-text-main">Pinned entries</p>
-          <p class="text-[11px] text-text-subtle">
-            A Pinned section at the top of the sidebar for the 2–3 entries you use most. Pin one from
-            the search palette, or from the star beside a search result.
-          </p>
-        </div>
-        <Toggle
-          checked={favoritesEnabled}
-          size="sm"
-          label="Pinned entries"
-          onChange={(val) => {
+          }} />
+      </SettingRow>
+      <SettingRow label="Pinned entries" layout="switch" help="A Pinned section at the top of the sidebar for the two or three entries you use most. Pin one from the search palette, or from the star beside a search result.">
+        <Toggle checked={favoritesEnabled} label="Pinned entries" onChange={(val) => {
             setFavoritesEnabled(val)
             favoritesEnabled = val
-          }}
-        />
-      </div>
-      <div class="flex items-center justify-between gap-3">
-        <div class="min-w-0">
-          <p class="text-xs font-semibold text-text-main">Collapse to icons</p>
-          <p class="text-[11px] text-text-subtle">
-            Shrink the sidebar to a 56px icon rail. Every label is replaced by its icon with a
-            tooltip, which frees the width for the page beside it.
-          </p>
-        </div>
-        <Toggle
-          checked={iconRail}
-          size="sm"
-          label="Collapse to icons"
-          onChange={(val) => {
+          }} />
+      </SettingRow>
+      <SettingRow label="Collapse to icons" layout="switch" help="Shrinks the sidebar to its icons, each with a tooltip.">
+        <Toggle checked={iconRail} label="Collapse to icons" onChange={(val) => {
             setIconRailEnabled(val)
             iconRail = val
-          }}
-        />
-      </div>
-      <div class="grid min-w-0 grid-cols-1 gap-2 border-t border-border pt-3 sm:grid-cols-[minmax(0,1fr)_9rem] sm:items-center">
-        <div class="min-w-0">
-          <p class="text-xs font-semibold text-text-main">Animation level</p>
-          <p class="text-[11px] text-text-subtle">
-            How much the dashboard animates. Minimal drops blur and transitions but
-            keeps loading spinners; Off stops those too.
-          </p>
-        </div>
-        <select
-          aria-label="Animation level"
-          bind:value={animationLevel}
-          onchange={() => setAnimationLevel(animationLevel)}
-          class="min-w-0 rounded-lg border border-border bg-bg px-2 py-1 text-xs text-text-main focus:outline-none focus:border-brand-500 cursor-pointer"
+          }} />
+      </SettingRow>
+        <SettingRow
+          label="Animation level"
+          for="animation-level"
+          help="Minimal drops transitions but keeps loading spinners; Off stops those too."
         >
-          {#each ANIMATION_LEVELS as option (option.id)}
-            <option value={option.id}>{option.label}</option>
-          {/each}
-        </select>
-      </div>
-      <div class="space-y-3 border-t border-border pt-3">
-        <p class="text-xs font-semibold text-text-main">Currency</p>
-
-        <p class="text-[11px] text-text-subtle leading-relaxed">
-          Every cost is measured in USD and shown here in the currency you pick. The rates are yours
-          to keep: edit them, or refresh them from a public provider.
-        </p>
-
-        <div class="space-y-3">
-          <div class="space-y-1">
-            <label for="currency-code" class="text-xs font-semibold text-text-main">Display currency</label>
-            <select
-              id="currency-code"
-              bind:value={currencyCode}
-              class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-xs text-text-main focus:outline-none focus:border-brand-500"
-            >
-              {#each CURRENCY_CATALOG as option (option.code)}
-                <option value={option.code}>{option.code} — {option.label}</option>
-              {/each}
-            </select>
-          </div>
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-xs text-text-main">Show USD next to the converted amount</span>
-            <Toggle
-              checked={currencyShowBoth}
-              size="sm"
-              label="Show USD next to the converted amount"
-              onChange={(val) => (currencyShowBoth = val)}
-            />
-          </div>
-        </div>
-
-        {#if advancedSettings}
-        <div class="space-y-1">
-          <p class="text-xs text-text-main">Rates — one USD in each currency</p>
+          <select
+            id="animation-level"
+            bind:value={animationLevel}
+            onchange={() => setAnimationLevel(animationLevel)}
+            class="field-control"
+          >
+            {#each ANIMATION_LEVELS as option (option.id)}
+              <option value={option.id}>{option.label}</option>
+            {/each}
+          </select>
+        </SettingRow>
+        <SettingRow
+          label="Display currency"
+          for="currency-code"
+          help="Every cost is measured in USD and shown in the currency you pick. The rates are yours to keep: edit them, or refresh them from a public provider."
+        >
+          <select id="currency-code" bind:value={currencyCode} class="field-control">
+            {#each CURRENCY_CATALOG as option (option.code)}
+              <option value={option.code}>{option.code}: {option.label}</option>
+            {/each}
+          </select>
+        </SettingRow>
+      <SettingRow label="Show USD next to the converted amount" layout="switch">
+        <Toggle checked={currencyShowBoth} label="Show USD next to the converted amount" onChange={(val) => (currencyShowBoth = val)} />
+      </SettingRow>
+        <SettingRow label="Exchange rates" help={advancedSettings ? 'One USD in each currency.' : ''} layout="block">
+          <div class="space-y-3">
+            {#if advancedSettings}
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {#each CURRENCY_CATALOG as option (option.code)}
-              <label class="flex items-center gap-2 rounded-[10px] border border-border-subtle px-2 py-1.5">
-                <span class="w-9 text-[11px] font-semibold text-text-muted">{option.code}</span>
+              <label class="flex items-center gap-2 rounded-control border border-border-subtle px-2 py-1.5">
+                <span class="w-9 text-2xs font-semibold text-text-muted">{option.code}</span>
                 <input
                   type="number"
                   min="0"
@@ -1406,25 +1191,25 @@
               </label>
             {/each}
           </div>
-        </div>
-        {/if}
-
+            {/if}
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="text-[11px] text-text-subtle">
-            1 USD = {formatCost(1, { code: currencyCode, rates: currencyRates, showBoth: false })} ·
+          <p class="text-xs text-text-muted">
+            1 USD = {formatCost(1, { code: currencyCode, rates: currencyRates, showBoth: false })}.
             {describeRates(currencySetting())}
           </p>
           <Button variant="secondary" size="sm" onclick={refreshRates} loading={isRefreshingRates}>
-            <RefreshCw class="w-3.5 h-3.5 text-text-muted" />
+            <span class="material-symbols-outlined text-[16px] text-text-muted" aria-hidden="true">refresh</span>
             <span>Update currency</span>
           </Button>
         </div>
 
-        {#if ratesMessage}
-          <p class="text-[11px] text-text-muted leading-relaxed">{ratesMessage}</p>
-        {/if}
-      </div>
-    </Card>
+            {#if ratesMessage}
+              <p class="text-xs text-text-muted">{ratesMessage}</p>
+            {/if}
+          </div>
+        </SettingRow>
+      </SettingsSection>
+
 <ProfileLayoutEditor
   {advancedSettings}
   bind:hiddenNav
@@ -1432,17 +1217,19 @@
   onDirty={markUnsaved}
 />
 
+      {/if}
+
     <!-- Save reminder: an operator who flipped a switch must not walk away
          without saving. It appears on a change and hides itself again after a
          few seconds (markUnsaved). -->
     {#if showSaveHint}
       <div
         role="status"
-        class="fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-[10px] border border-border bg-surface-2 px-4 py-3 shadow-[var(--shadow-elev)]"
+        class="fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-control border border-border bg-surface-2 px-4 py-3 shadow-[var(--shadow-elev)]"
       >
         <span class="text-xs text-text-muted">Unsaved changes</span>
         <Button variant="primary" onclick={handleSaveAll} loading={isSavingSettings}>
-          <Save class="w-3.5 h-3.5" />
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">save</span>
           <span>Save</span>
         </Button>
       </div>
@@ -1480,5 +1267,6 @@
         </Button>
       {/snippet}
     </Modal>
+    </div>
   </div>
 </div>

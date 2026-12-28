@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Layers, Search, X } from 'lucide-svelte'
   import { api, type Combo, type ProviderConnection, type ProviderNode, type SmartRule } from '../../api/client'
   import {
     clearJudgeModel,
@@ -30,10 +29,19 @@
   import CapacityAdapterSection from './CapacityAdapterSection.svelte'
   import ConfirmModal from '../../lib/ui/ConfirmModal.svelte'
   import { copyToClipboard } from '../../lib/clipboard'
+  import Skeleton from '../Skeleton.svelte'
+  import type { Settings } from '../../api/client'
   interface Props {
     combos?: Combo[]
     connections?: ProviderConnection[]
     providerNodes?: ProviderNode[]
+    settings?: Settings
+    combosLoading?: boolean
+    combosError?: string
+    retryCombos?: () => void
+    settingsLoading?: boolean
+    settingsError?: string
+    retrySettings?: () => void
     onRefresh: () => void
     isCreatingOpen?: boolean
   }
@@ -42,6 +50,13 @@
     combos = [],
     connections = [],
     providerNodes = [],
+    settings = {},
+    combosLoading = false,
+    combosError = '',
+    retryCombos,
+    settingsLoading = false,
+    settingsError = '',
+    retrySettings,
     onRefresh,
     isCreatingOpen = $bindable(false),
   }: Props = $props()
@@ -61,11 +76,44 @@
     vision: { enabled: true, roundRobin: false, models: ['ag/gemini-3.8-flash-high'] },
     audioInput: { enabled: true, roundRobin: false, models: [] },
   })
+  let settingsInitialized = $state(false)
+  $effect(() => {
+    if (settingsLoading || settingsError) return
+    settingsInitialized = true
+    if (settings.comboStrategies && typeof settings.comboStrategies === 'object') {
+      comboStrategies = settings.comboStrategies as Record<string, ComboStrategyInfo>
+    }
+    if (settings.capacityAdapter && typeof settings.capacityAdapter === 'object') {
+      capacityAdapter = parseCapacityAdapterSettings(settings.capacityAdapter as Record<string, unknown>)
+    }
+  })
   // Upstream #4576: the inherit option has to name what it inherits, and an
   // inheriting combo still routes with the global mode, so the value has to be
   // here even though nothing else on this page reads it.
   let globalComboStrategy = $state('first-model')
+  $effect(() => {
+    if (typeof settings.comboStrategy === 'string') globalComboStrategy = settings.comboStrategy
+  })
   let copiedId = $state<string | null>(null)
+  let showInitialSkeleton = $state(false)
+  let settingsLoadTimer: ReturnType<typeof setTimeout> | undefined
+  let initialSkeletonTimer: ReturnType<typeof setTimeout> | undefined
+  $effect(() => {
+    clearTimeout(settingsLoadTimer)
+    if (settingsLoading && !settingsInitialized) {
+      settingsLoadTimer = setTimeout(() => (showInitialSkeleton = true), 150)
+    }
+    return () => clearTimeout(settingsLoadTimer)
+  })
+  $effect(() => () => clearTimeout(initialSkeletonTimer))
+  $effect(() => {
+    if (combosLoading && combos.length === 0) {
+      initialSkeletonTimer = setTimeout(() => (showInitialSkeleton = true), 150)
+    } else {
+      clearTimeout(initialSkeletonTimer)
+    }
+    return () => clearTimeout(initialSkeletonTimer)
+  })
 
   // Edit / Create Modal state
   let editingCombo = $state<Combo | null>(null)
@@ -82,6 +130,8 @@
   // Confirm Delete Modal state (upstream confirmState parity). Carries the ids
   // to remove.
   let confirmState = $state<{ name: string; ids: string[] } | null>(null)
+  let isSavingAdapter = $state(false)
+  let savingComboSettings = $state(false)
 
   // Selection drives the bulk bar below the list, matching upstream: a checkbox
   // per card plus a "Select all" that names the count, and bulk strategy /
@@ -191,24 +241,6 @@
     selectedIds = new Set()
   }
 
-  async function loadSettings() {
-    try {
-      const s = await api.getSettings()
-      if (s?.comboStrategies && typeof s.comboStrategies === 'object') {
-        comboStrategies = s.comboStrategies as Record<string, ComboStrategyInfo>
-      }
-      if (typeof s?.comboStrategy === 'string') {
-        globalComboStrategy = s.comboStrategy
-      }
-      if (s?.capacityAdapter && typeof s.capacityAdapter === 'object') {
-        capacityAdapter = parseCapacityAdapterSettings(s.capacityAdapter as Record<string, unknown>)
-      }
-    } catch (e) {
-      console.error('Failed to load settings:', e)
-    }
-  }
-
-  $effect(() => { loadSettings() })
   // Reset the create form once per open. Unguarded, this looped forever: the
   // effect bumps `modalNameResetKey`, which the `{#key}` block below reads, that
   // block re-creates CreateComboModal, and that re-queues the effect. Svelte
@@ -235,8 +267,11 @@
   }
 
   async function handleSetStrategy(combo: Combo, newStrategy: string) {
+    if (savingComboSettings) return
+    const previous = comboStrategies
     const updated = updateComboStrategy(comboStrategies, combo.name, newStrategy)
     comboStrategies = updated
+    savingComboSettings = true
     try {
       await api.patchSettings({ comboStrategies: updated })
       // `inherit` is a dashboard-only value: the combo row has no override to
@@ -247,7 +282,10 @@
       }
       onRefresh()
     } catch (e) {
+      comboStrategies = previous
       console.error('Failed to update combo strategy:', e)
+    } finally {
+      savingComboSettings = false
     }
   }
   // Respect stored order lives beside the strategy dropdown because it
@@ -385,11 +423,18 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
   }
 
   async function saveCapacityAdapter(next: CapacityAdapterState) {
+    if (isSavingAdapter) return
+    const previous = capacityAdapter
     capacityAdapter = next
+    isSavingAdapter = true
     try {
       await api.patchSettings({ capacityAdapter: next })
+      onRefresh()
     } catch (e) {
+      capacityAdapter = previous
       console.error('Failed to update capacity adapter:', e)
+    } finally {
+      isSavingAdapter = false
     }
   }
 
@@ -597,15 +642,17 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
 
 <div class="flex min-w-0 flex-col gap-6 px-1 sm:px-0">
   <CombosHeader onCreateClick={openCreateModal} />
+  {#if combosError && combos.length > 0}<p class="text-xs text-danger" role="alert">{combosError}</p>{/if}
+  {#if settingsError && settingsInitialized}<p class="text-xs text-danger" role="alert">{settingsError}</p>{/if}
   <div class="flex flex-wrap items-center justify-end gap-2">
     <div class="relative w-full sm:w-64">
-      <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
+      <span class="material-symbols-outlined text-[18px] pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true">search</span>
       <input
         type="text"
         bind:value={searchQuery}
         placeholder="Search combos…"
         aria-label="Search combos"
-        class="w-full rounded-[10px] border border-transparent bg-surface-2 py-2 pl-9 pr-9 text-sm text-text-main transition-all duration-150 ease-out placeholder-text-muted/70 focus:border-brand-500/40 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+        class="w-full rounded-control py-2 pl-9 pr-9 text-sm text-text-main transition duration-150 ease-out placeholder-text-muted/70 border border-field bg-surface"
       />
       {#if searchQuery}
         <button
@@ -614,7 +661,7 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
           aria-label="Clear search"
           class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-2.5 sm:p-1 text-text-muted transition-colors hover:text-text-main"
         >
-          <X class="h-4 w-4" />
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
         </button>
       {/if}
     </div>
@@ -622,7 +669,7 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
       Reconcile rules
     </Button>
     {#if reconcileNote}
-      <span class="text-[11px] text-text-muted">{reconcileNote}</span>
+      <span class="text-2xs text-text-muted">{reconcileNote}</span>
     {/if}
   </div>
 
@@ -631,7 +678,7 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
        Delete is never sitting next to Create. -->
   {#if llmCombos.length > 0}
     <div
-      class="flex min-w-0 flex-col gap-2 rounded-lg border border-black/5 bg-black/[0.015] px-3 py-2 dark:border-white/5 dark:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between"
+      class="flex min-w-0 flex-col gap-2 rounded-lg border border-border-subtle bg-surface px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
     >
       <label class="flex cursor-pointer items-center gap-2 text-xs text-text-muted hover:text-primary select-none">
         <input
@@ -656,7 +703,7 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
             <div class="w-full min-w-[160px] sm:w-[200px]">
               <select
                 bind:value={bulkStrategy}
-                class="w-full bg-surface-2 border border-border rounded-lg px-2.5 py-1.5 text-xs text-text-main focus:outline-none focus:ring-brand-500 focus:border-brand-500 cursor-pointer"
+                class="w-full rounded-lg px-2.5 py-1.5 text-xs text-text-main cursor-pointer border border-field bg-surface"
               >
                 <option value="" disabled>Set strategy…</option>
                 {#each comboStrategyOptions(globalComboStrategy) as strategy (strategy.value)}
@@ -692,17 +739,18 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
   {/if}
 
   <!-- Combos List -->
-  {#if llmCombos.length === 0}
+  {#if combosLoading && combos.length === 0}
+    {#if showInitialSkeleton}<Skeleton variant="grid" rows={3} />{:else}<div class="min-h-72" aria-busy="true"><span class="sr-only">Loading</span></div>{/if}
+  {:else if combosError && combos.length === 0}
+    <div class="flex items-center justify-between gap-3 border border-danger/30 bg-surface p-4 text-sm" role="alert">
+      <p class="text-text-muted">{combosError}</p>
+      {#if retryCombos}<Button variant="secondary" size="sm" disabled={combosLoading} onclick={retryCombos}>Retry</Button>{/if}
+    </div>
+  {:else if llmCombos.length === 0}
     <Card>
-      <div class="text-center py-12">
-        <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-brand-500/10 text-brand-500 mb-4">
-          <Layers class="w-8 h-8" />
-        </div>
-        <p class="text-text-main font-medium mb-1">No combos yet</p>
-        <p class="text-sm text-text-muted mb-4">Create model combos with fallback support</p>
-        <Button icon="add" onclick={openCreateModal} class="w-full sm:w-auto">
-          Create Combo
-        </Button>
+      <div class="max-w-prose">
+        <p class="mb-1 font-semibold text-text-main">No combos yet</p>
+        <p class="text-sm text-text-muted">A combo is one model name that tries several models in order until one answers.</p>
       </div>
     </Card>
   {:else}
@@ -751,11 +799,21 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
   {/if}
 
   <!-- Vision / Audio Adapter Section -->
-  <CapacityAdapterSection
-    {capacityAdapter}
-    onSaveAdapter={saveCapacityAdapter}
-    onOpenModelPicker={openModelPicker}
-  />
+  {#if settingsLoading && !settingsInitialized}
+    {#if showInitialSkeleton}<Skeleton variant="lines" rows={2} />{:else}<div class="min-h-24" aria-busy="true"><span class="sr-only">Loading</span></div>{/if}
+    {:else if settingsError && !settingsInitialized}
+      <div class="flex items-center justify-between gap-3 border border-danger/30 bg-surface p-4 text-sm" role="alert">
+        <p class="text-text-muted">{settingsError}</p>
+        {#if retrySettings}<Button variant="secondary" size="sm" disabled={settingsLoading} onclick={retrySettings}>Retry</Button>{/if}
+    </div>
+  {:else}
+    <CapacityAdapterSection
+      {capacityAdapter}
+      {isSavingAdapter}
+      onSaveAdapter={saveCapacityAdapter}
+      onOpenModelPicker={openModelPicker}
+    />
+  {/if}
 </div>
 
 <!-- Create / Edit Combo Modal (key forces remount = upstream remount reset) -->

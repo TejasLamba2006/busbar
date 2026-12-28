@@ -1,16 +1,5 @@
 <script lang="ts">
   import { BRAND } from '../lib/brand'
-  import {
-    Check,
-    Database,
-    Download,
-    Loader2,
-    RefreshCw,
-    Save,
-    Shield,
-    Upload,
-    Zap
-  } from 'lucide-svelte'
   import { api, type Settings } from '../api/client'
   import ModelHealthPanel from './settings/ModelHealthPanel.svelte'
   import SystemStatusPanel from './settings/SystemStatusPanel.svelte'
@@ -61,19 +50,7 @@
 <div class="space-y-6">
   <!-- Page header -->
   <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-    <div class="space-y-1.5">
-      <div class="flex items-center gap-2">
-        <span class="font-code text-[10px] uppercase tracking-wider text-brand-500 px-2 py-0.5 rounded bg-brand-500/10 border border-brand-500/25 font-bold">
-          System Control
-        </span>
-      </div>
-      <h1 class="font-headline text-2xl sm:text-3xl font-bold text-text-main tracking-tight">
-        Local Mode & Gateway Configuration
-      </h1>
-      <p class="font-body text-xs sm:text-sm text-text-muted max-w-2xl leading-relaxed">
-        Manage persistent SQLite state, master auth credentials, and load routing algorithms.
-      </p>
-    </div>
+    <p class="text-sm text-text-muted">Storage, sign-in and routing for this gateway.</p>
 
     <button
       type="button"
@@ -82,9 +59,9 @@
       class="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-body text-xs font-bold shadow-md shadow-brand-500/25 transition cursor-pointer"
     >
       {#if isSaving}
-        <Loader2 class="w-3.5 h-3.5 animate-spin" />
+        <span class="material-symbols-outlined text-[16px] animate-spin" aria-hidden="true">progress_activity</span>
       {:else}
-        <Save class="w-3.5 h-3.5" />
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">save</span>
       {/if}
       <span>Save System State</span>
     </button>
@@ -93,23 +70,23 @@
   <!-- 3 Main Configuration Cards (Stitch Design) -->
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
     <!-- Card 1: Runtime Storage -->
-    <div class="p-6 rounded-xl bg-surface border border-border space-y-4 shadow-xl flex flex-col justify-between">
+    <div class="p-6 rounded-xl bg-surface border border-border space-y-4 flex flex-col justify-between">
       <div class="space-y-3">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <Database class="w-4 h-4 text-success" />
+            <span class="material-symbols-outlined text-[18px] text-success" aria-hidden="true">data_object</span>
             <h3 class="font-headline text-sm font-bold text-text-main">Runtime Storage</h3>
           </div>
-          <span class="font-code text-[10px] text-success bg-success/10 px-2 py-0.5 rounded border border-success/20">
+          <span class="font-code text-2xs text-success bg-success/10 px-2 py-0.5 rounded border border-success/20">
             Server managed
           </span>
         </div>
 
         <div class="p-3 rounded-lg bg-bg border border-border space-y-1 font-code text-xs">
-          <div class="text-[10px] text-text-muted uppercase">Default Database Location</div>
+          <div class="text-2xs text-text-muted">Default Database Location</div>
           <div class="text-info font-semibold">{BRAND.databasePath}</div>
-          <div class="text-[10px] text-text-subtle pt-1">SQLite WAL • Configurable with DB_PATH or DATA_DIR</div>
-          <div class="text-[10px] text-text-subtle pt-1">Created on first start; an older database gets the missing tables and columns.</div>
+          <div class="text-2xs text-text-subtle pt-1">SQLite WAL • Configurable with DB_PATH or DATA_DIR</div>
+          <div class="text-2xs text-text-subtle pt-1">Created on first start; an older database gets the missing tables and columns.</div>
         </div>
       </div>
 
@@ -118,7 +95,7 @@
           type="button"
           class="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main font-body text-xs font-semibold border border-border transition cursor-pointer"
         >
-          <Download class="w-3.5 h-3.5 text-info" />
+          <span class="material-symbols-outlined text-[16px] text-info" aria-hidden="true">download</span>
           <span>Download Backup</span>
         </button>
 
@@ -126,20 +103,20 @@
           type="button"
           class="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main font-body text-xs font-semibold border border-border transition cursor-pointer"
         >
-          <Upload class="w-3.5 h-3.5 text-brand-400" />
+          <span class="material-symbols-outlined text-[16px] text-brand-400" aria-hidden="true">upload</span>
           <span>Import Backup</span>
         </button>
       </div>
     </div>
 
     <!-- Card 2: Routing Strategy & Token Saver Engines -->
-    <div class="p-6 rounded-xl bg-surface border border-border space-y-4 shadow-xl">
+    <div class="p-6 rounded-xl bg-surface border border-border space-y-4">
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
-          <Zap class="w-4 h-4 text-brand-500" />
+          <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">bolt</span>
           <h3 class="font-headline text-sm font-bold text-text-main">Routing Strategy & Token Saver</h3>
         </div>
-        <span class="font-code text-[10px] text-info bg-info/10 px-2 py-0.5 rounded border border-info/20">
+        <span class="font-code text-2xs text-info bg-info/10 px-2 py-0.5 rounded border border-info/20">
           Active Engine
         </span>
       </div>
@@ -150,9 +127,9 @@
           <div>
             <div class="font-bold text-text-main flex items-center gap-1.5">
               <span>RTK Compression</span>
-              <span class="text-[9px] px-1.5 py-0.2 rounded bg-success/15 text-success font-code">60-80% Savings</span>
+              <span class="text-2xs px-1.5 py-0.2 rounded bg-success/15 text-success font-code">60-80% Savings</span>
             </div>
-            <div class="text-[11px] text-text-muted">Filters repetitive CLI, build, and git output</div>
+            <div class="text-2xs text-text-muted">Filters repetitive CLI, build, and git output</div>
           </div>
           <input
             type="checkbox"
@@ -166,7 +143,7 @@
         <div class="flex items-center justify-between p-3 rounded-lg bg-bg border border-border">
           <div>
             <div class="font-bold text-text-main">Caveman Terse Output</div>
-            <div class="text-[11px] text-text-muted">Instructs model to reply in concise, zero-filler language</div>
+            <div class="text-2xs text-text-muted">Instructs model to reply in concise, zero-filler language</div>
           </div>
           <input
             type="checkbox"
@@ -180,7 +157,7 @@
         <div class="flex items-center justify-between p-3 rounded-lg bg-bg border border-border">
           <div>
             <div class="font-bold text-text-main">Ponytail Code Style</div>
-            <div class="text-[11px] text-text-muted">Enforces pragmatic, minimal boilerplate code style</div>
+            <div class="text-2xs text-text-muted">Enforces pragmatic, minimal boilerplate code style</div>
           </div>
           <input
             type="checkbox"
@@ -194,7 +171,7 @@
         <div class="flex items-center justify-between p-3 rounded-lg bg-bg border border-border">
           <div>
             <div class="font-bold text-text-main">I have ADHD (Action-First)</div>
-            <div class="text-[11px] text-text-muted">Action-first output: command/code first, bounded steps, no fluff</div>
+            <div class="text-2xs text-text-muted">Action-first output: command/code first, bounded steps, no fluff</div>
           </div>
           <input
             type="checkbox"
@@ -210,10 +187,10 @@
   <!-- Bottom Row: Security & Rate Limit Reset -->
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
     <!-- Security & Master Access -->
-    <div class="p-6 rounded-xl bg-surface border border-border space-y-4 shadow-xl">
+    <div class="p-6 rounded-xl bg-surface border border-border space-y-4">
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
-          <Shield class="w-4 h-4 text-info" />
+          <span class="material-symbols-outlined text-[18px] text-info" aria-hidden="true">shield</span>
           <h3 class="font-headline text-sm font-bold text-text-main">Security & Master Access</h3>
         </div>
         <div class="flex items-center gap-2 font-code text-xs">
@@ -233,9 +210,9 @@
     </div>
 
     <!-- Health & Rate Limit Cache Reset -->
-    <div class="p-6 rounded-xl bg-surface border border-border space-y-4 shadow-xl">
+    <div class="p-6 rounded-xl bg-surface border border-border space-y-4">
       <div class="flex items-center gap-2">
-        <RefreshCw class="w-4 h-4 text-brand-400" />
+        <span class="material-symbols-outlined text-[18px] text-brand-400" aria-hidden="true">refresh</span>
         <h3 class="font-headline text-sm font-bold text-text-main">Failover Health Cache Reset</h3>
       </div>
 
@@ -246,7 +223,7 @@
       <div class="flex items-center gap-2">
         <select
           bind:value={resetProvider}
-          class="flex-1 px-3 py-2 rounded-lg bg-bg border border-border font-code text-xs text-text-main focus:outline-none focus:border-brand-500"
+          class="flex-1 px-3 py-2 rounded-lg font-code text-xs text-text-main border border-field bg-surface"
         >
           <option value="antigravity">antigravity (Google AI)</option>
           <option value="freebuff">freebuff (Codebuff)</option>
@@ -262,20 +239,20 @@
           class="px-4 py-2 rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main font-body text-xs font-bold flex items-center gap-1.5 transition cursor-pointer border border-border"
         >
           {#if isResetting}
-            <Loader2 class="w-3.5 h-3.5 animate-spin text-info" />
+            <span class="material-symbols-outlined text-[16px] animate-spin text-info" aria-hidden="true">progress_activity</span>
           {:else}
-            <Check class="w-3.5 h-3.5 text-success" />
+            <span class="material-symbols-outlined text-[16px] text-success" aria-hidden="true">check</span>
           {/if}
           <span>Reset Cooldown</span>
         </button>
       </div>
     </div>
     <!-- Card 3: Model Health -->
-    <div class="p-6 rounded-xl bg-surface border border-border space-y-4 shadow-xl lg:col-span-2">
+    <div class="p-6 rounded-xl bg-surface border border-border space-y-4 lg:col-span-2">
       <div class="flex items-center gap-2">
-        <span class="material-symbols-outlined text-[16px] text-brand-500">monitor_heart</span>
+        <span class="material-symbols-outlined text-[16px] text-text-muted">monitor_heart</span>
         <h3 class="font-headline text-sm font-bold text-text-main">Model Health</h3>
-        <span class="font-code text-[10px] text-text-muted bg-surface-2 px-2 py-0.5 rounded border border-border">
+        <span class="text-2xs text-text-muted bg-surface-2 px-2 py-0.5 rounded border border-border">
           automatic
         </span>
       </div>
@@ -283,11 +260,11 @@
     </div>
 
     <!-- Card 4: System Status (issue #2662) -->
-    <div class="p-6 rounded-xl bg-surface border border-border space-y-4 shadow-xl lg:col-span-2">
+    <div class="p-6 rounded-xl bg-surface border border-border space-y-4 lg:col-span-2">
       <div class="flex items-center gap-2">
-        <span class="material-symbols-outlined text-[16px] text-brand-500">speed</span>
+        <span class="material-symbols-outlined text-[16px] text-text-muted">speed</span>
         <h3 class="font-headline text-sm font-bold text-text-main">System Status</h3>
-        <span class="font-code text-[10px] text-text-muted bg-surface-2 px-2 py-0.5 rounded border border-border">
+        <span class="text-2xs text-text-muted bg-surface-2 px-2 py-0.5 rounded border border-border">
           cached
         </span>
       </div>

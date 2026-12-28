@@ -102,3 +102,53 @@ export function highlightJson(text: string): string {
   }
   return out + escapeHtml(text.slice(last))
 }
+
+/** The Requests and Timeline filters; the same names in the page URL and in the API. */
+export interface LogFilters {
+  q: string
+  provider: string
+  status: string
+  /** A caller key id, or `none` for requests made without a key. */
+  apiKey: string
+  minMs: number
+  sort: '' | 'slowest'
+}
+
+export const MIN_DURATIONS = [1000, 5000, 10_000, 30_000, 60_000]
+
+export function readFilters(search: string): LogFilters {
+  const params = new URLSearchParams(search)
+  const get = (name: string) => params.get(name) ?? ''
+  return {
+    q: get('q'),
+    provider: get('provider'),
+    status: get('status'),
+    apiKey: get('apiKey'),
+    minMs: Math.max(0, Math.floor(Number(get('minMs')) || 0)),
+    sort: get('sort') === 'slowest' ? 'slowest' : '',
+  }
+}
+
+/** `?name=value&...` of the filters that are set, else ''. */
+export function filterQuery(filters: Partial<LogFilters>): string {
+  const params = new URLSearchParams()
+  for (const [name, value] of Object.entries(filters)) if (value) params.set(name, String(value))
+  return params.size ? `?${params}` : ''
+}
+
+/** `text` cut into pieces, marking where any word of `query` occurs. */
+export function highlightParts(text: string, query: string): { text: string; hit: boolean }[] {
+  const words = query.split(/\s+/).filter(Boolean)
+  if (!words.length) return [{ text, hit: false }]
+  const pattern = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+  // A capturing split puts the matches at the odd places.
+  return text
+    .split(new RegExp(`(${pattern})`, 'gi'))
+    .map((part, i) => ({ text: part, hit: i % 2 === 1 }))
+    .filter((part) => part.text)
+}
+
+/** How a duration stands out in the list. */
+export function slowness(ms: number): 'danger' | 'warning' | null {
+  return ms >= 30_000 ? 'danger' : ms >= 10_000 ? 'warning' : null
+}

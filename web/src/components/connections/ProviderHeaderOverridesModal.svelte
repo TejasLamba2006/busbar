@@ -158,7 +158,7 @@
             </summary>
             <dl class="mt-2 space-y-1">
               {#each Object.entries(builtin) as [name, value] (name)}
-                <div class="flex flex-wrap gap-x-2 text-[11px]">
+                <div class="flex flex-wrap gap-x-2 text-2xs">
                   <dt class="font-mono text-text-main">{name}</dt>
                   <dd class="truncate font-mono text-text-muted">{value}</dd>
                 </div>
@@ -180,7 +180,7 @@
                     const value = (e.target as HTMLInputElement).value
                     rows = rows.map((r, i) => (i === index ? { ...r, key: value } : r))
                   }}
-                  class="min-w-0 flex-1 rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-text-main outline-none focus:border-primary"
+                  class="min-w-0 flex-1 rounded-lg bg-background px-2.5 py-1.5 font-mono text-xs text-text-main outline-none border border-field bg-surface"
                 />
                 <input
                   type="text"
@@ -191,7 +191,7 @@
                     const value = (e.target as HTMLInputElement).value
                     rows = rows.map((r, i) => (i === index ? { ...r, value } : r))
                   }}
-                  class="min-w-0 flex-[2] rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-text-main outline-none focus:border-primary"
+                  class="min-w-0 flex-[2] rounded-lg bg-background px-2.5 py-1.5 font-mono text-xs text-text-main outline-none border border-field bg-surface"
                 />
                 <button
                   type="button"
@@ -203,7 +203,7 @@
                 </button>
               </div>
               {#if rowError(row)}
-                <p class="text-[11px] text-red-600 dark:text-red-400">{rowError(row)}</p>
+                <p class="text-2xs text-red-600 dark:text-red-400">{rowError(row)}</p>
               {/if}
             </div>
           {/each}
@@ -219,17 +219,17 @@
             <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
             Add header
           </button>
-          <span class="text-[11px] text-text-muted">{Object.keys(payload).length} / {MAX_HEADERS}</span>
+          <span class="text-2xs text-text-muted">{Object.keys(payload).length} / {MAX_HEADERS}</span>
         </div>
 
         {#if tooMany}
-          <p class="mt-2 text-[11px] text-red-600 dark:text-red-400">At most {MAX_HEADERS} headers.</p>
+          <p class="mt-2 text-2xs text-red-600 dark:text-red-400">At most {MAX_HEADERS} headers.</p>
         {/if}
         {#if error}
-          <p class="mt-2 text-[11px] text-red-600 dark:text-red-400" role="alert">{error}</p>
+          <p class="mt-2 text-2xs text-red-600 dark:text-red-400" role="alert">{error}</p>
         {/if}
         {#if saved && !error}
-          <p class="mt-2 text-[11px] text-text-muted" role="status">Saved.</p>
+          <p class="mt-2 text-2xs text-text-muted" role="status">Saved.</p>
         {/if}
       {/if}
 

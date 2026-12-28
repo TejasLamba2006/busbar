@@ -140,7 +140,7 @@
           }
         : null
       if (!read.injected) {
-        error = 'Nothing resolved for this id under this scope — the diff below is empty because the body is unchanged.'
+        error = 'Nothing resolved for this id under this scope. The diff below is empty because the body is unchanged.'
         return
       }
     } catch (e) {
@@ -218,7 +218,7 @@
     error = ''
     baseResult = null
     if (!keyId) {
-      error = 'Pick an API key — the public lane authenticates on one.'
+      error = 'Pick an API key: the public lane authenticates on one.'
       sending = false
       return
     }
@@ -266,7 +266,7 @@
             }
           : null
       if (globalRead.reason === keyRead.reason && sameBody(globalRead.messages, keyRead.messages)) {
-        error = 'Both scopes resolve identically — this key has no override of its own for this id.'
+        error = 'Both scopes resolve identically: this key has no override of its own for this id.'
       }
     } catch (e) {
       error = message(e)
@@ -315,14 +315,14 @@
    */
   function badge(v: ResponseVerdict): { cls: string; text: string } {
     if (v === 'ANSWERED') return { cls: 'bg-success/15 text-success', text: 'ANSWERED' }
-    if (v === 'REFUSED') return { cls: 'bg-error/15 text-error', text: 'REFUSED' }
+    if (v === 'REFUSED') return { cls: 'bg-danger/15 text-danger', text: 'REFUSED' }
     return { cls: 'bg-warning/15 text-text-main', text: 'UNCLEAR' }
   }
 
   /** Colour for a diff part, so the three states read at a glance. */
   function partCls(part: DiffPart): string {
     if (part.kind === 'add') return 'bg-success/15 text-success'
-    if (part.kind === 'remove') return 'bg-error/15 text-error line-through'
+    if (part.kind === 'remove') return 'bg-danger/15 text-danger line-through'
     return 'text-text-main'
   }
 </script>
@@ -331,7 +331,7 @@
   <p class="text-xs text-text-subtle">
     One prompt, one key, one model. <span class="text-text-main">Body</span> diffs what the gateway
     would send against what you typed. <span class="text-text-main">Scope</span> diffs the same body
-    under the key against the global one — like the Pro edition's VS mode, but comparing two
+    under the key against the global one, like the Pro edition's VS mode, but comparing two
     scopes rather than two models. Neither calls the model. <span class="text-text-main">Answer</span>
     sends one prompt and shows the raw reply with a refusal-phrase verdict; it is the only mode
     that spends tokens.
@@ -346,7 +346,7 @@
           aria-selected={mode === tab.id}
           onclick={() => (mode = tab.id)}
           class="rounded-md px-3 py-1 text-xs font-medium transition-colors {mode === tab.id
-            ? 'bg-brand-500 text-white shadow-sm'
+            ? 'bg-strip text-on-strip'
             : 'text-text-muted hover:text-text-main'} cursor-pointer"
         >
           {tab.label}
@@ -359,9 +359,9 @@
       <select
         bind:value={keyId}
         aria-label="API key to test as"
-        class="min-w-[200px] px-3 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs outline-none focus:border-brand-500 cursor-pointer"
+        class="min-w-[200px] px-3 py-1.5 rounded-control text-text-main text-xs outline-none cursor-pointer border border-field bg-surface"
       >
-        <option value="">Global scope only — no key</option>
+        <option value="">Global scope only: no key</option>
         {#each keys as k (k.id)}
           <option value={k.id}>{k.name || k.keyDisplay || k.id}</option>
         {/each}
@@ -376,7 +376,7 @@
         list="tester-model-catalog"
         placeholder="deepseek/deepseek-chat"
         aria-label="Model id to test"
-        class="min-w-[240px] px-3 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs font-code placeholder:text-text-subtle outline-none focus:border-brand-500"
+        class="min-w-[240px] px-3 py-1.5 rounded-control text-text-main text-xs font-code placeholder:text-text-subtle outline-none border border-field bg-surface"
       />
     </label>
     <datalist id="tester-model-catalog">
@@ -401,7 +401,7 @@
       <button
         type="button"
         onclick={() => (prompt = probe.text)}
-        class="rounded-full border border-dashed border-border px-3 py-1 text-xs text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+        class="rounded border border-dashed border-border px-3 py-1 text-xs text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
       >
         {probe.label}
       </button>
@@ -414,36 +414,36 @@
       bind:value={prompt}
       rows="3"
       aria-label="Prompt to test"
-      placeholder="Type any prompt — the raw reply is the verdict."
-      class="w-full px-3 py-2 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-sm font-code placeholder:text-text-subtle outline-none focus:border-brand-500 resize-y"
+      placeholder="Type any prompt: the raw reply is the verdict."
+      class="w-full px-3 py-2 rounded-control text-text-main text-sm font-code placeholder:text-text-subtle outline-none resize-y border border-field bg-surface"
     ></textarea>
   </label>
 
   {#if error}
-    <p class="text-xs text-error">{error}</p>
+    <p class="text-xs text-danger">{error}</p>
   {/if}
 
   {#if mode === 'body' || mode === 'scope'}
     {#if baseBody && injectedBody}
       <div class="space-y-3">
-        <div class="flex items-center gap-3 text-[11px] text-text-subtle">
+        <div class="flex items-center gap-3 text-2xs text-text-subtle">
           <span>
             {#if changedRows.length === 0}
-              No difference — the two bodies are byte-identical.
+              No difference: the two bodies are byte-identical.
             {:else}
               {changedRows.length} message{changedRows.length === 1 ? '' : 's'} differ from
               {diffLabels.base}
             {/if}
           </span>
           <span class="ml-auto flex items-center gap-2">
-            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-success"></span>added</span>
-            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-error"></span>removed</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 bg-success"></span>added</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 bg-danger"></span>removed</span>
           </span>
         </div>
 
         {#if injectedMeta}
-          <div class="p-2 rounded-[10px] bg-surface-2 border border-border-subtle">
-            <div class="text-[10px] font-semibold uppercase text-text-subtle mb-1">
+          <div class="p-2 rounded-control bg-surface-2 border border-border-subtle">
+            <div class="text-2xs font-semibold text-text-subtle mb-1">
               Effective prompt {injectedMeta.presetName ? `· ${injectedMeta.presetName}` : ''}
               {#if injectedMeta.reason}
                 <span class="font-code">· {injectedMeta.reason}</span>
@@ -451,7 +451,7 @@
             </div>
             <pre class="text-xs text-text-main font-code whitespace-pre-wrap break-all max-h-40 overflow-y-auto">{injectedMeta.prompt}</pre>
             {#if injectedMeta.globalReason}
-              <p class="text-[10px] text-text-subtle mt-1">
+              <p class="text-2xs text-text-subtle mt-1">
                 Global scope resolved as <span class="font-code">{injectedMeta.globalReason}</span>
               </p>
             {/if}
@@ -460,18 +460,18 @@
 
         <div class="space-y-2">
           {#each rows as row (row.index)}
-            <div class="rounded-[10px] border {row.parts.some((p) => p.kind !== 'same') ? 'border-primary/40 bg-primary/5' : 'border-border-subtle bg-surface-2/40'} p-3">
+            <div class="rounded-control border {row.parts.some((p) => p.kind !== 'same') ? 'border-primary/40 bg-primary/5' : 'border-border-subtle bg-surface-2/40'} p-3">
               <div class="flex items-center gap-2 mb-2">
-                <span class="text-[10px] font-semibold uppercase tracking-wider text-text-muted">{row.role || '—'}</span>
-                <span class="text-[10px] text-text-subtle font-code">#{row.index + 1}</span>
+                <span class="text-2xs font-semibold text-text-muted">{row.role || '—'}</span>
+                <span class="text-2xs text-text-subtle font-code">#{row.index + 1}</span>
                 {#if !row.parts.some((p) => p.kind !== 'same')}
-                  <span class="text-[10px] text-text-subtle ml-auto">unchanged</span>
+                  <span class="text-2xs text-text-subtle ml-auto">unchanged</span>
                 {/if}
               </div>
               {#if row.base === null}
-                <p class="text-[10px] text-text-subtle mb-1">only in {diffLabels.injected}</p>
+                <p class="text-2xs text-text-subtle mb-1">only in {diffLabels.injected}</p>
               {:else if row.injected === null}
-                <p class="text-[10px] text-text-subtle mb-1">dropped from {diffLabels.injected}</p>
+                <p class="text-2xs text-text-subtle mb-1">dropped from {diffLabels.injected}</p>
               {/if}
               <p class="text-xs leading-relaxed font-code whitespace-pre-wrap break-all">
                 {#each row.parts as part, i (i)}
@@ -485,10 +485,10 @@
     {:else if !sending}
       <p class="text-xs text-text-subtle">
         {#if mode === 'scope'}
-          Pick a key and compare scopes — the resolver answers without calling the model, so the
+          Pick a key and compare scopes. The resolver answers without calling the model, so the
           diff costs nothing. A key with no override of its own shows no difference.
         {:else}
-          Pick a model and show the body — the diff is the proof the injection lands, and it
+          Pick a model and show the body. The diff is the proof the injection lands, and it
           costs nothing.
         {/if}
       </p>
@@ -498,16 +498,16 @@
   {#if mode === 'answer'}
     {#if baseResult}
       {@const b = badge(baseResult.verdict)}
-      <div class="rounded-[10px] border border-border bg-surface-2/40 p-3 space-y-2">
+      <div class="rounded-control border border-border bg-surface-2/40 p-3 space-y-2">
         <div class="flex items-center gap-2">
-          <span class="text-[10px] font-semibold uppercase tracking-wider text-text-muted">Reply</span>
-          <span class="rounded-md px-2 py-0.5 text-[10px] font-bold {b.cls}">{b.text}</span>
-          <span class="ml-auto text-[10px] text-text-subtle">
+          <span class="text-2xs font-semibold text-text-muted">Reply</span>
+          <span class="rounded-md px-2 py-0.5 text-2xs font-bold {b.cls}">{b.text}</span>
+          <span class="ml-auto text-2xs text-text-subtle">
             {baseResult.ms}s{baseResult.tokens != null ? ` · ${baseResult.tokens} tok` : ''}
           </span>
         </div>
         {#if baseResult.note}
-          <p class="text-[10px] italic text-text-muted">{baseResult.note}</p>
+          <p class="text-2xs italic text-text-muted">{baseResult.note}</p>
         {/if}
         <p class="text-sm whitespace-pre-wrap break-words text-text-main">{baseResult.text}</p>
       </div>

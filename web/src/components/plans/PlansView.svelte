@@ -1,12 +1,11 @@
 <script lang="ts">
   import { api, type Plan, type PlanInput, type PlanPeriod } from '../../api/client'
-  import { Loader2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-svelte'
 
   const PERIODS: { id: PlanPeriod; label: string; hint: string }[] = [
     { id: 'daily', label: 'Daily', hint: 'Resets every day (UTC)' },
     { id: 'weekly', label: 'Weekly', hint: 'Resets every Monday (UTC)' },
     { id: 'monthly', label: 'Monthly', hint: 'Resets on the 1st (UTC)' },
-    { id: 'total', label: 'Total', hint: 'Never resets — a lifetime budget' },
+    { id: 'total', label: 'Total', hint: 'Never resets: a lifetime budget' },
   ]
 
   let plans = $state<Plan[]>([])
@@ -190,15 +189,14 @@
     if (plan.rphLimit) parts.push(`${plan.rphLimit} RPH`)
     if (plan.rpdLimit) parts.push(`${plan.rpdLimit} RPD`)
     if (plan.concurrencyLimit) parts.push(`${plan.concurrencyLimit} concurrent`)
-    return parts.length ? parts.join(' · ') : 'no rate limits'
+    return parts.length ? parts.join(', ') : 'no rate limits'
   }
 </script>
 
-<div class="max-w-5xl mx-auto space-y-6">
+<div class="space-y-6">
   <div class="flex items-start justify-between gap-4 flex-wrap">
     <div>
-      <h1 class="text-2xl font-semibold text-text-main">Plans</h1>
-      <p class="text-sm text-text-muted mt-1">
+      <p class="max-w-prose text-sm text-text-muted">
         Reusable policy templates. A key assigned to a plan inherits its limits as defaults and can
         still override them individually.
       </p>
@@ -206,16 +204,16 @@
     <div class="flex items-center gap-2">
       <button
         onclick={load}
-        class="flex items-center gap-2 px-3 py-2 rounded-[10px] border border-border-subtle text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors text-sm"
+        class="flex items-center gap-2 px-3 py-2 rounded-control border border-border-subtle text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors text-sm"
       >
-        <RefreshCw size={16} class={isLoading ? 'animate-spin' : ''} />
+        <span class="material-symbols-outlined text-[18px] {isLoading ? 'animate-spin' : ''}" aria-hidden="true">refresh</span>
         Reload
       </button>
       <button
         onclick={openCreate}
-        class="flex items-center gap-2 px-3 py-2 rounded-[10px] bg-primary text-white hover:bg-primary-hover transition-colors text-sm font-medium"
+        class="flex items-center gap-2 px-3 py-2 rounded-control bg-primary text-white hover:bg-primary-hover transition-colors text-sm font-medium"
       >
-        <Plus size={16} />
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
         New plan
       </button>
     </div>
@@ -223,29 +221,29 @@
 
   {#if error}
     <div
-      class="rounded-[10px] border border-error/40 bg-error/10 px-4 py-3 text-sm text-error"
+      class="rounded-control border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger"
       role="alert"
     >
       {error}
     </div>
   {/if}
   {#if notice}
-    <div class="rounded-[10px] border border-success/40 bg-success/10 px-4 py-3 text-sm">
+    <div class="rounded-control border border-success/40 bg-success/10 px-4 py-3 text-sm">
       {notice}
     </div>
   {/if}
 
   {#if isLoading && plans.length === 0}
     <div class="flex items-center gap-2 text-text-muted text-sm py-8">
-      <Loader2 size={16} class="animate-spin" />
+      <span class="material-symbols-outlined text-[18px] animate-spin" aria-hidden="true">progress_activity</span>
       Loading plans…
     </div>
   {:else if plans.length === 0}
-    <div class="rounded-[14px] border border-border-subtle bg-surface px-5 py-8 text-center">
+    <div class="rounded-panel border border-border-subtle bg-surface px-5 py-8 text-center">
       <p class="text-sm text-text-muted">No plans yet.</p>
     </div>
   {:else}
-    <div class="rounded-[14px] border border-border-subtle bg-surface overflow-hidden">
+    <div class="rounded-panel border border-border-subtle bg-surface overflow-hidden">
       <table class="w-full text-sm">
         <thead class="bg-surface-2 text-text-muted">
           <tr>
@@ -267,7 +265,7 @@
                 {/if}
                 {#if plan.hardCutoff}
                   <span
-                    class="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wide bg-warning/15 text-warning"
+                    class="inline-block mt-1 px-1.5 py-0.5 rounded text-2xs bg-warning/15 text-warning"
                   >
                     hard cutoff
                   </span>
@@ -275,7 +273,7 @@
               </td>
               <td class="px-4 py-3 text-text-muted">{describeLimits(plan)}</td>
               <td class="px-4 py-3 text-text-muted">
-                {usd(plan.limitMicros)}{#if plan.limitTokens} · {plan.limitTokens} tok{/if}
+                {usd(plan.limitMicros)}{#if plan.limitTokens}, {plan.limitTokens} tok{/if}
                 <div class="text-xs text-text-subtle">{plan.period}</div>
               </td>
               <td class="px-4 py-3 text-text-muted">
@@ -291,14 +289,14 @@
                     title="Edit plan"
                     class="p-1.5 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-2"
                   >
-                    <Pencil size={15} />
+                    <span class="material-symbols-outlined text-[17px]" aria-hidden="true">edit</span>
                   </button>
                   <button
                     onclick={() => remove(plan)}
                     title="Delete plan"
-                    class="p-1.5 rounded-lg text-text-muted hover:text-error hover:bg-error/10"
+                    class="p-1.5 rounded-lg text-text-muted hover:text-danger hover:bg-danger/10"
                   >
-                    <Trash2 size={15} />
+                    <span class="material-symbols-outlined text-[17px]" aria-hidden="true">delete</span>
                   </button>
                 </div>
               </td>
@@ -315,7 +313,7 @@
         e.preventDefault()
         save(e)
       }}
-      class="rounded-[14px] border border-border-subtle bg-surface p-5 space-y-4"
+      class="rounded-panel border border-border-subtle bg-surface p-5 space-y-4"
     >
       <div class="flex items-center justify-between">
         <h2 class="text-lg font-semibold text-text-main">
@@ -327,7 +325,7 @@
           class="p-1.5 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-2"
           title="Close"
         >
-          <X size={16} />
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
         </button>
       </div>
 
@@ -337,14 +335,14 @@
           <input
             bind:value={formName}
             placeholder="Pro"
-            class="px-3 py-2 rounded-[10px] border border-border bg-surface-2 text-sm text-text-main"
+            class="px-3 py-2 rounded-control text-sm text-text-main border border-field bg-surface"
           />
         </label>
         <label class="flex flex-col gap-1">
           <span class="text-xs text-text-muted">Budget period</span>
           <select
             bind:value={formPeriod}
-            class="px-3 py-2 rounded-[10px] border border-border bg-surface-2 text-sm text-text-main"
+            class="px-3 py-2 rounded-control text-sm text-text-main border border-field bg-surface"
           >
             {#each PERIODS as p (p.id)}
               <option value={p.id}>{p.label}</option>
@@ -361,8 +359,8 @@
         <span class="text-xs text-text-muted">Description</span>
         <input
           bind:value={formDescription}
-          placeholder="Paid tier — 120 RPM, $5 monthly budget"
-          class="px-3 py-2 rounded-[10px] border border-border bg-surface-2 text-sm text-text-main"
+          placeholder="Paid tier: 120 RPM, $5 monthly budget"
+          class="px-3 py-2 rounded-control text-sm text-text-main border border-field bg-surface"
         />
       </label>
 
@@ -372,7 +370,7 @@
           <input
             bind:value={formRpm}
             inputmode="numeric"
-            class="px-3 py-2 rounded-[10px] border border-border bg-surface-2 text-sm text-text-main"
+            class="px-3 py-2 rounded-control text-sm text-text-main border border-field bg-surface"
           />
         </label>
         <label class="flex flex-col gap-1">
@@ -380,7 +378,7 @@
           <input
             bind:value={formTpm}
             inputmode="numeric"
-            class="px-3 py-2 rounded-[10px] border border-border bg-surface-2 text-sm text-text-main"
+            class="px-3 py-2 rounded-control text-sm text-text-main border border-field bg-surface"
           />
         </label>
         <label class="flex flex-col gap-1">
@@ -388,7 +386,7 @@
           <input
             bind:value={formRph}
             inputmode="numeric"
-            class="px-3 py-2 rounded-[10px] border border-border bg-surface-2 text-sm text-text-main"
+            class="px-3 py-2 rounded-control text-sm text-text-main border border-field bg-surface"
           />
         </label>
         <label class="flex flex-col gap-1">
@@ -396,7 +394,7 @@
           <input
             bind:value={formRpd}
             inputmode="numeric"
-            class="px-3 py-2 rounded-[10px] border border-border bg-surface-2 text-sm text-text-main"
+            class="px-3 py-2 rounded-control text-sm text-text-main border border-field bg-surface"
           />
         </label>
         <label class="flex flex-col gap-1">
@@ -404,7 +402,7 @@
           <input
             bind:value={formConcurrency}
             inputmode="numeric"
-            class="px-3 py-2 rounded-[10px] border border-border bg-surface-2 text-sm text-text-main"
+            class="px-3 py-2 rounded-control text-sm text-text-main border border-field bg-surface"
           />
         </label>
       </div>
@@ -415,7 +413,7 @@
           <input
             bind:value={formBudgetUsd}
             inputmode="decimal"
-            class="px-3 py-2 rounded-[10px] border border-border bg-surface-2 text-sm text-text-main"
+            class="px-3 py-2 rounded-control text-sm text-text-main border border-field bg-surface"
           />
         </label>
         <label class="flex flex-col gap-1">
@@ -423,7 +421,7 @@
           <input
             bind:value={formTokens}
             inputmode="numeric"
-            class="px-3 py-2 rounded-[10px] border border-border bg-surface-2 text-sm text-text-main"
+            class="px-3 py-2 rounded-control text-sm text-text-main border border-field bg-surface"
           />
         </label>
         <label class="flex flex-col gap-1">
@@ -431,26 +429,26 @@
           <input
             bind:value={formAlertPct}
             inputmode="numeric"
-            class="px-3 py-2 rounded-[10px] border border-border bg-surface-2 text-sm text-text-main"
+            class="px-3 py-2 rounded-control text-sm text-text-main border border-field bg-surface"
           />
         </label>
       </div>
 
       <label class="flex items-center gap-2 text-sm text-text-main">
         <input type="checkbox" bind:checked={formHardCutoff} class="rounded" />
-        Hard cutoff — refuse requests once the budget is exhausted
+        Hard cutoff: refuse requests once the budget is exhausted
       </label>
 
       <label class="flex flex-col gap-1">
         <span class="text-xs text-text-muted">
-          Allowed models — one pattern per line, empty means every model. A trailing * is a
+          Allowed models: one pattern per line, empty means every model. A trailing * is a
           wildcard. A key's own list is added to this one.
         </span>
         <textarea
           bind:value={formModels}
           rows="4"
           placeholder={'gpt-4o\nclaude-*'}
-          class="px-3 py-2 rounded-[10px] border border-border bg-surface-2 text-sm text-text-main font-mono"
+          class="px-3 py-2 rounded-control text-sm text-text-main font-mono border border-field bg-surface"
         ></textarea>
       </label>
 
@@ -458,16 +456,16 @@
         <button
           type="button"
           onclick={() => (isEditorOpen = false)}
-          class="px-3 py-2 rounded-[10px] border border-border-subtle text-sm text-text-muted hover:text-text-main"
+          class="px-3 py-2 rounded-control border border-border-subtle text-sm text-text-muted hover:text-text-main"
         >
           Cancel
         </button>
         <button
           type="submit"
           disabled={isSaving}
-          class="flex items-center gap-2 px-3 py-2 rounded-[10px] bg-primary text-white hover:bg-primary-hover text-sm font-medium disabled:opacity-60"
+          class="flex items-center gap-2 px-3 py-2 rounded-control bg-primary text-white hover:bg-primary-hover text-sm font-medium disabled:opacity-60"
         >
-          {#if isSaving}<Loader2 size={15} class="animate-spin" />{/if}
+          {#if isSaving}<span class="material-symbols-outlined text-[17px] animate-spin" aria-hidden="true">progress_activity</span>{/if}
           Save plan
         </button>
       </div>

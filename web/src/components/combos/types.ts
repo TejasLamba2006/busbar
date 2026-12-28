@@ -69,20 +69,20 @@ export const COMBO_WINDOW_MODE_CUSTOM = 'custom'
  */
 export const COMBO_STRATEGIES = [
   { value: 'inherit', label: 'Inherit global strategy' },
-  { value: 'fallback', label: 'Fallback — try in order' },
-  { value: 'round-robin', label: 'Round Robin — rotate' },
-  { value: 'sticky', label: 'Sticky — stay until the limit' },
-  { value: 'capacity', label: 'Capacity — prefer free tiers' },
-  { value: 'smart', label: 'Smart Router — System One' },
-  { value: 'fusion', label: 'Fusion — panel + judge' },
-  { value: 'tokenmaxxing', label: 'Tokenmaxxing — quota-aware' },
-  { value: 'expiry-first', label: 'Expiry First — burn soonest-resetting quota' },
-  { value: 'cascade', label: 'Cascade — cheapest first' },
-  { value: 'lkgp', label: 'Last Known Good — last served first' },
-  { value: 'least-used', label: 'Least Used — spread requests' },
-  { value: 'usage-based', label: 'Usage Based — least consumed first' },
-  { value: 'random', label: 'Random — shuffle per request' },
-  { value: 'strict-random', label: 'Strict Random — shuffle deck' }
+  { value: 'fallback', label: 'Fallback: try in order' },
+  { value: 'round-robin', label: 'Round Robin: rotate' },
+  { value: 'sticky', label: 'Sticky: stay until the limit' },
+  { value: 'capacity', label: 'Capacity: prefer free tiers' },
+  { value: 'smart', label: 'Smart Router: System One' },
+  { value: 'fusion', label: 'Fusion: panel + judge' },
+  { value: 'tokenmaxxing', label: 'Tokenmaxxing: quota-aware' },
+  { value: 'expiry-first', label: 'Expiry First: spend the quota that resets soonest' },
+  { value: 'cascade', label: 'Cascade: cheapest first' },
+  { value: 'lkgp', label: 'Last Known Good: last served first' },
+  { value: 'least-used', label: 'Least Used: spread requests' },
+  { value: 'usage-based', label: 'Usage Based: least consumed first' },
+  { value: 'random', label: 'Random: shuffle per request' },
+  { value: 'strict-random', label: 'Strict Random: shuffle deck' }
 ] as const
 
 /**
@@ -116,7 +116,7 @@ export function comboStrategyOptions(globalStrategy?: string | null): { value: s
   const globalLabel = resolveComboStrategy(globalStrategy)
   return COMBO_STRATEGIES.map((s) =>
     s.value === INHERIT_STRATEGY
-      ? { value: s.value, label: `Inherit global — ${globalLabel}` }
+      ? { value: s.value, label: `Inherit global: ${globalLabel}` }
       : { value: s.value, label: s.label }
   )
 }
@@ -472,10 +472,10 @@ export const SMART_RULE_MODES = [
   {
     value: 'glob',
     label: 'Glob',
-    hint: 'Whole id, case-insensitive. * spans "/" — kenari/deepseek*'
+    hint: 'Whole id, case-insensitive. * spans "/": kenari/deepseek*'
   },
-  { value: 'keyword', label: 'Keyword', hint: 'Case-insensitive substring — deepseek' },
-  { value: 'regex', label: 'Regex', hint: 'Prefix with re:, matched whole — re:^kenari/deepseek-v\\d+$' }
+  { value: 'keyword', label: 'Keyword', hint: 'Case-insensitive substring: deepseek' },
+  { value: 'regex', label: 'Regex', hint: 'Prefix with re:, matched whole: re:^kenari/deepseek-v\\d+$' }
 ] as const
 
 /** Mirrors internal/combos/smart.DefaultMaxMembers. */
@@ -615,7 +615,7 @@ export const COMBO_SORT_OPTIONS: ComboSortOption[] = [
   {
     value: 'latency',
     label: 'Latency (fastest first)',
-    hint: 'Sort by observed mean time-to-first-token, then total latency. Models with no traffic yet go last — they are unproven, not slow.',
+    hint: 'Sort by observed mean time-to-first-token, then total latency. Models with no traffic yet go last.',
   },
   {
     value: 'shuffle',

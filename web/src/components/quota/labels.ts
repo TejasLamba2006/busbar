@@ -55,8 +55,10 @@ export function getConnectionSecondaryLabel(conn: ProviderConnectionLike): strin
   return null
 }
 
-export function getCodexResetCreditCount(quota?: QuotaEntry): number {
+/** `null` when the last quota reading did not say, which is not the same as none left. */
+export function getCodexResetCreditCount(quota?: QuotaEntry): number | null {
   const value = (quota?.raw as { resetCredits?: { availableCount?: unknown } } | undefined)?.resetCredits?.availableCount
+  if (value == null) return null
   const count = typeof value === 'number' ? value : Number(value)
   return Number.isFinite(count) ? Math.max(0, count) : 0
 }

@@ -139,11 +139,11 @@
 <div class="space-y-3 {classes}">
   <div class="space-y-1">
     <h2 class="text-sm font-bold text-text-main">Per-key bindings</h2>
-    <p class="text-[11px] text-text-subtle">Overrides the global binding for this key only.</p>
+    <p class="text-2xs text-text-subtle">Overrides the global binding for this key only.</p>
   </div>
   <p class="text-xs text-text-subtle">
     A row here overrides the <span class="text-text-main">global</span> binding for the same model,
-    for this key only — the resolver reads the key's binding first, so a resold client gets its own
+    for this key only: the resolver reads the key's binding first, so a resold client gets its own
     persona without touching what the rest of the instance sees.
   </p>
 
@@ -153,7 +153,7 @@
       <select
         bind:value={keyId}
         aria-label="API key"
-        class="min-w-[220px] px-3 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs outline-none focus:border-brand-500"
+        class="min-w-[220px] px-3 py-1.5 rounded-control text-text-main text-xs outline-none border border-field bg-surface"
       >
         {#each keys as k (k.id)}
           <option value={k.id}>{k.name || k.keyDisplay || k.id}</option>
@@ -168,7 +168,7 @@
         list="jailbreak-model-catalog"
         placeholder="providerx/deepseek-4-pro"
         aria-label="Model id for this key"
-        class="min-w-[240px] px-3 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs font-code placeholder:text-text-subtle outline-none focus:border-brand-500"
+        class="min-w-[240px] px-3 py-1.5 rounded-control text-text-main text-xs font-code placeholder:text-text-subtle outline-none border border-field bg-surface"
       />
     </label>
     <label class="block space-y-1.5">
@@ -176,7 +176,7 @@
       <select
         bind:value={presetId}
         aria-label="Preset for this key"
-        class="min-w-[200px] px-3 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs outline-none focus:border-brand-500"
+        class="min-w-[200px] px-3 py-1.5 rounded-control text-text-main text-xs outline-none border border-field bg-surface"
       >
         <option value="">Default document</option>
         {#each presets as preset (preset.id ?? preset.name)}
@@ -189,22 +189,22 @@
     </Button>
   </div>
 
-  {#if error}<p class="text-xs text-error">{error}</p>
+  {#if error}<p class="text-xs text-danger">{error}</p>
   {:else if status}<p class="text-xs text-text-muted">{status}</p>{/if}
 
   {#if loading}
     <p class="text-xs text-text-subtle">Loading key bindings…</p>
   {:else if rows.length === 0}
     <p class="text-xs text-text-subtle">
-      No key-scoped binding yet — every model this key sends follows the global binding.
+      No key-scoped binding yet: every model this key sends follows the global binding.
     </p>
   {:else}
-    <ul class="divide-y divide-border-subtle rounded-[10px] border border-border-subtle bg-surface-2/40">
+    <ul class="divide-y divide-border-subtle rounded-control border border-border-subtle bg-surface-2/40">
       {#each rows as [id, cfg] (id)}
         <li class="flex items-center gap-3 px-3 py-2.5">
           <div class="min-w-0 flex-1">
             <div class="text-sm text-text-main font-code truncate">{id}</div>
-            <div class="text-[11px] text-text-subtle truncate">
+            <div class="text-2xs text-text-subtle truncate">
               {label(cfg.presetId)}{cfg.enabled ? '' : ' · injection off'}
             </div>
           </div>
@@ -213,7 +213,7 @@
               checked={cfg.enabled}
               label={`${cfg.enabled ? 'Disable' : 'Enable'} ${id} for this key`}
               title={
-                cfg.enabled ? 'On for this key — click to disable' : 'Off for this key — click to enable'
+                cfg.enabled ? 'On for this key: click to disable' : 'Off for this key: click to enable'
               }
               onChange={() => toggle(id, cfg)}
             />
@@ -221,7 +221,7 @@
               <button
                 type="button"
                 onclick={() => remove(id)}
-                class="text-xs text-error font-medium hover:underline"
+                class="text-xs text-danger font-medium hover:underline"
               >
                 Confirm
               </button>
@@ -238,7 +238,7 @@
                 onclick={() => remove(id)}
                 aria-label={`Unbind ${id} for this key`}
                 title="Unbind"
-                class="text-text-subtle hover:text-error leading-none"
+                class="text-text-subtle hover:text-danger leading-none"
               >
                 <span class="material-symbols-outlined text-[16px]">delete</span>
               </button>

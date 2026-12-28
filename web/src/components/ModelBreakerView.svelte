@@ -4,6 +4,7 @@
   import Button from '../lib/ui/Button.svelte'
   import Card from '../lib/ui/Card.svelte'
   import Input from '../lib/ui/Input.svelte'
+  import Skeleton from './Skeleton.svelte'
   import { api, type ModelBreakerStatus } from '../api/client'
   import { notifications } from '../lib/notifications'
 
@@ -17,7 +18,10 @@
   // appears here means exactly one pair is being held back.
 
   let models = $state<ModelBreakerStatus[]>([])
-  let loading = $state(true)
+  let loading = $state(false)
+  let loaded = $state(false)
+  let showSkeleton = $state(false)
+  let loadError = $state('')
   let providerFilter = $state('')
   let search = $state('')
   let resettingPair = $state<string | null>(null)
@@ -46,19 +50,25 @@
   }
 
   async function load() {
+    if (loading) return
     loading = true
+    loadError = ''
+    const timer = loaded ? undefined : setTimeout(() => (showSkeleton = true), 150)
     try {
       const resp = await api.getModelBreakers()
       models = resp.models || []
+      loaded = true
     } catch (err) {
-      notifications.error('Failed to load model breakers')
-      models = []
+      loadError = err instanceof Error ? err.message : 'Failed to load model breakers'
     } finally {
+      if (timer !== undefined) clearTimeout(timer)
+      showSkeleton = false
       loading = false
     }
   }
 
   async function resetPair(m: ModelBreakerStatus) {
+    if (resettingPair || resettingAll) return
     const key = `${m.provider}/${m.model}`
     resettingPair = key
     try {
@@ -73,6 +83,7 @@
   }
 
   async function resetAll() {
+    if (resettingAll || resettingPair) return
     resettingAll = true
     try {
       await api.resetAllModelBreakers()
@@ -85,25 +96,33 @@
     }
   }
 
-  onMount(load)
+  onMount(() => {
+    loading = false
+    void load()
+  })
 </script>
 
 <div class="space-y-4">
-  <Card title="Model breakers" subtitle="Per-model circuit breakers — one bad model must not park the whole provider">
+  <Card title="Model breakers" subtitle="One bad model does not stop the whole provider" stackAction>
     {#snippet action()}
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <Input placeholder="Filter model…" bind:value={search} />
         <Input placeholder="Provider…" bind:value={providerFilter} />
-        <Button variant="ghost" size="sm" loading={loading} onclick={load}>Refresh</Button>
-        <Button variant="secondary" size="sm" loading={resettingAll} disabled={heldBack.length === 0} onclick={resetAll}>
+        <Button variant="ghost" size="sm" loading={loading && loaded} disabled={loading} onclick={load}>Refresh</Button>
+        <Button variant="secondary" size="sm" loading={resettingAll} disabled={heldBack.length === 0 || !!resettingPair || loading} onclick={resetAll}>
           Reset all
         </Button>
       </div>
     {/snippet}
 
-    {#if loading}
-      <p class="text-sm text-text-muted">Loading…</p>
-    {:else if models.length === 0}
+    {#if loadError}
+      <p class="mb-3 text-sm text-danger" role="alert">Failed to load model breakers: {loadError} <button type="button" class="underline" disabled={loading} onclick={load}>Retry</button></p>
+    {/if}
+    {#if !loaded && showSkeleton}
+      <Skeleton variant="table" rows={5} />
+    {:else if !loaded}
+      <div class="min-h-24"></div>
+    {:else if loaded && models.length === 0}
       <p class="text-sm text-text-muted">
         No model has been tracked yet. A model appears here once it has failed.
       </p>
@@ -135,12 +154,7 @@
                 <td class="py-2 pr-4 text-right text-text-muted">{formatRetry(m.retryAfterMs)}</td>
                 <td class="py-2 text-right">
                   {#if m.state !== 'closed'}
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      loading={resettingPair === `${m.provider}/${m.model}`}
-                      onclick={() => resetPair(m)}
-                    >
+                    <Button variant="secondary" size="sm" loading={resettingPair === `${m.provider}/${m.model}`} disabled={!!resettingPair || resettingAll} onclick={() => resetPair(m)}>
                       Reset
                     </Button>
                   {/if}
@@ -160,22 +174,22 @@
     <ul class="space-y-2 text-sm text-text-muted">
       <li>
         <Badge tone="success" size="sm">Serving</Badge>
-        — the pair is admitted. It is listed because it has failed before and recovered.
+       The pair is admitted. It is listed because it has failed before and recovered.
       </li>
       <li>
         <Badge tone="warning" size="sm">Cooling</Badge>
-        — enough model-scoped failures opened a cooldown. Requests fail over instead of being
+       Enough model-scoped failures opened a cooldown. Requests fail over instead of being
         dialled, and the pair is probed again once the timer elapses. Each further cycle doubles the
         wait, capped at 10 minutes.
       </li>
       <li>
         <Badge tone="danger" size="sm">Disabled</Badge>
-        — the pair failed through every cooldown cycle, so it serves nothing until it is reset.
+       The pair failed through every cooldown cycle, so it serves nothing until it is reset.
         Waiting does not fix it, which is why there is no timer: reset is the only way back.
       </li>
     </ul>
     <p class="text-xs text-text-muted mt-3">
-      Only failures the model itself owns are counted — a missing model, or a prompt it cannot fit.
+      Only failures the model itself owns are counted: a missing model, or a prompt it cannot fit.
       A provider outage or a throttled account belongs to a different layer, so it never appears here.
     </p>
   </Card>

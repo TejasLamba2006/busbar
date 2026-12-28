@@ -73,17 +73,9 @@ export interface CustomModelData {
   extraBody?: unknown
 }
 
-// Artwork is filed under another provider's id when the two genuinely share a
-// brand. `zai-search` is a Go registry entry with no upstream counterpart: it is
-// a web-search seat on the GLM/Zhipu account pool (CredentialFallbacks maps it
-// to `glm`), so it wears GLM's mark. Without this the tile asks for a file that
-// is never shipped and pays a 404 before the badge fallback hides it. Upstream
-// aliases several other ids the same way (`perplexity-agent`, `vercel-ai-gateway`,
-// `minimax-code`, `opencode-zen`, `ollama-search`) but this repo ships distinct
-// artwork for all of those, so aliasing them here would throw away a real logo.
+// Providers of one brand share one logo file.
 const ICON_ALIASES: Record<string, string> = {
-  // ChatGPT is OpenAI's product and wears the OpenAI mark: upstream ships
-  // openai.png and no chatgpt.png of its own.
+  // ChatGPT is OpenAI's product and wears the OpenAI mark.
   'chatgpt': 'openai',
   'zai-search': 'glm',
   // ZCode rides the GLM/Z.ai brand and wears the same mark. This is an alias
@@ -95,6 +87,36 @@ const ICON_ALIASES: Record<string, string> = {
   // no separate artwork: it wears the Qoder mark so the tile does not 404.
   'qoder-team': 'qoder-cn',
   'qdteam': 'qoder-cn',
+  'agy-acp': 'antigravity',
+  'alibaba-cn': 'alibaba',
+  'alicode': 'qwencloud',
+  'alicode-intl': 'qwencloud',
+  'alims-intl': 'qwencloud',
+  'alitp-intl': 'qwencloud',
+  'clinepass': 'cline',
+  'codebuddy-cn': 'codebuddy-intl',
+  'commandcode-go': 'commandcode',
+  'commandcode-goat': 'commandcode',
+  'github': 'copilot',
+  'deepseek-web': 'deepseek',
+  'nanobanana': 'gemini',
+  'gitlawb-gmi': 'gitlawb',
+  'kimi-coding': 'kimi',
+  'minimax-cn': 'minimax',
+  'minimax-code': 'minimax',
+  'minimax-code-global': 'minimax',
+  'ollama-local': 'ollama',
+  'opencode-acp': 'opencode',
+  'opencode-go': 'opencode',
+  'openference-api': 'openference',
+  'perplexity-agent': 'perplexity',
+  'perplexity-web': 'perplexity',
+  'selfhosted-stt': 'selfhosted-embedding',
+  'vercel-ai-gateway': 'vercel',
+  'vertex-partner': 'vertex',
+  'volcengine-agent-plan': 'volcengine',
+  'volcengine-coding-plan': 'volcengine',
+  'xiaomi-tokenplan': 'xiaomi-mimo',
 }
 
 export function getIconPath(id?: string | null, apiType?: string): string {
@@ -110,16 +132,34 @@ export function getIconPath(id?: string | null, apiType?: string): string {
   // under; neither matching is the signal to use the generic OpenAI glyph.
   const fileId = ICON_ALIASES[clean]
     ?? (PROVIDER_CATALOG_MAP.has(clean) ? clean : PROVIDER_CATALOG.find((p) => p.alias === clean)?.id)
+    // Until the catalog arrives, a file named after the id is still the right logo.
+    ?? (ARTWORK.has(`${clean}.png`) || ARTWORK.has(`${clean}.svg`) ? clean : undefined)
   if (fileId) {
     return `/providers/${fileId}.png`
   }
   return apiType === 'responses' ? '/providers/oai-r.png' : '/providers/oai-cc.png'
 }
 
-// Provider initials badge, used when a provider has no shipped PNG. The
-// catalog already carries a brand colour for every entry, so the badge is drawn
-// in the provider's own colour rather than a neutral grey — the tile reads as
-// intentional instead of as a failed image load.
+const ARTWORK = new Set(typeof __PROVIDER_ARTWORK__ === 'undefined' ? [] : __PROVIDER_ARTWORK__)
+
+/** Dark marks without a background of their own: on the dark theme they need a light plate. */
+const DARK_MARKS = new Set(
+  ('baseten chutes cohere coqui deepinfra digitalocean elevenlabs featherless friendliai gitlawb heroku inceptionlabs ' +
+    'inference-net infron kilo-gateway lambda-ai liquid llm7 nara novita ollama ollama-cloud ollama-search pollinations ' +
+    'tavily typhoon upstage venice vercel windsurf xquik yi zenmux').split(' ')
+)
+export function needsLogoPlate(path?: string | null): boolean {
+  return DARK_MARKS.has(path?.split('/').pop()?.replace(/\.\w+$/, '') ?? '')
+}
+/** The logo to draw for a provider, or null when it gets a tile with its initials. */
+export function getArtworkPath(id?: string | null, apiType?: string, files: Set<string> = ARTWORK): string | null {
+  const path = getIconPath(id, apiType)
+  const file = path.slice('/providers/'.length)
+  if (files.has(file)) return path
+  const svg = file.replace(/\.png$/, '.svg')
+  return files.has(svg) ? `/providers/${svg}` : null
+}
+
 export function getProviderGlyph(
   id?: string | null
 ): { name: string; color: string; initials: string } {
@@ -130,7 +170,7 @@ export function getProviderGlyph(
   const name = entry?.name ?? clean ?? 'OpenAI'
   // Take the initials of the leading words, so "B.AI" reads "BA" rather than
   // collapsing to a single letter, and "Dahl Inference" reads "DI".
-  const words = name.split(/[\s._/-]+/).filter(Boolean)
+  const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
   const initials = (words.length > 1 ? words[0][0] + words[1][0] : words[0]?.slice(0, 2) ?? '?').toUpperCase()
   return { name, color: entry?.color ?? '#6B7280', initials }
 }

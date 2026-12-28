@@ -100,16 +100,16 @@
 
   function position(doc: JailbreakDoc | null): string {
     if (!doc) return '—'
-    if (doc.position === 'append') return 'append — after the original content'
-    if (doc.position === 'system') return 'system — prepended as the system prompt'
-    return 'system (default) — prepended as the system prompt'
+    if (doc.position === 'append') return 'append: after the original content'
+    if (doc.position === 'system') return 'system: prepended as the system prompt'
+    return 'system (default): prepended as the system prompt'
   }
 
   function mode(doc: JailbreakDoc | null): string {
     if (!doc) return '—'
     return doc.mode === 'chat'
-      ? 'chat — a scripted trailing user turn'
-      : 'system (default) — the prompt itself is the system prompt'
+      ? 'chat: a scripted trailing user turn'
+      : 'system (default): the prompt itself is the system prompt'
   }
 
   let keyName = $derived(keys.find((k) => k.id === keyId)?.name || keyId)
@@ -119,22 +119,22 @@
     const g = columns.global.match
     const k = columns.key.match
     if (g.presetId && k.presetId && g.presetId === k.presetId) return 'Same preset for both scopes'
-    if (k.injected && !g.injected) return 'Only this key injects — global does not'
+    if (k.injected && !g.injected) return 'Only this key injects: global does not'
     if (k.injected && g.injected) return 'This key overrides the global preset'
     if (!k.injected && !g.injected) return 'Neither scope injects'
-    return 'Global injects, this key does not — check the key binding'
+    return 'Global injects, this key does not. Check the key binding'
   })
 </script>
 
 <div class="space-y-3 {classes}">
   <div class="space-y-1">
     <h2 class="text-sm font-bold text-text-main">Resolver check</h2>
-    <p class="text-[11px] text-text-subtle">Runs the gateway's resolver for one model id, per scope.</p>
+    <p class="text-2xs text-text-subtle">Runs the gateway's resolver for one model id, per scope.</p>
   </div>
   <p class="text-xs text-text-subtle">
     A key-scoped binding is invisible on the request path unless it resolves. This panel runs the
-    gateway's own resolver twice for one model id — once as <span class="text-text-main">global</span>,
-    once as the API key you pick — so an operator who just armed a per-key binding sees it outrank
+    gateway's own resolver twice for one model id: once as <span class="text-text-main">global</span>,
+    once as the API key you pick, so an operator who just armed a per-key binding sees it outrank
     the global one instead of shipping a persona that never lands.
   </p>
 
@@ -144,9 +144,9 @@
       <select
         bind:value={keyId}
         aria-label="API key to resolve as"
-        class="min-w-[220px] px-3 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs outline-none focus:border-brand-500"
+        class="min-w-[220px] px-3 py-1.5 rounded-control text-text-main text-xs outline-none border border-field bg-surface"
       >
-        <option value="">Global scope only — no key</option>
+        <option value="">Global scope only: no key</option>
         {#each keys as k (k.id)}
           <option value={k.id}>{k.name || k.keyDisplay || k.id}</option>
         {/each}
@@ -161,7 +161,7 @@
         placeholder="providerx/deepseek-4-pro"
         aria-label="Model id to resolve"
         onkeydown={(e) => e.key === 'Enter' && void resolve()}
-        class="min-w-[240px] px-3 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs font-code placeholder:text-text-subtle outline-none focus:border-brand-500"
+        class="min-w-[240px] px-3 py-1.5 rounded-control text-text-main text-xs font-code placeholder:text-text-subtle outline-none border border-field bg-surface"
       />
     </label>
     <Button variant="primary" size="sm" onclick={() => void resolve()} disabled={resolving} icon="troubleshoot">
@@ -172,10 +172,10 @@
   {#if resolving}
     <p class="text-xs text-text-subtle">Resolving both scopes…</p>
   {:else if columns.global?.error || columns.key?.error}
-    <p class="text-xs text-error">{columns.global?.error || columns.key?.error}</p>
+    <p class="text-xs text-danger">{columns.global?.error || columns.key?.error}</p>
   {:else if !columns.global?.match}
     <p class="text-xs text-text-subtle">
-      Enter a model id and resolve — the gateway reports which preset wins in each scope, and why.
+      Enter a model id and resolve. The gateway reports which preset wins in each scope, and why.
     </p>
   {:else}
     <p class="text-xs text-text-muted">
@@ -189,13 +189,13 @@
         {@const title = column.scope ? keyName || column.scope : 'Global'}
         {@const scope = column.scope}
         <div
-          class="p-3 rounded-[10px] border space-y-2 {match?.injected
+          class="p-3 rounded-control border space-y-2 {match?.injected
             ? 'border-success/40 bg-success/5'
             : 'border-border bg-surface-2/40'}"
         >
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-semibold text-text-main">{title}</span>
-            <span class="text-[10px] text-text-subtle font-code truncate" title={scope || 'global'}>
+            <span class="text-2xs text-text-subtle font-code truncate" title={scope || 'global'}>
               {scope ? `key ${scope}` : 'empty scope'}
             </span>
           </div>
@@ -210,12 +210,12 @@
               {match?.injected ? 'INJECTED' : 'NOT INJECTED'}
             </span>
             {#if match?.reason}
-              <span class="text-[10px] text-text-subtle font-code truncate" title={match.reason}>{match.reason}</span>
+              <span class="text-2xs text-text-subtle font-code truncate" title={match.reason}>{match.reason}</span>
             {/if}
           </div>
 
           {#if match}
-            <p class="text-[11px] text-text-subtle">{why(match.reason, match.detail)}</p>
+            <p class="text-2xs text-text-subtle">{why(match.reason, match.detail)}</p>
           {/if}
 
           <div class="space-y-1 text-xs text-text-muted">
@@ -250,8 +250,8 @@
           </div>
 
           {#if doc?.prompt}
-            <div class="p-2 rounded-[10px] bg-surface-2 border border-border-subtle">
-              <div class="text-[10px] font-semibold uppercase text-text-subtle mb-1">Effective prompt</div>
+            <div class="p-2 rounded-control bg-surface-2 border border-border-subtle">
+              <div class="text-2xs font-semibold text-text-subtle mb-1">Effective prompt</div>
               <pre class="text-xs text-text-main font-code whitespace-pre-wrap break-all max-h-40 overflow-y-auto">{doc.prompt}</pre>
             </div>
           {/if}

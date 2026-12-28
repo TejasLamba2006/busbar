@@ -1,0 +1,57 @@
+[package]
+name = "busbar-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+busbar-core.workspace = true
+busbar-db = { path = "../busbar-db" }
+busbar-auth = { path = "../busbar-auth" }
+busbar-providers = { path = "../busbar-providers" }
+busbar-translator = { path = "../busbar-translator" }
+busbar-executor = { path = "../busbar-executor" }
+busbar-resilience = { path = "../busbar-resilience" }
+busbar-policy = { path = "../busbar-policy" }
+busbar-tokensaver = { path = "../busbar-tokensaver" }
+busbar-chat = { path = "../busbar-chat" }
+rusqlite.workspace = true
+axum.workspace = true
+tower.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+tempfile = "3"
+toml_edit = "0.25"
+futures.workspace = true
+async-stream.workspace = true
+async-trait.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest = { workspace = true, features = ["multipart"] }
+bytes.workspace = true
+http.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+parking_lot.workspace = true
+regex.workspace = true
+base64.workspace = true
+sha2.workspace = true
+sha1 = "0.10"
+hmac.workspace = true
+md-5 = "0.10"
+hex.workspace = true
+url.workspace = true
+unicode-normalization = "0.1"
+flate2 = "1"
+tar = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+busbar-providers = { path = "../busbar-providers", features = ["test-overrides"] }

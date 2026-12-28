@@ -2,29 +2,29 @@
 resolver = "3"
 members = [
     "crates/busbar-app",
-    "crates/nr-api",
-    "crates/nr-auth",
-    "crates/nr-chat",
-    "crates/nr-core",
-    "crates/nr-db",
-    "crates/nr-executor",
-    "crates/nr-oauth",
-    "crates/nr-policy",
-    "crates/nr-providers",
-    "crates/nr-resilience",
-    "crates/nr-server",
-    "crates/nr-tokensaver",
-    "crates/nr-translator",
+    "crates/busbar-api",
+    "crates/busbar-auth",
+    "crates/busbar-chat",
+    "crates/busbar-core",
+    "crates/busbar-db",
+    "crates/busbar-executor",
+    "crates/busbar-oauth",
+    "crates/busbar-policy",
+    "crates/busbar-providers",
+    "crates/busbar-resilience",
+    "crates/busbar-server",
+    "crates/busbar-tokensaver",
+    "crates/busbar-translator",
 ]
 
 [workspace.package]
-version = "2.0.0-beta.2"
+version = "2.0.0-beta.6"
 edition = "2024"
 license = "MIT"
 
 [workspace.dependencies]
 # internal
-nr-core = { path = "crates/nr-core" }
+busbar-core = { path = "crates/busbar-core" }
 
 # async / http
 tokio = { version = "1", features = ["full"] }
@@ -32,7 +32,7 @@ tokio-util = { version = "0.7", features = ["io", "codec"] }
 futures = "0.3"
 futures-util = "0.3"
 async-stream = "0.3"
-tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
+tokio-tungstenite = { version = "0.29", features = ["rustls-tls-webpki-roots"] }
 async-trait = "0.1"
 axum = { version = "0.8", features = ["macros", "ws", "multipart"] }
 tower = { version = "0.5", features = ["util", "limit", "timeout"] }
@@ -55,7 +55,6 @@ anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 regex = "1"
-once_cell = "1"
 parking_lot = "0.12"
 rand = "0.9"
 aes = "0.8"

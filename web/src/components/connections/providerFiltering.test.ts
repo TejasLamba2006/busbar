@@ -35,8 +35,8 @@ describe("matchesProviderSearch", () => {
 });
 
 describe("categories", () => {
-  test("lists 13 chips with All first", () => {
-    expect(CATEGORY_FILTERS).toHaveLength(13);
+  test("lists 14 chips with All first", () => {
+    expect(CATEGORY_FILTERS).toHaveLength(14);
     expect(CATEGORY_FILTERS[0].id).toBe("all");
   });
   test("classifies by group, id sets and service kinds", () => {
@@ -49,6 +49,11 @@ describe("categories", () => {
     expect(getProviderCategories("c", {}, "webCookie").has("webcookie")).toBe(true);
     const media = getProviderCategories("m", { serviceKinds: ["tts", "webSearch"], fetchConfig: {} }, "apikey");
     expect(media.has("audio") && media.has("search") && media.has("fetch")).toBe(true);
+  });
+  test("a served tier decides free and promo", () => {
+    expect(getProviderCategories("groq", { tier: "free" }, "apikey").has("free")).toBe(true);
+    const promo = getProviderCategories("x", { tier: "promo", hasFree: true }, "apikey");
+    expect([promo.has("promo"), promo.has("free")]).toEqual([true, false]);
   });
   test("matchesCategory treats all/empty as pass-through", () => {
     const cats = new Set(["oauth"]);

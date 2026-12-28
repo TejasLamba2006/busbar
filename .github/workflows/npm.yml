@@ -70,11 +70,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.platform }}
+          save-if: ${{ github.ref == 'refs/heads/rust-rewrite' }}
       - name: Install musl toolchain
         if: contains(matrix.target, 'musl')
         run: sudo apt-get update && sudo apt-get install -y musl-tools lld
       - name: Build
-        run: cargo build --release --locked -p nr-server --target ${{ matrix.target }}
+        run: cargo build --release --locked -p busbar-server --target ${{ matrix.target }}
         env:
           # musl-tools only ships musl-gcc; the C dependencies (sqlite, aws-lc, ring) need it as their compiler.
           CC_x86_64_unknown_linux_musl: musl-gcc
@@ -85,14 +89,14 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          cp "target/${{ matrix.target }}/release/rs-router.exe" "$RUNNER_TEMP/busbar.exe"
+          cp "target/${{ matrix.target }}/release/busbar.exe" "$RUNNER_TEMP/busbar.exe"
           "$RUNNER_TEMP/busbar.exe" --version | grep -F "$(node -p "require('./npm/launcher/package.json').version")"
           bash .github/scripts/windows-smoke.sh "$(cygpath -u "$RUNNER_TEMP")/busbar.exe"
       - name: Smoke test
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          bin="$PWD/target/${{ matrix.target }}/release/rs-router"
+          bin="$PWD/target/${{ matrix.target }}/release/busbar"
           version=$(node -p "require('./npm/launcher/package.json').version")
           "$bin" --version | grep -F "$version"
           if [ "$RUNNER_OS" = Linux ]; then file "$bin" | grep -E 'statically linked|static-pie linked'; fi
@@ -118,7 +122,7 @@ jobs:
           exe=
           if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
           mkdir native
-          cp "target/${{ matrix.target }}/release/rs-router$exe" "target/release/busbar-app$exe" native/
+          cp "target/${{ matrix.target }}/release/busbar$exe" "target/release/busbar-app$exe" native/
       - uses: actions/upload-artifact@v4
         with:
           name: native-${{ matrix.platform }}

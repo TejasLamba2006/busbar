@@ -1082,6 +1082,10 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "name": "Claude Fable 5.2"
     },
     {
+      "id": "claude-opus-5-6",
+      "name": "Claude Opus 5.6"
+    },
+    {
       "id": "claude-opus-5-5",
       "name": "Claude Opus 5.5"
     },
@@ -1092,6 +1096,10 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     {
       "id": "claude-fable-5",
       "name": "Claude Fable 5"
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "name": "Claude Sonnet 5.6"
     },
     {
       "id": "claude-sonnet-5-5",
@@ -1402,6 +1410,10 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "id": "gpt-6.1-sol",
       "name": "GPT 6.1 Sol",
       "upstreamModelId": "gpt-6.1-sol"
+    },
+    {
+      "id": "gpt-6.1-terra",
+      "name": "GPT 6.1 Terra"
     },
     {
       "id": "gpt-6-astra",
@@ -5249,6 +5261,30 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     }
   ],
   "openai": [
+    {
+      "id": "gpt-6.3-astra",
+      "name": "GPT-6.3 Astra"
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "name": "GPT-6.2 Astra"
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "name": "GPT-6.2 Sol"
+    },
+    {
+      "id": "gpt-6.1-terra",
+      "name": "GPT-6.1 Terra"
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "name": "GPT-6.1 Sol"
+    },
+    {
+      "id": "gpt-6-luna",
+      "name": "GPT-6 Luna"
+    },
     {
       "id": "gpt-5.5",
       "name": "GPT-5.5"

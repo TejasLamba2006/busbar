@@ -34,12 +34,12 @@
   const answered = (calls: ToolCall[]) => calls.every((call) => call.result !== undefined && call.result !== '')
 </script>
 
-<div bind:this={log} role="log" aria-label="Conversation" class="flex max-h-[60vh] min-h-24 flex-col gap-4 overflow-y-auto rounded-[14px] border border-border-subtle bg-surface p-3">
+<div bind:this={log} role="log" aria-label="Conversation" class="flex max-h-[60vh] min-h-24 flex-col gap-4 overflow-y-auto rounded-panel border border-border-subtle bg-surface p-3">
   {#each messages as message, i (message.id)}
     {@const last = i === messages.length - 1}
     <article class="flex min-w-0 flex-col gap-1.5">
-      <div class="flex items-center gap-2 text-[11px] text-text-subtle">
-        <span class="font-semibold uppercase tracking-wider text-text-muted">{message.role === 'user' ? 'You' : 'Reply'}</span>
+      <div class="flex items-center gap-2 text-2xs text-text-subtle">
+        <span class="font-semibold text-text-muted">{message.role === 'user' ? 'You' : 'Reply'}</span>
         {#if message.note}<span>{message.note}</span>{/if}
         {#if busy && last}<span class="text-brand-500" role="status">working…</span>{/if}
         {#if !busy}
@@ -81,7 +81,7 @@
 
       {#if message.toolCalls?.length}
         {#each message.toolCalls as call (call.id)}
-          <div class="rounded-[10px] border border-border-subtle bg-surface-2 p-3">
+          <div class="rounded-control border border-border-subtle bg-surface-2 p-3">
             <p class="flex items-center gap-1.5 text-xs font-semibold text-text-main">
               <span class="material-symbols-outlined text-[16px]" aria-hidden="true">build</span>
               Tool call: <span class="font-code">{call.name}</span>
@@ -93,7 +93,7 @@
               aria-label="Result of {call.name}"
               placeholder="Type what this tool returned"
               disabled={busy || !last}
-              class="mt-2 w-full rounded-[8px] border border-border-subtle bg-surface px-2 py-1.5 font-code text-xs text-text-main outline-none focus:border-brand-500 disabled:opacity-60"
+              class="mt-2 w-full rounded-lg px-2 py-1.5 font-code text-xs text-text-main outline-none disabled:opacity-60 border border-field bg-surface"
             ></textarea>
           </div>
         {/each}

@@ -2,8 +2,15 @@
   import { api, type SystemVersionInfo } from '../api/client'
   import { copyToClipboard } from '../lib/clipboard'
   import { TAB_ROUTES, type ActiveTab } from '../lib/router'
-  import { CLIENT_NAV_GROUPS, isNavLinkActive, NAV_GROUPS, orderedNavGroups } from '../lib/nav'
-  import { DEFAULT_BRAND, BRAND } from '../lib/brand'
+  import {
+    CLIENT_NAV_GROUPS,
+    isNavLinkActive,
+    NAV_GROUPS,
+    orderedNavGroups,
+    type NavLink,
+  } from '../lib/nav'
+  import { BRAND } from '../lib/brand'
+  import BusbarMark from '../lib/ui/BusbarMark.svelte'
   import { navBadgeFor } from '../lib/navBadges'
   import {
     isFavoritesEnabled,
@@ -23,6 +30,7 @@
     comboCount = 0,
     apiKeyCount = 0,
     failingConnections = 0,
+    loading = false,
     onClose,
     showUpdateModal = $bindable(false),
     updateInfo = $bindable(null),
@@ -39,6 +47,7 @@
     comboCount?: number
     apiKeyCount?: number
     failingConnections?: number
+    loading?: boolean
     onClose?: () => void
     showUpdateModal?: boolean
     updateInfo?: SystemVersionInfo | null
@@ -53,8 +62,9 @@
   // The white-label branding card in Settings writes these two; an empty value
   // falls back to the project's own name and favicon, so an operator who never
   // opens that card sees exactly what the sidebar showed before.
-  const displayBrandName = $derived(brandName || DEFAULT_BRAND)
+  const displayBrandName = $derived(brandName || BRAND.name)
   const displayBrandLogo = $derived(brandLogo || '/favicon.svg')
+  const ownMark = $derived(!brandName && !brandLogo)
   const INSTALL_CMD = BRAND.updateCommand
   let copied = $state(false)
 
@@ -217,285 +227,210 @@
   )
 </script>
 
-<aside
-  class="flex h-full max-h-screen {iconRail
-    ? 'w-[56px]'
-    : 'w-72'} flex-col overflow-hidden border-r border-border-subtle bg-sidebar backdrop-blur-xl transition-all duration-300 flex-shrink-0 select-none z-30"
->
-  <!-- Window control / traffic lights. Decoration lifted from the macOS
-       desktop frame; on a phone the drawer has no window around it, so the
-       three dots read as broken UI. Mobile hides them. -->
-  {#if !iconRail}
-    <div class="hidden lg:flex items-center gap-2 px-6 pt-5 pb-2 shrink-0">
-      <div class="w-3 h-3 rounded-full bg-[#FF5F56]"></div>
-      <div class="w-3 h-3 rounded-full bg-[#FFBD2E]"></div>
-      <div class="w-3 h-3 rounded-full bg-[#27C93F]"></div>
-    </div>
-  {/if}
+{#snippet navRow(entry: NavLink, nested = false)}
+  {@const active = isNavLinkActive(entry.id, activeTab)}
+  {@const badge = nested ? null : badgeFor(entry.id)}
+  <a
+    href={TAB_ROUTES[entry.id]}
+    onclick={(e) => handleNav(entry.id, e)}
+    title={iconRail ? entry.label : undefined}
+    aria-current={active ? 'page' : undefined}
+    class="flex min-h-11 items-center lg:min-h-8 {iconRail
+      ? 'justify-center px-2'
+      : nested
+        ? 'gap-3 pl-11 pr-5'
+        : 'gap-3 px-5'} text-sm font-medium {active
+      ? 'nav-strip'
+      : 'text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main'}"
+  >
+    {#if !nested}
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">{entry.icon}</span>
+    {/if}
+    {#if iconRail}
+      <span class="sr-only">{entry.label}</span>
+    {:else}
+      <span class="min-w-0 flex-1 truncate">{entry.label}</span>
+    {/if}
+    {#if badge && !iconRail}
+      <span
+        title={badge.title}
+        class="shrink-0 text-xs tabular-nums {active
+          ? 'mr-1'
+          : badge.tone === 'warn'
+            ? 'font-semibold text-warning'
+            : 'text-text-subtle'}">{badge.text}</span
+      >
+    {/if}
+  </a>
+{/snippet}
 
-  <!-- Brand header: product name with official favicon.svg logo -->
-  <div class="{iconRail ? 'px-2 py-4' : 'px-6 py-4'} flex flex-col gap-2 shrink-0">
+<aside
+  class="z-30 flex h-full max-h-screen {iconRail
+    ? 'w-14'
+    : 'w-64'} shrink-0 select-none flex-col overflow-hidden border-r border-border-subtle bg-sidebar"
+>
+  <div class="flex shrink-0 flex-col gap-2 {iconRail ? 'px-2 py-4' : 'px-5 pb-3 pt-4'}">
+    {#if loading}
+      <div class="flex h-8 items-center gap-2.5" aria-hidden="true">
+        <div class="size-6 shrink-0 rounded-sm bg-border-subtle loading-skeleton-block"></div>
+        {#if !iconRail}<div class="h-6 w-24 rounded-sm bg-border-subtle loading-skeleton-block"></div>{/if}
+      </div>
+    {:else}
     <a
       href={TAB_ROUTES[clientEmail ? 'connections' : 'endpoint']}
       onclick={(e) => handleNav(clientEmail ? 'connections' : 'endpoint', e)}
-      class="flex items-center {iconRail ? 'justify-center' : 'gap-3'} cursor-pointer group"
+      class="flex items-center {iconRail ? 'justify-center' : 'gap-2.5'} text-text-main"
       title={iconRail ? displayBrandName : undefined}
     >
-      <div
-        class="flex items-center justify-center size-9 rounded-[10px] bg-surface-2 border border-border-subtle shadow-[var(--shadow-warm)] flex-shrink-0 group-hover:scale-105 transition-transform overflow-hidden p-1.5"
-      >
-        <img
-          src={displayBrandLogo}
-          alt={displayBrandName}
-          class="w-full h-full object-contain"
-        />
-      </div>
-      {#if !iconRail}
-        <div class="flex flex-col min-w-0">
-          <h1 class="text-lg font-semibold tracking-tight text-text-main truncate leading-snug">
-            {displayBrandName}
-          </h1>
-          <span class="text-xs text-text-muted leading-tight">
-            {version ? `v${version}` : ''}
-          </span>
-        </div>
+      {#if ownMark}
+        <BusbarMark class={iconRail ? 'size-6' : '-mr-[9px] size-6'} />
+      {:else}
+        <img src={displayBrandLogo} alt="" class="size-7 shrink-0 object-contain" />
+      {/if}
+      {#if iconRail}
+        <span class="sr-only">{displayBrandName}</span>
+      {:else}
+        <span class="flex min-w-0 flex-1 items-baseline justify-between gap-2">
+          {#if ownMark}
+            <!-- The mark is the wordmark's B. -->
+            <span class="sr-only">{displayBrandName}</span>
+            <span class="text-[26px] font-bold leading-8 tracking-[-0.026em]" aria-hidden="true">usbar</span>
+          {:else}
+            <span class="truncate text-lg font-semibold">{displayBrandName}</span>
+          {/if}
+          <span class="shrink-0 text-xs text-text-subtle">{version ? `v${version}` : ''}</span>
+        </span>
       {/if}
     </a>
 
     {#if clientEmail && !iconRail}
-      <span
-        class="w-fit max-w-full truncate rounded-full bg-primary/10 px-2 py-0.5 text-[11px] text-primary"
-        title={clientEmail}>{clientEmail}</span
-      >
+      <span class="truncate text-xs text-text-muted" title={clientEmail}>{clientEmail}</span>
     {/if}
 
-    <!-- Update notification banner below version (matches upstream 9router) -->
-    {#if updateInfo && updateInfo.hasUpdate}
-      <div
-        class="flex flex-col gap-1.5 rounded-lg p-2 bg-green-500/10 dark:bg-amber-500/10 border border-green-500/30 dark:border-amber-500/30 text-green-700 dark:text-amber-400 mt-0.5 animate-in fade-in duration-200"
-      >
-        <span class="text-[11px] font-semibold text-green-700 dark:text-amber-400 flex items-center gap-1">
-          <span class="material-symbols-outlined text-[14px]">arrow_upward</span>
-          <span class="truncate">New version available: v{updateInfo.latestVersion}</span>
+    {#if updateInfo && updateInfo.hasUpdate && !iconRail}
+      <div class="mt-1 flex flex-col gap-2 rounded border border-border bg-surface p-3">
+        <span class="text-xs font-semibold text-text-main">
+          New version available: v{updateInfo.latestVersion}
         </span>
-        <div class="flex items-center gap-1.5">
-          <button
-            type="button"
-            onclick={() => (showUpdateModal = true)}
-            class="px-2 py-0.5 rounded bg-green-600 hover:bg-green-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white text-[11px] font-semibold transition-colors cursor-pointer shrink-0"
-          >
-            Update now
-          </button>
-          <button
-            type="button"
-            onclick={copyInstallCmd}
-            title="Copy install command"
-            class="flex-1 text-left hover:opacity-80 transition-opacity cursor-pointer min-w-0"
-          >
-            <code class="block text-[10px] text-green-700 dark:text-amber-300 font-mono truncate bg-surface/70 px-1 py-0.5 rounded">
-              {copied ? '✓ copied!' : INSTALL_CMD}
-            </code>
-          </button>
-        </div>
+        <button
+          type="button"
+          onclick={copyInstallCmd}
+          title="Copy install command"
+          class="cursor-pointer text-left text-text-muted hover:text-text-main"
+        >
+          <code class="block truncate font-mono text-2xs">{copied ? 'Copied' : INSTALL_CMD}</code>
+        </button>
+        <button
+          type="button"
+          onclick={() => (showUpdateModal = true)}
+          class="h-8 cursor-pointer rounded-control bg-brand-500 px-3 text-xs font-semibold text-white transition-colors hover:bg-brand-600"
+        >
+          Update now
+        </button>
       </div>
+    {/if}
     {/if}
   </div>
 
-  <!-- Navigation -->
-  <nav
-    class="flex-1 min-h-0 {iconRail ? 'px-2' : 'px-4'} py-2 space-y-0.5 overflow-y-auto custom-scrollbar"
-  >
+  {#if loading}
+    <div class="flex flex-col gap-4 px-5 pt-3" aria-hidden="true">
+      {#each Array.from({ length: 12 }) as _, i (i)}
+        <div class="flex h-4 items-center gap-3">
+          <div class="size-4 shrink-0 rounded-sm bg-border-subtle loading-skeleton-block"></div>
+          {#if !iconRail}<div class="h-3 {i % 3 === 1 ? 'w-32' : 'w-24'} rounded-sm bg-border-subtle loading-skeleton-block"></div>{/if}
+        </div>
+      {/each}
+    </div>
+  {:else}
+  <nav class="custom-scrollbar min-h-0 flex-1 overflow-y-auto pb-4" aria-label="Pages">
     {#if !clientEmail && favoritesEnabled && visiblePins.length > 0}
-      <div class="{iconRail ? '' : 'pt-1'} space-y-0.5">
+      <div class="mb-3 border-b border-border-subtle pb-3">
         {#if !iconRail}
-          <p class="px-3 text-xs font-semibold text-text-muted/60 uppercase tracking-wider mb-2">
-            Pinned
-          </p>
+          <p class="px-5 pb-1 text-xs text-text-subtle">Pinned</p>
         {/if}
         {#each visiblePins as entry (entry.id)}
-          {@const pinActive = isNavLinkActive(entry.id, activeTab)}
-          {@const pinBadge = badgeFor(entry.id)}
-          <a
-            href={TAB_ROUTES[entry.id]}
-            onclick={(e) => handleNav(entry.id, e)}
-            title={iconRail ? entry.label : undefined}
-            class="flex items-center {iconRail
-              ? 'justify-center'
-              : 'gap-3'} px-3 py-1.5 rounded-lg transition-all group cursor-pointer {pinActive
-              ? 'bg-primary/10 text-primary font-medium'
-              : 'text-text-muted hover:bg-surface-2 hover:text-text-main'}"
-          >
-            <span
-              class="material-symbols-outlined text-[18px] {pinActive
-                ? 'fill-1'
-                : 'group-hover:text-primary transition-colors'}">{entry.icon}</span
-            >
-            {#if !iconRail}
-              <span class="text-[13px] flex-1">{entry.label}</span>
-            {/if}
-            {#if pinBadge && !iconRail}
-              <span
-                title={pinBadge.title}
-                class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums {pinBadge.tone ===
-                'warn'
-                  ? 'bg-warning/15 text-warning'
-                  : 'bg-surface-2 text-text-subtle'}">{pinBadge.text}</span
-              >
-            {/if}
-          </a>
+          {@render navRow(entry)}
         {/each}
-        {#if !iconRail}
-          <div class="my-2 border-t border-border-subtle"></div>
-        {/if}
       </div>
     {/if}
     {#each navGroups as group (group.id)}
       <!-- A labelled group folds like an accordion does, so an operator on a
            short screen can press the sections they are not using. Open is the
-           default: the set holds the *collapsed* ids, so a build that never
-           wrote one draws every group the way it always did. A folded group
-           keeps the row the operator is on visible, so the page they are
-           looking at never disappears under a fold. -->
+           default: the set holds the *collapsed* ids. The row the operator is on
+           stays drawn, so a fold never hides the page they are looking at. -->
       {@const groupOpen =
         !group.label || iconRail || !collapsedGroups.has(`group:${group.id}`)}
-      <div class="{group.label ? 'pt-3 mt-2' : ''} space-y-0.5">
+      <div class={group.label ? 'mb-4' : ''}>
         {#if group.label && !iconRail}
-          <!-- A labelled group folds like an accordion does, so an operator on
-               a short screen can press the sections they are not using. The
-               fold is always honoured: the active entry below stays drawn, so
-               folding never hides the page the operator is looking at. -->
           <button
             type="button"
             onclick={() => toggleGroup(`group:${group.id}`)}
             aria-expanded={groupOpen}
-            class="w-full flex items-center gap-1.5 py-2.5 sm:py-0 px-3 mb-2 text-text-muted/60 uppercase tracking-wider cursor-pointer"
+            class="flex min-h-11 w-full cursor-pointer items-center justify-between px-5 text-xs text-text-subtle hover:text-text-main lg:min-h-7"
           >
-            <span class="text-xs font-semibold">{group.label}</span>
+            <span>{group.label}</span>
             <span
-              class="material-symbols-outlined text-[14px] transition-transform duration-200 {groupOpen
+              class="material-symbols-outlined text-[14px] transition-transform duration-150 {groupOpen
                 ? ''
                 : '-rotate-90'}"
-              >expand_more</span
+              aria-hidden="true">expand_more</span
             >
           </button>
         {/if}
 
         {#each group.entries as entry (entry.id)}
-          {@const entryActive =
-            entry.kind === 'accordion'
-              ? entry.children.some((child) => isNavLinkActive(child.id, activeTab))
-              : isNavLinkActive(entry.id, activeTab)}
-          {#if groupOpen || entryActive}
           {#if entry.kind === 'accordion'}
             {@const isOpen = openAccordions.has(entry.id)}
             {@const accordionActive = entry.children.some((child) =>
               isNavLinkActive(child.id, activeTab)
             )}
-            <button
-              type="button"
-              onclick={() => toggleAccordion(entry.id)}
-              aria-expanded={isOpen}
-              title={iconRail ? entry.label : undefined}
-              class="w-full flex items-center {iconRail
-                ? 'justify-center'
-                : 'gap-3'} px-3 py-2.5 sm:py-1.5 rounded-lg transition-all group cursor-pointer {accordionActive
-                ? 'bg-primary/10 text-primary font-medium'
-                : 'text-text-muted hover:bg-surface-2 hover:text-text-main'}"
-            >
-              <span class="material-symbols-outlined text-[18px]">{entry.icon}</span>
-              {#if !iconRail}
-                <span class="text-[13px] flex-1 text-left">{entry.label}</span>
-                <span
-                  class="material-symbols-outlined text-[14px] transition-transform duration-200"
-                  style:transform={isOpen ? 'rotate(180deg)' : 'rotate(0deg)'}
-                >
-                  expand_more
-                </span>
-              {/if}
-            </button>
-            {#if isOpen && !iconRail}
-              <div class="pl-4 space-y-0.5">
-                {#each entry.children as child (child.id)}
-                  {@const childActive = isNavLinkActive(child.id, activeTab)}
-                  <a
-                    href={TAB_ROUTES[child.id]}
-                    onclick={(e) => handleNav(child.id, e)}
-                    class="flex items-center gap-3 px-3 py-2.5 sm:py-1.5 rounded-lg transition-all group cursor-pointer {childActive
-                      ? 'bg-primary/10 text-primary font-medium'
-                      : 'text-text-muted hover:bg-surface-2 hover:text-text-main'}"
-                  >
-                    <span
-                      class="material-symbols-outlined text-[16px] {childActive
-                        ? 'fill-1'
-                        : 'group-hover:text-primary transition-colors'}"
-                    >
-                      {child.icon}
-                    </span>
-                    <span class="text-[13px]">{child.label}</span>
-                  </a>
-                {/each}
-              </div>
-            {/if}
-          {:else}
-            {@const active = isNavLinkActive(entry.id, activeTab)}
-            {@const badge = badgeFor(entry.id)}
-            <a
-              href={TAB_ROUTES[entry.id]}
-              onclick={(e) => handleNav(entry.id, e)}
-              title={iconRail ? entry.label : undefined}
-              class="flex items-center {iconRail
-                ? 'justify-center'
-                : 'gap-3'} px-3 py-2.5 sm:py-1.5 rounded-lg transition-all group cursor-pointer {active
-                ? 'bg-primary/10 text-primary font-medium'
-                : 'text-text-muted hover:bg-surface-2 hover:text-text-main'}"
-            >
-              <span
-                class="material-symbols-outlined text-[18px] {active
-                  ? 'fill-1'
-                  : 'group-hover:text-primary transition-colors'}"
+            {#if groupOpen || accordionActive}
+              <button
+                type="button"
+                onclick={() => toggleAccordion(entry.id)}
+                aria-expanded={isOpen}
+                title={iconRail ? entry.label : undefined}
+                class="flex min-h-11 w-full cursor-pointer items-center lg:min-h-8 {iconRail
+                  ? 'justify-center px-2'
+                  : 'gap-3 px-5'} text-sm font-medium {accordionActive && (!isOpen || iconRail)
+                  ? 'nav-strip'
+                  : 'text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main'}"
               >
-                {entry.icon}
-              </span>
-              {#if !iconRail}
-                <span class="text-[13px] flex-1">{entry.label}</span>
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">{entry.icon}</span>
+                {#if iconRail}
+                  <span class="sr-only">{entry.label}</span>
+                {:else}
+                  <span class="flex-1 text-left">{entry.label}</span>
+                  <span
+                    class="material-symbols-outlined text-[14px] transition-transform duration-150"
+                    style:transform={isOpen ? 'rotate(180deg)' : 'rotate(0deg)'}
+                    aria-hidden="true">expand_more</span
+                  >
+                {/if}
+              </button>
+              {#if isOpen && !iconRail}
+                {#each entry.children as child (child.id)}
+                  {@render navRow(child, true)}
+                {/each}
               {/if}
-              {#if badge && !iconRail}
-                <span
-                  title={badge.title}
-                  class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums {badge.tone ===
-                  'warn'
-                    ? 'bg-warning/15 text-warning'
-                    : 'bg-surface-2 text-text-subtle'}">{badge.text}</span
-                >
-              {/if}
-            </a>
+            {/if}
+          {:else if groupOpen || isNavLinkActive(entry.id, activeTab)}
+            {@render navRow(entry)}
           {/if}
-          {/if}
-          {/each}
+        {/each}
       </div>
     {/each}
   </nav>
+  {/if}
 
-  <!-- Bottom connection summary -->
   <!-- The counts are the owner's connections; a client session loads none of them. -->
-  {#if clientEmail}{:else if !iconRail}
-    <div class="p-4 border-t border-border-subtle shrink-0">
-      <div
-        class="p-2.5 rounded-[10px] bg-surface border border-border-subtle flex items-center justify-between"
-      >
-        <div class="min-w-0">
-          <p class="text-[11px] text-text-muted uppercase tracking-wide">Providers</p>
-          <p class="text-xs font-semibold text-text-main mt-0.5 truncate">
-            {activeConnections} <span class="text-text-muted font-normal">/ {totalConnections} active</span>
-          </p>
-        </div>
-        <span class="material-symbols-outlined text-primary text-[18px]">radio_button_checked</span>
-      </div>
-    </div>
-  {:else}
-    <div class="p-2 border-t border-border-subtle shrink-0 flex justify-center" title="{activeConnections} / {totalConnections} active">
-      <span class="material-symbols-outlined text-primary text-[18px]">radio_button_checked</span>
-    </div>
+  {#if !clientEmail && !loading && totalConnections > 0}
+    <p
+      class="shrink-0 border-t border-border-subtle py-3 text-xs text-text-muted {iconRail ? 'text-center' : 'px-5'}"
+      title="{activeConnections} of {totalConnections} connections active"
+    >
+      <span class="font-semibold tabular-nums text-text-main">{activeConnections}</span>
+      {#if !iconRail}of {totalConnections} connections active{/if}
+    </p>
   {/if}
 </aside>
-

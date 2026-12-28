@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Download, Play, Plus, Search, Server } from 'lucide-svelte'
   import { api, type ProviderConnection, type ProviderNode } from '../../api/client'
   import Button from '../../lib/ui/Button.svelte'
   import { PROVIDER_CATALOG } from '../../lib/providers'
@@ -7,6 +6,7 @@
   import ProviderCard from './ProviderCard.svelte'
   import ConnectionBatchTestModal from './ConnectionBatchTestModal.svelte'
   import type { ConnectionTestMode } from './modelToolsApi'
+  import Skeleton from '../Skeleton.svelte'
   import { parseCustomModelsResponse } from '../../lib/customModels'
   import { getProviderStats, matchesFilter, providerAuthTypes } from './types'
   import {
@@ -35,6 +35,12 @@
   interface Props {
     connections: ProviderConnection[]
     providerNodes: ProviderNode[]
+    connectionsLoading?: boolean
+    providerNodesLoading?: boolean
+    providerNodesError?: string
+    retryProviderNodes?: () => void
+    connectionsError?: string
+    retryConnections?: () => void
     onSelectProvider: (id: string) => void
     onToggleAll: (id: string, active: boolean) => void
     /** Opens the unified add-custom-provider dialog; the modal owns the type. */
@@ -48,6 +54,12 @@
   let {
     connections = [],
     providerNodes = [],
+    connectionsLoading = false,
+    providerNodesLoading = false,
+    providerNodesError = '',
+    retryProviderNodes,
+    connectionsError = '',
+    retryConnections,
     onSelectProvider,
     onToggleAll,
     onAddCustom,
@@ -58,7 +70,8 @@
   const APIKEY_INITIAL_VISIBLE = 20
   const DISPLAY_MODE_LABELS: Record<DisplayMode, string> = { all: 'All', configured: 'Configured', compact: 'Compact' }
   const TEST_MODES: Record<string, ConnectionTestMode> = { custom: 'compatible', oauth: 'oauth', free: 'free', apikey: 'apikey' }
-  const GRID = 'grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4'
+  // Cells share hairlines (an outline each, a 1px gap) instead of floating as separate cards.
+  const GRID = 'grid grid-cols-1 gap-px sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
 
   const fromUrl = readFilterParams(window.location.search)
   let searchQuery = $state(fromUrl.search)
@@ -179,9 +192,9 @@
   )
 
   const chipClass = (active: boolean) =>
-    `inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${active ? 'border-brand-500/50 bg-brand-500/10 text-brand-600 dark:text-brand-400' : 'border-border bg-surface text-text-muted hover:text-text-main'}`
+    `inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-control px-2.5 text-xs font-medium transition-colors sm:h-7 ${active ? 'bg-strip text-on-strip' : 'text-text-muted hover:bg-surface-2 hover:text-text-main'}`
   const fieldClass =
-    'w-full pl-9 pr-4 py-1.5 text-xs rounded-xl bg-surface border border-border text-text-main placeholder:text-text-muted focus:outline-none focus:border-brand-500 transition-colors'
+    'h-10 w-full rounded-control pl-9 pr-3 text-[16px] text-text-main sm:h-9 sm:text-xs placeholder:text-text-muted transition-colors border border-field bg-surface'
 </script>
 
 {#snippet card(e: (typeof visible)[number])}
@@ -191,48 +204,57 @@
     apiType={e.apiType}
     stats={e.stats}
     noAuth={e.noAuth}
+    tier={'tier' in e.info ? e.info : undefined}
     modelMatch={e.match}
     onClick={() => onSelectProvider(e.id)}
     onToggleAll={(active) => onToggleAll(e.id, active)}
   />
 {/snippet}
 
+{#if connectionsLoading || providerNodesLoading}
+  <Skeleton variant="grid" rows={6} />
+{:else if (connectionsError || providerNodesError) && connections.length === 0}
+  <div class="space-y-3" role="alert">
+    <p class="text-sm text-danger">Could not load providers.</p>
+    <button type="button" class="text-sm font-medium text-primary underline" onclick={() => { retryConnections?.(); retryProviderNodes?.() }}>Retry</button>
+  </div>
+{:else}
 <div class="flex min-w-0 flex-col gap-6 animate-fade-in">
   <div class="flex flex-col gap-3">
     <div class="flex flex-col gap-2 lg:flex-row lg:items-center">
       <label class="relative flex-1">
         <span class="sr-only">Search providers</span>
-        <Search class="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-        <input type="search" bind:value={searchQuery} placeholder="Search providers..." class={fieldClass} />
+        <span class="material-symbols-outlined text-[18px] text-text-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
+        <input type="search" bind:value={searchQuery} placeholder="Search providers" class={fieldClass} />
       </label>
       <label class="relative flex-1">
         <span class="sr-only">Search by model</span>
         <span class="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[16px] text-text-muted" aria-hidden="true">deployed_code</span>
-        <input type="search" bind:value={modelQuery} placeholder="Search by model..." class={fieldClass} />
+        <input type="search" bind:value={modelQuery} placeholder="Search by model" class={fieldClass} />
       </label>
       <div class="flex flex-wrap items-center gap-2">
         <select
           bind:value={statusFilter}
           aria-label="Connection status"
-          class="h-8 rounded-lg border border-border bg-surface px-2 text-xs text-text-main outline-none transition-colors hover:border-brand-500/40 cursor-pointer focus-visible:ring-2 focus-visible:ring-brand-500/40"
+          class="h-10 rounded-control px-2 text-xs sm:h-9 text-text-main outline-none transition-colors hover:border-text-subtle cursor-pointer border border-field bg-surface"
         >
           <option value="all">All statuses</option>
           <option value="connected">Connected</option>
           <option value="error">Error</option>
           <option value="disabled">Disabled</option>
-          <option value="not_connected">Not Connected</option>
+          <option value="not_connected">Not connected</option>
         </select>
-        <fieldset class="flex items-center rounded-lg border border-border p-0.5">
+        <fieldset class="flex h-10 items-center rounded-control border border-border p-0.5 sm:h-9">
           <legend class="sr-only">Provider display mode</legend>
           {#each DISPLAY_MODES as mode (mode)}
             <label class="cursor-pointer">
               <input type="radio" name="provider-display-mode" value={mode} checked={displayMode === mode} onchange={() => chooseMode(mode)} class="peer sr-only" />
-              <span class="inline-flex h-7 items-center rounded-md px-2.5 text-xs font-medium text-text-muted peer-checked:bg-brand-500/10 peer-checked:text-brand-600 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40">{DISPLAY_MODE_LABELS[mode]}</span>
+              <span class="inline-flex h-8 items-center rounded-sm px-2.5 text-xs font-medium text-text-muted peer-checked:bg-strip peer-checked:text-on-strip peer-focus-visible:outline-2 peer-focus-visible:outline-primary sm:h-7">{DISPLAY_MODE_LABELS[mode]}</span>
             </label>
           {/each}
         </fieldset>
-        <Button size="sm" variant="outline" onclick={() => (testMode = 'all')}>
-          <Play class="w-3.5 h-3.5" aria-hidden="true" /> Test all
+        <Button variant="outline" onclick={() => (testMode = 'all')}>
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">play_arrow</span> Test all
         </Button>
       </div>
     </div>
@@ -240,9 +262,8 @@
     <div class="flex flex-wrap gap-1.5" role="group" aria-label="Provider category">
       {#each CATEGORY_FILTERS as chip (chip.id)}
         <button type="button" aria-pressed={category === chip.id} class={chipClass(category === chip.id)} onclick={() => (category = chip.id)}>
-          {#if chip.dot}<span class="size-1.5 rounded-full {chip.dot}" aria-hidden="true"></span>{/if}
           {chip.label}
-          <span class="text-[10px] opacity-70">{categoryCounts[chip.id]}</span>
+          <span class="text-2xs opacity-70">{categoryCounts[chip.id]}</span>
         </button>
       {/each}
     </div>
@@ -257,45 +278,44 @@
   </div>
 
   {#if visible.length === 0 && filtering}
-    <p class="rounded-xl border border-dashed border-border py-8 text-center text-sm text-text-muted">No providers match your search or filters.</p>
+    <p class="border-t border-border-subtle pt-4 text-sm text-text-muted">No providers match your search or filters.</p>
   {/if}
 
   {#if displayMode === 'compact'}
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+    <div class={GRID}>
       {#each visible as e (e.id)}{@render card(e)}{/each}
     </div>
   {:else}
     {#each sections as section (section.id)}
       {@const truncated = section.id === 'apikey' && !filtering && !showAllApikey && section.items.length > APIKEY_INITIAL_VISIBLE}
-      <div class="flex flex-col gap-4">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 class="text-lg sm:text-xl font-semibold leading-tight text-text-main">
+      <div class="flex flex-col gap-3">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <h2 class="text-base font-semibold text-text-main">
             {SECTION_TITLES[section.id]}
-            <span class="ml-1 text-xs font-normal text-text-muted">{section.items.length}</span>
+            <span class="ml-1 text-xs font-normal tabular-nums text-text-subtle">{section.items.length}</span>
           </h2>
           <div class="flex flex-col gap-2 sm:flex-row sm:w-auto">
             {#if section.id === 'custom'}
               <Button size="sm" onclick={onAddCustom} class="w-full sm:w-auto">
-                <Plus class="w-4 h-4 mr-1" /> Add Custom Provider
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span> Add custom provider
               </Button>
               {#if onImport}
                 <Button size="sm" variant="secondary" onclick={onImport} class="w-full sm:w-auto">
-                  <Download class="w-4 h-4 mr-1" /> Import
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">download</span> Import
                 </Button>
               {/if}
             {/if}
             {#if TEST_MODES[section.id] && section.items.length > 0}
-              <Button size="sm" variant="outline" class="text-xs w-full sm:w-auto text-text-muted hover:text-text-main" onclick={() => (testMode = TEST_MODES[section.id])}>
-                <Play class="w-3.5 h-3.5 mr-1 text-text-muted" aria-hidden="true" /> Test All
+              <Button size="sm" variant="ghost" onclick={() => (testMode = TEST_MODES[section.id])}>
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">play_arrow</span> Test all
               </Button>
             {/if}
           </div>
         </div>
         {#if section.items.length === 0}
-          <div class="flex items-center justify-center gap-2 py-4 border border-dashed border-border rounded-xl text-text-muted text-xs">
-            <Server class="w-4 h-4" />
-            <span>No custom providers — use “Add Custom Provider” to register an OpenAI, Anthropic, or embedding endpoint</span>
-          </div>
+          <p class="border-t border-border-subtle pt-3 text-xs text-text-muted">
+            None yet. Add any endpoint that speaks the OpenAI, Anthropic or embeddings API.
+          </p>
         {:else}
           <div class={GRID}>
             {#each truncated ? section.items.slice(0, APIKEY_INITIAL_VISIBLE) : section.items as e (e.id)}{@render card(e)}{/each}
@@ -305,7 +325,7 @@
           <button
             type="button"
             onclick={() => (showAllApikey = true)}
-            class="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-border py-2.5 text-xs font-medium text-text-muted hover:text-brand-500 hover:border-brand-500/40 transition-colors cursor-pointer"
+            class="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-border py-2.5 text-xs font-medium text-text-muted hover:text-brand-500 hover:border-text-subtle transition-colors cursor-pointer"
           >
             Show all {section.items.length} providers
           </button>
@@ -313,7 +333,12 @@
       </div>
     {/each}
   {/if}
+
+{#if connectionsError || providerNodesError}
+  <p class="mb-3 text-sm text-danger" role="status">Provider data could not refresh. Showing last loaded data. <button type="button" class="underline" onclick={() => { retryConnections?.(); retryProviderNodes?.() }}>Retry</button></p>
+{/if}
 </div>
+{/if}
 
 <ConnectionBatchTestModal
   mode={testMode}

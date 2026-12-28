@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DEFAULT_BRAND } from '../../lib/brand'
+  import { BRAND } from '../../lib/brand'
   import { matchMemberRow, parseMember, sameProvider } from './comboMatch'
   import type { ActiveRequestItem, RecentRequestItem } from './types'
 
@@ -143,7 +143,7 @@
 
 {#if liveCombo && steps.length > 0}
   <section
-    class="cf bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] min-w-0 overflow-hidden"
+    class="cf bg-surface border border-border-subtle rounded-panel min-w-0 overflow-hidden"
     aria-label="Combo flow"
   >
     <header class="cf-header">
@@ -164,7 +164,7 @@
     <div class="cf-route">
       <div class="cf-chip" data-role="router" data-state={routeState}>
         <img src="/favicon.svg" alt="" loading="lazy" decoding="async" />
-        <span>{DEFAULT_BRAND}</span>
+        <span>{BRAND.name}</span>
       </div>
       <span class="cf-route-arrow" data-state={routeState} aria-hidden="true">
         <svg viewBox="0 0 40 12" preserveAspectRatio="none">
@@ -227,7 +227,7 @@
             {:else if step.status === 'connected'}
               <p class="cf-handoff cf-handoff-ok">
                 <span class="material-symbols-outlined cf-ico">check</span>
-                served here — member #{i + 2} and beyond are unused
+                served here: member #{i + 2} and beyond are unused
               </p>
             {/if}
           </div>
@@ -238,7 +238,7 @@
     <footer class="cf-legend">
       <span data-kind="trying">trying</span>
       <span data-kind="connected">answered</span>
-      <span data-kind="failed">failed → moves to the next one</span>
+      <span data-kind="failed">failed, moves to the next one</span>
       <span data-kind="idle">not used yet</span>
     </footer>
   </section>

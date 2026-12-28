@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Toggle from '../../lib/ui/Toggle.svelte'
+  import ProviderIcon from '../connections/ProviderIcon.svelte'
   import { onMount } from 'svelte'
   import { api, getStoredAPIKey, type APIKey, type ProviderConnection, type Settings } from '../../api/client'
   import { emailPrivacy, formatEmailLabel } from '../../lib/privacy'
@@ -7,10 +9,10 @@
   import { parseCustomModelsResponse, subscribeCustomModelsChanged } from '../../lib/customModels'
   import type { ProviderCatalogItem } from '../../lib/providers'
   import Badge from '../../lib/ui/Badge.svelte'
-  import ProviderArtwork from '../providers/ProviderArtwork.svelte'
   import { pushEscapeHandler } from '../../lib/ui/escapeStack'
   import { type MediaKind, MEDIA_KIND_INFO } from './mediaTypes'
   import NoAuthProxyCard from './NoAuthProxyCard.svelte'
+  import Skeleton from '../Skeleton.svelte'
   import TtsExampleCard from './TtsExampleCard.svelte'
   import SttExampleCard from './SttExampleCard.svelte'
 
@@ -22,6 +24,18 @@
     settings?: Settings
     onBack: () => void
     onRefresh: () => void
+    providerNodesLoading?: boolean
+    providerNodesError?: string
+    retryProviderNodes?: () => void
+    connectionsLoading?: boolean
+    connectionsError?: string
+    retryConnections?: () => void
+    settingsLoading?: boolean
+    settingsError?: string
+    retrySettings?: () => void
+    apiKeysLoading?: boolean
+    apiKeysError?: string
+    retryApiKeys?: () => void
   }
 
   let {
@@ -31,7 +45,19 @@
     apiKeys = [],
     settings = {},
     onBack,
-    onRefresh
+    onRefresh,
+    providerNodesLoading = false,
+    providerNodesError = '',
+    retryProviderNodes,
+    connectionsLoading = false,
+    connectionsError = '',
+    retryConnections,
+    settingsLoading = false,
+    settingsError = '',
+    retrySettings,
+    apiKeysLoading = false,
+    apiKeysError = '',
+    retryApiKeys,
   }: Props = $props()
 
   const KIND_LABELS: Record<string, string> = {
@@ -69,7 +95,11 @@
     stickyLimit = String(strategy?.stickyRoundRobinLimit ?? 1)
   })
 
+  let savingStrategy = $state(false)
+
   async function toggleRoundRobin() {
+    if (savingStrategy) return
+    savingStrategy = true
     isRoundRobin = !isRoundRobin
     const current = settings?.providerStrategies || {}
     const updated = {
@@ -85,11 +115,14 @@
       onRefresh()
     } catch (e) {
       console.error('Failed to toggle round robin', e)
+    } finally {
+      savingStrategy = false
     }
   }
 
   async function handleStickyLimitChange() {
-    if (!isRoundRobin) return
+    if (!isRoundRobin || savingStrategy) return
+    savingStrategy = true
     const current = settings?.providerStrategies || {}
     const updated = {
       ...current,
@@ -104,6 +137,8 @@
       onRefresh()
     } catch (e) {
       console.error('Failed to update sticky limit', e)
+    } finally {
+      savingStrategy = false
     }
   }
 
@@ -658,6 +693,20 @@
 </script>
 
 <div class="flex flex-col gap-8 animate-fade-in max-w-7xl mx-auto">
+  {#if providerNodesError}
+    <p class="text-xs text-danger" role="alert">Provider data failed: {providerNodesError} <button type="button" class="underline" disabled={providerNodesLoading} onclick={retryProviderNodes}>Retry</button></p>
+  {/if}
+  {#if providerNodesLoading}<Skeleton variant="lines" rows={3} />{/if}
+  {#if connectionsError || settingsError || apiKeysError}
+    <div class="space-y-1" role="alert">
+      {#if connectionsError}<p class="text-xs text-danger">Connections failed: {connectionsError} <button type="button" class="underline" onclick={retryConnections}>Retry</button></p>{/if}
+      {#if settingsError}<p class="text-xs text-danger">Settings failed: {settingsError} <button type="button" class="underline" onclick={retrySettings}>Retry</button></p>{/if}
+      {#if apiKeysError}<p class="text-xs text-danger">API keys failed: {apiKeysError} <button type="button" class="underline" onclick={retryApiKeys}>Retry</button></p>{/if}
+    </div>
+  {/if}
+  {#if connectionsLoading || settingsLoading || apiKeysLoading}
+    <Skeleton variant="lines" rows={6} />
+  {/if}
   <!-- 1. Header (Back button, Provider Avatar, Name, Get Key, Service Badges) -->
   <div>
     <a
@@ -669,19 +718,10 @@
       {kindTitle}
     </a>
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-      <div
-        class="size-12 rounded-lg flex items-center justify-center shrink-0 border border-border/40 overflow-hidden"
-        style="background-color: {provider.color ? provider.color + '15' : '#88888815'}"
-      >
-        <ProviderArtwork
-          id={provider.id}
-          alt={provider.name}
-          class="object-contain size-8 rounded text-sm leading-none font-semibold"
-        />
-      </div>
+      <ProviderIcon id={provider.id} size="lg" />
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-3">
-          <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight text-text-main">{provider.name}</h1>
+          <h2 class="min-w-0 truncate text-xl font-semibold text-text-main">{provider.name}</h2>
           {#if provider.notice?.apiKeyUrl || provider.website}
             <a
               href={provider.notice?.apiKeyUrl || provider.website}
@@ -732,7 +772,7 @@
           rel="noopener noreferrer"
           class="inline-flex justify-center rounded bg-blue-500 px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-blue-600 sm:py-0.5"
         >
-          Get API Key →
+          Get API Key
         </a>
       {/if}
     </div>
@@ -742,21 +782,13 @@
   {#if provider.noAuth}
     <NoAuthProxyCard providerId={provider.id} />
   {:else}
-    <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
+    <div class="bg-surface border border-border-subtle rounded-panel p-6">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
         <h2 class="text-lg font-semibold text-text-main">Connections</h2>
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-xs text-text-muted font-medium">Round Robin</span>
           <div class="flex items-center gap-3">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isRoundRobin}
-              onclick={toggleRoundRobin}
-              class="relative inline-flex shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500/30 {isRoundRobin ? 'bg-brand-500' : 'bg-surface-3'} w-11 h-6"
-            >
-              <span class="pointer-events-none inline-block rounded-full bg-white shadow-sm transform transition duration-200 ease-in-out {isRoundRobin ? 'translate-x-5' : 'translate-x-0.5'} size-5 mt-0.5"></span>
-            </button>
+            <Toggle checked={isRoundRobin} label="Toggle Round Robin" disabled={savingStrategy} onChange={toggleRoundRobin} />
           </div>
           {#if isRoundRobin}
             <div class="flex flex-wrap items-center gap-1.5 ml-2">
@@ -766,7 +798,8 @@
                 min="1"
                 bind:value={stickyLimit}
                 onchange={handleStickyLimitChange}
-                class="w-16 px-2 py-1 text-xs border border-border rounded-md bg-background text-text-main focus:outline-none focus:border-brand-500"
+                disabled={savingStrategy}
+                class="w-16 px-2 py-1 text-xs rounded-md bg-background text-text-main border border-field bg-surface"
               />
             </div>
           {/if}
@@ -819,7 +852,7 @@
                   disabled={isLocked}
                   onclick={() => handleToggleConnActive(conn)}
                   title={isLocked ? 'Disabled for all services on the Providers page' : isKindActive ? `Disable for ${kindTitle}` : `Enable for ${kindTitle}`}
-                  class="px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed {isLocked ? 'bg-surface-2 text-text-muted border border-border' : isKindActive ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20' : 'bg-surface-2 text-text-muted border border-border'}"
+                  class="px-2 py-0.5 rounded text-2xs font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed {isLocked ? 'bg-surface-2 text-text-muted border border-border' : isKindActive ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20' : 'bg-surface-2 text-text-muted border border-border'}"
                 >
                   {isLocked ? 'locked' : isKindActive ? 'active' : 'disabled'}
                 </button>
@@ -862,9 +895,9 @@
 
   <!-- 4. Models Card (for kinds that have models) -->
   {#if kind !== 'tts' && kind !== 'webSearch' && kind !== 'webFetch'}
-    <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
+    <div class="bg-surface border border-border-subtle rounded-panel p-6">
       <div class="flex items-center justify-between mb-4">
-        <h2 class="text-lg font-semibold text-text-main">Models — {kind.toUpperCase()}</h2>
+        <h2 class="text-lg font-semibold text-text-main">Models: {kind.toUpperCase()}</h2>
       </div>
       {#if mediaModels.length === 0}
         <p class="text-xs text-text-muted italic">No models registered for this kind.</p>
@@ -877,17 +910,16 @@
                 {verdict?.ok ? 'border-green-500/40' : verdict ? 'border-red-500/40' : 'border-border'}"
             >
               <span
-                class="material-symbols-outlined text-base text-text-muted"
-                style="color: {verdict?.ok ? '#22c55e' : verdict ? '#ef4444' : 'inherit'}"
-              >
+                class="material-symbols-outlined text-base {verdict?.ok ? 'text-success' : verdict ? 'text-danger' : 'text-text-muted'}"
+                              >
                 {verdict?.ok ? 'check_circle' : verdict ? 'cancel' : 'smart_toy'}
               </span>
               <div class="flex flex-col gap-1 min-w-0">
                 <code class="text-xs text-text-muted font-mono bg-sidebar px-1.5 py-0.5 rounded">{m.id}</code>
-                <span class="text-[9px] text-text-muted/70 italic pl-1">{m.name || m.id}</span>
+                <span class="text-2xs text-text-muted/70 italic pl-1">{m.name || m.id}</span>
                 {#if verdict}
                   <span
-                    class="text-[9px] pl-1 max-w-[220px] truncate {verdict.ok ? 'text-green-600 dark:text-green-400' : 'text-red-500'}"
+                    class="text-2xs pl-1 max-w-[220px] truncate {verdict.ok ? 'text-green-600 dark:text-green-400' : 'text-red-500'}"
                     title={verdict.error || verdict.note || ''}
                   >
                     {verdict.ok
@@ -924,7 +956,7 @@
 
   <!-- 5. Config Card -->
   {#if configRows.length > 0 || provider.notice?.text}
-    <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
+    <div class="bg-surface border border-border-subtle rounded-panel p-6">
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-lg font-semibold text-text-main">{kindTitle} Config</h2>
         {#if provider.notice?.apiKeyUrl || provider.website}
@@ -975,7 +1007,7 @@
   {:else if kind === 'stt'}
     <SttExampleCard providerId={provider.id} {apiKeys} {connections} />
   {:else}
-    <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
+    <div class="bg-surface border border-border-subtle rounded-panel p-6">
     <h2 class="text-lg font-semibold text-text-main mb-4">Example</h2>
     <div class="flex flex-col gap-2.5">
       <!-- Model selector (if media models exist) -->
@@ -985,7 +1017,7 @@
           <div class="w-full min-w-0 flex-1">
             <select
               bind:value={selectedModelId}
-              class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+              class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"
             >
               {#each mediaModels as m}
                 <option value={m.id}>{m.name || m.id}</option>
@@ -1025,7 +1057,7 @@
         <div class="w-full min-w-0 flex-1">
           <select
             bind:value={selectedConnId}
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+            class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"
           >
             <option value="">Auto (by priority)</option>
             {#each providerConns as conn}
@@ -1042,7 +1074,7 @@
           <div class="w-full min-w-0 flex-1 relative">
             <input
               bind:value={exampleInput}
-              class="w-full px-3 py-1.5 pr-7 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+              class="w-full px-3 py-1.5 pr-7 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
             />
             {#if exampleInput}
               <button
@@ -1061,7 +1093,7 @@
           <div class="w-full min-w-0 flex-1 relative">
             <input
               bind:value={exampleInput}
-              class="w-full px-3 py-1.5 pr-7 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+              class="w-full px-3 py-1.5 pr-7 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
             />
             {#if exampleInput}
               <button
@@ -1081,7 +1113,7 @@
             <input
               bind:value={exampleInput}
               placeholder="Situation, support ticket, or text to evaluate"
-              class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+              class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
             />
           </div>
         </div>
@@ -1091,7 +1123,7 @@
             <input
               bind:value={exampleQuestion}
               placeholder="Enter evaluation question or criteria"
-              class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+              class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
             />
           </div>
         </div>
@@ -1101,7 +1133,7 @@
           <div class="w-full min-w-0 flex-1 relative">
             <input
               bind:value={exampleInput}
-              class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+              class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
             />
           </div>
         </div>
@@ -1110,7 +1142,7 @@
           <div class="w-full min-w-0 flex-1">
             <select
               bind:value={searchType}
-              class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+              class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"
             >
               <option value="web">web</option>
               <option value="news">news</option>
@@ -1125,7 +1157,7 @@
               min="1"
               max="100"
               bind:value={maxResults}
-              class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+              class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
             />
           </div>
         </div>
@@ -1135,7 +1167,7 @@
             <input
               type="text"
               bind:value={country}
-              class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+              class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
             />
           </div>
         </div>
@@ -1145,7 +1177,7 @@
             <input
               type="text"
               bind:value={language}
-              class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+              class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
             />
           </div>
         </div>
@@ -1155,7 +1187,7 @@
           <div class="w-full min-w-0 flex-1">
             <input
               bind:value={exampleInput}
-              class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+              class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
             />
           </div>
         </div>
@@ -1164,7 +1196,7 @@
           <div class="w-full min-w-0 flex-1">
             <select
               bind:value={fetchFormat}
-              class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+              class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"
             >
               <option value="markdown">markdown</option>
               <option value="text">text</option>
@@ -1179,7 +1211,7 @@
               type="number"
               min="0"
               bind:value={fetchMaxChars}
-              class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+              class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
             />
           </div>
         </div>
@@ -1188,7 +1220,7 @@
       <!-- REQUEST Section -->
       <div class="mt-2">
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-1.5">
-          <span class="text-xs font-semibold text-text-muted uppercase tracking-wider">Request</span>
+          <span class="text-xs font-semibold text-text-muted">Request</span>
           <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
             <button
               type="button"
@@ -1215,7 +1247,7 @@
       <!-- RESPONSE Section -->
       <div>
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-1.5">
-          <span class="text-xs font-semibold text-text-muted uppercase tracking-wider">
+          <span class="text-xs font-semibold text-text-muted">
             Response {exampleLatency ? `(${exampleLatency}ms)` : ''}
           </span>
         </div>
@@ -1230,11 +1262,11 @@
 {#if showAddConnModal}
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
     <div
-      class="absolute inset-0 bg-black/50 backdrop-blur-[2px] transition-opacity"
+      class="absolute inset-0 bg-black/50 transition-opacity"
       onclick={() => (showAddConnModal = false)}
       role="presentation"
     ></div>
-    <div class="relative w-full max-w-md bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] p-6 z-10 flex flex-col gap-4">
+    <div class="relative w-full max-w-md bg-surface border border-border-subtle rounded-panel shadow-[var(--shadow-elev)] p-6 z-10 flex flex-col gap-4">
       <div class="flex items-center justify-between">
         <h3 class="text-base font-semibold text-text-main">Add {provider.name} Connection</h3>
         <button
@@ -1256,7 +1288,7 @@
           type="password"
           bind:value={newConnKey}
           placeholder="Enter API key"
-          class="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background text-text-main focus:outline-none focus:border-brand-500 font-mono"
+          class="w-full px-3 py-2 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
         />
       </div>
       <div class="flex flex-col gap-1.5">
@@ -1265,7 +1297,7 @@
           type="text"
           bind:value={newConnName}
           placeholder="e.g. Primary Account"
-          class="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background text-text-main focus:outline-none focus:border-brand-500"
+          class="w-full px-3 py-2 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"
         />
       </div>
       <div class="flex items-center justify-end gap-2 pt-2 border-t border-border">
@@ -1293,11 +1325,11 @@
 {#if editingConn}
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
     <div
-      class="absolute inset-0 bg-black/50 backdrop-blur-[2px] transition-opacity"
+      class="absolute inset-0 bg-black/50 transition-opacity"
       onclick={() => (editingConn = null)}
       role="presentation"
     ></div>
-    <div class="relative w-full max-w-md bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] p-6 z-10 flex flex-col gap-4">
+    <div class="relative w-full max-w-md bg-surface border border-border-subtle rounded-panel shadow-[var(--shadow-elev)] p-6 z-10 flex flex-col gap-4">
       <div class="flex items-center justify-between">
         <h3 class="text-base font-semibold text-text-main">Edit Connection</h3>
         <button
@@ -1313,7 +1345,7 @@
         <input
           type="text"
           bind:value={editConnName}
-          class="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background text-text-main focus:outline-none focus:border-brand-500"
+          class="w-full px-3 py-2 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"
         />
       </div>
       <div class="flex items-center justify-between py-1">

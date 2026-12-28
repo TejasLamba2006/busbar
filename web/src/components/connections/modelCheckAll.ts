@@ -64,13 +64,13 @@ export function formatCheckAllSummary(statuses: Record<string, ModelTestStatus>)
 
   if (failed === 0 && blocked > 0) {
     severity = 'blocked'
-    msg = `${passed} passed · ${blocked} blocked — see per-row status.`
+    msg = `${passed} passed · ${blocked} blocked. See each row.`
   } else if (failed > 0 && blocked === 0) {
     severity = 'error'
-    msg = `${passed} passed · ${failed} failed — see per-row status.`
+    msg = `${passed} passed · ${failed} failed. See each row.`
   } else {
     severity = 'error'
-    msg = `${passed} passed · ${failed} failed · ${blocked} blocked — see per-row status.`
+    msg = `${passed} passed · ${failed} failed · ${blocked} blocked. See each row.`
   }
 
   return { passed, failed, blocked, total, severity, message: msg }

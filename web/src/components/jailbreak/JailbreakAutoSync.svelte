@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { BRAND, IS_BUSBAR } from '../../lib/brand'
   import { onMount } from 'svelte'
   import { api, type JailbreakSyncSource } from '../../api/client'
   import { syncLabel, syncPassSummary, syncRelTime, syncSummaryText } from '../../lib/presetSync'
@@ -105,10 +104,10 @@
 
     <div class="space-y-2 pt-3">
       {#each syncSources as src (src.id)}
-        <div class="flex flex-wrap items-center gap-3 rounded-[10px] border border-border-subtle bg-surface p-2.5">
+        <div class="flex flex-wrap items-center gap-3 rounded-control border border-border-subtle bg-surface p-2.5">
           <span
             class="material-symbols-outlined text-[18px] {src.lastError
-              ? 'text-error'
+              ? 'text-danger'
               : src.enabled
                 ? 'text-success'
                 : 'text-text-subtle'}"
@@ -116,10 +115,10 @@
           >
           <div class="min-w-0 flex-1 space-y-0.5">
             <div class="text-xs font-semibold text-text-main truncate">{syncLabel(src)}</div>
-            <div class="text-[10px] text-text-subtle font-code truncate">
+            <div class="text-2xs text-text-subtle font-code truncate">
               {src.target}{src.ref ? `@${src.ref}` : ''}
             </div>
-            <div class="text-[10px] text-text-subtle">
+            <div class="text-2xs text-text-subtle">
               {syncSummaryText(src)} <span class="text-text-subtle">· synced {syncRelTime(src.lastSyncAt)}</span>
             </div>
           </div>
@@ -150,7 +149,7 @@
     </div>
 
     {#if syncStatus}
-      <p class="pt-2 text-xs {syncStatusIsError ? 'text-error' : 'text-success'}">{syncStatus}</p>
+      <p class="pt-2 text-xs {syncStatusIsError ? 'text-danger' : 'text-success'}">{syncStatus}</p>
     {/if}
 
     <form
@@ -165,8 +164,8 @@
         <input
           type="text"
           bind:value={newSyncTarget}
-          placeholder={IS_BUSBAR ? 'owner/repo or https://github.com/…/tree/main/prompts' : `decolua/${BRAND.slug} or https://github.com/…/tree/main/prompts`}
-          class="w-full px-3 py-2 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-sm font-code outline-none focus:border-brand-500"
+          placeholder="owner/repo or https://github.com/…/tree/main/prompts"
+          class="w-full px-3 py-2 rounded-control text-text-main text-sm font-code outline-none border border-field bg-surface"
         />
       </label>
       <label class="w-32 space-y-1">
@@ -175,7 +174,7 @@
           type="text"
           bind:value={newSyncRef}
           placeholder="main"
-          class="w-full px-3 py-2 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-sm font-code outline-none focus:border-brand-500"
+          class="w-full px-3 py-2 rounded-control text-text-main text-sm font-code outline-none border border-field bg-surface"
         />
       </label>
       <Button type="submit" size="sm" icon="add" disabled={syncSaving || !newSyncTarget.trim()}>

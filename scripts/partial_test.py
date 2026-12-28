@@ -11,7 +11,7 @@ crates = sys.argv[2:]
 os.makedirs(out, exist_ok=True)
 lock = open(f"{root}/.tmp/snap.lock", "w")
 fcntl.flock(lock, fcntl.LOCK_EX)
-snap, tmp = f"{root}/.tmp/snapb", "/var/tmp/rs-router-snap"
+snap, tmp = f"{root}/.tmp/snapb", "/var/tmp/busbar-snap"
 shutil.rmtree(tmp, ignore_errors=True)  # killed tests leave their databases behind
 os.makedirs(f"{tmp}/data", exist_ok=True)
 subprocess.run(["rsync", "-a", "--delete", "--exclude=/target*", "--exclude=/.tmp", "--exclude=/.git", "--exclude=/graft",

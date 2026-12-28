@@ -71,7 +71,7 @@
 {:else}
   <div class="overflow-x-auto">
     <table class="w-full min-w-[760px] text-left border-collapse text-xs">
-      <thead class="bg-surface-2 border-b border-border text-text-muted uppercase text-[10px] font-semibold tracking-wider">
+      <thead class="bg-surface-2 border-b border-border text-text-muted text-2xs font-semibold">
         <tr>
           <th class="py-2.5 px-3">Name</th>
           <th class="py-2.5 px-3 text-center">Health</th>
@@ -120,7 +120,7 @@
                 <tr class="bg-bg/40">
                   <td class="py-2 pl-10 pr-3 min-w-0">
                     <div class="truncate font-medium text-text-main" title={cleanName(m.model)}>{cleanName(m.model)}</div>
-                    <div class="truncate text-[10px] text-text-muted">{cleanName(m.provider)}</div>
+                    <div class="truncate text-2xs text-text-muted">{cleanName(m.provider)}</div>
                   </td>
                   <td class="py-2 px-3 text-center">
                     {#if m.score != null}

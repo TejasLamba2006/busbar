@@ -3,6 +3,7 @@
   import logs from '../../api/endpoints/logs'
   import Button from '../../lib/ui/Button.svelte'
   import Badge from '../../lib/ui/Badge.svelte'
+  import Skeleton from '../Skeleton.svelte'
   import { copyToClipboard } from '../../lib/clipboard'
   import { costIn } from '../../lib/currency.svelte'
   import { notifications } from '../../lib/notifications'
@@ -16,18 +17,31 @@
 
   let detail = $state.raw<RequestDetail | null>(null)
   let error = $state('')
+  let loading = $state(false)
+  let showSkeleton = $state(false)
   let selected = $state('messages')
 
   const empty = (v: Payload | undefined) => !v || Object.keys(v).length === 0
 
+  async function load(signal: AbortSignal) {
+    loading = true
+    error = ''
+    const timer = detail ? undefined : setTimeout(() => (showSkeleton = true), 150)
+    try {
+      const res = await logs.requestLogDetail(id, signal)
+      if (!signal.aborted) detail = res.detail
+    } catch (err) {
+      if (!signal.aborted) error = err instanceof Error ? err.message : 'Request details failed to load'
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
+      showSkeleton = false
+      loading = false
+    }
+  }
+
   $effect(() => {
     const controller = new AbortController()
-    logs.requestLogDetail(id, controller.signal).then(
-      (res) => (detail = res.detail),
-      (err) => {
-        if (!controller.signal.aborted) error = err.message
-      }
-    )
+    void load(controller.signal)
     return () => controller.abort()
   })
 
@@ -64,9 +78,12 @@
 </script>
 
 {#if error}
-  <p class="text-sm text-danger" role="alert">Failed to load: {error}</p>
+  <p class="mb-3 text-sm text-danger" role="alert">Failed to load: {error} <button type="button" class="underline" disabled={loading} onclick={() => { const controller = new AbortController(); void load(controller.signal) }}>Retry</button></p>
+  {#if detail}<p class="text-sm text-text-muted">Showing last loaded details.</p>{/if}
+{:else if !detail && showSkeleton}
+  <Skeleton variant="lines" rows={5} />
 {:else if !detail}
-  <p class="text-sm text-text-muted">Loading...</p>
+  <div class="min-h-24"></div>
 {:else}
   <div class="flex flex-col gap-3">
     <div class="flex flex-wrap items-center gap-2">
@@ -74,7 +91,7 @@
       <Badge tone={detail.status === 'success' ? 'success' : 'danger'} size="sm">{detail.status || '?'}</Badge>
       {#if detail.timestamp}<span class="text-xs text-text-muted">{new Date(detail.timestamp).toLocaleString()}</span>{/if}
     </div>
-    <dl class="flex flex-wrap gap-1.5 text-[11px]">
+    <dl class="flex flex-wrap gap-1.5 text-2xs">
       {#each [
         ['provider', detail.provider || '-'],
         ['connection', detail.connectionId?.slice(0, 8) || '-'],
@@ -85,7 +102,7 @@
         ['cached', (detail.tokens?.cached_tokens ?? 0).toLocaleString()],
         ['cost', costIn(detail.cost ?? 0, 6)],
       ] as [label, value] (label)}
-        <div class="inline-flex gap-1 rounded-full border border-border-subtle bg-surface-2 px-2 py-0.5">
+        <div class="inline-flex gap-1 rounded border border-border-subtle bg-surface-2 px-2 py-0.5">
           <dt class="text-text-muted">{label}</dt>
           <dd class="font-mono text-text-main">{value}</dd>
         </div>
@@ -109,7 +126,7 @@
         <div class="flex flex-col gap-2">
           {#each talk.messages as message, i (i)}
             {#if message._omitted !== undefined}
-              <p class="text-center text-[11px] text-text-muted">… {message._omitted} earlier messages omitted to fit the limit …</p>
+              <p class="text-center text-2xs text-text-muted">… {message._omitted} earlier messages omitted to fit the limit …</p>
             {:else}
               <MessageBlock role={message.role ?? 'unknown'} content={message.content} toolCalls={message.tool_calls} />
             {/if}

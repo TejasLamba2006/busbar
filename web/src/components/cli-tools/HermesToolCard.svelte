@@ -11,18 +11,6 @@
    * fields are plain text inputs, matching the guide cards in CliToolsView.
    */
   import { untrack } from 'svelte'
-  import {
-    AlertTriangle,
-    Check,
-    ChevronRight,
-    Copy,
-    Layers,
-    Loader2,
-    RotateCcw,
-    Save,
-    Terminal,
-    X,
-  } from 'lucide-svelte'
   import Card from '../../lib/ui/Card.svelte'
   import { copyToClipboard } from '../../lib/clipboard'
   import { HERMES_ROLES, hermesRoleLabel } from '../../lib/hermesRoles'
@@ -31,7 +19,7 @@
     hermesConfigYaml,
     hermesEnvContent,
     hermesHomeDir,
-    isKnown9RouterEndpoint,
+    isBusbarEndpoint,
     normalizeHermesEndpoint,
     profileStatus,
     type EndpointContext,
@@ -193,7 +181,7 @@
   // at, so it can hold a foreign provider URL; propagating that (and its key)
   // to every profile would be a mistake. Hence the known-endpoint guard.
   async function handleApplyAll() {
-    if (!isKnown9RouterEndpoint(effectiveEndpoint, endpointContext)) {
+    if (!isBusbarEndpoint(effectiveEndpoint, endpointContext)) {
       message = {
         type: 'error',
         text: `"${effectiveEndpoint}" is not a ${BRAND.slug} endpoint. Select the local, tunnel, Tailscale or a saved ${BRAND.slug} endpoint before applying to all profiles.`,
@@ -213,7 +201,7 @@
       if (notUpdated.length === 0) {
         message = { type: 'success', text: res.message || `Endpoint and API key applied to ${res.updated ?? 0} profile(s).` }
       } else {
-        const detail = notUpdated.map((r) => `${r.profile} — ${r.reason || r.status}`).join('; ')
+        const detail = notUpdated.map((r) => `${r.profile}: ${r.reason || r.status}`).join('; ')
         message = {
           type: (res.updated ?? 0) > 0 ? 'success' : 'error',
           text: `Updated ${res.updated ?? 0} profile(s), skipped ${notUpdated.length}: ${detail}`,
@@ -261,13 +249,13 @@
 <Card padding="xs">
   {#if checking}
     <div class="flex items-center gap-2 text-sm text-text-muted py-2">
-      <Loader2 class="w-4 h-4 animate-spin" />
+      <span class="material-symbols-outlined text-[18px] animate-spin" aria-hidden="true">progress_activity</span>
       <span>Checking Hermes Agent…</span>
     </div>
   {:else if settings && !settings.installed}
-    <div class="flex flex-col gap-3 p-4 rounded-[10px] bg-yellow-500/10 border border-yellow-500/30">
+    <div class="flex flex-col gap-3 p-4 rounded-control bg-yellow-500/10 border border-yellow-500/30">
       <div class="flex items-start gap-3">
-        <AlertTriangle class="w-5 h-5 text-warning shrink-0" />
+        <span class="material-symbols-outlined text-[20px] text-warning shrink-0" aria-hidden="true">warning</span>
         <div class="flex-1">
           <p class="font-semibold text-warning">Hermes Agent not detected locally</p>
           <p class="text-sm text-text-muted">
@@ -278,9 +266,9 @@
       <button
         type="button"
         onclick={() => (showManualConfig = true)}
-        class="self-start flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] text-xs font-semibold bg-warning/20 border border-warning/40 text-warning cursor-pointer"
+        class="self-start flex items-center gap-1.5 px-3 py-1.5 rounded-control text-xs font-semibold bg-warning/20 border border-warning/40 text-warning cursor-pointer"
       >
-        <Copy class="w-3.5 h-3.5" />
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
         Manual Config
       </button>
     </div>
@@ -295,30 +283,30 @@
               <button
                 type="button"
                 onclick={() => selectProfile(p.name)}
-                title="{p.isDefault ? 'Default profile' : p.command} — {STATUS_LABEL[status]}"
+                title="{p.isDefault ? 'Default profile' : p.command}: {STATUS_LABEL[status]}"
                 class="flex items-center gap-1.5 px-2 py-1 rounded border text-xs cursor-pointer transition-colors {p.name === activeProfile
                   ? 'border-brand-500 bg-brand-500/10 text-brand-500'
                   : 'bg-surface border-border text-text-muted hover:text-text-main'}"
               >
-                <span class="size-1.5 rounded-full shrink-0 {STATUS_DOT[status]}"></span>
+                <span class="size-1.5 shrink-0 {STATUS_DOT[status]}"></span>
                 <span class="font-medium">{p.displayName || p.name}</span>
                 {#if p.displayName && !p.isDefault}
-                  <span class="font-mono text-[10px] opacity-60">{p.name}</span>
+                  <span class="font-mono text-2xs opacity-60">{p.name}</span>
                 {/if}
               </button>
             {/each}
           </div>
           <div class="flex items-center gap-2 text-xs text-text-muted">
-            <Terminal class="w-3.5 h-3.5 shrink-0" />
-            <code class="px-1.5 py-0.5 rounded bg-surface-2 font-mono text-[11px]">{runCommand}</code>
+            <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">terminal</span>
+            <code class="px-1.5 py-0.5 rounded bg-surface-2 font-mono text-2xs">{runCommand}</code>
             <button type="button" onclick={copyCommand} class="p-0.5 rounded cursor-pointer {copiedCommand === runCommand ? 'text-success' : 'text-text-muted hover:text-text-main'}" title="Copy command">
               {#if copiedCommand === runCommand}
-                <Check class="w-3.5 h-3.5" />
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check</span>
               {:else}
-                <Copy class="w-3.5 h-3.5" />
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
               {/if}
             </button>
-            <span class="hidden sm:inline">— every profile runs as its own agent with its own model.</span>
+            <span class="hidden sm:inline">Every profile runs as its own agent with its own model.</span>
           </div>
         </div>
       {/if}
@@ -330,7 +318,7 @@
             type="text"
             bind:value={endpoint}
             placeholder="{localOrigin} (the server appends /v1)"
-            class="flex-1 min-w-0 px-2 py-1.5 rounded bg-surface border border-border text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500/50"
+            class="flex-1 min-w-0 px-2 py-1.5 rounded text-xs text-text-main border border-field bg-surface"
           />
         </div>
 
@@ -345,7 +333,7 @@
           <span class="text-xs font-semibold text-text-main sm:w-32 sm:text-right sm:text-sm">API Key</span>
           <select
             bind:value={selectedApiKey}
-            class="flex-1 min-w-0 px-2 py-1.5 rounded bg-surface border border-border text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500/50"
+            class="flex-1 min-w-0 px-2 py-1.5 rounded text-xs text-text-main border border-field bg-surface"
           >
             {#if apiKeys.length === 0}
               <option value="">No key created</option>
@@ -362,7 +350,7 @@
             type="text"
             bind:value={selectedModel}
             placeholder="provider/model-id"
-            class="flex-1 min-w-0 px-2 py-1.5 rounded bg-surface border border-border text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500/50"
+            class="flex-1 min-w-0 px-2 py-1.5 rounded text-xs text-text-main border border-field bg-surface"
           />
         </div>
 
@@ -372,7 +360,7 @@
             onclick={() => (showRoles = !showRoles)}
             class="flex items-center gap-1 text-xs font-semibold text-text-main hover:text-brand-500 cursor-pointer"
           >
-            <ChevronRight class="w-4 h-4 text-text-muted transition-transform {showRoles ? 'rotate-90' : ''}" />
+            <span class="material-symbols-outlined text-[18px] text-text-muted transition-transform {showRoles ? 'rotate-90' : ''}" aria-hidden="true">chevron_right</span>
             Model Roles (optional)
           </button>
           {#if showRoles}
@@ -387,7 +375,7 @@
                     value={roleModels[role.id] ?? ''}
                     oninput={(e) => (roleModels = { ...roleModels, [role.id]: e.currentTarget.value })}
                     placeholder="inherit default"
-                    class="flex-1 min-w-0 px-2 py-1.5 rounded bg-surface border border-border text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500/50"
+                    class="flex-1 min-w-0 px-2 py-1.5 rounded text-xs text-text-main border border-field bg-surface"
                   />
                 </div>
               {/each}
@@ -400,9 +388,9 @@
       {#if message}
         <div class="flex items-start gap-2 px-2 py-1.5 rounded text-xs {message.type === 'success' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'}">
           {#if message.type === 'success'}
-            <Check class="w-3.5 h-3.5 shrink-0" />
+            <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">check</span>
           {:else}
-            <AlertTriangle class="w-3.5 h-3.5 shrink-0" />
+            <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">warning</span>
           {/if}
           <span class="break-words">{message.text}</span>
         </div>
@@ -413,9 +401,9 @@
           type="button"
           onclick={handleApply}
           disabled={!selectedModel.trim() || applying}
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-brand-500 hover:bg-brand-600 text-white font-semibold text-xs disabled:opacity-50 cursor-pointer"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-brand-500 hover:bg-brand-600 text-white font-semibold text-xs disabled:opacity-50 cursor-pointer"
         >
-          <Save class="w-3.5 h-3.5" />Apply
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">save</span>Apply
         </button>
         {#if profiles.length > 1}
           <button
@@ -423,25 +411,25 @@
             onclick={handleApplyAll}
             disabled={applyingAll}
             title={`Set the endpoint and API key on every profile that routes through ${BRAND.slug}. Each profile keeps its own model.`}
-            class="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-surface-2 hover:bg-surface-3 text-text-main border border-border font-semibold text-xs disabled:opacity-50 cursor-pointer"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-surface-2 hover:bg-surface-3 text-text-main border border-border font-semibold text-xs disabled:opacity-50 cursor-pointer"
           >
-            <Layers class="w-3.5 h-3.5" />Apply to All Profiles
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">layers</span>Apply to All Profiles
           </button>
         {/if}
         <button
           type="button"
           onclick={handleReset}
-          disabled={!settings.has9Router || resetting}
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] border border-border text-text-main font-semibold text-xs disabled:opacity-50 cursor-pointer"
+          disabled={!settings.hasBusbar || resetting}
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-control border border-border text-text-main font-semibold text-xs disabled:opacity-50 cursor-pointer"
         >
-          <RotateCcw class="w-3.5 h-3.5" />Reset
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">restart_alt</span>Reset
         </button>
         <button
           type="button"
           onclick={() => (showManualConfig = true)}
-          class="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] text-text-muted font-semibold text-xs hover:text-text-main cursor-pointer"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-control text-text-muted font-semibold text-xs hover:text-text-main cursor-pointer"
         >
-          <Copy class="w-3.5 h-3.5" />Manual Config
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>Manual Config
         </button>
       </div>
     </div>
@@ -453,15 +441,15 @@
 </Card>
 
 {#if showManualConfig}
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4" onclick={() => (showManualConfig = false)} role="presentation">
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onclick={() => (showManualConfig = false)} role="presentation">
     <div class="w-full max-w-2xl p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4" onclick={(e) => e.stopPropagation()} role="presentation">
       <div class="flex items-start justify-between pb-3 border-b border-border">
         <div>
-          <h3 class="text-base font-bold text-text-main">Hermes Agent — Manual Configuration</h3>
+          <h3 class="text-base font-bold text-text-main">Hermes Agent: Manual Configuration</h3>
           <p class="text-xs text-text-muted">Write these into {hermesHomeDir(activeProfile)} when you prefer to edit the files yourself.</p>
         </div>
         <button type="button" onclick={() => (showManualConfig = false)} class="text-text-muted hover:text-text-main cursor-pointer" title="Close">
-          <X class="w-4 h-4" />
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
         </button>
       </div>
       {#each manualConfigs as cfg (cfg.filename)}
@@ -469,7 +457,7 @@
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-text-main font-mono">{cfg.filename}</span>
             <button type="button" onclick={() => copyToClipboard(cfg.content)} class="flex items-center gap-1 text-xs font-semibold text-brand-500 hover:opacity-80 cursor-pointer">
-              <Copy class="w-3.5 h-3.5" />Copy
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>Copy
             </button>
           </div>
           <pre class="p-3 rounded-xl bg-bg border border-border font-mono text-xs text-text-main whitespace-pre-wrap select-all">{cfg.content}</pre>

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { Radio } from 'lucide-svelte'
   import { api, type APIKey, type Settings } from '../api/client'
   import type { ActiveTab } from '../lib/router'
   import Card from '../lib/ui/Card.svelte'
@@ -8,11 +7,15 @@
   import MenuItem from '../lib/ui/MenuItem.svelte'
   import { copyToClipboard } from '../lib/clipboard'
   import ApiKeysTable from './keys/ApiKeysTable.svelte'
+  import Skeleton from './Skeleton.svelte'
   import ApiKeyCreateModal from './ApiKeyCreateModal.svelte'
   import EndpointUrlRow from './EndpointUrlRow.svelte'
   import TunnelSection from './TunnelSection.svelte'
   interface Props {
     apiKeys?: APIKey[]
+    apiKeysLoading?: boolean
+    apiKeysError?: string
+    retryApiKeys?: () => void
     settings?: Settings
     onRefresh?: () => void
     navigate?: (tab: ActiveTab) => void
@@ -20,6 +23,9 @@
 
   let {
     apiKeys = [],
+    apiKeysLoading = false,
+    apiKeysError = '',
+    retryApiKeys,
     settings = {},
     onRefresh,
     navigate,
@@ -114,16 +120,9 @@
 <div class="flex flex-col gap-6">
   <!-- TOP SECTION: API Endpoint Card -->
   <Card padding="md" class="space-y-4">
-    <div class="flex items-center gap-2 mb-2">
-      <div class="p-2 rounded-lg bg-brand-500/10 text-brand-500">
-        <Radio class="w-5 h-5" />
-      </div>
-      <div class="min-w-0 flex-1">
-        <h2 class="text-lg font-semibold text-text-main flex items-center gap-2">
-          API Endpoint
-        </h2>
-        <p class="text-xs text-text-muted">Direct, secure connection points to your local AI router</p>
-      </div>
+    <div>
+      <h2 class="text-base font-semibold text-text-main">API endpoint</h2>
+      <p class="text-xs text-text-muted">Point a client at one of these addresses.</p>
     </div>
 
     <!-- min-w-0 is load-bearing: inside the card's block flow this column would
@@ -131,15 +130,8 @@
          itself against that inflated width instead of the card's. Without it the
          input collapses to ~190px on a narrow viewport while the card still has
          room to spare. -->
-    <div class="flex flex-col gap-3 min-w-0">
-    <!-- Local Endpoint Field. Same box as Tunnel and Tailscale below: a label
-         bar with its action, then the URL on the line beneath it, inside one
-         rounded rectangle.
-
-         Local was the shape the other two were brought to. Its URL is stable,
-         so there is no state dot — but it now carries the same menu as the
-         other two, including the mask toggle. -->
-    <EndpointUrlRow
+    <div class="flex min-w-0 flex-col">
+      <EndpointUrlRow
       label="Local"
       active={true}
       menuLabel="Local actions"
@@ -148,23 +140,7 @@
       menu={localMenu}
     />
 
-      <!-- Tunnel (Cloudflare) and Tailscale (Serve / Funnel).
-           Both render through EndpointUrlRow, the same row Local uses, so all
-           three rows are one visual control: a label bar with its action
-           button, and the URL on the line beneath it inside the same rounded
-           box.
-
-           They used to be laid out differently from Local — a coloured bar for
-           the label, then a separate input with its own border and background,
-           and four icon buttons squeezed beside the URL on desktop. The result
-           was three rows that looked like three different components. Sharing
-           the snippet makes the difference between them what it actually is:
-           which endpoint it is, and what state it is in.
-
-           The state colour moves to the label text and a dot rather than
-           filling the whole bar. A filled bar made a running tunnel look like a
-           selected row, and it was the only row on the card carrying a
-           background — so the card read as three zones instead of one list. -->
+    <!-- Tunnel and Tailscale render through EndpointUrlRow too, so the three rows are one list. -->
     <TunnelSection
       {settings}
       bind:requireApiKey={requireApiKey}
@@ -174,7 +150,8 @@
       {onRefresh}
       settingsRequest={tunnelSettingsRequest}
       {localOrigin}
-    />
+      />
+    </div>
     <!-- Dashboard access and both tunnels' behaviour moved to the Tunnel
          Settings modal's Global tab. They are questions about the tunnels as a
          pair, so they are asked once, in one place, rather than twice on a card
@@ -184,7 +161,22 @@
   <!-- BOTTOM SECTION: API Keys. The key list lives here (issue #199) so the
        endpoint a client calls and the token that authorises it are managed in
        one place; the standalone "API Keys" tab was a duplicate of this card. -->
-  <ApiKeysTable {apiKeys} onRefresh={onRefresh} onCreate={() => (isCreateKeyOpen = true)} />
+  {#if apiKeysLoading}
+    <Card padding="md" class="space-y-4">
+      <h2 class="text-base font-semibold text-text-main">API Keys</h2>
+      <Skeleton variant="table" rows={4} />
+    </Card>
+  {:else if apiKeysError && apiKeys.length === 0}
+    <Card padding="md" class="space-y-3">
+      <p class="text-sm text-danger" role="alert">Could not load API keys.</p>
+      <button type="button" class="text-sm font-medium text-primary underline" onclick={retryApiKeys}>Retry</button>
+    </Card>
+  {:else}
+    <ApiKeysTable {apiKeys} onRefresh={onRefresh} onCreate={() => (isCreateKeyOpen = true)} />
+    {#if apiKeysError}
+      <p class="text-sm text-danger" role="status">API keys could not refresh. Showing last loaded data. <button type="button" class="underline" onclick={retryApiKeys}>Retry</button></p>
+    {/if}
+  {/if}
 </div>
 
 <ApiKeyCreateModal

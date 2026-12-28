@@ -57,7 +57,7 @@ export function planBulkKeys(text: string): PlanBulkKeysResult {
 
     const parts = line.split('|')
     if (parts.length > 2) {
-      problems.push({ line: lineNo, reason: 'expected "name | machineId" — too many separators' })
+      problems.push({ line: lineNo, reason: 'expected "name | machineId": too many separators' })
       continue
     }
     const name = (parts[0] ?? '').trim()

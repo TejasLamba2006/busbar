@@ -123,7 +123,7 @@
     aria-label={ariaLabel}
     onclick={() => (open = !open)}
     onkeydown={onKeydown}
-    class="inline-flex max-w-full items-center gap-2 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-main shadow-sm transition-colors hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 sm:text-sm"
+    class="inline-flex max-w-full items-center gap-2 h-9 rounded-control border border-border bg-surface px-3 text-xs font-medium text-text-main transition-colors hover:bg-surface-2 sm:text-sm"
   >
     <span class="truncate">{current?.label}</span>
     {#if current}
@@ -147,7 +147,7 @@
       tabindex="-1"
       style="{panelStyle};max-width:{maxPanelWidth()};min-width:{panelMinWidth()}"
       onkeydown={onKeydown}
-      class="fixed z-50 w-max rounded-xl border border-border bg-surface p-1.5 shadow-[var(--shadow-elev)]"
+      class="fixed z-50 w-max rounded-panel border border-border bg-surface p-1 shadow-[var(--shadow-elev)]"
     >
       {#each options as o (o.value)}
         <button
@@ -155,7 +155,7 @@
           role="option"
           aria-selected={value === o.value}
           onclick={() => select(o.value)}
-          class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs text-text-main transition-colors hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 sm:text-sm"
+          class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs text-text-main transition-colors hover:bg-surface-2 sm:text-sm"
         >
           <span class="truncate">{o.label}</span>
           <span class="flex items-center gap-2">

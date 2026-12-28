@@ -115,13 +115,13 @@ export const NAV_GROUPS: NavGroup[] = [
         ],
       },
       { kind: 'link', id: 'proxy-pools', label: 'Proxy Pools', icon: 'lan' },
-      { kind: 'link', id: 'model-breakers', label: 'Model Breakers', icon: 'bolt' },
+      { kind: 'link', id: 'model-breakers', label: 'Model Breakers', icon: 'offline_bolt' },
       { kind: 'link', id: 'skills', label: 'Skills', icon: 'extension' },
       // Console Log and Settings sit last on purpose: they are the two entries
       // an operator reaches for after everything else, and Settings is the one
       // entry that must never disappear — so it is the final row, out of the
       // way of the delete/arrange gestures above it.
-      { kind: 'link', id: 'console-log', label: 'Logs', icon: 'terminal' },
+      { kind: 'link', id: 'console-log', label: 'Logs', icon: 'notes' },
       { kind: 'link', id: 'settings', label: 'Settings', icon: 'settings' },
     ],
   },

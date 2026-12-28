@@ -72,7 +72,7 @@
       </div>
       <div class="mt-3 flex items-center gap-3 text-xs text-text-muted">
         <Button variant="secondary" size="sm" disabled={offset === 0} onclick={() => (offset -= PAGE)}>Previous</Button>
-        <span>{offset + 1}–{Math.min(offset + PAGE, total)} of {total}</span>
+        <span>{offset + 1} to {Math.min(offset + PAGE, total)} of {total}</span>
         <Button variant="secondary" size="sm" disabled={offset + PAGE >= total} onclick={() => (offset += PAGE)}>Next</Button>
       </div>
     {/if}

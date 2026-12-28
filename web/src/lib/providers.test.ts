@@ -1,5 +1,5 @@
 import assert from 'node:assert'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import {
@@ -10,6 +10,7 @@ import {
   PROVIDER_CATALOG,
   __setProviderCatalogForTest,
 } from './providers'
+import { getArtworkPath, getProviderGlyph } from '../components/connections/types'
 import { registryItems } from './providers.registry-test'
 import { getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from './models'
 import { pathToTab, TAB_ROUTES } from './router'
@@ -183,15 +184,6 @@ describe('providers & media separation', () => {
     }
   })
 
-  it('wires the wellflow provider end-to-end', () => {
-    const p = PROVIDER_CATALOG.find((e) => e.id === 'wellflow')
-    assert.ok(p, 'wellflow missing from the dashboard catalog')
-    assert.strictEqual(p.category, 'freeTier')
-    assert.ok(isChatProvider(p))
-    assert.strictEqual(getModelsByProviderId('wellflow').length, 82)
-    assert.strictEqual(Boolean(p.modelsFetcher), false)
-  })
-
   it('wires the sumopod provider end-to-end', () => {
     const p = PROVIDER_CATALOG.find((e) => e.id === 'sumopod')
     assert.ok(p, 'sumopod missing from the dashboard catalog')
@@ -208,21 +200,24 @@ describe('providers & media separation', () => {
     assert.deepStrictEqual(missing, [])
   })
 
-  it('ships artwork for every provider the dashboard can render', () => {
-    // getIconPath derives the URL from the catalog id, so a catalog entry
-    // without an asset under web/public/providers is a 404 on every surface
-    // that draws it. Only the alias table may point at another provider's file.
-    const assets = new Set(readdirSync(join(import.meta.dirname, '../../public/providers')))
-    const shared = new Set([
-      'zai-search', 'zcode', 'qoder-team', 'chatgpt', 'totu-ai', 'nodecode', 'atlara',
-      'openai-compatible', 'anthropic-compatible',
-      // Busbar ships no artwork for these either, or a blank one: they show their initials.
-      'perch', 'pixrouter', 'sealion', 'typesafe', 'wellflow',
-    ])
-    const missing = PROVIDER_CATALOG.filter(
-      (p) => !shared.has(p.id) && !assets.has(`${p.id}.png`) && !assets.has(`${p.id}.svg`)
-    ).map((p) => p.id)
-    assert.deepStrictEqual(missing, [], `providers without artwork: ${missing.join(', ')}`)
+  it('draws a shipped logo or a tile with initials for every provider', () => {
+    const dir = join(import.meta.dirname, '../../public/providers')
+    const files = new Set(readdirSync(dir))
+    let logos = 0
+    for (const { id } of PROVIDER_CATALOG) {
+      if (getArtworkPath(id, undefined, files)) logos += 1
+      else assert.match(getProviderGlyph(id).initials, /^[\p{L}\p{N}]{1,2}$/u, id)
+    }
+    assert.ok(logos > 100, 'the listing must reach the catalog')
+
+    const broken = [...files].filter((file) => {
+      const bytes = readFileSync(join(dir, file))
+      return file.endsWith('.svg')
+        ? // The tile behind a logo is light in both themes, so a logo that turns white would vanish.
+          !bytes.toString('utf8').includes('</svg>') || bytes.includes('prefers-color-scheme')
+        : bytes.toString('latin1', 1, 4) !== 'PNG' || !bytes.includes('IEND')
+    })
+    assert.deepStrictEqual(broken, [], `artwork that would not show: ${broken.join(', ')}`)
   })
 })
 

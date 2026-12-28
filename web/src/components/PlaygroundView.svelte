@@ -8,6 +8,7 @@
   import MessageList from './playground/MessageList.svelte'
   import ModeTabs from './playground/ModeTabs.svelte'
   import SessionRail from './playground/SessionRail.svelte'
+  import Skeleton from './Skeleton.svelte'
   import { openSessionStore, type SessionStore } from './playground/storage'
   import { BILLED, MODES, newId, newSession, titleFrom, type Attachment, type Message, type Mode, type Session } from './playground/types'
 
@@ -25,6 +26,8 @@
   let models = $state<string[]>([])
   let modelsError = $state('')
   let modelsLoading = $state(false)
+  let showModelsSkeleton = $state(false)
+  let modelsLoadTimer: ReturnType<typeof setTimeout> | undefined
 
   let text = $state('')
   let attachments = $state<Attachment[]>([])
@@ -37,6 +40,10 @@
 
   let confirming = $state<{ title: string; message: string; button: string; run: () => void } | null>(null)
 
+  let modelListError = $state(false)
+  let keyListError = $state(false)
+  let keysLoaded = $state(false)
+  let keyLoading = $state(false)
   const VIDEO_POLL_MS = 5000
   const VIDEO_POLLS = 120
 
@@ -56,9 +63,16 @@
 
   $effect(() => {
     if (client) return
+    keyListError = false
     api.getApiKeys().then(
-      (list) => (keys = Array.isArray(list) ? list : []),
-      () => (keys = []),
+      (list) => {
+        keys = Array.isArray(list) ? list : []
+        keysLoaded = true
+      },
+      () => {
+        keyListError = true
+        keysLoaded = true
+      },
     )
   })
 
@@ -66,19 +80,27 @@
     const kind = mode
     const key = keyId
     const ac = new AbortController()
-    models = []
     modelsError = ''
+    modelListError = false
     modelsLoading = true
+    showModelsSkeleton = false
+    clearTimeout(modelsLoadTimer)
+    modelsLoadTimer = setTimeout(() => (showModelsSkeleton = true), 150)
     listModels(kind, key, ac.signal).then(
       (list) => {
         models = list
         modelsLoading = false
+        clearTimeout(modelsLoadTimer)
+        showModelsSkeleton = false
         if (!session.model && session.mode === kind) session.model = list[0] ?? ''
       },
       (cause) => {
         if (ac.signal.aborted) return
         modelsError = plainError(cause)
+        modelListError = true
         modelsLoading = false
+        clearTimeout(modelsLoadTimer)
+        showModelsSkeleton = false
       },
     )
     return () => ac.abort()
@@ -103,7 +125,38 @@
     railOpen = false
   }
 
-  /** On a phone the list opens above the button that asked for it, so bring it into view. */
+  async function retryModels() {
+    if (modelsLoading) return
+    const ac = new AbortController()
+    modelsLoading = true
+    try {
+      models = await listModels(mode, keyId, ac.signal)
+      modelListError = false
+      modelsError = ''
+    } catch (cause) {
+      modelsError = plainError(cause)
+      modelListError = true
+    } finally {
+      modelsLoading = false
+    }
+  }
+
+  async function retryKeys() {
+    if (keyLoading) return
+    keyLoading = true
+    keyListError = false
+    try {
+      const list = await api.getApiKeys()
+      keys = Array.isArray(list) ? list : []
+      keysLoaded = true
+    } catch {
+      keyListError = true
+      keysLoaded = true
+    } finally {
+      keyLoading = false
+    }
+  }
+
   async function toggleRail() {
     railOpen = !railOpen
     await tick()
@@ -305,8 +358,9 @@
       </div>
       {#if !client}
         <label class="flex min-w-0 flex-col gap-1 text-xs text-text-muted">
+          {#if keyListError && keysLoaded}<span class="text-danger" role="alert">Could not load API keys. <button type="button" class="underline" disabled={keyLoading} onclick={retryKeys}>Retry</button></span>{/if}
           API key
-          <select bind:value={keyId} class="h-10 max-w-full cursor-pointer rounded-[10px] border border-border-subtle bg-surface-2 px-3 text-xs text-text-main outline-none focus:border-brand-500 sm:h-8">
+          <select bind:value={keyId} disabled={keyLoading} class="h-10 max-w-full cursor-pointer rounded-control px-3 text-xs text-text-main outline-none sm:h-8 border border-field bg-surface">
             <option value="">No key (global)</option>
             {#each keys as key (key.id)}
               <option value={key.id}>{key.name || key.keyDisplay || key.id}</option>
@@ -316,7 +370,7 @@
       {/if}
       <label class="flex min-w-0 flex-1 basis-56 flex-col gap-1 text-xs text-text-muted">
         Model
-        <input bind:value={session.model} list="playground-models" placeholder={modelsLoading ? 'Loading models…' : 'Pick or type a model'} class="h-10 w-full rounded-[10px] border border-border-subtle bg-surface-2 px-3 font-code text-xs text-text-main outline-none focus:border-brand-500 sm:h-8" />
+        <input bind:value={session.model} list="playground-models" placeholder={modelsLoading ? 'Loading models…' : 'Pick or type a model'} class="h-10 w-full rounded-control px-3 font-code text-xs text-text-main outline-none sm:h-8 border border-field bg-surface" />
       </label>
       <datalist id="playground-models">
         {#each models as model (model)}<option value={model}></option>{/each}
@@ -326,12 +380,22 @@
       {/if}
     </div>
 
-    {#if modelsError}
+    {#if modelListError && models.length === 0}
+      <div class="flex flex-wrap items-center gap-2" role="alert">
+        <p class="text-xs text-danger">{modelsError}</p>
+        <Button variant="secondary" size="sm" loading={modelsLoading} onclick={retryModels}>Retry</Button>
+      </div>
+    {:else if modelListError}
       <p class="text-xs text-danger" role="alert">{modelsError}</p>
+    {:else if modelsLoading && showModelsSkeleton}
+      <Skeleton variant="lines" rows={2} />
     {:else if !modelsLoading && models.length === 0}
-      <p class="text-xs text-warning">
-        No {MODES.find((m) => m.mode === mode)?.label.toLowerCase()} model is available{client || keyId ? ' to this key' : ''}. Connect a provider that serves one.
-      </p>
+      <div class="flex items-center gap-2">
+        <p class="text-xs text-warning">
+          No {MODES.find((m) => m.mode === mode)?.label.toLowerCase()} model is available{client || keyId ? ' to this key' : ''}. Connect a provider that serves one.
+        </p>
+        <Button variant="secondary" size="sm" onclick={retryModels}>Retry</Button>
+      </div>
     {/if}
     {#if storageError}<p class="text-xs text-warning">{storageError}</p>{/if}
 

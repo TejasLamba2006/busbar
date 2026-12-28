@@ -43,13 +43,13 @@
 
 {#if row.length > 0}
   <div
-    class="flex min-w-0 flex-col overflow-hidden rounded-[14px] border border-border-subtle bg-surface shadow-[var(--shadow-soft)]"
+    class="flex min-w-0 flex-col overflow-hidden rounded-panel border border-border-subtle bg-surface "
   >
     <!-- Card header, same chrome as the connection cards above -->
     <div class="border-b border-border-subtle px-3 py-2">
       <div class="flex min-w-0 items-center gap-2">
         <div class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md">
-          <span class="material-symbols-outlined text-[20px] text-primary">smart_toy</span>
+          <span class="material-symbols-outlined text-[20px] text-text-muted">smart_toy</span>
         </div>
         <div class="min-w-0">
           <h3 class="truncate text-sm font-semibold text-text-main">AutoClaw</h3>

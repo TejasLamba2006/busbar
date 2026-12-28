@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte'
+  import { tick } from 'svelte'
   import { api } from '../api/client'
-  import { DEFAULT_BRAND, IS_BUSBAR } from '../lib/brand'
+  import { BRAND } from '../lib/brand'
   import { copyToClipboard } from '../lib/clipboard'
+  import BusbarMark from '../lib/ui/BusbarMark.svelte'
 
   let {
     onSuccess,
@@ -22,6 +23,9 @@
   let totpCode = $state('')
   let totpRequired = $state(false)
   let hasPassword = $state<boolean | null>(null)
+  let authStatusError = $state('')
+  let retryAuthStatus = $state(0)
+  let authStatusLoading = $state(false)
   let authMode = $state('password')
   let ssoType = $state('oidc')
   let oidcConfigured = $state(false)
@@ -58,8 +62,9 @@
   let appName = $state('')
   let loginLogo = $state('')
   let appTagline = $state('')
-  const displayBrandName = $derived(appName || DEFAULT_BRAND)
+  const displayBrandName = $derived(appName || BRAND.name)
   const displayBrandLogo = $derived(loginLogo || '/favicon.svg')
+  const ownMark = $derived(!appName && !loginLogo)
 
   // Countdown for rate-limit lockout (upstream retryAfter).
   $effect(() => {
@@ -70,11 +75,16 @@
     return () => clearInterval(id)
   })
 
-  onMount(() => {
-    // Surface SSO callback failures (?error=...) like upstream /login.
-    const queryError = new URLSearchParams(window.location.search).get('error')
-    if (queryError) errorMessage = queryError
+  $effect(() => {
+    void retryAuthStatus
+    const query = new URLSearchParams(window.location.search)
+    if (retryAuthStatus === 0) {
+      errorMessage = query.get('error') || ''
+      totpRequired = query.get('totpRequired') === '1'
+    }
     const controller = new AbortController()
+    authStatusLoading = true
+    authStatusError = ''
     const timeoutId = setTimeout(() => controller.abort(), 5000)
     fetch('/api/auth/status', { signal: controller.signal })
       .then(async (res) => {
@@ -82,7 +92,7 @@
 
         if (!res.ok) {
           // Safe fallback to avoid an infinite loading state.
-          hasPassword = true
+          authStatusError = 'Authentication status could not be checked'
           tick().then(focusPasswordField)
           return
         }
@@ -127,12 +137,20 @@
         // The form only exists once hasPassword has left null, so focus it as
         // soon as the state that reveals it has been applied.
         tick().then(focusPasswordField)
+        if (query.get('totpRequired') === '1') totpRequired = true
       })
       .catch(() => {
-        clearTimeout(timeoutId)
-        hasPassword = true
+        authStatusError = 'Authentication status could not be checked'
         tick().then(focusPasswordField)
       })
+      .finally(() => {
+        clearTimeout(timeoutId)
+        authStatusLoading = false
+      })
+    return () => {
+      clearTimeout(timeoutId)
+      controller.abort()
+    }
   })
 
   // Focus the field the user has to type into, once the form is on screen.
@@ -145,7 +163,7 @@
   // attribute was refused. Asking for focus after mount gets the same result
   // without asking the browser to arbitrate.
   function focusPasswordField() {
-    document.querySelector<HTMLElement>('#login-password')?.focus()
+    document.querySelector<HTMLElement>(totpRequired ? '#login-totp' : '#login-password')?.focus()
   }
 
   type LoginFailure = Error & {
@@ -156,9 +174,9 @@
   }
 
   const inputClass =
-    'w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors'
+    'w-full h-10 px-3 text-sm text-text-main rounded-control placeholder-text-muted/70 transition-colors border border-field bg-surface'
   const primaryClass =
-    'w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer'
+    'w-full h-10 px-4 text-sm rounded-control font-semibold bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer'
 
   /** A client's pages need a fresh load; the owner stays in this one. */
   function enter(role: 'master' | 'client' | undefined) {
@@ -348,26 +366,48 @@
   const ssoAvailable = $derived(samlAvailable || oidcAvailable)
   const passwordAvailable = $derived(authMode === 'password' || authMode === 'both' || !ssoAvailable)
   // SSO-only turns off the owner's password, not client keys: the server still accepts those.
-  const clientKeyOnly = $derived(IS_BUSBAR && !passwordAvailable)
+  const clientKeyOnly = $derived(!passwordAvailable)
 </script>
 
-<div class="min-h-screen flex items-center justify-center bg-bg p-4 relative overflow-hidden">
-  <div class="landing-grid absolute inset-0 pointer-events-none" aria-hidden="true"></div>
-
-  <div class="relative z-10 w-full max-w-md">
+<div class="grid min-h-dvh bg-bg {ownMark ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : ''}">
+  {#if ownMark}
+    <!-- The banner's drawing: feeders from the left edge into the B. -->
+    <div class="relative hidden overflow-hidden bg-brand-500 lg:block" aria-hidden="true">
+      <svg viewBox="-60 0 128 64" class="absolute left-0 top-1/2 w-full -translate-y-1/2">
+        <path class="fill-paper" d="M-60 8H16V16H-60ZM-60 28H16V36H-60ZM-60 48H16V56H-60Z" />
+        <path
+          class="fill-ink"
+          fill-rule="evenodd"
+          d="M20 8H44L52 16V24L50 26L60 36V48L52 56H20ZM32 16V28H40L43 25V19L40 16ZM32 36V48H48L51 45V39L48 36Z"
+        />
+      </svg>
+    </div>
+  {/if}
+  <div class="mx-auto flex w-full max-w-md flex-col justify-center px-4 py-10">
     {#if hasPassword === null}
       <div class="text-center">
-        <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-        <p class="text-text-muted mt-4">Loading...</p>
+        {#if authStatusLoading}
+          <div class="mx-auto h-8 w-8 rounded-full border-b-2 border-primary" aria-hidden="true"></div>
+        {/if}
+        <p class="text-text-muted mt-4">{authStatusError || 'Checking sign-in…'}</p>
+        {#if authStatusError}
+          <button type="button" class="mt-3 text-sm text-primary underline" disabled={authStatusLoading} onclick={() => (retryAuthStatus += 1)}>Retry</button>
+        {/if}
       </div>
     {:else}
-      <div class="text-center mb-8 flex flex-col items-center">
-        <div class="size-14 rounded-2xl bg-surface border border-border-subtle shadow-[var(--shadow-warm)] flex items-center justify-center p-2.5 mb-4">
-          <img src={displayBrandLogo} alt={displayBrandName} class="w-full h-full object-contain" />
-        </div>
-        <h1 class="text-3xl font-bold text-primary mb-2">{displayBrandName}</h1>
+      <div class="mb-6">
+        <h1 class="mb-3 flex min-w-0 items-center break-words text-[30px] font-bold leading-9 tracking-[-0.026em] text-text-main">
+          {#if ownMark}
+            <BusbarMark class="mr-px size-7" />
+            <span class="sr-only">{displayBrandName}</span>
+            <span aria-hidden="true">usbar</span>
+          {:else}
+            <img src={displayBrandLogo} alt="" class="mr-3 size-9 object-contain" />
+            {displayBrandName}
+          {/if}
+        </h1>
         {#if appTagline}
-          <p class="text-sm text-text-muted mb-1">{appTagline}</p>
+          <p class="mb-1 text-sm text-text-main">{appTagline}</p>
         {/if}
         <p class="text-text-muted">
           {#if tab === 'signup'}
@@ -382,12 +422,12 @@
         </p>
       </div>
 
-      <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
+      <div class="rounded-panel border border-border-subtle bg-surface p-5 sm:p-6">
         {#if firstRun}
           {#if setupStep === 'password'}
             <form onsubmit={handleSetupSubmit} class="flex flex-col gap-4">
-              <p class="text-sm text-text-muted text-center">
-                Welcome to {DEFAULT_BRAND}. Set a dashboard password to finish setup.
+              <p class="text-sm text-text-muted">
+                Welcome to {BRAND.name}. Set a dashboard password to finish setup.
               </p>
               <div class="flex flex-col gap-2">
                 <label for="setup-password" class="text-sm font-medium text-text-main">New password</label>
@@ -400,7 +440,7 @@
                     required
                     minlength="8"
                     data-login-focus
-                    class="w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
+                    class="w-full h-10 px-3 pr-10 text-sm text-text-main rounded-control placeholder-text-muted/70 transition-colors border border-field bg-surface"
                   />
                   <button
                     type="button"
@@ -423,7 +463,7 @@
                     placeholder="Repeat the password"
                     bind:value={confirmPassword}
                     required
-                    class="w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
+                    class="w-full h-10 px-3 pr-10 text-sm text-text-main rounded-control placeholder-text-muted/70 transition-colors border border-field bg-surface"
                   />
                   <button
                     type="button"
@@ -443,7 +483,7 @@
               <button
                 type="submit"
                 disabled={isLoading || !newPassword || newPassword.length < 8 || newPassword !== confirmPassword}
-                class="w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                class="w-full h-10 px-4 text-sm rounded-control font-semibold bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>Continue</span>
               </button>
@@ -453,22 +493,22 @@
                 disabled={isLoading || skipLoading}
                 class="text-xs text-text-muted hover:text-text-main transition-colors cursor-pointer"
               >
-                {skipLoading ? 'Skipping...' : 'Skip — keep the default password (123456)'}
+                {skipLoading ? 'Skipping…' : 'Skip and keep the default password (123456)'}
               </button>
-              <p class="text-xs text-center text-text-muted">
+              <p class="text-xs text-text-muted">
                 Step 1 of 2. This is accepted from the local machine only, while no
                 password is stored.
               </p>
             </form>
           {:else}
             <form onsubmit={handleModeSubmit} class="flex flex-col gap-4">
-              <p class="text-sm text-text-muted text-center">
+              <p class="text-sm text-text-muted">
                 How will this gateway be used?
               </p>
               <fieldset class="flex flex-col gap-2">
                 <legend class="sr-only">Usage mode</legend>
                 <label
-                  class="flex cursor-pointer gap-3 rounded-[10px] border p-3 transition-colors {advancedChoice
+                  class="flex cursor-pointer gap-3 rounded-control border p-3 transition-colors {advancedChoice
                     ? 'border-border-subtle bg-surface'
                     : 'border-brand-500 bg-brand-500/5'}"
                 >
@@ -483,12 +523,12 @@
                     <span class="text-sm font-medium text-text-main">Personal</span>
                     <span class="text-xs text-text-muted">
                       Just me. Plans, budgets and prompt presets are hidden from the
-                      sidebar — fewer surfaces to think about. Nothing is removed.
+                      sidebar. Nothing is removed.
                     </span>
                   </span>
                 </label>
                 <label
-                  class="flex cursor-pointer gap-3 rounded-[10px] border p-3 transition-colors {advancedChoice
+                  class="flex cursor-pointer gap-3 rounded-control border p-3 transition-colors {advancedChoice
                     ? 'border-brand-500 bg-brand-500/5'
                     : 'border-border-subtle bg-surface'}"
                 >
@@ -514,11 +554,11 @@
               <button
                 type="submit"
                 disabled={isLoading}
-                class="w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                class="w-full h-10 px-4 text-sm rounded-control font-semibold bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 {#if isLoading}
                   <span class="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white/20 border-t-white"></span>
-                  <span>Setting up...</span>
+                  <span>Setting up…</span>
                 {:else}
                   <span>Create password</span>
                 {/if}
@@ -533,14 +573,14 @@
               >
                 Back
               </button>
-              <p class="text-xs text-center text-text-muted">
-                Step 2 of 2. You can change this later in Settings &rarr; Sidebar.
+              <p class="text-xs text-text-muted">
+                Step 2 of 2. You can change this later in Settings, Sidebar.
               </p>
             </form>
           {/if}
         {:else if mustChange}
           <form onsubmit={handleSetNewPassword} class="flex flex-col gap-4">
-            <p class="text-sm text-amber-600 dark:text-amber-400 text-center">
+            <p class="text-sm text-amber-600 dark:text-amber-400">
               Set a new password before accessing the dashboard remotely.
             </p>
             <div class="flex flex-col gap-2">
@@ -552,7 +592,7 @@
                 bind:value={newPassword}
                 required
                 data-login-focus
-                class="w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
+                class="w-full h-10 px-3 text-sm text-text-main rounded-control placeholder-text-muted/70 transition-colors border border-field bg-surface"
               />
               {#if errorMessage}
                 <p class="text-xs text-red-500">{errorMessage}</p>
@@ -561,11 +601,11 @@
             <button
               type="submit"
               disabled={isLoading || !newPassword}
-              class="w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              class="w-full h-10 px-4 text-sm rounded-control font-semibold bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               {#if isLoading}
                 <span class="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white/20 border-t-white"></span>
-                <span>Setting password...</span>
+                <span>Setting password…</span>
               {:else}
                 <span>Set password</span>
               {/if}
@@ -607,7 +647,7 @@
                     <button
                       type="button"
                       onclick={copyKey}
-                      class="shrink-0 rounded-[10px] border border-border px-3 text-xs font-medium text-text-main hover:bg-surface-2 cursor-pointer"
+                      class="shrink-0 rounded-control border border-border px-3 text-xs font-medium text-text-main hover:bg-surface-2 cursor-pointer"
                     >
                       {copied ? 'Copied' : 'Copy'}
                     </button>
@@ -644,7 +684,7 @@
                   <p class="text-xs text-text-muted">{resetHint}</p>
                 {/if}
                 <button type="submit" disabled={isLoading || retryAfter > 0} class={primaryClass}>
-                  {retryAfter > 0 ? `Wait ${retryAfter}s` : isLoading ? 'Creating...' : 'Create client account'}
+                  {retryAfter > 0 ? `Wait ${retryAfter}s` : isLoading ? 'Creating…' : 'Create client account'}
                 </button>
               </form>
             {:else}
@@ -652,7 +692,7 @@
               <button
                 type="button"
                 onclick={handleSamlLogin}
-                class="w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm transition-colors cursor-pointer"
+                class="w-full h-10 px-4 text-sm rounded-control font-semibold bg-brand-500 hover:bg-brand-600 text-white shadow-sm transition-colors cursor-pointer"
               >
                 {samlLoginLabel}
               </button>
@@ -662,7 +702,7 @@
               <button
                 type="button"
                 onclick={handleOidcLogin}
-                class="w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm transition-colors cursor-pointer"
+                class="w-full h-10 px-4 text-sm rounded-control font-semibold bg-brand-500 hover:bg-brand-600 text-white shadow-sm transition-colors cursor-pointer"
               >
                 {oidcLoginLabel}
               </button>
@@ -674,19 +714,19 @@
 
             {#if clientKeyOnly}
               <div class="h-px bg-border-subtle"></div>
-              <p class="text-xs text-text-muted text-center">Clients sign in with their email and API key.</p>
+              <p class="text-xs text-text-muted">Clients sign in with their email and API key.</p>
             {/if}
 
             {#if passwordAvailable || clientKeyOnly}
               <form onsubmit={handleSubmit} class="flex flex-col gap-4">
                 {#if isSsoEnabled && !ssoAvailable}
-                  <p class="text-xs text-amber-600 dark:text-amber-400 text-center">
+                  <p class="text-xs text-amber-600 dark:text-amber-400">
                     {activeSsoType === 'saml' ? 'SAML SSO' : 'OIDC'} login is enabled, but configuration is incomplete. Password login is still available for recovery.
                   </p>
                 {/if}
 
                 {#if authMode === 'both' && ssoAvailable}
-                  <p class="text-xs text-text-muted text-center">
+                  <p class="text-xs text-text-muted">
                     Password and {activeSsoType === 'saml' ? 'SAML SSO' : 'OIDC'} login are both enabled.
                   </p>
                 {/if}
@@ -714,7 +754,7 @@
                       bind:value={password}
                       required
                       data-login-focus
-                      class="w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
+                      class="w-full h-10 px-3 pr-10 text-sm text-text-main rounded-control placeholder-text-muted/70 transition-colors border border-field bg-surface"
                     />
                     <button
                       type="button"
@@ -737,7 +777,7 @@
                         autocomplete="one-time-code"
                         placeholder="6-digit code or backup code"
                         bind:value={totpCode}
-                        class="w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
+                        class="w-full h-10 px-3 text-sm text-text-main rounded-control placeholder-text-muted/70 transition-colors border border-field bg-surface"
                       />
                     </div>
                   {/if}
@@ -757,11 +797,11 @@
                 <button
                   type="submit"
                   disabled={isLoading || !password || retryAfter > 0}
-                  class="w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  class="w-full h-10 px-4 text-sm rounded-control font-semibold bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {#if isLoading}
                     <span class="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white/20 border-t-white"></span>
-                    <span>Logging in...</span>
+                    <span>Logging in…</span>
                   {:else if retryAfter > 0}
                     <span>Wait {retryAfter}s</span>
                   {:else}
@@ -770,14 +810,14 @@
                 </button>
 
                 {#if !clientKeyOnly}
-                <p class="text-xs text-center text-text-muted mt-2">
+                <p class="text-xs text-text-muted mt-2">
                   Clients use their email and <code class="bg-surface-2 px-1.5 py-0.5 rounded text-text-main font-mono">sk-...</code> API key.
                 </p>
-                <p class="text-xs text-center text-text-muted">
+                <p class="text-xs text-text-muted">
                   Default password is <code class="bg-surface-2 px-1.5 py-0.5 rounded text-text-main font-mono">123456</code>
                 </p>
                 {#if hasPassword === false}
-                  <p class="text-xs text-center text-amber-600 dark:text-amber-400">
+                  <p class="text-xs text-amber-600 dark:text-amber-400">
                     Security risk: no password set. You will be asked to set one when logging in remotely.
                   </p>
                 {/if}

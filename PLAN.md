@@ -35,28 +35,28 @@ Port of [`luqman-v1/9router-go`](https://github.com/luqman-v1/9router-go) (Go, ~
 
 | Crate | Ports | Go LoC |
 |---|---|---|
-| `nr-core` | config, constants, errors, SSE codec, usage | ~1k |
-| `nr-db` | `internal/db`, `dbmigrate` (schema, models, repos) | 26k |
-| `nr-providers` | `internal/providers` (catalog, models, caps, error classify) | 17k |
-| `nr-translator` | `internal/translator` (+ `thinking`, `jsonfence`, `fastjson`) | 23k |
-| `nr-tokensaver` | `tokensaver`, `headroom` (RTK compression) | 9k |
-| `nr-resilience` | `errclass`, `resilience`, `modelbreaker`, `modelhealth`, `connlimit`, `healthz`, `headerquota` | 5k |
-| `nr-policy` | `guardrails`, `budget`, `pricing`, `promptcache`, `semanticcache`, `policy`, `audit` | 9k |
-| `nr-executor` | `internal/proxy/executor` (+ `proxy`, `proxy/oauth`, `proxy/aws`) | 66k |
-| `nr-chat` | `handlers/chat`, `handlers/shared`, `combos`, `quota`, `usagetracker` | 45k |
-| `nr-auth` | `auth`, `middleware`, `vault`, `sso` | 6k |
-| `nr-oauth` | `handlers/oauth`, `browserlogin`, `browsercookies` | 15k |
-| `nr-api` | `handlers/dashboard`, `handlers/media`, `handlers/batches`, router composition, usage endpoints | 75k |
-| `nr-server` (bin `rs-router`) | `cmd/9router-go`, `app`, `daemon`, `service`, `updater`, `shutdown`, `tray`, `tunnel`, `mitm` | 15k |
+| `busbar-core` | config, constants, errors, SSE codec, usage | ~1k |
+| `busbar-db` | `internal/db`, `dbmigrate` (schema, models, repos) | 26k |
+| `busbar-providers` | `internal/providers` (catalog, models, caps, error classify) | 17k |
+| `busbar-translator` | `internal/translator` (+ `thinking`, `jsonfence`, `fastjson`) | 23k |
+| `busbar-tokensaver` | `tokensaver`, `headroom` (RTK compression) | 9k |
+| `busbar-resilience` | `errclass`, `resilience`, `modelbreaker`, `modelhealth`, `connlimit`, `healthz`, `headerquota` | 5k |
+| `busbar-policy` | `guardrails`, `budget`, `pricing`, `promptcache`, `semanticcache`, `policy`, `audit` | 9k |
+| `busbar-executor` | `internal/proxy/executor` (+ `proxy`, `proxy/oauth`, `proxy/aws`) | 66k |
+| `busbar-chat` | `handlers/chat`, `handlers/shared`, `combos`, `quota`, `usagetracker` | 45k |
+| `busbar-auth` | `auth`, `middleware`, `vault`, `sso` | 6k |
+| `busbar-oauth` | `handlers/oauth`, `browserlogin`, `browsercookies` | 15k |
+| `busbar-api` | `handlers/dashboard`, `handlers/media`, `handlers/batches`, router composition, usage endpoints | 75k |
+| `busbar-server` (bin `rs-router`) | `cmd/9router-go`, `app`, `daemon`, `service`, `updater`, `shutdown`, `tray`, `tunnel`, `mitm` | 15k |
 
 ## Phases
 
 | # | Phase | Exit criterion |
 |---|---|---|
-| 0 | Workspace, `nr-core`, plan | `cargo test -p nr-core` green (done) |
-| 1 | **Leaf libraries** (parallel): `nr-db`, `nr-providers`, `nr-translator` (3 slices), `nr-tokensaver`, `nr-resilience`, `nr-policy` | each crate: check + clippy + tests green, Go test cases ported |
-| 2 | **Request path**: `nr-executor` framework + OpenAI-compat/Claude/Gemini executors, `nr-chat` (model resolve, combos, fallback, cooldown, usage record), `nr-auth`, `nr-server` skeleton with `/v1/chat/completions`, `/v1/messages`, `/v1/models`, `/health`, dashboard static serving | `curl` chat against a mock upstream passes (stream + non-stream, fallback, combo) |
-| 3 | **Dashboard API** (`nr-api`): providers/connections/nodes/pools/keys/combos/settings/usage/logs/auth/db export-import so the Svelte UI is fully functional | UI boots and every page loads against the Rust server |
+| 0 | Workspace, `busbar-core`, plan | `cargo test -p busbar-core` green (done) |
+| 1 | **Leaf libraries** (parallel): `busbar-db`, `busbar-providers`, `busbar-translator` (3 slices), `busbar-tokensaver`, `busbar-resilience`, `busbar-policy` | each crate: check + clippy + tests green, Go test cases ported |
+| 2 | **Request path**: `busbar-executor` framework + OpenAI-compat/Claude/Gemini executors, `busbar-chat` (model resolve, combos, fallback, cooldown, usage record), `busbar-auth`, `busbar-server` skeleton with `/v1/chat/completions`, `/v1/messages`, `/v1/models`, `/health`, dashboard static serving | `curl` chat against a mock upstream passes (stream + non-stream, fallback, combo) |
+| 3 | **Dashboard API** (`busbar-api`): providers/connections/nodes/pools/keys/combos/settings/usage/logs/auth/db export-import so the Svelte UI is fully functional | UI boots and every page loads against the Rust server |
 | 4 | **OAuth + provider long tail**: OAuth flows & token refresh, Responses/Codex, Gemini CLI, Antigravity, Kiro, Cursor (protobuf), Bedrock (SigV4), DeepSeek-web, CodeBuddy, … media (`/v1/images`, `embeddings`, `audio`, `search`, `web/fetch`), batches/files | provider matrix in `docs/PARITY.md` all ✓ or consciously waived |
 | 5 | **Ops**: daemon/service install, updater, tunnels, MITM, tray, PostgreSQL engine, TLS-fingerprint client, prometheus, pprof-equivalents, Docker, CI | `doctor`, `start/stop/status/restart`, `service install` work |
 
@@ -65,6 +65,6 @@ Parity ledger: `docs/PARITY.md` (created in phase 2) lists every Go package/rout
 
 ## Slice contracts (phase 1)
 
-Slices own disjoint files/crates; shared crate `nr-core` is edited only by the integrator (ask via report).
-Translator conventions are in `crates/nr-translator/src/lib.rs` (pure `Value → Value`, `StreamTranslator` trait).
+Slices own disjoint files/crates; shared crate `busbar-core` is edited only by the integrator (ask via report).
+Translator conventions are in `crates/busbar-translator/src/lib.rs` (pure `Value → Value`, `StreamTranslator` trait).
 Every slice ends with a report: what is ported, what is deliberately not, test counts, open questions.

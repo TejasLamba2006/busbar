@@ -434,7 +434,7 @@
         <div class="flex items-center justify-between gap-4 py-2 border-b border-border/50 mb-3 max-w-lg">
           <div>
             <p class="text-xs font-medium text-text-main">Autostart with {BRAND.slug}</p>
-            <p class="text-[11px] text-text-muted">Automatically launch local Headroom proxy when {BRAND.name} boots</p>
+            <p class="text-2xs text-text-muted">Automatically launch local Headroom proxy when {BRAND.name} boots</p>
           </div>
           <Toggle
             size="sm"
@@ -513,7 +513,7 @@
 
         {#if installLog}
           <pre
-            class="mt-2 text-[10px] font-mono p-2 rounded bg-black/5 dark:bg-white/5 max-h-32 overflow-auto whitespace-pre-wrap"
+            class="mt-2 text-2xs font-mono p-2 rounded bg-surface-2 max-h-32 overflow-auto whitespace-pre-wrap"
           >{installLog}</pre>
         {/if}
 
@@ -576,7 +576,7 @@
         </button>
       </div>
       <p class="text-xs text-text-muted">
-        Built-in compresses in this process — nothing to install, no extra round trip. The
+        Built-in compresses in this process. Nothing to install, no extra round trip. The
         external proxy adds semantic compression but must be running at the URL below.
       </p>
     </div>
@@ -587,7 +587,7 @@
         bind:value={headroomUrl}
         onblur={handleHeadroomUrlBlur}
         placeholder="http://localhost:8787"
-        class="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border font-mono text-sm focus:outline-none focus:ring-1 focus:ring-primary text-text-main"
+        class="w-full px-3 py-2 rounded-lg font-mono text-sm text-text-main border border-field bg-surface"
       />
       <p class="text-xs text-text-muted">
         Use a local proxy for Start/Stop, or an external Docker sidecar like http://headroom:8787.
@@ -601,7 +601,7 @@
         bind:value={headroomTimeoutMs}
         onblur={handleHeadroomTimeoutBlur}
         placeholder="3000"
-        class="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border font-mono text-sm focus:outline-none focus:ring-1 focus:ring-primary text-text-main"
+        class="w-full px-3 py-2 rounded-lg font-mono text-sm text-text-main border border-field bg-surface"
       />
       <p class="text-xs text-text-muted">
         Request timeout in milliseconds. Defaults to 3000 ms.
@@ -659,7 +659,7 @@
         <p class="text-sm font-medium">Install then click Start:</p>
         <div class="flex items-center gap-2">
           <pre
-            class="flex-1 rounded bg-black/5 dark:bg-white/5 p-2 text-xs font-mono overflow-x-auto text-text-main"
+            class="flex-1 rounded bg-surface-2 p-2 text-xs font-mono overflow-x-auto text-text-main"
           >{'pip install "headroom-ai[proxy]"'}</pre>
           <Button
             size="sm"
@@ -697,7 +697,7 @@
 <!-- MODAL: Confirmation for Extras -->
 {#if extrasConfirm}
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
     onclick={(e) => {
       if (e.target === e.currentTarget) extrasConfirm = null
     }}

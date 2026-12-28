@@ -1,4 +1,4 @@
-# slice Server1 crate=nr-server pending=119 files=35
+# slice Server1 crate=busbar-server pending=119 files=35
 cmd/9router-go/connect_cmd_test.go (3 pending): TestConnectResetPrintsTheSummaryOnce TestConnectCLISkippedToolExitsNonZero TestConnectHelpAndFlagOrder
 cmd/9router-tray/actions_test.go (3 pending): TestSetAutostartDelegatesToGatewayCLI TestStartGatewayDelegatesToGatewayCLI TestGatewayBinaryNameFromArg0
 cmd/9router-tray/actions_windows_test.go (1 pending): TestHideWindow
@@ -34,7 +34,7 @@ internal/handlers/usage_stats_tokens_fallback_test.go (1 pending): TestUsageStat
 internal/handlers/usage_stats_views_test.go (1 pending): TestHandleUsageStats_ViewsSelectsBreakdowns
 internal/handlers/usage_stream_test.go (2 pending): TestHandleUsageStream TestUsageStreamCarriesBreakerSnapshots
 internal/handlers/usage_window_cache_test.go (11 pending): TestUsageWindowCache_SecondPollFoldsNewRows TestUsageWindowCache_DoesNotDoubleCountWatermarkRow TestUsageWindowCache_CostSumsInTimestampOrder TestUsageWindowCache_RowWrittenDuringFoldIsNotSkipped TestUsageWindowCache_RewoundWatermarkRebuilds TestUsageWindowCache_RowOutsideWindowIsExcluded TestUsageWindowCache_DistinctWindowsDoNotShareTotals TestUsageWindowCache_EmptyWindowThenFirstRow TestUsageWindowCache_SlidingWindowDropsAgedOutRows TestUsageWindowCache_SlidingWindowKeyIsStable TestUsageWindowCache_ConcurrentReadsDoNotDoubleCount
-# slice Server3 crate=nr-server pending=55 files=5
+# slice Server3 crate=busbar-server pending=55 files=5
 internal/tunnel/cloudflare_api_pagination_test.go (1 pending): TestListAllPages_StopsOnEmptyResultAndMissingResultInfo
 internal/tunnel/cloudflared_extract_test.go (1 pending): TestDownloadAndExtract_ExtractsValidBinaryFromTGZ
 internal/tunnel/quick_fallback_test.go (2 pending): TestEnableQuickTunnelProbesTunnelURLWhenWorkerRegisterFails TestTunnelHTTPClientsUsePublicDNSFallback

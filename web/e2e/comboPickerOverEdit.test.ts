@@ -34,7 +34,7 @@ const editDialog = (page: Page) => page.getByRole('dialog').filter({ hasText: 'E
 
 /** Opens Edit Combo for a seeded combo via its card actions menu. */
 async function openEditCombo(): Promise<void> {
-  const card = page.locator('div.rounded-\\[14px\\]').filter({ hasText: COMBO_NAME })
+  const card = page.locator('div.rounded-panel').filter({ hasText: COMBO_NAME })
   await card.getByRole('button', { name: 'Combo actions' }).first().click()
   await page.getByRole('menuitem', { name: 'Edit' }).click()
   await editDialog(page).first().waitFor({ state: 'visible', timeout: SLOW })
@@ -60,7 +60,7 @@ beforeAll(async () => {
   })
   if (!created.ok()) throw new Error(`seed combo: ${created.status()} ${await created.text()}`)
   await page.goto(`${app.baseURL}/dashboard/combos`)
-  await page.locator('div.rounded-\\[14px\\]').filter({ hasText: COMBO_NAME }).waitFor({ timeout: SLOW })
+  await page.locator('div.rounded-panel').filter({ hasText: COMBO_NAME }).waitFor({ timeout: SLOW })
 }, SLOW)
 
 afterAll(async () => {

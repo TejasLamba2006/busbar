@@ -4,9 +4,9 @@ import { request } from '../runtime'
 const cliEndpoints = {
   // CLI Tools status
   getCliToolsStatuses: () =>
-    request<Record<string, { installed?: boolean; version?: string | null; has9Router?: boolean } | null>>(
+    request<Record<string, { installed?: boolean; version?: string | null; hasBusbar?: boolean } | null>>(
       '/api/cli-tools/all-statuses'
-    ).catch(() => ({})),
+    ),
 
   // Hermes per-profile configuration.
   // Hermes is usually absent, so the profile list degrades to an empty list
@@ -17,7 +17,7 @@ const cliEndpoints = {
     request<HermesSettingsResponse>(
       `/api/cli-tools/hermes-settings${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`
     ),
-  // `applyToAll` carries the endpoint to every 9router-wired profile; the
+  // `applyToAll` carries the endpoint to every Busbar-wired profile; the
   // client splits it out because the two shapes share one endpoint.
   applyHermesSettings: (payload: HermesApplyPayload) =>
     request<HermesApplyResponse>('/api/cli-tools/hermes-settings', {

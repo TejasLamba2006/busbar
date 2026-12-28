@@ -77,7 +77,7 @@
   ])
 </script>
 
-<Modal {isOpen} {onClose} title="Router Policy — {comboName || 'Combo'}" size="lg">
+<Modal {isOpen} {onClose} title="Router Policy: {comboName || 'Combo'}" size="lg">
   <div class="flex flex-col gap-4">
     <p class="text-xs text-text-muted">
       Choose how the System One router manages model selection across conversation turns:
@@ -97,27 +97,27 @@
               selectedPolicy = p.id
             }
           }}
-          class={`relative flex flex-col rounded-xl border p-3 cursor-pointer transition-all ${
+          class={`relative flex flex-col rounded-xl border p-3 cursor-pointer transition ${
             isSelected
               ? 'border-primary bg-primary/[0.04] shadow-sm'
-              : 'border-border/60 hover:border-border hover:bg-black/[0.01] dark:hover:bg-white/[0.01]'
+              : 'border-border/60 hover:border-border hover:bg-surface-2'
           }`}
         >
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <span
-                class={`size-4 rounded-full border flex items-center justify-center shrink-0 transition-all ${
-                  isSelected ? 'border-primary bg-primary text-white' : 'border-border-subtle bg-surface'
+                class={`size-4 rounded-full border flex items-center justify-center shrink-0 transition ${
+                  isSelected ? 'border-strip bg-strip text-on-strip' : 'border-border-subtle bg-surface'
                 }`}
               >
-                {#if isSelected}<span class="size-1.5 rounded-full bg-white"></span>{/if}
+                {#if isSelected}<span class="size-1.5 bg-on-strip"></span>{/if}
               </span>
               <span class="size-5 rounded flex items-center justify-center shrink-0 text-text-muted">
                 <span class="material-symbols-outlined text-[15px] leading-none select-none inline-block">{p.icon}</span>
               </span>
               <span class="text-sm font-medium text-text-main">{p.title}</span>
               {#if p.recommended}
-                <span class="text-[10px] uppercase tracking-wide font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">
+                <span class="text-2xs font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">
                   Recommended
                 </span>
               {/if}
@@ -144,20 +144,20 @@
                 max="95"
                 step="1"
                 bind:value={threshold}
-                class="w-full accent-primary cursor-pointer h-1.5 bg-black/10 dark:bg-white/10 rounded-lg appearance-none"
+                class="w-full accent-primary cursor-pointer h-1.5 bg-surface-2 rounded-lg appearance-none"
                 aria-label="Switch confidence threshold percent"
               />
 
               <div class="flex items-center gap-1.5 pt-1">
-                <span class="text-[10px] text-text-muted mr-1">Presets:</span>
+                <span class="text-2xs text-text-muted mr-1">Presets:</span>
                 {#each QUICK_THRESHOLDS as pct (pct)}
                   <button
                     type="button"
                     onclick={() => (threshold = pct)}
-                    class={`px-2 py-0.5 rounded text-[11px] font-mono transition-colors cursor-pointer ${
+                    class={`px-2 py-0.5 rounded text-2xs font-mono transition-colors cursor-pointer ${
                       threshold === pct
-                        ? 'bg-primary text-white font-semibold'
-                        : 'bg-black/5 dark:bg-white/5 text-text-muted hover:text-text-main'
+                        ? 'bg-strip text-on-strip font-semibold'
+                        : 'bg-surface-2 text-text-muted hover:text-text-main'
                     }`}
                   >
                     {pct}%

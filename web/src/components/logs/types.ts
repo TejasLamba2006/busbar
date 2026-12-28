@@ -22,12 +22,23 @@ export interface RequestLogItem {
   cost: number
   preview: string
   hasPayload: boolean
+  /** `null`: stored before the caller was recorded. '': made without a key. */
+  keyName: string | null
+  /** Text around a search hit, '' without one. */
+  snippet: string
+}
+
+export interface KeyChoice {
+  id: string
+  name: string
 }
 
 export interface RequestLogPage {
   items: RequestLogItem[]
   pagination: { page: number; pageSize: number; totalItems: number; totalPages: number }
   observability: RequestLogSettings
+  providers: string[]
+  apiKeys: KeyChoice[]
 }
 
 export interface ToolCall {
@@ -108,6 +119,8 @@ export interface TimelineRow {
   connectionId: string | null
   promptTokens: number
   completionTokens: number
+  /** '' without a key; absent on rows built from the error log. */
+  keyName?: string
 }
 
 export interface ActivityEvent {

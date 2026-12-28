@@ -147,7 +147,7 @@
     'rounded-lg border border-border bg-background px-2 py-1.5 text-xs text-text-main focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:opacity-50'
 </script>
 
-<section aria-labelledby="batch-test-title" class="mt-4 rounded-[14px] border border-border-subtle bg-surface p-4 shadow-[var(--shadow-soft)] sm:p-6">
+<section aria-labelledby="batch-test-title" class="mt-4 rounded-panel border border-border-subtle bg-surface p-4 sm:p-6">
   <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
     <h2 id="batch-test-title" class="text-lg font-semibold">Batch model test</h2>
     <Button size="sm" variant="secondary" icon="payments" disabled={modelIds.length === 0} onclick={() => (showPricing = true)}>Edit pricing</Button>

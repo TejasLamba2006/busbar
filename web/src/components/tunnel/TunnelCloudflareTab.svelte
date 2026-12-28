@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Check, Copy, Eye, EyeOff, Loader2, RotateCcw, Wrench } from 'lucide-svelte'
   import { api } from '../../api/client'
   import { copyToClipboard } from '../../lib/clipboard'
 
@@ -148,7 +147,7 @@
                      answers "is it up"; the field below answers "what is the
                      address". Neither needs the other's job. -->
                 <div class="flex items-center gap-2">
-                  <span class="w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                  <span class="w-1.5 h-1.5 bg-success shrink-0"></span>
                   <p class="text-xs font-semibold text-text-main">Connected</p>
                 </div>
                 <div class="flex items-center gap-2">
@@ -162,16 +161,16 @@
                     title="Copy tunnel URL"
                   >
                     {#if copiedId === 'tunnel_settings_url'}
-                      <Check class="w-4 h-4 text-success" />
+                      <span class="material-symbols-outlined text-[18px] text-success" aria-hidden="true">check</span>
                     {:else}
-                      <Copy class="w-4 h-4" />
+                      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>
                     {/if}
                   </button>
                 </div>
               </div>
             {:else if tunnelEnabled}
               <div class="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 flex items-center gap-2">
-                <Loader2 class="w-4 h-4 animate-spin text-amber-500 shrink-0" />
+                <span class="material-symbols-outlined text-[18px] animate-spin text-amber-500 shrink-0" aria-hidden="true">progress_activity</span>
                 <p class="text-xs text-amber-600 dark:text-amber-400">Connecting…</p>
               </div>
             {:else}
@@ -222,22 +221,22 @@
                 id="tunnel-method"
                 value={tunnelMode}
                 onchange={(e) => selectTunnelMode(e.currentTarget.value as 'quick' | 'named' | 'auto')}
-                class="w-full text-sm bg-bg border border-border rounded-lg px-3 py-2 text-text-main cursor-pointer focus:outline-none focus:border-brand-500/50"
+                class="w-full text-sm rounded-lg px-3 py-2 text-text-main cursor-pointer border border-field bg-surface"
               >
                 <option value="quick">Quick Free</option>
                 <option value="named">Your Own</option>
                 <option value="auto">Automatic Setup</option>
               </select>
-              <p class="text-[11px] text-text-muted leading-relaxed">
+              <p class="text-2xs text-text-muted leading-relaxed">
                 {#if tunnelMode === 'quick'}
                   <!-- Fastest of the three and the only one that needs nothing at
                        all — no account, no token, no domain. The cost is stated
                        in the same breath: the address is not yours to choose,
                        which is the whole reason the other two modes exist. -->
-                  Fastest of the three and needs nothing at all — no account, no token, no domain. You get a
+                  Fastest of the three and needs nothing: no account, no token, no domain. You get a
                   <span class="font-mono">*.trycloudflare.com</span> address plus a stable alias from the mapping service,
                   though the address itself is not yours to choose.{#if currentTunnelMode === 'quick' && tunnelRunning}<span
-                    class="text-brand-500 font-semibold">· active</span
+                    class="text-brand-500 font-semibold"> Active now.</span
                   >{/if}
                 {:else if tunnelMode === 'named'}
                   <!-- The step count is stated here too, so the comparison is
@@ -248,7 +247,7 @@
                   Most steps of the three, but no API token needed. Create the tunnel yourself in the Cloudflare dashboard,
                   then paste its token here along with a hostname whose DNS you have pointed at it yourself.{#if currentTunnelMode ===
                     'named' &&
-                    tunnelRunning}<span class="text-brand-500 font-semibold">· active</span>{/if}
+                    tunnelRunning}<span class="text-brand-500 font-semibold"> Active now.</span>{/if}
                 {:else}
                   <!-- The step count leads, because it is the reason to pick this
                        mode and the thing an operator cannot see: the token
@@ -257,10 +256,10 @@
                        steps. Stating the trade in one line lets them decide
                        instead of guessing. -->
                   Fewest steps of the three, but you need a Cloudflare API token first. The gateway then creates the tunnel,
-                  its route and its DNS record for you — no Zero Trust dashboard, no ingress rule to type by hand. Needs a
+                  its route and its DNS record for you. No Zero Trust dashboard, no ingress rule to type by hand. Needs a
                   token with <span class="font-mono">Tunnel:Edit</span> and <span class="font-mono">Zone:DNS:Edit</span>.{#if currentTunnelMode ===
                     'auto' &&
-                    tunnelRunning}<span class="text-brand-500 font-semibold">· active</span>{/if}
+                    tunnelRunning}<span class="text-brand-500 font-semibold"> Active now.</span>{/if}
                 {/if}
               </p>
             </div>
@@ -268,16 +267,16 @@
                  rather than only in a confirmation afterwards. An operator
                  comparing methods needs to know the cost before picking, not
                  after. -->
-            <p class="text-[11px] text-text-subtle leading-relaxed">
+            <p class="text-2xs text-text-subtle leading-relaxed">
               {#if tunnelRunning && (publicUrl || tunnelUrl)}
                 <!-- The URL is named rather than described as "the old URL". An
                      operator who has already handed the address to a client
                      needs to know which one to update, and "the old URL" makes
                      them go and look. -->
                 Switching method disconnects <span class="font-mono text-text-muted break-all">{publicUrl || tunnelUrl}</span> and
-                builds a new one — expect a short outage, and that address stops working.
+                builds a new one. Expect a short outage, and that address stops working.
               {:else}
-                Switching method disconnects the current tunnel and builds a new one — expect a short outage, and the old URL
+                Switching method disconnects the current tunnel and builds a new one. Expect a short outage, and the old URL
                 stops working.
               {/if}
             </p>
@@ -331,11 +330,11 @@
                         e.currentTarget.value = typed.replace(/^r+/, '')
                       }
                     }}
-                    class="w-full font-mono text-sm bg-bg border border-border rounded-lg pl-7 pr-3 py-2 text-text-main placeholder:text-text-subtle focus:outline-none focus:border-brand-500/50"
+                    class="w-full font-mono text-sm rounded-lg pl-7 pr-3 py-2 text-text-main placeholder:text-text-subtle border border-field bg-surface"
                   />
                 </div>
-                <p class="text-[11px] text-text-subtle leading-relaxed">
-                  Lowercase letters, digits and hyphens (3-20 chars). The <span class="font-mono">r</span> is added for you —
+                <p class="text-2xs text-text-subtle leading-relaxed">
+                  Lowercase letters, digits and hyphens (3-20 chars). The <span class="font-mono">r</span> is added for you,
                   your stable URL becomes
                   <!-- The address is the one thing in this paragraph the operator
                        has to read carefully, and it was the same colour as the
@@ -359,7 +358,7 @@
                     type="text"
                     bind:value={tunnelWorkerUrl}
                     placeholder="https://abc-tunnel.us"
-                    class="flex-1 min-w-0 font-mono text-xs bg-bg border border-border rounded-lg px-3 py-2 text-text-main placeholder:text-text-subtle focus:outline-none focus:border-brand-500/50"
+                    class="flex-1 min-w-0 font-mono text-xs rounded-lg px-3 py-2 text-text-main placeholder:text-text-subtle border border-field bg-surface"
                   />
                   <button
                     type="button"
@@ -377,10 +376,10 @@
                     aria-label="Reset mapping service to default"
                     class="shrink-0 p-2 hover:bg-surface-2 rounded-lg text-text-muted hover:text-brand-500 transition-colors cursor-pointer border border-border disabled:opacity-40 disabled:cursor-not-allowed"
                   >
-                    <RotateCcw class="w-3.5 h-3.5" />
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">restart_alt</span>
                   </button>
                 </div>
-                <p class="text-[11px] text-text-subtle leading-relaxed">
+                <p class="text-2xs text-text-subtle leading-relaxed">
                   A quick tunnel's <span class="font-mono">*.trycloudflare.com</span> address changes on every reconnect. This
                   service records your short ID against the current address, so one stable URL keeps working across reconnects.
                   Leave empty for the default; only change it if you run your own.
@@ -393,13 +392,13 @@
                      preview below covers the only case that is not already
                      answered elsewhere: what the operator is about to get. -->
                 {#if !publicUrl && previewStableUrl}
-                  <p class="text-[11px] text-text-subtle leading-relaxed">
+                  <p class="text-2xs text-text-subtle leading-relaxed">
                     Your stable URL will be
                     <span class="font-mono text-brand-500">{previewStableUrl}</span> once the tunnel is running.
                   </p>
                 {/if}
                 {#if workerUrlSaved}
-                  <p class="text-[11px] text-success">Saved.</p>
+                  <p class="text-2xs text-success">Saved.</p>
                 {/if}
               </div>
             {/if}
@@ -415,7 +414,7 @@
                    afterthought to a value already entered. -->
               <div class="rounded-xl border border-brand-500/25 bg-brand-500/5 p-3 space-y-2">
                 <p class="text-xs font-semibold text-text-main">Point your hostname at this gateway</p>
-                <p class="text-[11px] text-text-muted leading-relaxed">
+                <p class="text-2xs text-text-muted leading-relaxed">
                   In Cloudflare Zero Trust → Networks → Tunnels → your tunnel → Public Hostname, set the service to:
                 </p>
                 <div class="flex items-center gap-2">
@@ -429,14 +428,14 @@
                     title="Copy origin address"
                   >
                     {#if copiedId === 'tunnel_origin'}
-                      <Check class="w-4 h-4 text-success" />
+                      <span class="material-symbols-outlined text-[18px] text-success" aria-hidden="true">check</span>
                     {:else}
-                      <Copy class="w-4 h-4" />
+                      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>
                     {/if}
                   </button>
                 </div>
-                <p class="text-[11px] text-text-subtle leading-relaxed">
-                  Service type <span class="font-mono">HTTP</span>, and use the address exactly as shown — the port is this
+                <p class="text-2xs text-text-subtle leading-relaxed">
+                  Service type <span class="font-mono">HTTP</span>, and use the address exactly as shown. The port is this
                   gateway's own. A different port is the usual cause of a tunnel that connects but never answers.
                 </p>
                 {#if tunnelCfApiToken.trim()}
@@ -452,15 +451,15 @@
                       disabled={isRepairingOrigin}
                       class="inline-flex items-center gap-1.5 py-2 px-3 rounded-lg bg-surface-2 hover:bg-surface-3 border border-border text-xs font-semibold text-text-main transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <Wrench class="w-3.5 h-3.5" />
+                      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">build</span>
                       {isRepairingOrigin ? 'Repairing…' : 'Repair origin'}
                     </button>
-                    <p class="text-[11px] text-text-subtle leading-relaxed pt-1.5">
+                    <p class="text-2xs text-text-subtle leading-relaxed pt-1.5">
                       Rewrites the tunnel's ingress rule to point at <span class="font-mono">{localOrigin}</span>. Use it when
                       the tunnel connects but never answers.
                     </p>
                     {#if originRepairMessage}
-                      <p class="text-[11px] pt-1 {originRepairError ? 'text-error' : 'text-success'}">
+                      <p class="text-2xs pt-1 {originRepairError ? 'text-danger' : 'text-success'}">
                         {originRepairMessage}
                       </p>
                     {/if}
@@ -476,9 +475,9 @@
                   type="text"
                   bind:value={tunnelCustomDomain}
                   placeholder="router.example.com"
-                  class="w-full font-mono text-sm bg-bg border border-border rounded-lg px-3 py-2 text-text-main placeholder:text-text-subtle focus:outline-none focus:border-brand-500/50"
+                  class="w-full font-mono text-sm rounded-lg px-3 py-2 text-text-main placeholder:text-text-subtle border border-field bg-surface"
                 />
-                <p class="text-[11px] text-text-subtle leading-relaxed">
+                <p class="text-2xs text-text-subtle leading-relaxed">
                   {tunnelMode === 'auto'
                     ? 'The subdomain that will point at this gateway. Its DNS record is created for you on the zone below.'
                     : 'The hostname you routed to this tunnel in Cloudflare Zero Trust. It must be listed as a Public Hostname on the tunnel, and its DNS must resolve through Cloudflare.'}
@@ -497,7 +496,7 @@
                     bind:value={tunnelToken}
                     placeholder="eyJhIjoi..."
                     autocomplete="off"
-                    class="flex-1 min-w-0 font-mono text-xs bg-bg border border-border rounded-lg px-3 py-2 text-text-main placeholder:text-text-subtle focus:outline-none focus:border-brand-500/50"
+                    class="flex-1 min-w-0 font-mono text-xs rounded-lg px-3 py-2 text-text-main placeholder:text-text-subtle border border-field bg-surface"
                   />
                   <button
                     type="button"
@@ -507,15 +506,15 @@
                     aria-label={showTunnelToken ? 'Hide tunnel token' : 'Show tunnel token'}
                   >
                     {#if showTunnelToken}
-                      <EyeOff class="w-4 h-4" />
+                      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility_off</span>
                     {:else}
-                      <Eye class="w-4 h-4" />
+                      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
                     {/if}
                   </button>
                 </div>
-                <p class="text-[11px] text-text-subtle leading-relaxed">
+                <p class="text-2xs text-text-subtle leading-relaxed">
                   From Cloudflare Zero Trust → Networks → Tunnels → your tunnel → Install connector. You can paste the whole
-                  command — the token is picked out of it.
+                  command. The token is picked out of it.
                 </p>
               </div>
             {/if}
@@ -530,7 +529,7 @@
                     bind:value={tunnelCfApiToken}
                     placeholder="eyJhIjoi..."
                     autocomplete="off"
-                    class="flex-1 min-w-0 font-mono text-xs bg-bg border border-border rounded-lg px-3 py-2 text-text-main placeholder:text-text-subtle focus:outline-none focus:border-brand-500/50"
+                    class="flex-1 min-w-0 font-mono text-xs rounded-lg px-3 py-2 text-text-main placeholder:text-text-subtle border border-field bg-surface"
                   />
                   <button
                     type="button"
@@ -540,13 +539,13 @@
                     aria-label={showCfApiToken ? 'Hide Cloudflare API token' : 'Show Cloudflare API token'}
                   >
                     {#if showCfApiToken}
-                      <EyeOff class="w-4 h-4" />
+                      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility_off</span>
                     {:else}
-                      <Eye class="w-4 h-4" />
+                      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
                     {/if}
                   </button>
                   </div>
-                  <p class="text-[11px] text-text-subtle leading-relaxed">
+                  <p class="text-2xs text-text-subtle leading-relaxed">
                     Create one at My Profile → API Tokens with <span class="font-mono">Cloudflare Tunnel:Edit</span> on the
                     account and <span class="font-mono">Zone:DNS:Edit</span> on your zone. Used once to create the tunnel and
                     its DNS record; it is not stored.
@@ -559,9 +558,9 @@
                     type="text"
                     bind:value={tunnelCfZone}
                     placeholder="example.com"
-                    class="w-full font-mono text-sm bg-bg border border-border rounded-lg px-3 py-2 text-text-main placeholder:text-text-subtle focus:outline-none focus:border-brand-500/50"
+                    class="w-full font-mono text-sm rounded-lg px-3 py-2 text-text-main placeholder:text-text-subtle border border-field bg-surface"
                   />
-                  <p class="text-[11px] text-text-subtle leading-relaxed">
+                  <p class="text-2xs text-text-subtle leading-relaxed">
                     The domain on your Cloudflare account that will host the hostname above.
                   </p>
                 </div>
@@ -574,9 +573,9 @@
                     type="text"
                     bind:value={tunnelCfAccountId}
                     placeholder="auto-detected"
-                    class="w-full font-mono text-xs bg-bg border border-border rounded-lg px-3 py-2 text-text-main placeholder:text-text-subtle focus:outline-none focus:border-brand-500/50"
+                    class="w-full font-mono text-xs rounded-lg px-3 py-2 text-text-main placeholder:text-text-subtle border border-field bg-surface"
                   />
-                  <p class="text-[11px] text-text-subtle leading-relaxed">
+                  <p class="text-2xs text-text-subtle leading-relaxed">
                     Leave empty unless your token reaches more than one account.
                   </p>
                 </div>
@@ -593,8 +592,8 @@
           {#if tunnelEnabled && tunnelConfigChanged}
             <div class="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 space-y-1">
               <p class="text-xs font-semibold text-amber-700 dark:text-amber-300">Unsaved changes</p>
-              <p class="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
-                Applying them disconnects the current tunnel and builds a new one — expect a short outage, and the current URL
+              <p class="text-2xs text-amber-700 dark:text-amber-300 leading-relaxed">
+                Applying them disconnects the current tunnel and builds a new one. Expect a short outage, and the current URL
                 stops working until the new tunnel is up. Press <span class="font-semibold">Restart</span> below to apply them, or
                 to rebuild the tunnel as it stands.
               </p>

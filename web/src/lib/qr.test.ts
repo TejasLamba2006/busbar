@@ -29,19 +29,19 @@ function finderDarkCount(m: boolean[][]): number {
 
 describe('encodeQR', () => {
   it('produces a square matrix for a short token', () => {
-    const m = encodeQR('9router://abc')
+    const m = encodeQR('busbar://abc')
     expect(m.length).toBe(m[0].length)
-    // Version 1 holds 16 bytes at level M; "9router://abc" is 13.
+    // Version 1 holds 16 bytes at level M; "busbar://abc" is 12.
     expect(m.length).toBe(21)
   })
 
   it('draws all three finder patterns', () => {
-    const m = encodeQR('9router://abc')
+    const m = encodeQR('busbar://abc')
     expect(finderDarkCount(m)).toBe(3 * 33)
   })
 
   it('draws the finder centres dark and their rings light', () => {
-    const m = encodeQR('9router://abc')
+    const m = encodeQR('busbar://abc')
     // Top-left finder: dark outer ring, light separator, dark inner ring,
     // light separator, dark 3×3 core.
     expect(at(m, 0, 0)).toBe(true)
@@ -64,7 +64,7 @@ describe('encodeQR', () => {
   })
 
   it('draws the timing pattern as alternating modules', () => {
-    const m = encodeQR('9router://abc')
+    const m = encodeQR('busbar://abc')
     for (let c = 8; c < m.length - 8; c++) expect(at(m, 6, c)).toBe(c % 2 === 0)
   })
 
@@ -97,9 +97,9 @@ describe('encodeQR', () => {
     expect(finderDarkCount(m)).toBe(3 * 33)
   })
 
-  it('handles a realistic 9router:// token', () => {
+  it('handles a realistic busbar:// token', () => {
     // A token for two providers, the size the share modal actually produces.
-    const token = '9router://' + btoa(JSON.stringify([
+    const token = 'busbar://' + btoa(JSON.stringify([
       { prov: 'openai-compatible-chat-alpha', url: 'https://alpha.example.com/v1', api: [], keys: [], models: 'auto', prefix: 'alpha', name: 'Alpha Provider', note: '', type: 'openai-compatible', apiType: 'chat' },
       { prov: 'anthropic-compatible-delta', url: 'https://delta.example.com/v1', api: [], keys: [], models: 'ask', prefix: 'delta', name: 'Delta Provider', note: '', type: 'anthropic-compatible', apiType: '' },
     ])).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -114,14 +114,14 @@ describe('encodeQR', () => {
   })
 
   it('is deterministic for the same input', () => {
-    const a = encodeQR('9router://same').map((r) => r.join(''))
-    const b = encodeQR('9router://same').map((r) => r.join(''))
+    const a = encodeQR('busbar://same').map((r) => r.join(''))
+    const b = encodeQR('busbar://same').map((r) => r.join(''))
     expect(a).toEqual(b)
   })
 
   it('produces a different matrix for different input', () => {
-    const a = encodeQR('9router://one').map((r) => r.join(''))
-    const b = encodeQR('9router://two').map((r) => r.join(''))
+    const a = encodeQR('busbar://one').map((r) => r.join(''))
+    const b = encodeQR('busbar://two').map((r) => r.join(''))
     expect(a).not.toEqual(b)
   })
 })

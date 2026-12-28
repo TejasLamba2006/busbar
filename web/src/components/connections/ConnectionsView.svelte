@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, type ProviderConnection, type ProviderNode, type ProviderNodeLimitsPatch } from '../../api/client'
+  import { api, type ProviderConnection, type ProviderNode, type ProviderNodeLimitsPatch, type Settings } from '../../api/client'
   import { hasAnyNodeLimitPatch } from '../../lib/node-limits'
   import ProvidersOverviewGrid from './ProvidersOverviewGrid.svelte'
   import ProviderDetailView from './ProviderDetailView.svelte'
@@ -7,6 +7,16 @@
 
   interface Props {
     connections?: ProviderConnection[]
+    connectionsLoading?: boolean
+    connectionsError?: string
+    retryConnections?: () => void
+    providerNodesLoading?: boolean
+    providerNodesError?: string
+    retryProviderNodes?: () => void
+    settings?: Settings
+    settingsLoading?: boolean
+    settingsError?: string
+    retrySettings?: () => void
     providerNodes?: ProviderNode[]
     onRefresh: () => void
     selectedProviderId?: string | null
@@ -18,6 +28,16 @@
 
   let {
     connections = [],
+    connectionsLoading = false,
+    connectionsError = '',
+    retryConnections,
+    providerNodesLoading = false,
+    providerNodesError = '',
+    retryProviderNodes,
+    settings = {},
+    settingsLoading = false,
+    settingsError = '',
+    retrySettings,
     providerNodes = [],
     onRefresh,
     onImport = () => {},
@@ -87,6 +107,16 @@
     providerId={selectedProviderId}
     {connections}
     {providerNodes}
+    {providerNodesLoading}
+    {providerNodesError}
+    {retryProviderNodes}
+    {connectionsLoading}
+    {connectionsError}
+    {retryConnections}
+    {settings}
+    {settingsLoading}
+    {settingsError}
+    {retrySettings}
     onBack={() => {
       selectedProviderId = null
       onBackToOverview?.()
@@ -98,6 +128,12 @@
   <ProvidersOverviewGrid
     {connections}
     {providerNodes}
+    {providerNodesLoading}
+    {providerNodesError}
+    {retryProviderNodes}
+    {connectionsLoading}
+    {connectionsError}
+    {retryConnections}
     onSelectProvider={(id) => {
       selectedProviderId = id
       onSelectProvider?.(id)

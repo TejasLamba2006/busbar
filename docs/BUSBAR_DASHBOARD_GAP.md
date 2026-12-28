@@ -15,12 +15,12 @@ Scope: Busbar `src/app/(dashboard)`, `src/app/login`, `src/shared/components`, `
   against Busbar; the changelog items I know about are listed. A keyword missing in Rust was never taken as proof: each "missing"
   below was checked by route literal, handler search and the web API wrappers.
 - `docs/ROUTE_DIFF.md` is a Rust-vs-Go diff, so it says nothing about Busbar-only routes; this document replaces it for Busbar.
-- The working tree has uncommitted Rust edits by other slices (engine-side client isolation in `nr-chat`, `nr-db/src/repo/apikey_busbar.rs`).
+- The working tree has uncommitted Rust edits by other slices (engine-side client isolation in `busbar-chat`, `busbar-db/src/repo/apikey_busbar.rs`).
   "Present" here means present in the tree as I read it.
 
 ## 1. The client session: what Busbar does, precisely
 
-This has to be ported into `nr-auth` before any client page exists. All facts are from `src/dashboardGuard.js`,
+This has to be ported into `busbar-auth` before any client page exists. All facts are from `src/dashboardGuard.js`,
 `src/lib/auth/dashboardSession.js`, `src/lib/auth/loginLimiter.js`, `src/app/api/auth/login/route.js`, `status/route.js`
 and the per-route session checks listed in 1.4.
 
@@ -97,20 +97,20 @@ Verified by reading each handler.
 
 ### 1.5 What the Rust auth layer does today (verified)
 
-- `SessionClaims` (`crates/nr-auth/src/lib.rs`) has no `role`, no key id, no email, and serde ignores unknown claims. `verify_session` accepts the same
-  HS256 secret file (`DATA_DIR/jwt-secret`, `crates/nr-server/src/state.rs:110`) Busbar writes. **A Busbar client cookie opened against the Rust server in the same data
+- `SessionClaims` (`crates/busbar-auth/src/lib.rs`) has no `role`, no key id, no email, and serde ignores unknown claims. `verify_session` accepts the same
+  HS256 secret file (`DATA_DIR/jwt-secret`, `crates/busbar-server/src/state.rs:110`) Busbar writes. **A Busbar client cookie opened against the Rust server in the same data
   directory is a valid master session today** (no `tv`/`ph`: "judged by its epoch alone"). This is the first thing to close.
-- `require_dashboard_auth` (`crates/nr-auth/src/lib.rs`) lets a request through when `requireLogin=false`, **or any valid session, or the CLI token, or a plain API key
+- `require_dashboard_auth` (`crates/busbar-auth/src/lib.rs`) lets a request through when `requireLogin=false`, **or any valid session, or the CLI token, or a plain API key
   in `Authorization`/`x-api-key`/`?key=`** (`api_key_valid_for_dashboard`; keys with a Busbar rule are excluded by `has_busbar_rule`). Busbar does not accept an API key
   on `/api/*`. This is a 9router-go behaviour; decide to keep it (documented) or drop it.
-- `POST /api/auth/login` (`crates/nr-server/src/pages.rs::login`) is password-only (+ `newPassword`, `totpCode`); no email, no `mode`, no signup, no role in the response.
+- `POST /api/auth/login` (`crates/busbar-server/src/pages.rs::login`) is password-only (+ `newPassword`, `totpCode`); no email, no `mode`, no signup, no role in the response.
   `GET /api/auth/status` (`pages.rs::auth_status`) has no `role`, `clientEmail`, `apiKeyId`; `displayName` is `"Password user"` unless SSO.
-- `is_always_protected_path` covers Busbar's `ALWAYS_PROTECTED` list except the Zed auto-import and the MiniMax lease routes (`/api/oauth/{provider}/lease-connect` exists in `crates/nr-oauth/src/routes.rs`, not listed as always-protected). Rust has no `/api/system/update` route (`/api/version/update` is the equal and is listed).
-- `/api/providers`, `/api/providers/client`, `/api/connections` (`crates/nr-api/src/providers/connections.rs`) return every connection to any caller; no ownership, no `clientActive`.
-  The engine side already isolates clients (`ClientScope`, `nr-db/src/repo/apikey_busbar.rs`, `connections.rs:104-130`), so only the dashboard API is open.
+- `is_always_protected_path` covers Busbar's `ALWAYS_PROTECTED` list except the Zed auto-import and the MiniMax lease routes (`/api/oauth/{provider}/lease-connect` exists in `crates/busbar-oauth/src/routes.rs`, not listed as always-protected). Rust has no `/api/system/update` route (`/api/version/update` is the equal and is listed).
+- `/api/providers`, `/api/providers/client`, `/api/connections` (`crates/busbar-api/src/providers/connections.rs`) return every connection to any caller; no ownership, no `clientActive`.
+  The engine side already isolates clients (`ClientScope`, `busbar-db/src/repo/apikey_busbar.rs`, `connections.rs:104-130`), so only the dashboard API is open.
 - `audit_record::context` derives `actor_id` from a hash of the cookie, so a client session would be logged with an opaque actor and no role/email.
 - Engine keys with a Busbar rule (`clientEmail`, model list, limits, endpoint list) are never dashboard credentials (`has_busbar_rule`) and only reach the routes in
-  `crates/nr-auth/src/key_routes.rs::enforces_key_rules`. Keep this; it is already stricter than Busbar.
+  `crates/busbar-auth/src/key_routes.rs::enforces_key_rules`. Keep this; it is already stricter than Busbar.
 
 ### 1.6 Required Rust behaviour (spec for the auth slice)
 
@@ -136,13 +136,13 @@ Busbar stores, per key: `accessRestricted`/`accessAllow` (model and combo list, 
 Validation lives in `src/shared/utils/keyAccess.js`; constants (14 endpoint scopes) in `src/shared/constants/keyAccess.js`. API: `GET/POST /api/keys`, `GET/PUT/DELETE /api/keys/{id}`; the `PUT` accepts
 `isActive, access, allowedEndpoints, clientEmail, name, limits`, `POST` accepts `name, allowedEndpoints, clientEmail, access, limits`. Master only.
 
-The Rust engine already enforces these columns (`nr-db/src/repo/apikey_busbar.rs`: `model_access`, `refused_endpoint`, `client_scope`, limits mapped to the native columns). The dashboard does not read them:
+The Rust engine already enforces these columns (`busbar-db/src/repo/apikey_busbar.rs`: `model_access`, `refused_endpoint`, `client_scope`, limits mapped to the native columns). The dashboard does not read them:
 
 **Why a Busbar-restricted key shows as unrestricted (verified):**
 
 | Layer | File | Fault |
 |---|---|---|
-| Server list | `crates/nr-api/src/admin/keys.rs::list` (`GET /api/keys`) | `access` is built from the Go table `api_key_model_access` plus plan patterns (`access_from_patterns(union_patterns(own, plan))`), never from `key.model_access()` (the `accessRestricted`/`accessAllow` columns). An empty Go list yields `{"restricted":false,"allow":[]}`. The row also omits `allowedEndpoints`, `clientEmail` and `limits`. |
+| Server list | `crates/busbar-api/src/admin/keys.rs::list` (`GET /api/keys`) | `access` is built from the Go table `api_key_model_access` plus plan patterns (`access_from_patterns(union_patterns(own, plan))`), never from `key.model_access()` (the `accessRestricted`/`accessAllow` columns). An empty Go list yields `{"restricted":false,"allow":[]}`. The row also omits `allowedEndpoints`, `clientEmail` and `limits`. |
 | Server models route | `keys.rs::get_models` (`GET /api/keys/{id}/models`) | reads `repo.get_allowed_models` (Go table) only; same blind spot. |
 | Server write | `keys.rs::update` (`UpdateKey`), `keys.rs::create` (`CreateKey`), `set_models` | no fields for `accessRestricted/accessAllow`, `allowedEndpoints`, `clientEmail`, `_limits`; `access` writes the Go table. A restriction set by Busbar can never be shown, edited or cleared from the dashboard. |
 | Web type | `web/src/api/types.ts` `interface APIKey` | has no `access`, `allowedEndpoints`, `clientEmail`, `limits`. |
@@ -165,13 +165,13 @@ Paths: `B/` = `src/app/(dashboard)/dashboard/`, `SC/` = `src/shared/components/`
 
 | Feature | Busbar path | Who / what | web/ | Rust API |
 |---|---|---|---|---|
-| Sign in with email + password | `src/app/login/page.js` | O,C. Email optional; password = master password or `sk-` key. Lockout countdown, reset hint. | `W/LoginView.svelte`: password, TOTP, first-run setup, SSO. **No email field, no `mode`.** | `POST /api/auth/login` (`nr-server/src/pages.rs::login`): password only. **Needs** client mode (section 1.6). |
+| Sign in with email + password | `src/app/login/page.js` | O,C. Email optional; password = master password or `sk-` key. Lockout countdown, reset hint. | `W/LoginView.svelte`: password, TOTP, first-run setup, SSO. **No email field, no `mode`.** | `POST /api/auth/login` (`busbar-server/src/pages.rs::login`): password only. **Needs** client mode (section 1.6). |
 | Create client account (signup) | same, "Create Client Account" tab | Anyone holding the master password; shows the new key once. | missing | **missing** (`mode:"signup"`). |
 | Role redirect (`/dashboard/providers` for client) | `login/page.js`, `Sidebar.js` | C | missing | `auth_status` lacks `role`, `clientEmail`, `apiKeyId`. |
 | Forced password change on remote | `login/page.js` (`mustChangePassword`, then `PATCH /api/settings`) | O | present in another form: `newPassword` in the login body | present (`pages.rs::login`). Keep the Rust flow. |
-| SSO buttons (OIDC, SAML) | `login/page.js`, `src/lib/auth/{oidc,saml}.js` | O | `W/LoginView.svelte`, `W/profile/SsoCard.svelte` | present (`/api/auth/{oidc,saml}/*`, `nr-auth/src/sso`). |
+| SSO buttons (OIDC, SAML) | `login/page.js`, `src/lib/auth/{oidc,saml}.js` | O | `W/LoginView.svelte`, `W/profile/SsoCard.svelte` | present (`/api/auth/{oidc,saml}/*`, `busbar-auth/src/sso`). |
 | Client sidebar (5 entries), email chip | `SC/Sidebar.js` | C | missing; `W/Sidebar.svelte` + `lib/nav.ts` have no role | needs `role` in status. |
-| Client route guard for pages | `src/dashboardGuard.js` | C | missing | `nr-auth::require_dashboard_page` has no role branch. |
+| Client route guard for pages | `src/dashboardGuard.js` | C | missing | `busbar-auth::require_dashboard_page` has no role branch. |
 | Request-error toasts (poll `/api/usage/errors`) | `SC/layouts/DashboardLayout.js`, `src/shared/utils/requestErrorToast.js` | O (and C, unscoped in Busbar) | missing (`lib/notifications.ts` only local toasts) | **missing** `GET /api/usage/errors`. |
 | Header: logout, language switcher, update modals, changelog, donate, 9Remote | `SC/Header.js`, `HeaderMenu.js`, `LanguageSwitcher.js`, `UpdateModals.js`, `ChangelogModal.js`, `DonateModal.js`, `NineRemote*.js` | O | `W/TopBar.svelte`, `W/ChangelogModal.svelte`, `W/UpdateModal.svelte`; language switcher dropped on purpose (TopBar comment) | `/api/version*`, `/api/system/restart` present; `/api/locale` not needed. Not diffed. |
 
@@ -192,7 +192,7 @@ Paths: `B/` = `src/app/(dashboard)/dashboard/`, `SC/` = `src/shared/components/`
 
 | Feature | Busbar path | Who / what | web/ | Rust API |
 |---|---|---|---|---|
-| Client's own connections (list, add key/cookie, toggle on/off, delete, test) | `providers/page.js`, `providers/[id]/page.js`, `components/ConnectionsCard.js` | C. New client connection starts `isActive:false`, `clientActive:true`; the owner approves by activating. | `W/connections/*` shows everything with no owner info | `GET /api/providers`, `/client`, `PUT|DELETE /api/providers/{id}`, `POST /api/providers/{id}/test`: present but **unscoped** (`nr-api/src/providers/connections.rs`); `POST /api/providers` does not exist (Rust creates on `POST /api/connections`). **Missing client scope, stamping, `clientActive`.** |
+| Client's own connections (list, add key/cookie, toggle on/off, delete, test) | `providers/page.js`, `providers/[id]/page.js`, `components/ConnectionsCard.js` | C. New client connection starts `isActive:false`, `clientActive:true`; the owner approves by activating. | `W/connections/*` shows everything with no owner info | `GET /api/providers`, `/client`, `PUT|DELETE /api/providers/{id}`, `POST /api/providers/{id}/test`: present but **unscoped** (`busbar-api/src/providers/connections.rs`); `POST /api/providers` does not exist (Rust creates on `POST /api/connections`). **Missing client scope, stamping, `clientActive`.** |
 | Owner sees which connections belong to a client | none beyond the `Client: email - name` name prefix | O | missing | `ownerEmail` not in `sanitize()` output. Add an `owner` field; Busbar has none. |
 | `assignedModels` provider filtering for restricted client keys | `providers/page.js` `filterClientProviderEntries` | C | missing | `GET /api/providers` lacks `assignedModels`, `isClientSession`. |
 | Provider filters: search, search-by-model, 13 category chips (oauth, ide, free, noauth, aggregators, apikey, custom, webcookie, search, fetch, audio, local), 7 media chips, display mode all/configured/compact (localStorage), URL-synced, grouped sections | `providers/providerFiltering.js`, `providers/page.js`, `components/ProviderDisplayModeControl.js` | O,C | `W/connections/ProvidersOverviewGrid.svelte`: text search + status filter (all/connected/error/disabled/not_connected), fixed sections oauth/free/apikey | no API needed except model search (`GET /api/v1/models`, `/api/models/custom` exist). **Page work only.** Pure helpers port from `providerFiltering.js` (no React in it). |
@@ -202,10 +202,10 @@ Paths: `B/` = `src/app/(dashboard)/dashboard/`, `SC/` = `src/shared/components/`
 | Connection batch test by group (provider/oauth/free/apikey/compatible) | `api/providers/test-batch`, `providers/page.js` | O | per-card test only | **missing** `POST /api/providers/test-batch`. |
 | Model availability badge | `components/ModelAvailabilityBadge.js`, `api/models/availability` | O | `W/settings/ModelHealthPanel.svelte`, `W/ModelBreakerView.svelte` (Go model breaker, different data) | **missing** `/api/models/availability`; `/api/models/health` (`system/model_health.rs`) is the Go equal. |
 | Refresh models from live catalog | `api/providers/refresh-models`, `[id]/page.js` | O | `W/connections/ModelImportPreview.svelte`, `ImportProviderModal.svelte` | `/api/models/sync`, `/api/models/catalog-sync`, `/api/providers/{id}/models` present (`providers/models_sync.rs`, `models_list.rs`). `refresh-models` route missing, may be satisfied by `sync`. |
-| Pricing editor (per model input/output/cached/reasoning/cache_creation, source badge, reset) | `SC/PricingModal.js`, `providers/[id]/useModelPricing.js`, `api/pricing` | O | **missing** (no `/api/pricing` caller anywhere in `web/src`) | **Present**: `GET/PATCH/DELETE /api/pricing` (`nr-api/src/admin/pricing.rs::{read,update,reset}`). Page work only. |
+| Pricing editor (per model input/output/cached/reasoning/cache_creation, source badge, reset) | `SC/PricingModal.js`, `providers/[id]/useModelPricing.js`, `api/pricing` | O | **missing** (no `/api/pricing` caller anywhere in `web/src`) | **Present**: `GET/PATCH/DELETE /api/pricing` (`busbar-api/src/admin/pricing.rs::{read,update,reset}`). Page work only. |
 | Custom models, aliases, passthrough models, overrides, compatible nodes | `providers/[id]/AddCustomModelModal.js`, `PassthroughModelsSection.js`, `CustomConfigCard.js`, `CompatibleModelsSection.js`, `EditCompatibleNodeModal.js` | O | `W/connections/AddCustomModelModal.svelte`, `CustomJsonFields.svelte`, `ProviderNodeLimitsField.svelte`, `EditCompatibleNodeModal.svelte` | `/api/models/alias`, `/api/models/custom/{*key}`, `/api/providers/{id}/overrides`, `/api/provider-nodes` present. Not diffed. |
 | Auto-ping schedule modal, quota anchors | `providers/[id]/AutoPingScheduleModal.js` | O | `W/quota/AutoPingScheduleModal.svelte`, `quota/pingschedule.ts` | present. |
-| Bulk import Codex / Grok CLI, Kiro/Cursor/Zed/GitLab/iFlow/MiMo auth modals, MiniMax lease, web-login | `providers/[id]/BulkImport*.js`, `SC/{Kiro*,Cursor*,Zed*,GitLab*,IFlow*,XiaomiMimo*}.js`, `providers/components/{MinimaxLeaseButton,WebLoginButton}.js` | O (C reaches the same OAuth APIs in Busbar, un-owned) | `W/connections/ProviderOAuthModal.svelte`, `oauth/KiroConnectPanel.svelte`, `FreePiConnectModal.svelte`, `AddConnectionModal.svelte` | `nr-oauth` has import/bulk/social/lease flows under Go names. `/api/providers/web-login` and `/api/providers/kilo/free-models` **not found**. Not diffed per provider. |
+| Bulk import Codex / Grok CLI, Kiro/Cursor/Zed/GitLab/iFlow/MiMo auth modals, MiniMax lease, web-login | `providers/[id]/BulkImport*.js`, `SC/{Kiro*,Cursor*,Zed*,GitLab*,IFlow*,XiaomiMimo*}.js`, `providers/components/{MinimaxLeaseButton,WebLoginButton}.js` | O (C reaches the same OAuth APIs in Busbar, un-owned) | `W/connections/ProviderOAuthModal.svelte`, `oauth/KiroConnectPanel.svelte`, `FreePiConnectModal.svelte`, `AddConnectionModal.svelte` | `busbar-oauth` has import/bulk/social/lease flows under Go names. `/api/providers/web-login` and `/api/providers/kilo/free-models` **not found**. Not diffed per provider. |
 | New provider wizard, compatible node add | `providers/new/page.js`, `components/AddCompatibleModal.js` | O | `W/connections/AddProviderFromLinkModal.svelte`, `AddCompatibleNodeModal.svelte` | present. |
 | Provider detail: 141 new providers | `src/shared/constants/providers.js` | O | `web/public/providers/*.png` (202 icons) | phase 2 owns the registry rows; `GET /api/providers/catalog` serves the dashboard. |
 
@@ -215,7 +215,7 @@ Rust has `W/ConsoleLogStream.svelte` + `W/TerminalView.svelte` on `/api/translat
 
 | Feature | Busbar path | Who / what | web/ | Rust API |
 |---|---|---|---|---|
-| Console tab | `console-log/ConsoleLogClient.js`, `ConsoleLogRow.js` | O. Level filter, search, follow. | present: `W/ConsoleLogStream.svelte`, `lib/consoleLog.ts` | present (`nr-api/src/system/console_log.rs`). |
+| Console tab | `console-log/ConsoleLogClient.js`, `ConsoleLogRow.js` | O. Level filter, search, follow. | present: `W/ConsoleLogStream.svelte`, `lib/consoleLog.ts` | present (`busbar-api/src/system/console_log.rs`). |
 | **Requests** list + detail drawer, observability switch (enabled, maxRecords 50-5000, maxJsonKB 4-1024), clear, per-row cost and TTFB, status filter, search | `console-log/requests/RequestLogClient.js`, `PayloadViewer.js`, `api/usage/request-log` (GET/POST/DELETE), `request-log/[id]` | O only (403 for C). Previews, token chips incl. cached, cost from pricing, tabbed payload viewer (messages, request, provider request/response, response), 8 MB cap per detail. Media requests (image, tts, stt, embedding, video, search, fetch, systemone) are logged too. | **missing page**. Partial neighbour: `W/analytics/RequestDetailsTab.svelte` (Usage > details: list + payload modal). | `GET /api/usage/request-details`, `/{id}` present (`usage/history.rs`). **Missing:** `GET|POST|DELETE /api/usage/request-log` shape (`items`, `pagination`, `observability`), `/request-log/{id}`, the `q`/`status` filters, `cost`, `ttftMs`, `hasPayload`, observability settings writer; payloads for media requests. |
 | **Copy as cURL** | `console-log/requests/curlSnippet.js` (`buildCurlSnippet`, pure) | O. Rebuilds the call from `providerRequest` or `request`, `Authorization: Bearer $BUSBAR_API_KEY`. | **missing** (the word `curl` in web only appears in tunnel/CLI docs) | none needed beyond the detail payload; port the 25-line helper to `web/src/lib/` and call it from the detail view. Do not embed a real key. |
 | **Timeline** swimlane, links bar -> request detail (`detailId`) | `console-log/timeline/RequestTimelineClient.js`, `timelineUtils.js`, `api/usage/request-timeline` | O. Rows from `usageHistory` (start = end - `meta.ms`, `ttft`) plus `request.error` activity rows, joined to `requestDetails` within 15 s; `sinceMs`, `limit` <= 2000. | **missing** | **missing** `GET /api/usage/request-timeline`. Needs `usageHistory.meta.{ms,ttft}` (the Rust writer's field names to confirm) and an error-event source. |
@@ -228,7 +228,7 @@ Rust has `W/ConsoleLogStream.svelte` + `W/TerminalView.svelte` on `/api/translat
 
 | Feature | Busbar path | Who / what | web/ | Rust API |
 |---|---|---|---|---|
-| Usage overview (cards, provider and model charts, period today/24h/7d/30d/60d/all) | `usage/page.js`, `SC/UsageStats.js`, `usage/components/*` | O; C sees the same charts filtered to its own key, no recent-requests table | `W/analytics/AnalyticsView.svelte`, `UsageDashboard.svelte`, `SummaryKpiCards.svelte`, `UsageChart.svelte`, `ProviderTopologyCard.svelte` (richer than Busbar) | `/api/usage/{stats,chart,providers,api-keys,request-details}` present. **Missing the per-key filter** for a client: the read functions in `nr-db/src/usage/read.rs` take no key. `usageHistory.apiKey` stores `row.key` (`nr-chat/src/service.rs:384`), a hash sentinel for hashed keys, so filter by key id. `/api/usage/history`, `/api/usage/logs`, `/api/usage/request-logs` missing (Busbar legacy; only `RequestLogger` used `request-logs`). |
+| Usage overview (cards, provider and model charts, period today/24h/7d/30d/60d/all) | `usage/page.js`, `SC/UsageStats.js`, `usage/components/*` | O; C sees the same charts filtered to its own key, no recent-requests table | `W/analytics/AnalyticsView.svelte`, `UsageDashboard.svelte`, `SummaryKpiCards.svelte`, `UsageChart.svelte`, `ProviderTopologyCard.svelte` (richer than Busbar) | `/api/usage/{stats,chart,providers,api-keys,request-details}` present. **Missing the per-key filter** for a client: the read functions in `busbar-db/src/usage/read.rs` take no key. `usageHistory.apiKey` stores `row.key` (`busbar-chat/src/service.rs:384`), a hash sentinel for hashed keys, so filter by key id. `/api/usage/history`, `/api/usage/logs`, `/api/usage/request-logs` missing (Busbar legacy; only `RequestLogger` used `request-logs`). |
 | Quota visibility (provider limit cards, quota table, progress bars, filters provider/account status/sort/page size, auto-refresh, depleted threshold) | `quota/page.js` -> `usage/components/ProviderLimits/*`, `api/providers/client`, `api/usage/{connectionId}` | O; C sees only own connections | `W/QuotaTrackerView.svelte` (1646 lines) + `quota/*.ts` (Rust is ahead: burn rate, plan badges, per-provider rules) | `GET /api/providers/client` (filters provider, `accountStatus` incl. extra `error`/`cooldown`, sort, pages) and `GET /api/usage/{connection_id}` present. **Missing client ownership check** on both; `claude-reset`/`codex-reset-credits` equal `reset-credits`, `claude-reset-credits` (present, `usage/reset_credits.rs`). |
 | Claude/Codex reset credits | `ProviderLimits/index.js`, `api/usage/{id}/claude-reset`, `codex-reset-credits` | O,C (own) | `W/QuotaResetModals.svelte`, `lib/codexResetCredit.ts` | present under other names; needs owner check. |
 
@@ -236,7 +236,7 @@ Rust has `W/ConsoleLogStream.svelte` + `W/TerminalView.svelte` on `/api/translat
 
 | Feature | Busbar path | Who / what | web/ | Rust API |
 |---|---|---|---|---|
-| Chat with sessions, attachments, tool-call cards, retry/edit, settings drawer | `BasicChatPageClient.js`, `components/*`, `playgroundUi.js` | O (C is blocked by the guard, 1.3) | `W/PlaygroundView.svelte`: one conversation, chat only, key chosen from `getApiKeys()` | `POST /api/playground/chat` (`nr-api/src/system/playground.rs::chat`): takes `keyId` from the body, no session binding. |
+| Chat with sessions, attachments, tool-call cards, retry/edit, settings drawer | `BasicChatPageClient.js`, `components/*`, `playgroundUi.js` | O (C is blocked by the guard, 1.3) | `W/PlaygroundView.svelte`: one conversation, chat only, key chosen from `getApiKeys()` | `POST /api/playground/chat` (`busbar-api/src/system/playground.rs::chat`): takes `keyId` from the body, no session binding. |
 | Modes image, speech (TTS), transcribe (STT), embeddings, video (with poll token) | `playgroundUi.js` `MODE_TABS`, `src/lib/playgroundGateway.js`, `src/lib/auth/playgroundVideoToken.js`, `api/dashboard/playground/[...operation]` | O | **missing** (chat only) | **missing** `/api/playground/{image,tts,stt,embedding,video,video/{job}}`. Gateway rules to keep: same-origin POST, 50 MB cap, one file for STT (20 MB, 10 files), model must be in `/v1/models` for that kind, video poll needs a 24 h token bound to (connection, job), response strips connection ids. |
 | Client playground | none working | C | none | **Decide and build:** for a client session force `keyId = session.api_key_id` and reject any other; the client's connections and key rules apply through the key (`playground.rs` already passes the key into the chat router). Busbar uses an owner key, do not copy. |
 | Conversation rail, settings drawer, confirm-before-billing for image/tts/video | `components/*` | O | partial | n/a |
@@ -253,7 +253,7 @@ Rust has `W/ConsoleLogStream.svelte` + `W/TerminalView.svelte` on `/api/translat
 | Token saver `B/token-saver/**`, pxpipe (hidden in sidebar) | `W/TokenSaverView.svelte` + `token-saver/*` | `/api/headroom/*` present; `/api/pxpipe/*` not found (hidden in Busbar nav too) | **C may edit its own token-saver settings** (per-key `tokenSaverSettings`): engine merge in `chat.js:429` has no Rust counterpart (`tokenSaverSettings` is read only for `_limits`). **Engine gap for phase 3.** |
 | Profile/settings `B/profile/**` | `W/SettingsView.svelte`, `ProfileSettingsView.svelte`, `profile/*Card.svelte` | `/api/settings*` present | none known |
 | Translator `B/translator/page.js` (master, hidden unless `enableTranslator`) | none (only console logs) | `/api/translator/{load,save,send,translate}` **missing**, only console-log routes | low value; decide skip. |
-| MITM `B/mitm/**`, Antigravity MITM card | `W/CliToolsView.svelte` (MITM card), `/api/cli-tools/antigravity-mitm` | present (`nr-server/src/mitm`) | not diffed |
+| MITM `B/mitm/**`, Antigravity MITM card | `W/CliToolsView.svelte` (MITM card), `/api/cli-tools/antigravity-mitm` | present (`busbar-server/src/mitm`) | not diffed |
 | Models hub (not a Busbar page) | `W/ModelsView.svelte`, `ModelHealthPanel`, `ChaosView`, `JailbreakView`, `SecurityPanel`, `PlansView` | Go-only features | keep, outside this gap. |
 
 ## 4. API gaps in one list
@@ -264,19 +264,19 @@ Missing or wrong:
 
 | # | Route / change | Busbar source | Rust home |
 |---|---|---|---|
-| 1 | `SessionClaims.role/api_key_id/client_email`, `Principal`, client allowlist, re-read of key row | `dashboardGuard.js`, `dashboardSession.js` | `nr-auth/src/lib.rs`, `nr-server/src/{middleware,routes}.rs` |
-| 2 | `POST /api/auth/login` `mode` `signin/client/signup`, `role` in body; `GET /api/auth/status` role fields | `api/auth/{login,status}` | `nr-server/src/pages.rs` |
-| 3 | Client scoping of `/api/providers*`, `/api/connections*`, `/api/usage/*`; `isClientSession`, `assignedModels`, stamping on create, `clientActive` on update | `api/providers/**`, `api/usage/**` | `nr-api/src/providers/connections.rs`, `usage/*.rs` |
-| 4 | Key fields `access` (Busbar columns), `allowedEndpoints`, `clientEmail`, `limits` on `GET/POST/PUT /api/keys`, `GET /api/keys/{id}/models` | `api/keys/**`, `apiKeysRepo.js` | `nr-api/src/admin/keys.rs` |
-| 5 | `GET|POST|DELETE /api/usage/request-log`, `GET /api/usage/request-log/{id}` | `api/usage/request-log/**` | `nr-api/src/usage/history.rs` |
+| 1 | `SessionClaims.role/api_key_id/client_email`, `Principal`, client allowlist, re-read of key row | `dashboardGuard.js`, `dashboardSession.js` | `busbar-auth/src/lib.rs`, `busbar-server/src/{middleware,routes}.rs` |
+| 2 | `POST /api/auth/login` `mode` `signin/client/signup`, `role` in body; `GET /api/auth/status` role fields | `api/auth/{login,status}` | `busbar-server/src/pages.rs` |
+| 3 | Client scoping of `/api/providers*`, `/api/connections*`, `/api/usage/*`; `isClientSession`, `assignedModels`, stamping on create, `clientActive` on update | `api/providers/**`, `api/usage/**` | `busbar-api/src/providers/connections.rs`, `usage/*.rs` |
+| 4 | Key fields `access` (Busbar columns), `allowedEndpoints`, `clientEmail`, `limits` on `GET/POST/PUT /api/keys`, `GET /api/keys/{id}/models` | `api/keys/**`, `apiKeysRepo.js` | `busbar-api/src/admin/keys.rs` |
+| 5 | `GET|POST|DELETE /api/usage/request-log`, `GET /api/usage/request-log/{id}` | `api/usage/request-log/**` | `busbar-api/src/usage/history.rs` |
 | 6 | `GET /api/usage/request-timeline` | `api/usage/request-timeline` | `usage/history.rs` |
 | 7 | `GET|DELETE /api/usage/activity`, activity writer at the 23 call sites (or page over `/api/audit`) | `api/usage/activity`, `lib/activity.js` | `usage/analytics.rs`, `admin/audit_record.rs` |
-| 8 | `GET|DELETE /api/usage/proxy-logs` + ring buffer | `proxyLogBuffer.js` | `nr-executor` proxy path + `usage/` |
+| 8 | `GET|DELETE /api/usage/proxy-logs` + ring buffer | `proxyLogBuffer.js` | `busbar-executor` proxy path + `usage/` |
 | 9 | `GET /api/usage/errors` (`since`) | `api/usage/errors` | `usage/history.rs` |
-| 10 | `POST /api/models/test-batch` (NDJSON), `GET /api/models/capabilities`, capability evidence table + probe, `POST /api/providers/test-batch`, `GET /api/models/availability` | `api/models/*`, `lib/modelTestBatch.js`, `modelCapabilityProbe.js` | `nr-api/src/providers/`, `nr-db` |
-| 11 | `/api/models/disabled` POST/DELETE + owner scope, engine read of `disabledModels:<keyId>` | `disabledModelsRepo.js`, `modelVisibility.js` | `providers/models.rs`, `nr-chat` |
-| 12 | `/api/playground/{image,tts,stt,embedding,video,video/{job}}` and session-bound `keyId` | `playgroundGateway.js` | `nr-api/src/system/playground.rs` |
-| 13 | Per-key `tokenSaverSettings` engine merge; client `PATCH /api/settings` token-saver subset | `chat.js:429`, `api/settings` | `nr-chat`, `admin/settings.rs` |
+| 10 | `POST /api/models/test-batch` (NDJSON), `GET /api/models/capabilities`, capability evidence table + probe, `POST /api/providers/test-batch`, `GET /api/models/availability` | `api/models/*`, `lib/modelTestBatch.js`, `modelCapabilityProbe.js` | `busbar-api/src/providers/`, `busbar-db` |
+| 11 | `/api/models/disabled` POST/DELETE + owner scope, engine read of `disabledModels:<keyId>` | `disabledModelsRepo.js`, `modelVisibility.js` | `providers/models.rs`, `busbar-chat` |
+| 12 | `/api/playground/{image,tts,stt,embedding,video,video/{job}}` and session-bound `keyId` | `playgroundGateway.js` | `busbar-api/src/system/playground.rs` |
+| 13 | Per-key `tokenSaverSettings` engine merge; client `PATCH /api/settings` token-saver subset | `chat.js:429`, `api/settings` | `busbar-chat`, `admin/settings.rs` |
 | 14 | `/api/providers/{web-login,kilo/free-models,refresh-models}`, `/api/translator/{load,save,send,translate}` | as named | decide per route; web-login and refresh-models likely covered by existing browser-login/sync routes |
 
 ## 5. Proposed order of slices

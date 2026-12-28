@@ -1,5 +1,5 @@
 import { request } from '../runtime'
-import type { ActivityEvent, ProxyEntry, RequestDetail, RequestLogPage, RequestLogSettings, TimelineRow } from '../../components/logs/types'
+import type { ActivityEvent, KeyChoice, ProxyEntry, RequestDetail, RequestLogPage, RequestLogSettings, TimelineRow } from '../../components/logs/types'
 
 const clear: RequestInit = { method: 'DELETE' }
 
@@ -11,8 +11,8 @@ const logsEndpoints = {
   setRequestLog: (settings: Partial<RequestLogSettings>) =>
     request<RequestLogSettings>('/api/usage/request-log', { method: 'POST', body: JSON.stringify(settings) }),
   clearRequestLog: () => request('/api/usage/request-log', clear),
-  timeline: (sinceMs: number, signal?: AbortSignal) =>
-    request<{ rows: TimelineRow[] }>(`/api/usage/request-timeline?sinceMs=${Math.floor(sinceMs)}&limit=2000`, { signal }),
+  timeline: (query: URLSearchParams, signal?: AbortSignal) =>
+    request<{ rows: TimelineRow[]; running: TimelineRow[]; apiKeys: KeyChoice[]; now: number }>(`/api/usage/request-timeline?${query}`, { signal }),
   activity: (query: URLSearchParams, signal?: AbortSignal) =>
     request<{ events: ActivityEvent[]; hasMore: boolean }>(`/api/usage/activity?${query}`, { signal }),
   clearActivity: () => request('/api/usage/activity', clear),

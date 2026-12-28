@@ -25,6 +25,11 @@
       "authType": "none",
       "category": "free",
       "color": "#888888",
+      "freeLimits": {
+        "checked": "2026-12-28",
+        "limits": [],
+        "source": "https://devin.ai/"
+      },
       "hidden": false,
       "icon": "dns",
       "id": "devin-cli",
@@ -41,6 +46,7 @@
       "serviceKinds": [
         "llm"
       ],
+      "tier": "free",
       "usage": false,
       "website": "https://devin.ai"
     },
@@ -49,6 +55,11 @@
       "authType": "",
       "category": "free",
       "color": "#FF6900",
+      "freeLimits": {
+        "checked": "2026-12-28",
+        "limits": [],
+        "source": "https://mimo.mi.com/"
+      },
       "hidden": true,
       "icon": "smart_toy",
       "id": "mimo-free",
@@ -65,6 +76,7 @@
       "serviceKinds": [
         "llm"
       ],
+      "tier": "free",
       "usage": false
     },
     {
@@ -72,6 +84,11 @@
       "authType": "",
       "category": "free",
       "color": "#E87040",
+      "freeLimits": {
+        "checked": "2026-12-28",
+        "limits": [],
+        "source": "https://opencode.ai/console/models"
+      },
       "hidden": false,
       "icon": "terminal",
       "id": "opencode",
@@ -89,6 +106,7 @@
         "llm",
         "systemone"
       ],
+      "tier": "free",
       "usage": false
     },
     {
@@ -96,6 +114,11 @@
       "authType": "",
       "category": "free",
       "color": "#E87040",
+      "freeLimits": {
+        "checked": "2026-12-28",
+        "limits": [],
+        "source": "https://opencode.ai/console/models"
+      },
       "hidden": false,
       "icon": "terminal",
       "id": "opencode-acp",
@@ -111,36 +134,14 @@
       "serviceKinds": [
         "llm"
       ],
+      "tier": "free",
       "usage": false,
       "website": "https://opencode.ai"
-    },
-    {
-      "alias": "ut",
-      "authType": "",
-      "category": "free",
-      "color": "#7C5CFF",
-      "hidden": false,
-      "icon": "terminal",
-      "id": "utim",
-      "mediaPriority": 0,
-      "modelPrefix": "ut",
-      "modelsFetcher": {
-        "type": "openai",
-        "url": "https://api.utim.dev/v1/models"
-      },
-      "name": "UTIM Playground",
-      "noAuth": true,
-      "passthroughModels": true,
-      "priority": 41,
-      "serviceKinds": [
-        "llm"
-      ],
-      "usage": false,
-      "website": "https://utim.dev"
     }
   ],
   "reservedPrefixes": [
     "0w0",
+    "1min",
     "aai",
     "af",
     "ag",
@@ -265,6 +266,7 @@
     "dahl-inference",
     "dai",
     "daoxe",
+    "databricks",
     "deepgram",
     "deepinfra",
     "deeprelay",
@@ -306,6 +308,7 @@
     "fl",
     "fmd",
     "fp",
+    "free-ai",
     "free-pi",
     "freeaiapikey",
     "freebuff",
@@ -328,9 +331,14 @@
     "getgoapi",
     "ggo",
     "gh",
+    "gigachat",
     "github",
     "gitlab",
+    "gitlawb",
+    "gitlawb-gmi",
     "gl",
+    "glb",
+    "glb-gmi",
     "glm",
     "glm-cn",
     "glmcn",
@@ -404,6 +412,7 @@
     "longcat",
     "lumosel",
     "lyceum",
+    "maritalk",
     "marscode",
     "mdl",
     "meganova-ai",
@@ -413,6 +422,7 @@
     "meta-model-api",
     "mimo",
     "mimo-free",
+    "mimotp",
     "minimax",
     "minimax-cn",
     "minimax-code",
@@ -443,6 +453,8 @@
     "nb",
     "ne",
     "nebius",
+    "nlpc",
+    "nlpcloud",
     "nodecode",
     "nous",
     "nous-portal",
@@ -470,6 +482,7 @@
     "ollama-local",
     "ollama-search",
     "ollamacloud",
+    "oneminai",
     "openadapter",
     "openai",
     "opencode",
@@ -589,11 +602,11 @@
     "typesafe",
     "typhoon",
     "uc",
+    "uc-direct",
     "uc-web",
+    "ucd",
     "unorouter",
     "upstage",
-    "ut",
-    "utim",
     "v0",
     "v0-vercel",
     "v1m",
@@ -621,8 +634,6 @@
     "wafer",
     "wandb",
     "wb",
-    "wellflow",
-    "wf",
     "windsurf",
     "work-buddy",
     "workbuddy",
@@ -631,6 +642,7 @@
     "x5lab",
     "xai",
     "xiaomi-mimo",
+    "xiaomi-mimo-token-plan",
     "xiaomi-tokenplan",
     "xkiro",
     "xmtp",
@@ -672,6 +684,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -690,6 +703,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         }
       ]
@@ -723,6 +737,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://autoclaw.z.ai"
         },
@@ -750,6 +765,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://chatgpt.com"
         },
@@ -773,6 +789,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://claude.ai"
         },
@@ -796,6 +813,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://cline.bot"
         },
@@ -823,6 +841,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://cline.bot"
         },
@@ -850,6 +869,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://copilot.tencent.com"
         },
@@ -877,6 +897,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.codebuddy.ai"
         },
@@ -901,6 +922,7 @@
             "llm",
             "image"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://chatgpt.com/codex"
         },
@@ -924,6 +946,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://cursor.com"
         },
@@ -948,6 +971,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": true,
           "website": "https://freepi.ai"
         },
@@ -968,6 +992,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -991,6 +1016,7 @@
             "llm",
             "embedding"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://github.com/features/copilot"
         },
@@ -1014,6 +1040,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://gitlab.com"
         },
@@ -1038,6 +1065,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://x.ai"
         },
@@ -1061,6 +1089,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://iflow.cn"
         },
@@ -1069,6 +1098,21 @@
           "authType": "",
           "category": "oauth",
           "color": "#FF6B35",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "label": "Models",
+                "value": "500+ models across 60+ providers"
+              },
+              {
+                "applies": "Auto Free/local/BYOK",
+                "label": "Sign-up needs",
+                "value": "No hosted credit required"
+              }
+            ],
+            "source": "https://kilo.ai/pricing"
+          },
           "hidden": false,
           "icon": "code",
           "id": "kilocode",
@@ -1088,6 +1132,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://kilocode.ai"
         },
@@ -1108,6 +1153,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -1135,6 +1181,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://qoder.com"
         },
@@ -1163,6 +1210,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://qoder.com.cn"
         },
@@ -1191,6 +1239,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://qoder.com.cn"
         },
@@ -1214,6 +1263,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.trae.ai"
         },
@@ -1241,6 +1291,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://windsurf.com"
         },
@@ -1268,6 +1319,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.workbuddy.ai"
         },
@@ -1291,6 +1343,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://zed.dev"
         },
@@ -1317,6 +1370,7 @@
             "image",
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://antigravity.google"
         },
@@ -1341,6 +1395,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": true,
           "website": "https://ai.dev/connect"
         },
@@ -1365,6 +1420,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://antigravity.google"
         },
@@ -1392,6 +1448,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.agentastic.com"
         },
@@ -1422,6 +1479,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": true,
           "website": "https://agent.minimax.cn"
         },
@@ -1452,6 +1510,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": true,
           "website": "https://agent.minimax.io"
         },
@@ -1483,6 +1542,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://commandcode.ai"
         },
@@ -1512,6 +1572,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://muse.ai"
         },
@@ -1541,6 +1602,7 @@
             "llm",
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://open.bigmodel.cn"
         },
@@ -1568,6 +1630,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://zcode.z.ai"
         },
@@ -1597,6 +1660,7 @@
             "llm",
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://kimi.moonshot.cn"
         },
@@ -1623,6 +1687,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://perchai.app"
         },
@@ -1655,6 +1720,7 @@
             "stt",
             "tts"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://x.ai"
         },
@@ -1684,13 +1750,14 @@
             "llm",
             "tts"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://xiaomimimo.com"
         }
       ]
     },
     {
-      "count": 112,
+      "count": 114,
       "key": "freeTier",
       "label": "Free Tier Providers",
       "providers": [
@@ -1702,6 +1769,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#10B981",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://agentrouter.org/pricing"
+          },
           "hidden": false,
           "icon": "router",
           "id": "agentrouter",
@@ -1722,6 +1794,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://agentrouter.org/register?aff=iBCR"
         },
@@ -1730,6 +1803,17 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#7C3AED",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "free API",
+                "label": "Models",
+                "value": "Text, image, and video models"
+              }
+            ],
+            "source": "https://agnes-ai.com/"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "agnes",
@@ -1746,6 +1830,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://agnes-ai.com"
         },
@@ -1757,6 +1842,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#047857",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://platform.agnes-ai.cn/"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "agnes-cn",
@@ -1777,6 +1867,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://api.agnes-ai.cn"
         },
@@ -1788,6 +1879,22 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0284C7",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "new accounts",
+                "label": "Credits for new accounts",
+                "value": "$10"
+              },
+              {
+                "applies": "trial",
+                "label": "Resets",
+                "value": "7 days"
+              }
+            ],
+            "source": "https://www.ai21.com/pricing/"
+          },
           "hidden": false,
           "icon": "psychology_alt",
           "id": "ai21",
@@ -1804,6 +1911,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://www.ai21.com"
         },
@@ -1815,6 +1923,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#6366F1",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://aimlapi.com/ai-ml-api-pricing"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "aimlapi",
@@ -1831,6 +1944,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://aimlapi.com"
         },
@@ -1842,6 +1956,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#7C3AED",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://ainative.studio/"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "ainative",
@@ -1862,6 +1981,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://ainative.studio"
         },
@@ -1873,6 +1993,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0EA5E9",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://www.aionlabs.ai/"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "aion",
@@ -1893,6 +2018,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://www.aionlabs.ai"
         },
@@ -1904,6 +2030,16 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#1677FF",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "label": "Requests per second",
+                "value": "2 requests per second"
+              }
+            ],
+            "source": "https://developer.ant-ling.com/en/docs/api-reference/api-guide/queries-per-second/"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "ant-ling",
@@ -1920,6 +2056,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://developer.ant-ling.com/en/docs/"
         },
@@ -1931,6 +2068,22 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0EA5E9",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "Free plan",
+                "label": "Tokens per day",
+                "value": "100K / day ANY Tokens"
+              },
+              {
+                "applies": "Free plan",
+                "label": "Models",
+                "value": "All free models"
+              }
+            ],
+            "source": "https://anyapi.ai/pricing"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "anyapi",
@@ -1951,6 +2104,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://anyapi.ai"
         },
@@ -1959,6 +2113,25 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0EA5E9",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "label": "Requests per minute",
+                "value": "1 request per minute"
+              },
+              {
+                "label": "Requests per day",
+                "value": "1 000 requests per day"
+              },
+              {
+                "applies": "Free plan",
+                "label": "Models",
+                "value": "Free models"
+              }
+            ],
+            "source": "https://api.airforce/pricing/"
+          },
           "hidden": false,
           "icon": "flight",
           "id": "api-airforce",
@@ -1978,6 +2151,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://api.airforce"
         },
@@ -1989,6 +2163,17 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#8B5CF6",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "Trinity Large Thinking",
+                "label": "Context length",
+                "value": "262K context"
+              }
+            ],
+            "source": "https://www.arcee.ai/"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "arcee-ai",
@@ -2005,6 +2190,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://arcee.ai"
         },
@@ -2016,6 +2202,26 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0891B2",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "label": "Requests per minute",
+                "value": "1,000"
+              },
+              {
+                "applies": "BYOK",
+                "label": "Requests per minute",
+                "value": "10,000"
+              },
+              {
+                "applies": "BYOK",
+                "label": "Tokens per month",
+                "value": "5M"
+              }
+            ],
+            "source": "https://www.auriko.ai/platform/pricing"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "auriko",
@@ -2036,6 +2242,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://www.auriko.ai"
         },
@@ -2047,6 +2254,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#6366F1",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://www.baichuan-ai.com/"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "baichuan",
@@ -2063,6 +2275,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://www.baichuan-ai.com/"
         },
@@ -2074,6 +2287,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#111827",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://www.baseten.co/pricing/"
+          },
           "hidden": false,
           "icon": "deployed_code",
           "id": "baseten",
@@ -2090,6 +2308,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://baseten.co"
         },
@@ -2098,6 +2317,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#DC2626",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://bazaarlink.ai/docs"
+          },
           "hidden": false,
           "icon": "storefront",
           "id": "bazaarlink",
@@ -2113,6 +2337,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://bazaarlink.ai"
         },
@@ -2121,6 +2346,11 @@
           "authType": "",
           "category": "freeTier",
           "color": "#2563EB",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://console.byteplus.com/ark/region:ap-southeast-1/overview"
+          },
           "hidden": false,
           "icon": "cloud",
           "id": "byteplus",
@@ -2137,6 +2367,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://console.byteplus.com/ark"
         },
@@ -2148,6 +2379,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#6366F1",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://bytez.com/"
+          },
           "hidden": false,
           "icon": "api",
           "id": "bytez",
@@ -2164,6 +2400,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://bytez.com"
         },
@@ -2175,6 +2412,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#7C3AED",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://hyper.charm.land/"
+          },
           "hidden": false,
           "icon": "router",
           "id": "charm-hyper",
@@ -2195,6 +2437,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://hyper.charm.land"
         },
@@ -2206,6 +2449,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#64748B",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://api.oriper.com/"
+          },
           "hidden": false,
           "icon": "router",
           "id": "chat-oripe",
@@ -2226,6 +2474,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://api.oriper.com"
         },
@@ -2237,6 +2486,22 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#2563EB",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "free key",
+                "label": "Requests per day",
+                "value": "100 requests per day"
+              },
+              {
+                "applies": "free key",
+                "label": "Credits per week",
+                "value": "50,000 points per week"
+              }
+            ],
+            "source": "https://github.com/chatanywhere/GPT_API_free"
+          },
           "hidden": false,
           "icon": "router",
           "id": "chatanywhere",
@@ -2257,6 +2522,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://chatanywhere.tech"
         },
@@ -2268,6 +2534,17 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#6366F1",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "GLM-5.3",
+                "label": "Context length",
+                "value": "1M-token context window"
+              }
+            ],
+            "source": "https://cloudcode.one/"
+          },
           "hidden": false,
           "icon": "router",
           "id": "cloudcode-one",
@@ -2288,6 +2565,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://cloudcode.one"
         },
@@ -2296,6 +2574,20 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#F38020",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "label": "Credits per day",
+                "value": "10,000 Neurons per day"
+              },
+              {
+                "label": "Resets",
+                "value": "00:00 UTC"
+              }
+            ],
+            "source": "https://developers.cloudflare.com/workers-ai/platform/pricing/"
+          },
           "hidden": false,
           "icon": "cloud",
           "id": "cloudflare-ai",
@@ -2314,6 +2606,7 @@
             "image",
             "systemone"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://developers.cloudflare.com/workers-ai/"
         },
@@ -2322,6 +2615,11 @@
           "authType": "none",
           "category": "freeTier",
           "color": "#10B981",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://github.com/coqui-ai/TTS"
+          },
           "hidden": true,
           "icon": "record_voice_over",
           "id": "coqui",
@@ -2334,6 +2632,7 @@
           "serviceKinds": [
             "tts"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://github.com/coqui-ai/TTS"
         },
@@ -2345,6 +2644,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#3B82F6",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://coze.com/"
+          },
           "hidden": false,
           "icon": "smart_toy",
           "id": "coze",
@@ -2361,6 +2665,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://coze.com"
         },
@@ -2372,6 +2677,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#E05A47",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://crowllm.com/"
+          },
           "hidden": false,
           "icon": "crowllm",
           "id": "crowllm",
@@ -2392,6 +2702,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://crowllm.com"
         },
@@ -2400,6 +2711,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#10B981",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://daoxe.com/"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "daoxe",
@@ -2415,6 +2731,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://daoxe.com"
         },
@@ -2426,6 +2743,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#2563EB",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://deepinfra.com/"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "deepinfra",
@@ -2442,6 +2764,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://deepinfra.com"
         },
@@ -2450,6 +2773,11 @@
           "authType": "none",
           "category": "free",
           "color": "#888888",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://devin.ai/"
+          },
           "hidden": false,
           "icon": "dns",
           "id": "devin-cli",
@@ -2466,6 +2794,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://devin.ai"
         },
@@ -2477,6 +2806,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#65A30D",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://docs.dgrid.ai/"
+          },
           "hidden": false,
           "icon": "router",
           "id": "dgrid",
@@ -2497,6 +2831,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://dgrid.ai"
         },
@@ -2508,6 +2843,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#FE2C55",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://doubao.com/"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "doubao",
@@ -2524,6 +2864,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://doubao.com"
         },
@@ -2535,6 +2876,17 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#111827",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "new accounts",
+                "label": "Credits for new accounts",
+                "value": "¥10"
+              }
+            ],
+            "source": "https://www.dxnt.com/"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "dxnt",
@@ -2555,6 +2907,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://www.dxnt.com"
         },
@@ -2566,6 +2919,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#22C55E",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://www.electronhub.ai/"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "electronhub",
@@ -2586,6 +2944,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://www.electronhub.ai"
         },
@@ -2597,6 +2956,17 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#F97316",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": ":free models; needs a credit balance above $1",
+                "label": "Requests per day",
+                "value": "10 per organization per free model per day"
+              }
+            ],
+            "source": "https://docs.fastrouter.ai/explore-features/free-model-router.md"
+          },
           "hidden": false,
           "icon": "speed",
           "id": "fastrouter",
@@ -2617,8 +2987,61 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://fastrouter.ai"
+        },
+        {
+          "alias": "free-ai",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "freeTier",
+          "color": "#16A34A",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "free account after email confirmation",
+                "label": "Tokens per day",
+                "value": "30,000 tokens/day"
+              },
+              {
+                "applies": "anonymous users",
+                "label": "Tokens per day",
+                "value": "6,000 tokens/day"
+              },
+              {
+                "label": "Resets",
+                "value": "Every 24 hours"
+              }
+            ],
+            "source": "https://free.ai/pricing/"
+          },
+          "hidden": false,
+          "icon": "hub",
+          "id": "free-ai",
+          "mediaPriority": 0,
+          "modelPrefix": "free-ai",
+          "modelsFetcher": {
+            "type": "openai",
+            "url": "https://api.free.ai/v1/models"
+          },
+          "name": "Free.ai",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://free.ai",
+            "text": "30,000 tokens/day cover self-hosted models after email verification. Usage beyond the pool can bill at raw cost, and premium external models are paid."
+          },
+          "passthroughModels": true,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "free",
+          "usage": false,
+          "website": "https://free.ai"
         },
         {
           "alias": "freeinference",
@@ -2628,6 +3051,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#8B5CF6",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://doc.freeinference.org/"
+          },
           "hidden": false,
           "icon": "science",
           "id": "freeinference",
@@ -2648,6 +3076,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://freeinference.org"
         },
@@ -2659,6 +3088,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#22C55E",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://freetheai.org/"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "freetheai",
@@ -2679,6 +3113,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://freetheai.xyz"
         },
@@ -2690,6 +3125,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#EC4899",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://friendli.ai/pricing"
+          },
           "hidden": false,
           "icon": "handshake",
           "id": "friendliai",
@@ -2710,6 +3150,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://friendli.ai"
         },
@@ -2718,6 +3159,11 @@
           "authType": "",
           "category": "free",
           "color": "#4285F4",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://github.com/google-gemini/gemini-cli"
+          },
           "hidden": false,
           "icon": "terminal",
           "id": "gemini-cli",
@@ -2734,8 +3180,81 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://github.com/google-gemini/gemini-cli"
+        },
+        {
+          "alias": "gitlawb",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "freeTier",
+          "color": "#10B981",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "MiMo V2.6-Pro free allowance at zero balance",
+                "label": "Requests per day",
+                "value": "30 requests per 5-hour window"
+              }
+            ],
+            "source": "https://twigpine.com/opengateway"
+          },
+          "hidden": false,
+          "icon": "hub",
+          "id": "gitlawb",
+          "mediaPriority": 0,
+          "modelPrefix": "gitlawb",
+          "name": "Gitlawb Opengateway (MiMo)",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://opengateway.gitlawb.com",
+            "text": "Free MiMo (xiaomi/mimo-v2.5) revoked 2026-05, Opengateway is now a pay-as-you-go credit gateway; no recurring free model."
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "free",
+          "usage": false,
+          "website": "https://opengateway.gitlawb.com"
+        },
+        {
+          "alias": "gitlawb-gmi",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "freeTier",
+          "color": "#10B981",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://twigpine.com/opengateway"
+          },
+          "hidden": false,
+          "icon": "hub",
+          "id": "gitlawb-gmi",
+          "mediaPriority": 0,
+          "modelPrefix": "gitlawb-gmi",
+          "name": "Gitlawb Opengateway (GMI Cloud)",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://opengateway.gitlawb.com",
+            "text": "Free Nemotron promo ended 2026-06, the GMI Cloud route is now pay-as-you-go credit only."
+          },
+          "passthroughModels": true,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "free",
+          "usage": false,
+          "website": "https://opengateway.gitlawb.com"
         },
         {
           "alias": "greenpt",
@@ -2745,6 +3264,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#15803D",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://greenpt.com/"
+          },
           "hidden": false,
           "icon": "eco",
           "id": "greenpt",
@@ -2765,6 +3289,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://greenpt.com"
         },
@@ -2776,6 +3301,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#4F46E5",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://helixmind.online/"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "helixmind",
@@ -2796,6 +3326,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://helixmind.online"
         },
@@ -2807,6 +3338,17 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#7C3AED",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "new accounts",
+                "label": "Credits for new accounts",
+                "value": "$10"
+              }
+            ],
+            "source": "https://helyxai.space/docs.php"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "helyxai",
@@ -2827,6 +3369,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://helyxai.space"
         },
@@ -2838,6 +3381,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0066FF",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://xinghuo.xfyun.cn/"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "iflytek",
@@ -2854,6 +3402,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://xinghuo.xfyun.cn"
         },
@@ -2865,6 +3414,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#2563EB",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://inference.net/"
+          },
           "hidden": false,
           "icon": "dns",
           "id": "inference-net",
@@ -2881,6 +3435,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://inference.net"
         },
@@ -2892,6 +3447,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#4F46E5",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://internlm.intern-ai.org.cn/"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "internlm",
@@ -2908,6 +3468,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://internlm.intern-ai.org.cn/"
         },
@@ -2916,6 +3477,21 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#8B5CF6",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "label": "Models",
+                "value": "500+ models across 60+ providers"
+              },
+              {
+                "applies": "Auto Free/local/BYOK",
+                "label": "Sign-up needs",
+                "value": "No hosted credit required"
+              }
+            ],
+            "source": "https://kilo.ai/pricing"
+          },
           "hidden": false,
           "icon": "login",
           "id": "kilo-gateway",
@@ -2931,6 +3507,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://kilo.ai"
         },
@@ -2943,6 +3520,11 @@
           "authType": "",
           "category": "freeTier",
           "color": "#FF521D",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://kimchi.dev/"
+          },
           "hidden": false,
           "icon": "restaurant",
           "id": "kimchi",
@@ -2958,6 +3540,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://kimchi.dev"
         },
@@ -2966,6 +3549,11 @@
           "authType": "",
           "category": "free",
           "color": "#FF6B35",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://kiro.dev/"
+          },
           "hidden": false,
           "icon": "psychology_alt",
           "id": "kiro",
@@ -2982,6 +3570,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://kiro.dev"
         },
@@ -2993,6 +3582,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#06B6D4",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://liquid.ai/"
+          },
           "hidden": false,
           "icon": "water_drop",
           "id": "liquid",
@@ -3013,6 +3607,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://liquid.ai"
         },
@@ -3024,6 +3619,27 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#2563EB",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "Basic plan; premium models",
+                "label": "Credits per day",
+                "value": "50 daily premium credits"
+              },
+              {
+                "applies": "free models",
+                "label": "Requests at once",
+                "value": "1 concurrent free model request"
+              },
+              {
+                "applies": "Basic-plan premium requests not spent using permanent credits",
+                "label": "Resets",
+                "value": "7s cooldown"
+              }
+            ],
+            "source": "https://literouter.com/"
+          },
           "hidden": false,
           "icon": "router",
           "id": "literouter",
@@ -3044,6 +3660,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://literouter.com"
         },
@@ -3055,6 +3672,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#84CC16",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://docs.llm.kiwi/limits.md"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "llm-kiwi",
@@ -3075,6 +3697,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://llm.kiwi"
         },
@@ -3086,6 +3709,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#6366F1",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://llmgateway.io/pricing"
+          },
           "hidden": false,
           "icon": "router",
           "id": "llmgateway",
@@ -3106,6 +3734,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://llmgateway.io"
         },
@@ -3117,6 +3746,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#22C55E",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://logfare.ai/"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "logfare",
@@ -3137,6 +3771,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://logfare.ai"
         },
@@ -3148,6 +3783,22 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#FF6B9D",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "LongCat-2.5 and LongCat-2.6-Flash-Preview",
+                "label": "Context length",
+                "value": "1M token context length"
+              },
+              {
+                "applies": "LongCat-2.5 and LongCat-2.6-Flash-Preview",
+                "label": "Models",
+                "value": "Maximum output length 256K tokens"
+              }
+            ],
+            "source": "https://longcat.chat/platform/docs"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "longcat",
@@ -3164,6 +3815,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://longcat.chat/platform/docs"
         },
@@ -3175,6 +3827,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#4F46E5",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://lyceum.technology/"
+          },
           "hidden": false,
           "icon": "router",
           "id": "lyceum",
@@ -3195,6 +3852,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://lyceum.technology"
         },
@@ -3206,6 +3864,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#7C3AED",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://meganova.ai/"
+          },
           "hidden": false,
           "icon": "router",
           "id": "meganova-ai",
@@ -3226,6 +3889,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://meganova.ai"
         },
@@ -3234,6 +3898,11 @@
           "authType": "",
           "category": "free",
           "color": "#FF6900",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://mimo.mi.com/"
+          },
           "hidden": true,
           "icon": "smart_toy",
           "id": "mimo-free",
@@ -3250,6 +3919,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false
         },
         {
@@ -3260,6 +3930,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0EA5E9",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://www.mixlayer.com/"
+          },
           "hidden": false,
           "icon": "router",
           "id": "mixlayer",
@@ -3280,6 +3955,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://www.mixlayer.com"
         },
@@ -3291,6 +3967,27 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0F766E",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "free plan",
+                "label": "Requests per minute",
+                "value": "10 requests per minute"
+              },
+              {
+                "applies": "free plan",
+                "label": "Credits per month",
+                "value": "1 credit"
+              },
+              {
+                "applies": "free plan",
+                "label": "Models",
+                "value": "Free models only"
+              }
+            ],
+            "source": "https://mnnai.ru/"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "mnn-ai",
@@ -3311,6 +4008,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://mnnai.ru"
         },
@@ -3322,6 +4020,17 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#7C3AED",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "Starter plan",
+                "label": "Credits per month",
+                "value": "$30/month in free compute"
+              }
+            ],
+            "source": "https://modal.com/pricing"
+          },
           "hidden": false,
           "icon": "cloud_queue",
           "id": "modal",
@@ -3338,6 +4047,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://modal.com/docs"
         },
@@ -3349,6 +4059,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#FF6A00",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://modelscope.cn/"
+          },
           "hidden": false,
           "icon": "cloud",
           "id": "modelscope",
@@ -3369,6 +4084,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://modelscope.cn"
         },
@@ -3380,6 +4096,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#059669",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://naga.ac/"
+          },
           "hidden": false,
           "icon": "router",
           "id": "naga-ai",
@@ -3400,6 +4121,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://naga.ac"
         },
@@ -3408,6 +4130,17 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#06B6D4",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "model availability and limits as listed",
+                "label": "Models",
+                "value": "26 models; some use no credits; FLUX.2 klein and Qwen Image 2.1 each 100 requests/month"
+              }
+            ],
+            "source": "https://nan.builders/"
+          },
           "hidden": false,
           "icon": "construction",
           "id": "nan",
@@ -3423,6 +4156,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://nan.builders"
         },
@@ -3434,6 +4168,25 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#EC4899",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "label": "Tokens per day",
+                "value": "7M tokens per day"
+              },
+              {
+                "label": "Requests per minute",
+                "value": "15 requests per minute"
+              },
+              {
+                "applies": "Free plan",
+                "label": "Models",
+                "value": "GLM 5.3 Flash Free, Liquid LFM 3-1.7b, Mistral Medium Free"
+              }
+            ],
+            "source": "https://bynara.id/pricing"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "nara",
@@ -3455,6 +4208,7 @@
             "llm",
             "systemone"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://bynara.id"
         },
@@ -3466,6 +4220,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#1E3A8A",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://api.navy/"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "navy",
@@ -3486,8 +4245,42 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://api.navy"
+        },
+        {
+          "alias": "nlpcloud",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "freeTier",
+          "color": "#2196F3",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://docs.nlpcloud.com/"
+          },
+          "hidden": false,
+          "icon": "psychology",
+          "id": "nlpcloud",
+          "mediaPriority": 0,
+          "modelPrefix": "nlpcloud",
+          "name": "NLP Cloud",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://docs.nlpcloud.com",
+            "text": "Trial credits for new accounts"
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "free",
+          "usage": false,
+          "website": "https://docs.nlpcloud.com"
         },
         {
           "alias": "novita",
@@ -3497,6 +4290,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#FF4081",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://novita.ai/pricing"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "novita",
@@ -3517,6 +4315,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://novita.ai"
         },
@@ -3528,6 +4327,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0891B2",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://nscale.com/"
+          },
           "hidden": false,
           "icon": "token",
           "id": "nscale",
@@ -3544,6 +4348,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://nscale.com"
         },
@@ -3555,6 +4360,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#18181B",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://numes.ai/"
+          },
           "hidden": false,
           "icon": "numes",
           "id": "numes",
@@ -3575,6 +4385,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://numes.ai"
         },
@@ -3586,6 +4397,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0F766E",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://ofox.ai/"
+          },
           "hidden": false,
           "icon": "router",
           "id": "ofoxai",
@@ -3606,6 +4422,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://ofox.ai"
         },
@@ -3617,6 +4434,17 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#58A6FF",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "Pay as you go and Pro",
+                "label": "Requests at once",
+                "value": "3 concurrent requests"
+              }
+            ],
+            "source": "https://ollama.com/pricing"
+          },
           "hidden": false,
           "icon": "cloud",
           "id": "ollama-cloud",
@@ -3636,6 +4464,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://ollama.com/settings/keys"
         },
@@ -3644,6 +4473,42 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#8B5CF6",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "Free plan",
+                "label": "Requests per day",
+                "value": "10"
+              },
+              {
+                "applies": "Free plan",
+                "label": "Requests per month",
+                "value": "200"
+              },
+              {
+                "applies": "Freemium-tier models; Free per key",
+                "label": "Requests per minute",
+                "value": "30"
+              },
+              {
+                "applies": "Lite-tier models; Free per key",
+                "label": "Requests per minute",
+                "value": "5"
+              },
+              {
+                "applies": "Pro-tier models; Free per key",
+                "label": "Requests per minute",
+                "value": "5"
+              },
+              {
+                "applies": "Free plan; Max-tier models unavailable",
+                "label": "Models",
+                "value": "Freemium, Lite, Pro"
+              }
+            ],
+            "source": "https://openadapter.dev/rate-limits"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "openadapter",
@@ -3659,6 +4524,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://openadapter.dev"
         },
@@ -3670,6 +4536,17 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#6366F1",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "free models",
+                "label": "Requests per minute",
+                "value": "30 RPM"
+              }
+            ],
+            "source": "https://openference.com/pricing"
+          },
           "hidden": false,
           "icon": "openference",
           "id": "openference-api",
@@ -3686,6 +4563,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://openference.com"
         },
@@ -3697,6 +4575,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#7C3AED",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://openvecta.com/"
+          },
           "hidden": false,
           "icon": "vector_polygon",
           "id": "openvecta",
@@ -3713,6 +4596,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://openvecta.com"
         },
@@ -3724,6 +4608,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#EA580C",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://poixe.com/"
+          },
           "hidden": false,
           "icon": "router",
           "id": "poixe-ai",
@@ -3744,6 +4633,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://poixe.com"
         },
@@ -3755,6 +4645,22 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#4CAF50",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "Free API Classic image route",
+                "label": "Requests per minute",
+                "value": "1 image per 45 seconds per IP"
+              },
+              {
+                "applies": "Free API Classic image route",
+                "label": "Context length",
+                "value": "768x768 area maximum; image scaled to fit"
+              }
+            ],
+            "source": "https://gen.pollinations.ai/llms.txt"
+          },
           "hidden": false,
           "icon": "local_florist",
           "id": "pollinations",
@@ -3775,6 +4681,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://pollinations.ai"
         },
@@ -3783,6 +4690,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0EA5E9",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://poolside.ai/pricing"
+          },
           "hidden": false,
           "icon": "water_drop",
           "id": "poolside",
@@ -3798,6 +4710,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://poolside.ai"
         },
@@ -3809,6 +4722,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0F766E",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://predibase.com/"
+          },
           "hidden": false,
           "icon": "deployed_code_history",
           "id": "predibase",
@@ -3825,6 +4743,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://predibase.com"
         },
@@ -3836,6 +4755,22 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#059669",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "new accounts",
+                "label": "Credits for new accounts",
+                "value": "$2"
+              },
+              {
+                "applies": "Free tier; per API key",
+                "label": "Requests per minute",
+                "value": "100 requests/minute"
+              }
+            ],
+            "source": "https://platform.publicai.co/plans"
+          },
           "hidden": false,
           "icon": "public",
           "id": "publicai",
@@ -3852,6 +4787,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://publicai.co"
         },
@@ -3863,6 +4799,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#111827",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://docs.reka.ai/chat/overview"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "reka",
@@ -3879,6 +4820,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://docs.reka.ai/chat/overview"
         },
@@ -3890,6 +4832,22 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#6366F1",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "free models; Free plan",
+                "label": "Requests per day",
+                "value": "200 requests per day"
+              },
+              {
+                "applies": "free models; Pay as you go",
+                "label": "Requests per day",
+                "value": "1,000 free-model requests per day"
+              }
+            ],
+            "source": "https://www.requesty.ai/pricing.md"
+          },
           "hidden": false,
           "icon": "router",
           "id": "requesty",
@@ -3910,6 +4868,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://requesty.ai"
         },
@@ -3921,6 +4880,22 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#F59E0B",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "Starter free plan",
+                "label": "Requests per day",
+                "value": "200 requests per day"
+              },
+              {
+                "applies": "Starter free plan",
+                "label": "Requests at once",
+                "value": "Single concurrent request"
+              }
+            ],
+            "source": "https://routeway.ai/"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "routeway",
@@ -3941,6 +4916,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://routeway.ai"
         },
@@ -3952,6 +4928,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0EA5E9",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://docs.sarvam.ai/"
+          },
           "hidden": false,
           "icon": "public",
           "id": "sarvam",
@@ -3969,6 +4950,7 @@
             "llm",
             "stt"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://docs.sarvam.ai"
         },
@@ -3980,6 +4962,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#4F0599",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://www.scaleway.com/en/docs/ai-data/generative-apis/"
+          },
           "hidden": false,
           "icon": "cloud",
           "id": "scaleway",
@@ -3996,6 +4983,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://www.scaleway.com/en/docs/ai-data/generative-apis/"
         },
@@ -4007,6 +4995,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0D9488",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://sea-lion.ai/"
+          },
           "hidden": false,
           "icon": "public",
           "id": "sealion",
@@ -4023,6 +5016,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://sea-lion.ai"
         },
@@ -4034,6 +5028,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0D9488",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://seekai.cc/"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "seekai",
@@ -4054,6 +5053,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://seekai.cc"
         },
@@ -4065,6 +5065,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0066FF",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://xinghuo.xfyun.cn/"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "sparkdesk",
@@ -4081,6 +5086,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://xinghuo.xfyun.cn"
         },
@@ -4092,6 +5098,25 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#DB2777",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "new accounts",
+                "label": "Credits for new accounts",
+                "value": "$1"
+              },
+              {
+                "label": "Requests per minute",
+                "value": "60 requests / minute"
+              },
+              {
+                "label": "Requests at once",
+                "value": "8 in flight"
+              }
+            ],
+            "source": "https://speka.me/"
+          },
           "hidden": false,
           "icon": "router",
           "id": "speka",
@@ -4112,6 +5137,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://speka.me"
         },
@@ -4123,6 +5149,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#8B5CF6",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://stepfun.com/"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "stepfun",
@@ -4139,6 +5170,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://stepfun.com"
         },
@@ -4150,6 +5182,22 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#3B82F6",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "paid models of the week",
+                "label": "Requests per day",
+                "value": "40 requests a day"
+              },
+              {
+                "applies": "paid models of the week",
+                "label": "Requests per day",
+                "value": "10 more on check-in days"
+              }
+            ],
+            "source": "https://www.tokenreply.com/llms.txt"
+          },
           "hidden": false,
           "icon": "router",
           "id": "tokenreply",
@@ -4170,6 +5218,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://www.tokenreply.com"
         },
@@ -4178,6 +5227,11 @@
           "authType": "none",
           "category": "freeTier",
           "color": "#7C3AED",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://github.com/neonbjb/tortoise-tts"
+          },
           "hidden": true,
           "icon": "record_voice_over",
           "id": "tortoise",
@@ -4190,6 +5244,7 @@
           "serviceKinds": [
             "tts"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://github.com/neonbjb/tortoise-tts"
         },
@@ -4201,6 +5256,32 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#7C3AED",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "Typhoon 2.5-30b-a3b-instruct and Typhoon 2.1-12b-instruct",
+                "label": "Requests per second",
+                "value": "5 req/s"
+              },
+              {
+                "applies": "Typhoon 2.5-30b-a3b-instruct and Typhoon 2.1-12b-instruct",
+                "label": "Requests per minute",
+                "value": "200 req/m"
+              },
+              {
+                "applies": "typhoon-v2.5-30b-a3b-instruct",
+                "label": "Context length",
+                "value": "128K tokens"
+              },
+              {
+                "applies": "typhoon-v2.1-12b-instruct",
+                "label": "Context length",
+                "value": "56K tokens"
+              }
+            ],
+            "source": "https://docs.opentyphoon.ai/en/"
+          },
           "hidden": false,
           "icon": "public",
           "id": "typhoon",
@@ -4217,6 +5298,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://docs.opentyphoon.ai"
         },
@@ -4228,6 +5310,17 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#8B5CF6",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "free models",
+                "label": "Requests per minute",
+                "value": "about one request per minute per model"
+              }
+            ],
+            "source": "https://unorouter.com/en"
+          },
           "hidden": false,
           "icon": "unorouter",
           "id": "unorouter",
@@ -4248,6 +5341,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://unorouter.com"
         },
@@ -4256,6 +5350,11 @@
           "authType": "",
           "category": "freeTier",
           "color": "#4285F4",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://cloud.google.com/vertex-ai"
+          },
           "hidden": false,
           "icon": "cloud",
           "id": "vertex",
@@ -4272,6 +5371,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://cloud.google.com/vertex-ai"
         },
@@ -4283,6 +5383,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#111827",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://voidai.app/"
+          },
           "hidden": false,
           "icon": "science",
           "id": "void-ai",
@@ -4303,33 +5408,9 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://voidai.app"
-        },
-        {
-          "alias": "wf",
-          "authType": "apikey",
-          "category": "freeTier",
-          "color": "#0EA5E9",
-          "hidden": false,
-          "icon": "water_drop",
-          "id": "wellflow",
-          "mediaPriority": 0,
-          "modelPrefix": "wf",
-          "name": "Wellflow",
-          "noAuth": false,
-          "notice": {
-            "apiKeyUrl": "https://wellflow.dev/dashboard",
-            "signupUrl": "https://wellflow.dev/register/",
-            "text": "Bring your own Wellflow API key (wf_...). Accounts verified by email and Telegram get wellflow's free models (gpt-6.2-sol-free and deepseek-v4.1-flash-1017-free) with 10 million tokens per day."
-          },
-          "passthroughModels": false,
-          "priority": 0,
-          "serviceKinds": [
-            "llm"
-          ],
-          "usage": false,
-          "website": "https://wellflow.dev"
         },
         {
           "alias": "xkiro",
@@ -4339,6 +5420,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0EA5E9",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://xkiro.com/"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "xkiro",
@@ -4355,6 +5441,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://xkiro.com"
         },
@@ -4366,6 +5453,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#10B981",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://01.ai/"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "yi",
@@ -4382,6 +5474,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://01.ai"
         },
@@ -4393,6 +5486,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#F59E0B",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://yolo-auto.com/"
+          },
           "hidden": false,
           "icon": "auto_awesome",
           "id": "yolo-auto",
@@ -4413,6 +5511,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://yolo-auto.com"
         },
@@ -4424,6 +5523,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#7C3AED",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://zenmux.ai/"
+          },
           "hidden": false,
           "icon": "neurology",
           "id": "zenmux",
@@ -4444,6 +5548,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://zenmux.ai"
         },
@@ -4455,6 +5560,22 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#475569",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "API free trial",
+                "label": "Requests per day",
+                "value": "25 calls/day"
+              },
+              {
+                "applies": "API free trial",
+                "label": "Resets",
+                "value": "7 days"
+              }
+            ],
+            "source": "https://www.zerolimitai.com/"
+          },
           "hidden": false,
           "icon": "router",
           "id": "zerolimitai",
@@ -4475,6 +5596,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://www.zerolimitai.com"
         },
@@ -4486,6 +5608,32 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#2563EB",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "Basic plan",
+                "label": "Requests per minute",
+                "value": "10 requests/min"
+              },
+              {
+                "applies": "Basic plan",
+                "label": "Requests per day",
+                "value": "7,200 daily requests"
+              },
+              {
+                "applies": "Basic plan",
+                "label": "Tokens per day",
+                "value": "200k daily tokens"
+              },
+              {
+                "applies": "Basic plan",
+                "label": "Models",
+                "value": "Free models only"
+              }
+            ],
+            "source": "https://zyloai.net/pricing.html"
+          },
           "hidden": false,
           "icon": "hub",
           "id": "zylo-api",
@@ -4506,6 +5654,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://zyloai.net"
         },
@@ -4514,6 +5663,11 @@
           "authType": "none",
           "category": "freeTier",
           "color": "#0078D4",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://github.com/rany2/edge-tts"
+          },
           "hidden": false,
           "icon": "record_voice_over",
           "id": "edge-tts",
@@ -4526,6 +5680,7 @@
           "serviceKinds": [
             "tts"
           ],
+          "tier": "free",
           "usage": false
         },
         {
@@ -4533,6 +5688,11 @@
           "authType": "none",
           "category": "freeTier",
           "color": "#4285F4",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://translate.google.com/"
+          },
           "hidden": false,
           "icon": "record_voice_over",
           "id": "google-tts",
@@ -4545,6 +5705,7 @@
           "serviceKinds": [
             "tts"
           ],
+          "tier": "free",
           "usage": false
         },
         {
@@ -4552,6 +5713,11 @@
           "authType": "none",
           "category": "freeTier",
           "color": "#64748B",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://ollama.com/"
+          },
           "hidden": false,
           "icon": "speaker",
           "id": "local-device",
@@ -4564,6 +5730,7 @@
           "serviceKinds": [
             "tts"
           ],
+          "tier": "free",
           "usage": false
         },
         {
@@ -4571,6 +5738,32 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#F97316",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "free models; all-time credits purchased < 10",
+                "label": "Requests per minute",
+                "value": "20 requests per minute"
+              },
+              {
+                "applies": "free models; all-time credits purchased < 10",
+                "label": "Requests per day",
+                "value": "50 requests per day"
+              },
+              {
+                "applies": "free models; all-time credits purchased ≥ 10",
+                "label": "Requests per minute",
+                "value": "20 requests per minute"
+              },
+              {
+                "applies": "free models; all-time credits purchased ≥ 10",
+                "label": "Requests per day",
+                "value": "1,000 requests per day"
+              }
+            ],
+            "source": "https://openrouter.ai/docs/api-reference/limits.md"
+          },
           "hidden": false,
           "icon": "router",
           "id": "openrouter",
@@ -4595,6 +5788,7 @@
             "video",
             "systemone"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://openrouter.ai"
         },
@@ -4603,6 +5797,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#76B900",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://build.nvidia.com/"
+          },
           "hidden": false,
           "icon": "developer_board",
           "id": "nvidia",
@@ -4621,6 +5820,7 @@
             "tts",
             "embedding"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://developer.nvidia.com/nim"
         },
@@ -4629,6 +5829,17 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#ffffffff",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "Pay as you go and Pro",
+                "label": "Requests at once",
+                "value": "3 concurrent requests"
+              }
+            ],
+            "source": "https://ollama.com/pricing"
+          },
           "hidden": false,
           "icon": "cloud",
           "id": "ollama",
@@ -4646,6 +5857,7 @@
             "llm",
             "webFetch"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://ollama.com"
         },
@@ -4654,6 +5866,11 @@
           "authType": "",
           "category": "free",
           "color": "#E87040",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://opencode.ai/console/models"
+          },
           "hidden": false,
           "icon": "terminal",
           "id": "opencode",
@@ -4671,6 +5888,7 @@
             "llm",
             "systemone"
           ],
+          "tier": "free",
           "usage": false
         },
         {
@@ -4678,6 +5896,11 @@
           "authType": "",
           "category": "free",
           "color": "#E87040",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://opencode.ai/console/models"
+          },
           "hidden": false,
           "icon": "terminal",
           "id": "opencode-acp",
@@ -4693,38 +5916,20 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://opencode.ai"
-        },
-        {
-          "alias": "ut",
-          "authType": "",
-          "category": "free",
-          "color": "#7C5CFF",
-          "hidden": false,
-          "icon": "terminal",
-          "id": "utim",
-          "mediaPriority": 0,
-          "modelPrefix": "ut",
-          "modelsFetcher": {
-            "type": "openai",
-            "url": "https://api.utim.dev/v1/models"
-          },
-          "name": "UTIM Playground",
-          "noAuth": true,
-          "passthroughModels": true,
-          "priority": 41,
-          "serviceKinds": [
-            "llm"
-          ],
-          "usage": false,
-          "website": "https://utim.dev"
         },
         {
           "alias": "gemini",
           "authType": "apikey",
           "category": "freeTier",
           "color": "#4285F4",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://ai.google.dev/gemini-api/docs/rate-limits"
+          },
           "hidden": false,
           "icon": "diamond",
           "id": "gemini",
@@ -4745,6 +5950,7 @@
             "embedding",
             "webSearch"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://ai.google.dev"
         },
@@ -4757,6 +5963,11 @@
           "authType": "oauth",
           "category": "freeTier",
           "color": "#7C3AED",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://nousresearch.com/"
+          },
           "hidden": false,
           "icon": "psychology",
           "id": "nous",
@@ -4779,6 +5990,7 @@
             "llm",
             "imageToText"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://nousresearch.com"
         },
@@ -4787,6 +5999,11 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#3B82F6",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://keenable.ai/"
+          },
           "hidden": false,
           "icon": "search",
           "id": "keenable",
@@ -4804,6 +6021,7 @@
             "webSearch",
             "webFetch"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://keenable.ai/"
         },
@@ -4812,6 +6030,11 @@
           "authType": "none",
           "category": "freeTier",
           "color": "#3B82F6",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [],
+            "source": "https://docs.searxng.org/"
+          },
           "hidden": false,
           "icon": "saved_search",
           "id": "searxng",
@@ -4824,6 +6047,7 @@
           "serviceKinds": [
             "webSearch"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://docs.searxng.org"
         }
@@ -4836,7 +6060,7 @@
       "providers": []
     },
     {
-      "count": 163,
+      "count": 169,
       "key": "apikey",
       "label": "API Key Providers",
       "providers": [
@@ -4865,6 +6089,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -4892,6 +6117,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -4921,6 +6147,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://bailian.console.alibabacloud.com/"
         },
@@ -4951,6 +6178,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://dashscope.console.aliyun.com/"
         },
@@ -4974,6 +6202,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://bailian.console.aliyun.com"
         },
@@ -4997,6 +6226,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.alibabacloud.com/product/coding"
         },
@@ -5020,6 +6250,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://modelstudio.console.alibabacloud.com"
         },
@@ -5043,6 +6274,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.alibabacloud.com/campaign/ai-landing-page-token"
         },
@@ -5070,6 +6302,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://console.anthropic.com"
         },
@@ -5098,6 +6331,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -5125,6 +6359,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://atlara.ai"
         },
@@ -5148,6 +6383,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://atmorouter.dev"
         },
@@ -5172,6 +6408,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://atria-asi.ai"
         },
@@ -5196,6 +6433,7 @@
           "serviceKinds": [
             "tts"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://aws.amazon.com/polly/"
         },
@@ -5221,6 +6459,7 @@
             "image",
             "embedding"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://azure.microsoft.com/en-us/products/ai-services/openai-service"
         },
@@ -5249,6 +6488,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://b.ai"
         },
@@ -5272,6 +6512,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://cloud.baidu.com/product/qianfan.html"
         },
@@ -5295,6 +6536,7 @@
           },
           "passthroughModels": true,
           "priority": 0,
+          "tier": "standard",
           "usage": false,
           "website": "https://aws.amazon.com/bedrock/"
         },
@@ -5318,6 +6560,7 @@
           },
           "passthroughModels": true,
           "priority": 0,
+          "tier": "standard",
           "usage": false,
           "website": "https://aws.amazon.com/bedrock/"
         },
@@ -5341,6 +6584,7 @@
           "serviceKinds": [
             "image"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://blackforestlabs.ai"
         },
@@ -5364,6 +6608,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://blackbox.ai"
         },
@@ -5387,6 +6632,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://bluesminds.com"
         },
@@ -5410,6 +6656,7 @@
           "serviceKinds": [
             "tts"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://cartesia.ai"
         },
@@ -5438,6 +6685,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -5460,6 +6708,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.cerebras.ai"
         },
@@ -5490,6 +6739,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://chenzk.top"
         },
@@ -5513,6 +6763,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://chutes.ai"
         },
@@ -5539,6 +6790,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://mistral.ai"
         },
@@ -5563,6 +6815,7 @@
             "llm",
             "embedding"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://cohere.com"
         },
@@ -5583,6 +6836,7 @@
           "serviceKinds": [
             "image"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://github.com/comfyanonymous/ComfyUI"
         },
@@ -5611,6 +6865,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://commandcode.ai"
         },
@@ -5640,6 +6895,7 @@
             "llm",
             "systemone"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://commandcode.ai/docs/provider"
         },
@@ -5666,6 +6922,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://crof.ai"
         },
@@ -5694,8 +6951,36 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://dahl.global"
+        },
+        {
+          "alias": "databricks",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#F97316",
+          "hidden": false,
+          "icon": "table_chart",
+          "id": "databricks",
+          "mediaPriority": 0,
+          "modelPrefix": "databricks",
+          "name": "Databricks",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://www.databricks.com"
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "standard",
+          "usage": false,
+          "website": "https://www.databricks.com"
         },
         {
           "alias": "ds",
@@ -5717,6 +7002,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://deepseek.com"
         },
@@ -5747,6 +7033,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://docs.digitalocean.com/products/ai-platform/"
         },
@@ -5777,6 +7064,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://dit.ai"
         },
@@ -5800,6 +7088,7 @@
           "serviceKinds": [
             "tts"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://elevenlabs.io"
         },
@@ -5830,6 +7119,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://eurouter.ai"
         },
@@ -5858,6 +7148,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -5885,6 +7176,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -5910,6 +7202,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://factory.ai"
         },
@@ -5933,6 +7226,7 @@
           "serviceKinds": [
             "image"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://fal.ai"
         },
@@ -5957,6 +7251,7 @@
             "llm",
             "embedding"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://featherless.ai"
         },
@@ -5981,6 +7276,7 @@
             "llm",
             "embedding"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://fireworks.ai"
         },
@@ -6004,6 +7300,7 @@
           "serviceKinds": [
             "tts"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://fish.audio"
         },
@@ -6034,6 +7331,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://freeaiapikey.com"
         },
@@ -6065,6 +7363,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://freemodel.dev"
         },
@@ -6091,6 +7390,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://galadriel.com"
         },
@@ -6121,8 +7421,36 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://api.getgoapi.com"
+        },
+        {
+          "alias": "gigachat",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#10B981",
+          "hidden": false,
+          "icon": "lock_person",
+          "id": "gigachat",
+          "mediaPriority": 0,
+          "modelPrefix": "gigachat",
+          "name": "GigaChat (Sber)",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://developers.sber.ru"
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "standard",
+          "usage": false,
+          "website": "https://developers.sber.ru"
         },
         {
           "alias": "gorouter",
@@ -6149,6 +7477,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -6179,6 +7508,7 @@
             "tts",
             "embedding"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://api.hcnsec.cn"
         },
@@ -6207,6 +7537,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://helbi.id"
         },
@@ -6233,6 +7564,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.heroku.com"
         },
@@ -6256,6 +7588,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://hyperbolic.xyz"
         },
@@ -6285,6 +7618,7 @@
             "llm",
             "systemone"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -6314,6 +7648,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://model.inferx.net/catalog/endpoints"
         },
@@ -6342,6 +7677,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -6365,6 +7701,7 @@
           "serviceKinds": [
             "tts"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://inworld.ai"
         },
@@ -6389,6 +7726,7 @@
           "serviceKinds": [
             "embedding"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://jina.ai"
         },
@@ -6412,6 +7750,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://kenari.id"
         },
@@ -6438,6 +7777,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.kimi.ai/code?aff=omniroute"
         },
@@ -6464,6 +7804,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://lambda.ai"
         },
@@ -6490,6 +7831,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://llamagate.ai"
         },
@@ -6513,6 +7855,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://llm7.io"
         },
@@ -6541,7 +7884,35 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
+        },
+        {
+          "alias": "maritalk",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#1D4ED8",
+          "hidden": false,
+          "icon": "translate",
+          "id": "maritalk",
+          "mediaPriority": 0,
+          "modelPrefix": "maritalk",
+          "name": "Maritalk",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://www.maritaca.ai"
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "standard",
+          "usage": false,
+          "website": "https://www.maritaca.ai"
         },
         {
           "alias": "meta-llama",
@@ -6566,6 +7937,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://llama.developer.meta.com"
         },
@@ -6594,6 +7966,7 @@
             "llm",
             "embedding"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://mistral.ai"
         },
@@ -6617,6 +7990,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://morphllm.com"
         },
@@ -6648,6 +8022,7 @@
             "llm",
             "systemone"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://nano-gpt.com"
         },
@@ -6672,6 +8047,7 @@
           "serviceKinds": [
             "image"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://nanobananaapi.ai"
         },
@@ -6696,6 +8072,7 @@
             "llm",
             "embedding"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://nebius.com"
         },
@@ -6724,6 +8101,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://nodecode.ai/cyber"
         },
@@ -6754,6 +8132,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://nube.sh"
         },
@@ -6776,8 +8155,36 @@
             "tts",
             "embedding"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://ollama.com"
+        },
+        {
+          "alias": "oneminai",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#6366F1",
+          "hidden": false,
+          "icon": "hub",
+          "id": "oneminai",
+          "mediaPriority": 0,
+          "modelPrefix": "oneminai",
+          "name": "1min.AI",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://1min.ai"
+          },
+          "passthroughModels": true,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "standard",
+          "usage": false,
+          "website": "https://1min.ai"
         },
         {
           "alias": "ocg",
@@ -6811,6 +8218,7 @@
             "video",
             "embedding"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://opencode.ai/auth"
         },
@@ -6839,6 +8247,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": true,
           "website": "https://open-design.ai/amr"
         },
@@ -6867,6 +8276,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -6896,6 +8306,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://opper.ai"
         },
@@ -6924,6 +8335,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://orcarouter.ai"
         },
@@ -6950,6 +8362,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://pioneer.ai"
         },
@@ -6981,6 +8394,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://pixrouter.com"
         },
@@ -7007,6 +8421,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://plamo.preferredai.jp/api"
         },
@@ -7030,6 +8445,7 @@
           "serviceKinds": [
             "tts"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://play.ht"
         },
@@ -7060,6 +8476,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://creator.poe.com/api-reference"
         },
@@ -7090,6 +8507,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.qiniu.com"
         },
@@ -7120,6 +8538,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.qwencloud.com/pricing/token-plan"
         },
@@ -7143,6 +8562,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.qwencloud.com"
         },
@@ -7166,6 +8586,7 @@
           "serviceKinds": [
             "image"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://recraft.ai"
         },
@@ -7196,6 +8617,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://regolo.ai"
         },
@@ -7224,6 +8646,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -7246,6 +8669,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://runcrate.ai"
         },
@@ -7270,6 +8694,7 @@
             "image",
             "video"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://runwayml.com"
         },
@@ -7293,6 +8718,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://sambanova.ai"
         },
@@ -7313,6 +8739,7 @@
           "serviceKinds": [
             "image"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://github.com/AUTOMATIC1111/stable-diffusion-webui"
         },
@@ -7333,6 +8760,7 @@
           "serviceKinds": [
             "embedding"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://github.com/ggml-org/llama.cpp"
         },
@@ -7358,6 +8786,7 @@
             "image",
             "imageToText"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://token.sensenova.cn"
         },
@@ -7383,6 +8812,7 @@
             "image",
             "imageToText"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://platform.sensenova.ai"
         },
@@ -7407,6 +8837,7 @@
             "llm",
             "image"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://cloud.siliconflow.com"
         },
@@ -7430,6 +8861,7 @@
           "serviceKinds": [
             "image"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://stability.ai"
         },
@@ -7458,6 +8890,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://sumopod.com"
         },
@@ -7481,6 +8914,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://synthetic.new"
         },
@@ -7511,6 +8945,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://tabitoken.com"
         },
@@ -7534,6 +8969,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://cloud.tencent.com/product/hunyuan"
         },
@@ -7558,6 +8994,7 @@
             "llm",
             "embedding"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.together.ai"
         },
@@ -7588,6 +9025,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://agent-router.gaib.ai"
         },
@@ -7616,6 +9054,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://tokenharbor.ai"
         },
@@ -7644,6 +9083,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -7669,6 +9109,7 @@
             "embedding",
             "image"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.tokenrouter.com"
         },
@@ -7692,6 +9133,7 @@
           "serviceKinds": [
             "image"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://topazlabs.com"
         },
@@ -7720,6 +9162,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://totu-ai.com"
         },
@@ -7748,7 +9191,35 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
+        },
+        {
+          "alias": "uc-direct",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#111827",
+          "hidden": false,
+          "icon": "auto_awesome",
+          "id": "uc-direct",
+          "mediaPriority": 0,
+          "modelPrefix": "uc-direct",
+          "name": "UC Direct (uncensored.com)",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://uncensored.com"
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "standard",
+          "usage": false,
+          "website": "https://uncensored.com"
         },
         {
           "alias": "upstage",
@@ -7773,6 +9244,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.upstage.ai"
         },
@@ -7803,6 +9275,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://v0.dev"
         },
@@ -7829,6 +9302,7 @@
             "image",
             "embedding"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://venice.ai"
         },
@@ -7853,6 +9327,7 @@
             "llm",
             "video"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://cloud.google.com/vertex-ai/generative-ai/docs/partner-models/use-partner-models"
         },
@@ -7879,6 +9354,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.volcengine.com"
         },
@@ -7905,6 +9381,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://console.volcengine.com/ark/region:cn-beijing/subscription/agent-plan"
         },
@@ -7928,6 +9405,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://ark.cn-beijing.volces.com"
         },
@@ -7958,6 +9436,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://console.volcengine.com/ark/region:cn-beijing/subscription/coding-plan"
         },
@@ -7981,6 +9460,7 @@
           "serviceKinds": [
             "embedding"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.voyageai.com"
         },
@@ -8009,6 +9489,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -8038,6 +9519,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://wafer.ai"
         },
@@ -8064,6 +9546,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://wandb.ai"
         },
@@ -8090,6 +9573,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://dev.writer.com"
         },
@@ -8120,8 +9604,36 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://x5lab.dev"
+        },
+        {
+          "alias": "xiaomi-mimo-token-plan",
+          "authModes": [
+            "apikey"
+          ],
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#EA580C",
+          "hidden": false,
+          "icon": "devices",
+          "id": "xiaomi-mimo-token-plan",
+          "mediaPriority": 0,
+          "modelPrefix": "xiaomi-mimo-token-plan",
+          "name": "Xiaomi MiMo Token Plan",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://mimo.mi.com"
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "standard",
+          "usage": false,
+          "website": "https://mimo.mi.com"
         },
         {
           "alias": "xmtp",
@@ -8159,6 +9671,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://mimo.xiaomi.com"
         },
@@ -8185,6 +9698,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://open.bigmodel.cn"
         },
@@ -8209,6 +9723,7 @@
           "serviceKinds": [
             "stt"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://deepgram.com"
         },
@@ -8232,6 +9747,7 @@
           "serviceKinds": [
             "stt"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://assemblyai.com"
         },
@@ -8260,6 +9776,7 @@
             "embedding",
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://platform.openai.com"
         },
@@ -8288,6 +9805,7 @@
           "serviceKinds": [
             "systemone"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://docs.typesafe.ai"
         },
@@ -8312,6 +9830,7 @@
           "serviceKinds": [
             "systemone"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://v1m.ir"
         },
@@ -8335,6 +9854,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": true,
           "website": "https://deeprelay.ai"
         },
@@ -8355,6 +9875,7 @@
           "serviceKinds": [
             "stt"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://github.com/ggml-org/whisper.cpp"
         },
@@ -8375,6 +9896,7 @@
           "serviceKinds": [
             "tts"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://github.com/remsky/Kokoro-FastAPI"
         },
@@ -8383,6 +9905,32 @@
           "authType": "apikey",
           "category": "apikey",
           "color": "#F55036",
+          "freeLimits": {
+            "checked": "2026-12-28",
+            "limits": [
+              {
+                "applies": "varies by model",
+                "label": "Requests per minute",
+                "value": "3–10 requests per minute"
+              },
+              {
+                "applies": "varies by model",
+                "label": "Requests per day",
+                "value": "100 requests per day"
+              },
+              {
+                "applies": "varies by model",
+                "label": "Tokens per minute",
+                "value": "1.2K–15K tokens per minute"
+              },
+              {
+                "applies": "varies by model",
+                "label": "Tokens per day",
+                "value": "3.6K–500K tokens per day"
+              }
+            ],
+            "source": "https://console.groq.com/docs/rate-limits"
+          },
           "hidden": false,
           "icon": "speed",
           "id": "groq",
@@ -8399,6 +9947,7 @@
             "llm",
             "stt"
           ],
+          "tier": "free",
           "usage": false,
           "website": "https://groq.com"
         },
@@ -8423,6 +9972,7 @@
             "image",
             "stt"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://huggingface.co"
         },
@@ -8449,6 +9999,7 @@
             "tts",
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.minimaxi.com"
         },
@@ -8476,6 +10027,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://go.open-design.ai"
         },
@@ -8499,6 +10051,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://open.bigmodel.cn"
         },
@@ -8530,6 +10083,7 @@
             "image",
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://vercel.com/ai-gateway"
         },
@@ -8554,6 +10108,7 @@
             "llm",
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.perplexity.ai"
         },
@@ -8579,6 +10134,7 @@
             "llm",
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.perplexity.ai"
         },
@@ -8603,6 +10159,7 @@
             "llm",
             "tts"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.minimaxi.com"
         },
@@ -8623,6 +10180,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false
         },
         {
@@ -8655,6 +10213,7 @@
             "llm",
             "systemone"
           ],
+          "tier": "standard",
           "usage": true,
           "website": "https://opencode.ai/auth"
         },
@@ -8678,6 +10237,7 @@
           "serviceKinds": [
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://brave.com/search/api"
         },
@@ -8701,6 +10261,7 @@
           "serviceKinds": [
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://desearch.ai"
         },
@@ -8726,6 +10287,7 @@
             "webFetch",
             "web"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://exa.ai"
         },
@@ -8749,6 +10311,7 @@
           "serviceKinds": [
             "webFetch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://firecrawl.dev"
         },
@@ -8772,6 +10335,7 @@
           "serviceKinds": [
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://programmablesearchengine.google.com"
         },
@@ -8795,6 +10359,7 @@
           "serviceKinds": [
             "webFetch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://jina.ai/reader"
         },
@@ -8818,6 +10383,7 @@
           "serviceKinds": [
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://linkup.so"
         },
@@ -8842,6 +10408,7 @@
           "serviceKinds": [
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://ollama.com"
         },
@@ -8865,6 +10432,7 @@
           "serviceKinds": [
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.searchapi.io"
         },
@@ -8888,6 +10456,7 @@
           "serviceKinds": [
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://serper.dev"
         },
@@ -8911,6 +10480,7 @@
           "serviceKinds": [
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://specstream.ai"
         },
@@ -8936,6 +10506,7 @@
             "webFetch",
             "web"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://tavily.com"
         },
@@ -8960,6 +10531,7 @@
             "webSearch",
             "webFetch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.tinyfish.ai/"
         },
@@ -8984,6 +10556,7 @@
           "serviceKinds": [
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://docs.xquik.com/api-reference/x/search-tweets"
         },
@@ -9007,6 +10580,7 @@
           "serviceKinds": [
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://you.com"
         },
@@ -9031,6 +10605,7 @@
           "serviceKinds": [
             "webSearch"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://z.ai"
         }
@@ -9059,6 +10634,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://chat.deepseek.com"
         },
@@ -9080,6 +10656,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://gemini.google.com"
         },
@@ -9101,6 +10678,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://grok.com"
         },
@@ -9122,6 +10700,7 @@
           "serviceKinds": [
             "llm"
           ],
+          "tier": "standard",
           "usage": false,
           "website": "https://www.perplexity.ai"
         }

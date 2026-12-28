@@ -120,7 +120,7 @@
           type="text"
           placeholder="Search models, providers, pages and settings…"
           aria-label="Search query"
-          class="w-full rounded-lg border border-border bg-bg pl-8 pr-3 py-2 text-sm text-text-main placeholder:text-text-subtle focus:border-brand-500 focus:outline-none"
+          class="w-full rounded-lg pl-8 pr-3 py-2 text-sm text-text-main placeholder:text-text-subtle border border-field bg-surface"
         />
       </div>
       <button
@@ -134,13 +134,13 @@
       </button>
     </div>
 
-    <p class="text-[11px] text-text-subtle">
-      Press <kbd class="rounded border border-border bg-surface-2 px-1 font-code text-[10px]">Enter</kbd>
-      or the Search button to run the query — typing alone does not, so a long model list never stalls the input.
+    <p class="text-2xs text-text-subtle">
+      Press <kbd class="rounded border border-border bg-surface-2 px-1 font-code text-2xs">Enter</kbd>
+      or the Search button to run the query. Typing alone does not run it, so a long model list never stalls the input.
     </p>
 
     {#if applied}
-      <div class="flex items-center justify-between text-[11px] text-text-muted">
+      <div class="flex items-center justify-between text-2xs text-text-muted">
         <span>
           {total} result{#if total === 1}{:else}s{/if} for “{applied}”
         </span>
@@ -170,10 +170,10 @@
                 >
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-xs font-medium">{row.label}</span>
-                  <span class="block truncate text-[11px] text-text-subtle">{row.hint}</span>
+                  <span class="block truncate text-2xs text-text-subtle">{row.hint}</span>
                 </span>
                 <span
-                  class="shrink-0 rounded bg-surface-2 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-text-subtle"
+                  class="shrink-0 rounded bg-surface-2 px-1.5 py-0.5 text-2xs font-semibold text-text-subtle"
                   >{GROUP_LABELS[row.group]}</span
                 >
               </button>

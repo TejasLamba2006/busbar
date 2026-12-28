@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, type ProviderConnection, type ProxyPool } from '../../api/client'
+  import { ROTATING_POOLS } from './proxyBadge'
 
   interface Props {
     show?: boolean
@@ -102,13 +103,13 @@
 {#if show}
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
     <div
-      class="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in"
+      class="absolute inset-0 bg-black/50 fade-in"
       onclick={cancelApplyProxy}
       role="presentation"
     ></div>
-    <div class="relative flex max-h-[85vh] w-full flex-col bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in max-w-lg">
+    <div class="relative flex max-h-[85vh] w-full flex-col bg-surface border border-border-subtle rounded-panel shadow-[var(--shadow-elev)] fade-in max-w-lg">
       <div class="flex shrink-0 items-center justify-between px-6 pt-5 pb-3 border-b border-border-subtle">
-        <h2 class="text-lg font-semibold text-text-main">
+        <h2 class="min-w-0 break-words text-lg font-semibold text-text-main">
           Apply Proxy ({providerConnections.length} connections)
         </h2>
         <button
@@ -135,9 +136,24 @@
           <span class="material-symbols-outlined text-primary text-lg">sync_alt</span>
           <div>
             <div class="text-xs font-medium text-text-main">One-to-one (rotate)</div>
-            <div class="text-[11px] text-text-muted">Distribute active proxy pools round-robin</div>
+            <div class="text-2xs text-text-muted">Distribute active proxy pools round-robin</div>
           </div>
         </button>
+
+        {#each ROTATING_POOLS as option}
+          <button
+            type="button"
+            onclick={() => handleApplyProxyPool(option.id)}
+            disabled={isApplyingProxy || activeProxyPools.length === 0}
+            class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left border border-border hover:bg-surface-2 transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            <span class="material-symbols-outlined text-primary text-lg">sync_alt</span>
+            <div>
+              <div class="text-xs font-medium text-text-main">{option.name}</div>
+              <div class="text-2xs text-text-muted">{option.hint}</div>
+            </div>
+          </button>
+        {/each}
 
         <button
           type="button"
@@ -148,7 +164,7 @@
           <span class="material-symbols-outlined text-red-500 text-lg">link_off</span>
           <div>
             <div class="text-xs font-medium text-text-main">None (unbind all)</div>
-            <div class="text-[11px] text-text-muted">Remove proxy pool from connections</div>
+            <div class="text-2xs text-text-muted">Remove proxy pool from connections</div>
           </div>
         </button>
 
@@ -157,7 +173,7 @@
           bind:value={proxyPoolSearch}
           placeholder="Filter {proxyPools.length} pools by name or URL"
           disabled={isApplyingProxy}
-          class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-text-main placeholder:text-text-muted focus:border-primary focus:outline-none disabled:opacity-50"
+          class="w-full rounded-lg px-3 py-2 text-xs text-text-main placeholder:text-text-muted disabled:opacity-50 border border-field bg-surface"
         />
 
         {#each filteredProxyPools as pool}
@@ -172,10 +188,10 @@
               <div class="flex items-center gap-2">
                 <div class="text-xs font-medium text-text-main truncate">{pool.name}</div>
                 {#if !pool.isActive}
-                  <span class="text-[10px] text-text-muted">(inactive)</span>
+                  <span class="text-2xs text-text-muted">(inactive)</span>
                 {/if}
               </div>
-              <div class="text-[11px] text-text-muted break-all sm:truncate">{pool.proxyUrl}</div>
+              <div class="text-2xs text-text-muted break-all sm:truncate">{pool.proxyUrl}</div>
             </div>
           </button>
         {:else}
@@ -194,7 +210,7 @@
         <button
           type="button"
           onclick={cancelApplyProxy}
-          class="px-3 py-1.5 text-xs font-semibold rounded-[8px] bg-surface-2 hover:bg-surface-3 text-text-main border border-border cursor-pointer"
+          class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main border border-border cursor-pointer"
         >
           {isApplyingProxy ? 'Stop' : 'Cancel'}
         </button>
