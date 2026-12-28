@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
   import { api, type APIKey, type Combo, type ProviderConnection, type ProviderNode, type Settings } from '../../api/client'
-  import { getProvidersByKind, type ProviderCatalogItem } from '../../lib/providers'
+  import { getProvidersByKind, PROVIDER_CATALOG, type ProviderCatalogItem } from '../../lib/providers'
   import { hasAnyNodeLimitPatch } from '../../lib/node-limits'
   import type { ProviderNodeLimitsPatch } from '../../api/client'
   import Badge from '../../lib/ui/Badge.svelte'
   import Card from '../../lib/ui/Card.svelte'
+  import Skeleton from '../Skeleton.svelte'
   import AddCompatibleNodeModal from '../connections/AddCompatibleNodeModal.svelte'
   import MediaProviderCard from './MediaProviderCard.svelte'
   import MediaProviderDetail from './MediaProviderDetail.svelte'
@@ -20,6 +20,15 @@
     onRefresh: () => void
     onSelectProvider?: (kind: string, id: string) => void
     initialProviderId?: string | null
+    connectionsLoading?: boolean
+    connectionsError?: string
+    retryConnections?: () => void
+    settingsLoading?: boolean
+    settingsError?: string
+    retrySettings?: () => void
+    apiKeysLoading?: boolean
+    apiKeysError?: string
+    retryApiKeys?: () => void
   }
 
   let {
@@ -31,10 +40,24 @@
     onRefresh,
     onSelectProvider,
     initialProviderId = null,
+    connectionsLoading = false,
+    connectionsError = '',
+    retryConnections,
+    settingsLoading = false,
+    settingsError = '',
+    retrySettings,
+    apiKeysLoading = false,
+    apiKeysError = '',
+    retryApiKeys,
   }: Props = $props()
 
   let selectedProvider = $state<ProviderCatalogItem | null>(null)
   let customNodes = $state<ProviderNode[]>([])
+  let customNodesLoaded = $state(false)
+  let customNodesLoading = $state(false)
+  let customNodesError = $state('')
+  let showCustomNodesSkeleton = $state(false)
+  let customNodesRetry = $state(0)
   let showCustomModal = $state(false)
 
   const COMBO_KINDS = new Set<string>([])
@@ -54,11 +77,28 @@
     }
   })
 
-  onMount(() => {
-    if (isEmbedding) {
-      api.getProviderNodes().then((nodes) => {
-        customNodes = (nodes || []).filter((n) => n.type === 'custom-embedding')
-      }).catch(() => {})
+  $effect(() => {
+    void customNodesRetry
+    if (!isEmbedding) return
+    customNodesLoading = true
+    customNodesError = ''
+    let current = true
+    const timer = customNodesLoaded ? undefined : setTimeout(() => (showCustomNodesSkeleton = true), 150)
+    api.getProviderNodes().then((nodes) => {
+      if (!current) return
+      customNodes = (nodes || []).filter((node) => node.type === 'custom-embedding')
+      customNodesLoaded = true
+    }).catch((err: unknown) => {
+      if (current) customNodesError = err instanceof Error ? err.message : 'Failed to load custom embedding providers'
+    }).finally(() => {
+      if (!current) return
+      customNodesLoading = false
+      showCustomNodesSkeleton = false
+      if (timer !== undefined) clearTimeout(timer)
+    })
+    return () => {
+      current = false
+      if (timer !== undefined) clearTimeout(timer)
     }
   })
 
@@ -145,6 +185,22 @@
   />
 {:else}
   <div class="flex flex-col gap-6 animate-fade-in">
+    {#if connectionsError || settingsError || apiKeysError}
+      <div class="space-y-1">
+        {#if connectionsError}<p class="text-xs text-danger">Connections failed: {connectionsError} <button type="button" class="underline" onclick={retryConnections}>Retry</button></p>{/if}
+        {#if settingsError}<p class="text-xs text-danger">Settings failed: {settingsError} <button type="button" class="underline" onclick={retrySettings}>Retry</button></p>{/if}
+        {#if apiKeysError}<p class="text-xs text-danger">API keys failed: {apiKeysError} <button type="button" class="underline" onclick={retryApiKeys}>Retry</button></p>{/if}
+      </div>
+    {/if}
+    {#if connectionsLoading || settingsLoading || apiKeysLoading}
+      <Skeleton variant="grid" rows={4} />
+    {/if}
+    {#if isEmbedding && customNodesError}
+      <p class="text-xs text-danger" role="alert">Custom providers failed to load: {customNodesError} <button type="button" class="underline" disabled={customNodesLoading} onclick={() => (customNodesRetry += 1)}>Retry</button></p>
+    {/if}
+    {#if isEmbedding && !customNodesLoaded && showCustomNodesSkeleton}
+      <Skeleton variant="grid" rows={2} />
+    {/if}
     {#if isEmbedding || supportsCombo}
       <div class="flex items-center justify-end gap-2">
         {#if supportsCombo}
@@ -172,15 +228,13 @@
 
     {#if supportsCombo && kindCombos.length > 0}
       <div class="flex flex-col gap-2">
-        <h2 class="text-xs font-semibold text-text-muted uppercase tracking-wider">Combos</h2>
+        <h2 class="text-xs font-semibold text-text-muted">Combos</h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {#each kindCombos as combo (combo.id)}
             <a href={`/dashboard/media-providers/combo/${combo.id}`}>
-              <Card padding="xs" class="h-full hover:bg-black/[0.01] dark:hover:bg-white/[0.01] transition-colors cursor-pointer">
+              <Card padding="xs" class="h-full hover:bg-surface-2 transition-colors cursor-pointer">
                 <div class="flex items-center gap-3">
-                  <div class="size-8 rounded-lg flex items-center justify-center shrink-0 bg-primary/10 text-primary">
-                    <span class="material-symbols-outlined text-lg">alt_route</span>
-                  </div>
+                  <span class="material-symbols-outlined text-text-muted text-lg">alt_route</span>
                   <div class="min-w-0 flex-1">
                     <h3 class="font-semibold text-sm truncate">{combo.name}</h3>
                     <div class="flex items-center gap-2 mt-0.5">
@@ -195,7 +249,7 @@
       </div>
     {/if}
 
-    {#if allProviders.length === 0}
+    {#if allProviders.length === 0 && PROVIDER_CATALOG.length > 0}
       <div class="text-center py-12 border border-dashed border-border rounded-xl text-text-muted text-sm">
         No providers support <strong>{kindConfig?.title || kind}</strong> yet.
       </div>

@@ -22,7 +22,7 @@
     const parsed = parseCallbackURL(window.location.href)
     if (parsed.error) {
       status = 'error'
-      message = `Login failed: ${parsed.error}${parsed.errorDesc ? ` — ${parsed.errorDesc}` : ''}`
+      message = `Login failed: ${parsed.error}${parsed.errorDesc ? `: ${parsed.errorDesc}` : ''}`
       // Tetap teruskan ke dashboard agar modal menampilkan errornya.
       if (ls) writeCallback(ls, { state: parsed.state, raw: '', error: parsed.error, errorDesc: parsed.errorDesc })
     } else if (parsed.raw) {

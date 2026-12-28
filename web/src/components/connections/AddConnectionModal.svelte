@@ -52,10 +52,10 @@
   // Field styling mirrors upstream shared Input/Select (bg-surface-2, rounded 10px).
   const labelCls = 'block text-sm font-medium text-text-main mb-1.5'
   const inputCls =
-    'w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder:text-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition-all duration-150 ease-out'
+    'w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-control border border-transparent placeholder:text-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition duration-150 ease-out'
   const selectWrapCls = 'relative'
   const selectCls =
-    'w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 border border-transparent rounded-[10px] appearance-none focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition-all duration-150'
+    'w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 border border-transparent rounded-control appearance-none focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition duration-150'
 
   // Provider-specific branches (upstream AddApiKeyModal).
   let catalogItem = $derived(PROVIDER_CATALOG.find((p) => p.id === providerId))
@@ -304,7 +304,7 @@
       })
       if (!res.supported) {
         validation = null
-        validationNote = 'Auto-check is not available for this provider — the key is saved as-is.'
+        validationNote = 'Auto-check is not available for this provider. The key is saved as-is.'
         return false
       }
       validation = res.valid ? 'success' : 'failed'
@@ -419,12 +419,12 @@
 
   async function handleBrowserLogin() {
     browserLogin = 'running'
-    browserLoginNote = 'A browser window is opening — sign in to Google there. It closes by itself.'
+    browserLoginNote = 'A browser window is opening. Sign in to Google there. It closes by itself.'
     try {
       const res = await api.geminiWebBrowserLogin()
       formApiKey = res.cookie
       browserLogin = 'done'
-      browserLoginNote = 'Signed in. The cookie is filled in below — save the connection.'
+      browserLoginNote = 'Signed in. The cookie is filled in below. Save the connection.'
       validation = null
       validationNote = ''
     } catch (err) {
@@ -449,13 +449,13 @@
    */
   async function handleDeepSeekBrowserLogin() {
     browserLogin = 'running'
-    browserLoginNote = 'A browser window is opening — sign in to DeepSeek there. It closes by itself.'
+    browserLoginNote = 'A browser window is opening. Sign in to DeepSeek there. It closes by itself.'
     try {
       const res = await api.deepSeekWebBrowserLogin()
       formApiKey = res.userToken
       formDeepSeekCookie = res.cookie
       browserLogin = 'done'
-      browserLoginNote = 'Signed in. The credential is filled in below — save the connection.'
+      browserLoginNote = 'Signed in. The credential is filled in below. Save the connection.'
       validation = null
       validationNote = ''
     } catch (err) {
@@ -485,7 +485,7 @@
       formApiKey = res.userToken
       formDeepSeekCookie = res.cookie
       chromeImport = 'done'
-      chromeImportNote = res.warning || 'The credential is filled in below — save the connection.'
+      chromeImportNote = res.warning || 'The credential is filled in below. Save the connection.'
       validation = null
       validationNote = ''
     } catch (err) {
@@ -508,7 +508,7 @@
       const res = await api.geminiWebImportChrome()
       formApiKey = res.cookie
       chromeImport = 'done'
-      chromeImportNote = res.warning || 'The session is filled in below — save the connection.'
+      chromeImportNote = res.warning || 'The session is filled in below. Save the connection.'
       validation = null
       validationNote = ''
     } catch (err) {
@@ -601,26 +601,13 @@
 {#if isOpen}
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
     <div
-      class="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in"
+      class="absolute inset-0 bg-black/50 fade-in"
       onclick={onClose}
       role="presentation"
     ></div>
-    <div class="relative w-full bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in max-w-md">
+    <div class="relative w-full bg-surface border border-border-subtle rounded-panel shadow-[var(--shadow-elev)] fade-in max-w-md">
       <div class="flex items-center justify-between p-2 border-b border-border-subtle">
         <div class="flex items-center">
-          <div class="hidden md:flex items-center gap-2 mr-4 ml-2">
-            <button
-              type="button"
-              onclick={onClose}
-              aria-label="Close"
-              title="Close"
-              class="w-4 h-4 rounded-full bg-[#FF5F56] hover:brightness-90 transition-all cursor-pointer flex items-center justify-center group/dot"
-            >
-              <span class="text-[9px] font-bold text-white opacity-0 group-hover/dot:opacity-100 transition-opacity leading-none">✕</span>
-            </button>
-            <div class="w-4 h-4 rounded-full bg-[#3a3a3a]/20 dark:bg-white/15 cursor-not-allowed"></div>
-            <div class="w-4 h-4 rounded-full bg-[#3a3a3a]/20 dark:bg-white/15 cursor-not-allowed"></div>
-          </div>
           <h2 class="text-lg font-semibold text-text-main">
             {modalTitle}
           </h2>
@@ -629,7 +616,7 @@
           type="button"
           onclick={onClose}
           aria-label="Close"
-          class="md:hidden p-1.5 rounded-[10px] text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors cursor-pointer"
+          class="p-1.5 rounded-control text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors cursor-pointer"
         >
           <span class="material-symbols-outlined text-[20px]">close</span>
         </button>
@@ -669,7 +656,7 @@
               {/if}
             </p>
             <textarea
-              class="w-full rounded border border-accent/30 bg-sidebar p-2 text-sm font-mono resize-y min-h-[140px] text-text-main focus:outline-none focus:ring-1 focus:ring-primary"
+              class="w-full rounded border-accent/30 bg-sidebar p-2 text-sm font-mono resize-y min-h-[140px] text-text-main border border-field bg-surface"
               placeholder={bulkPlaceholder}
               bind:value={bulkText}
             ></textarea>
@@ -693,31 +680,31 @@
                 <div class="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    class="flex flex-col items-start p-2.5 rounded-lg border text-left transition-all {formMistralUsageType === 'vibe' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-accent/20 bg-surface-2 hover:bg-surface-3'}"
+                    class="flex flex-col items-start p-2.5 rounded-lg border text-left transition {formMistralUsageType === 'vibe' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-accent/20 bg-surface-2 hover:bg-surface-3'}"
                     onclick={() => {
                       formMistralUsageType = 'vibe'
                       if (!formName || formName === 'Mistral API') formName = 'Mistral Vibe'
                     }}
                   >
                     <div class="flex items-center gap-1.5 font-medium text-xs text-text-main">
-                      <span class="size-2 rounded-full bg-purple-500"></span>
+                      <span class="size-2 bg-purple-500"></span>
                       Vibe API Key
                     </div>
-                    <span class="text-[11px] text-text-muted mt-0.5">$300/mo quota (Vibe Code)</span>
+                    <span class="text-2xs text-text-muted mt-0.5">$300/mo quota (Vibe Code)</span>
                   </button>
                   <button
                     type="button"
-                    class="flex flex-col items-start p-2.5 rounded-lg border text-left transition-all {formMistralUsageType === 'api' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-accent/20 bg-surface-2 hover:bg-surface-3'}"
+                    class="flex flex-col items-start p-2.5 rounded-lg border text-left transition {formMistralUsageType === 'api' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-accent/20 bg-surface-2 hover:bg-surface-3'}"
                     onclick={() => {
                       formMistralUsageType = 'api'
                       if (!formName || formName === 'Mistral Vibe') formName = 'Mistral API'
                     }}
                   >
                     <div class="flex items-center gap-1.5 font-medium text-xs text-text-main">
-                      <span class="size-2 rounded-full bg-blue-500"></span>
+                      <span class="size-2 bg-blue-500"></span>
                       Standard API Key
                     </div>
-                    <span class="text-[11px] text-text-muted mt-0.5">Pay-as-you-go per token (PAYG)</span>
+                    <span class="text-2xs text-text-muted mt-0.5">Pay-as-you-go per token (PAYG)</span>
                   </button>
                 </div>
                 <div class="text-xs text-text-muted mt-0.5">
@@ -804,7 +791,7 @@
                   {#if commandcodeImport === 'failed'}
                     {commandcodeImportNote || 'Auto-import failed. Run \'commandcode login\' in a terminal on this host first.'}
                   {:else if commandcodeImport === 'done'}
-                    Key found in ~/.commandcode/auth.json and filled in above — save the connection.
+                    Key found in ~/.commandcode/auth.json and filled in above. Save the connection.
                   {:else}
                     Reads the Command Code CLI credential from ~/.commandcode/auth.json on the machine running the gateway.
                   {/if}
@@ -857,7 +844,7 @@
                 </div>
                 <p class="text-xs text-text-muted mt-2">
                   SSO / profile (recommended): fill in Profile and Region, leave the API key empty,
-                  then run <code>aws sso login --profile &lt;name&gt;</code> — credentials refresh
+                  then run <code>aws sso login --profile &lt;name&gt;</code>: credentials refresh
                   automatically. Static keys: put the AWS secret access key above and the key id
                   here, adding a Session Token for temporary keys. A profile, if set, takes
                   precedence over static keys.
@@ -868,7 +855,7 @@
             {#if validation === 'success' || validation === 'failed'}
               <div class="flex items-center gap-2 -mt-2">
                 <span
-                  class="inline-flex items-center gap-1.5 rounded-full font-semibold px-2.5 py-1 text-xs {validation === 'success'
+                  class="inline-flex items-center gap-1.5 rounded font-semibold px-2.5 py-1 text-xs {validation === 'success'
                     ? 'bg-green-500/10 text-green-600 dark:text-green-400'
                     : 'bg-red-500/10 text-red-600 dark:text-red-400'}"
                 >
@@ -904,14 +891,14 @@
                 this is where the credential is pasted, and the mistake it warns
                 about is the one that signs the account out.
               -->
-              <div class="rounded-[10px] border border-warning/40 bg-warning/10 p-3">
+              <div class="rounded-control border border-warning/40 bg-warning/10 p-3">
                 <p class="text-xs font-semibold text-text-main">
                   Sign in through a throwaway browser
                 </p>
                 <p class="text-xs text-text-muted mt-1">
                   Google rotates <span class="font-mono">__Secure-1PSIDTS</span> every few minutes, and the
                   session is bound to it. A browser that is still open keeps rotating the same session this
-                  router is about to use, and the two cancel each other out — which signs the account out. The
+                  router is about to use, and the two cancel each other out, which signs the account out. The
                   button below opens a browser with a profile of its own, reads the session out of it, then
                   closes it and deletes the profile, so nothing is left running that could rotate it.
                 </p>
@@ -939,7 +926,7 @@
                   <span class="font-semibold">without signing out</span>.
                 </p>
                 <p class="text-xs text-text-muted mt-2">
-                  Already signed in a browser? Read the session out of it instead — that browser is running,
+                  Already signed in a browser? Read the session out of it instead. That browser is running,
                   so it keeps rotating the same session and the two will cancel each other out. Close it
                   first, or use the throwaway browser above.
                 </p>
@@ -975,13 +962,13 @@
                 rather than only in the catalog hint because this is where the
                 credential is pasted.
               -->
-              <div class="rounded-[10px] border border-warning/40 bg-warning/10 p-3">
+              <div class="rounded-control border border-warning/40 bg-warning/10 p-3">
                 <p class="text-xs font-semibold text-text-main">
                   Sign in through a throwaway browser
                 </p>
                 <p class="text-xs text-text-muted mt-1">
                   The API authenticates with a <span class="font-mono">userToken</span> that only a real
-                  sign-in issues — there is no refresh token to exchange — and the site's WAF reads a cookie
+                  sign-in issues: there is no refresh token to exchange, and the site's WAF reads a cookie
                   that only a browser running its JavaScript challenge renews. The button below opens a
                   browser with a profile of its own, reads both out of it, then closes it and deletes the
                   profile, so nothing is left running that could rotate them.
@@ -1011,7 +998,7 @@
                   <span class="font-semibold">without signing out</span>.
                 </p>
                 <p class="text-xs text-text-muted mt-2">
-                  Already signed in a browser? Read the credential out of it instead — that browser is
+                  Already signed in a browser? Read the credential out of it instead. That browser is
                   running, so it keeps the same session and the two will cancel each other out. Close it
                   first, or use the throwaway browser above.
                 </p>
@@ -1058,7 +1045,7 @@
                 <span class={labelCls}>Account sign-in</span>
                 {#if openDesignSignIn === 'signed-in'}
                   <p class="text-xs text-success break-words">
-                    Signed in{openDesignSignedInAs ? ` as ${openDesignSignedInAs}` : ''} — the connection was
+                    Signed in{openDesignSignedInAs ? ` as ${openDesignSignedInAs}` : ''}: the connection was
                     created with the runtime key, and the control key is stored in provider-specific data.
                     Close this dialog to finish.
                   </p>
@@ -1302,7 +1289,7 @@
                 />
                 <span class="font-medium">Ignore rate limit</span>
               </label>
-              <p class="mt-1 text-[11px] text-text-subtle">
+              <p class="mt-1 text-2xs text-text-subtle">
                 Keep serving this connection while its rate-limit cooldown is active, instead of
                 waiting the window out. Model locks and OAuth re-login parks still apply.
               </p>

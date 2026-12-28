@@ -58,7 +58,7 @@
 {#if ad}
   <div
     bind:this={card}
-    class="mb-4 rounded-[14px] border border-border-subtle bg-surface-2 px-3 py-2.5"
+    class="mb-4 rounded-panel border border-border-subtle bg-surface-2 px-3 py-2.5"
     aria-label="Sponsored"
   >
     <div class="flex items-start gap-3">
@@ -71,15 +71,15 @@
         />
       {/if}
       <div class="min-w-0 flex-1">
-        <p class="mb-0.5 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-text-subtle">
-          <span class="material-symbols-outlined text-[12px]" aria-hidden="true">campaign</span>
+        <p class="mb-0.5 flex items-center gap-1.5 text-2xs font-medium text-text-subtle">
+          <span class="material-symbols-outlined text-xs" aria-hidden="true">campaign</span>
           Sponsored{ad.creative.brandName ? ` · ${ad.creative.brandName}` : ''}
         </p>
         {#if ad.creative.title}
           <p class="truncate text-xs font-semibold text-text-main">{ad.creative.title}</p>
         {/if}
         {#if ad.creative.body}
-          <p class="line-clamp-2 text-[11px] text-text-muted">{ad.creative.body}</p>
+          <p class="line-clamp-2 text-2xs text-text-muted">{ad.creative.body}</p>
         {/if}
       </div>
       {#if ad.creative.cta && ad.clickUrl}
@@ -87,7 +87,7 @@
           href={ad.clickUrl}
           target="_blank"
           rel="noreferrer sponsored"
-          class="shrink-0 self-center rounded-lg border border-border px-2.5 py-1 text-[11px] font-medium text-text-main hover:bg-surface-3"
+          class="shrink-0 self-center rounded-lg border border-border px-2.5 py-1 text-2xs font-medium text-text-main hover:bg-surface-3"
         >
           {ad.creative.cta}
         </a>

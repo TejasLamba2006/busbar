@@ -13,6 +13,7 @@ export interface FilterableProvider {
   aliases?: string[]
   noAuth?: boolean
   hasFree?: boolean
+  tier?: 'free' | 'promo' | 'standard'
   serviceKinds?: string[]
   searchConfig?: unknown
   fetchConfig?: unknown
@@ -105,27 +106,28 @@ const LOCAL_PROVIDERS: Record<string, true> = {
 }
 
 export const CATEGORY_FILTERS = [
-  { id: 'all', label: 'All', dot: '' },
-  { id: 'oauth', label: 'OAuth', dot: 'bg-blue-500' },
-  { id: 'ide', label: 'IDE', dot: 'bg-cyan-500' },
-  { id: 'free', label: 'Free', dot: 'bg-green-500' },
-  { id: 'noauth', label: 'No-Auth', dot: 'bg-stone-500' },
-  { id: 'aggregators', label: 'Aggregators', dot: 'bg-indigo-500' },
-  { id: 'apikey', label: 'API Key', dot: 'bg-amber-500' },
-  { id: 'custom', label: 'Custom Compatible', dot: 'bg-orange-500' },
-  { id: 'webcookie', label: 'Web Cookie', dot: 'bg-purple-500' },
-  { id: 'search', label: 'Search', dot: 'bg-teal-500' },
-  { id: 'fetch', label: 'Web Fetch', dot: 'bg-orange-500' },
-  { id: 'audio', label: 'Audio', dot: 'bg-rose-500' },
-  { id: 'local', label: 'Local', dot: 'bg-emerald-500' },
+  { id: 'all', label: 'All' },
+  { id: 'oauth', label: 'OAuth' },
+  { id: 'ide', label: 'IDE' },
+  { id: 'free', label: 'Free' },
+  { id: 'promo', label: 'Promo' },
+  { id: 'noauth', label: 'No key' },
+  { id: 'aggregators', label: 'Aggregators' },
+  { id: 'apikey', label: 'API Key' },
+  { id: 'custom', label: 'Custom Compatible' },
+  { id: 'webcookie', label: 'Web Cookie' },
+  { id: 'search', label: 'Search' },
+  { id: 'fetch', label: 'Web Fetch' },
+  { id: 'audio', label: 'Audio' },
+  { id: 'local', label: 'Local' },
 ] as const
 export type CategoryId = (typeof CATEGORY_FILTERS)[number]['id']
 
 export const MEDIA_FILTERS = [
   { id: 'image', label: 'Image', icon: 'image' },
   { id: 'video', label: 'Video', icon: 'videocam' },
-  { id: 'tts', label: 'Text→Speech', icon: 'record_voice_over' },
-  { id: 'stt', label: 'Speech→Text', icon: 'hearing' },
+  { id: 'tts', label: 'Text to speech', icon: 'record_voice_over' },
+  { id: 'stt', label: 'Speech to text', icon: 'hearing' },
   { id: 'embedding', label: 'Embedding', icon: 'scatter_plot' },
   { id: 'webSearch', label: 'Web Search', icon: 'travel_explore' },
   { id: 'webFetch', label: 'Web Fetch', icon: 'http' },
@@ -155,7 +157,9 @@ export function getProviderCategories(
   if (group === 'apikey') cats.add('apikey')
   if (group === 'webCookie') cats.add('webcookie')
   if (group === 'custom') cats.add('custom')
-  if (group === 'free' || group === 'freeTier' || info.hasFree) cats.add('free')
+  // An older gateway serves no tier, and its groups are all there is to go on.
+  if (info.tier ? info.tier === 'free' : group === 'free' || group === 'freeTier' || info.hasFree) cats.add('free')
+  if (info.tier === 'promo') cats.add('promo')
   if (info.noAuth) cats.add('noauth')
   if (Object.hasOwn(IDE_PROVIDERS, key)) cats.add('ide')
   if (Object.hasOwn(AGGREGATOR_PROVIDERS, key)) cats.add('aggregators')
@@ -198,15 +202,15 @@ export function getSectionId(info: FilterableProvider, group: ProviderGroup, key
 }
 
 export const SECTION_TITLES: Record<string, string> = {
-  custom: 'Custom Providers (OpenAI/Anthropic Compatible)',
-  oauth: 'OAuth Providers',
-  free: 'Free Tier Providers',
-  apikey: 'API Key Providers',
-  search: 'Search & Web Fetch Providers',
-  audio: 'Audio (TTS / STT) Providers',
-  image: 'Image & Video Providers',
-  embedding: 'Embedding Providers',
-  local: 'Local Providers',
+  custom: 'Custom providers',
+  oauth: 'Sign-in providers',
+  free: 'Free tier providers',
+  apikey: 'API key providers',
+  search: 'Search and web fetch',
+  audio: 'Speech and transcription',
+  image: 'Image and video',
+  embedding: 'Embedding',
+  local: 'Local providers',
 }
 export const SECTION_ORDER = ['custom', 'oauth', 'free', 'apikey', 'search', 'audio', 'image', 'embedding', 'local']
 

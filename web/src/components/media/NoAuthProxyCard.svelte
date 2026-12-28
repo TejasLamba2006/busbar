@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
   import { api } from '../../api/client'
   import Badge from '../../lib/ui/Badge.svelte'
   import Card from '../../lib/ui/Card.svelte'
+  import Skeleton from '../Skeleton.svelte'
 
   interface Props {
     providerId: string
@@ -18,28 +18,51 @@
   ]
 
   let proxyPools = $state<Array<{ id: string; name: string }>>([])
+  let loaded = $state(false)
+  let loading = $state(false)
+  let error = $state('')
+  let showSkeleton = $state(false)
+  let retry = $state(0)
   let proxyPoolId = $state(NONE_PROXY_POOL_VALUE)
   let rotateStrategy = $state('none')
   let saving = $state(false)
   let savedFlash = $state(false)
 
-  onMount(() => {
-    let cancelled = false
+  $effect(() => {
+    void retry
+    let current = true
+    loading = true
+    error = ''
+    const timer = loaded ? undefined : setTimeout(() => (showSkeleton = true), 150)
     Promise.all([
-      api.getProxyPools ? api.getProxyPools() : fetch('/api/proxy-pools?isActive=true').then((r) => r.ok ? r.json() : { proxyPools: [] }),
+      api.getProxyPools ? api.getProxyPools() : fetch('/api/proxy-pools?isActive=true').then(async (response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        return response.json()
+      }),
       api.getSettings(),
     ]).then(([poolData, settingsData]) => {
-      if (cancelled) return
-      proxyPools = (poolData as any)?.proxyPools || poolData || []
+      if (!current) return
+      proxyPools = Array.isArray(poolData) ? poolData : poolData.proxyPools || []
       const override = (settingsData?.providerStrategies || {})[providerId] || {}
       proxyPoolId = override.proxyPoolId || NONE_PROXY_POOL_VALUE
       rotateStrategy = override.rotateStrategy || 'none'
-    }).catch(() => {})
-
-    return () => { cancelled = true }
+      loaded = true
+    }).catch((err: unknown) => {
+      if (current) error = err instanceof Error ? err.message : 'Failed to load proxy settings'
+    }).finally(() => {
+      if (!current) return
+      loading = false
+      showSkeleton = false
+      if (timer !== undefined) clearTimeout(timer)
+    })
+    return () => {
+      current = false
+      if (timer !== undefined) clearTimeout(timer)
+    }
   })
 
   async function save(poolId: string, strategy: string) {
+    if (saving || loading) return
     saving = true
     try {
       const res = await fetch('/api/settings', { cache: 'no-store' })
@@ -68,11 +91,13 @@
   }
 
   function handlePoolChange(newPoolId: string) {
+    if (saving || loading) return
     proxyPoolId = newPoolId
     save(newPoolId, rotateStrategy)
   }
 
   function handleStrategyChange(newStrategy: string) {
+    if (saving || loading) return
     rotateStrategy = newStrategy
     save(proxyPoolId, newStrategy)
   }
@@ -82,10 +107,13 @@
 </script>
 
 <Card>
+  {#if showSkeleton && !loaded}
+    <Skeleton variant="lines" rows={4} />
+  {:else if error}
+    <p class="mb-3 text-xs text-danger" role="alert">Proxy settings failed to load: {error} <button type="button" class="underline" disabled={loading} onclick={() => (retry += 1)}>Retry</button></p>
+  {/if}
   <div class="flex items-center gap-3 mb-4">
-    <div class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-green-500/10 text-green-500">
-      <span class="material-symbols-outlined text-[20px]">lock_open</span>
-    </div>
+    <span class="material-symbols-outlined text-text-muted text-[20px]">lock_open</span>
     <div class="flex-1">
       <p class="text-sm font-medium text-text-main">No authentication required</p>
       <p class="text-xs text-text-muted">This provider is ready to use. Optionally route requests through a proxy pool to bypass IP-based limits.</p>
@@ -100,8 +128,8 @@
     <select
       value={proxyPoolId}
       onchange={(e) => handlePoolChange(e.currentTarget.value)}
-      disabled={saving || isRotation}
-      class="py-2 px-3 text-sm text-text-main bg-white dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-md focus:ring-1 focus:ring-primary/30 focus:border-primary/50 focus:outline-none transition-all disabled:opacity-50"
+      disabled={saving || loading || isRotation}
+      class="py-2 px-3 text-sm text-text-main bg-surface rounded-control transition disabled:opacity-50 border border-field bg-surface"
     >
       <option value={NONE_PROXY_POOL_VALUE}>None (direct)</option>
       {#each proxyPools as pool}
@@ -109,7 +137,7 @@
       {/each}
     </select>
     {#if isRotation}
-      <p class="text-xs text-text-muted">Pool selector is ignored when rotation is active — all active pools are used.</p>
+      <p class="text-xs text-text-muted">Pool selector is ignored when rotation is active. All active pools are used.</p>
     {/if}
   </div>
 
@@ -118,8 +146,8 @@
     <select
       value={rotateStrategy}
       onchange={(e) => handleStrategyChange(e.currentTarget.value)}
-      disabled={saving}
-      class="py-2 px-3 text-sm text-text-main bg-white dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-md focus:ring-1 focus:ring-primary/30 focus:border-primary/50 focus:outline-none transition-all disabled:opacity-50"
+      disabled={saving || loading}
+      class="py-2 px-3 text-sm text-text-main bg-surface rounded-control transition disabled:opacity-50 border border-field bg-surface"
     >
       {#each STRATEGIES as s}
         <option value={s.value} disabled={s.value !== 'none' && !canRotate}>

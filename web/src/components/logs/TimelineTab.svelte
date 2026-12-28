@@ -3,6 +3,7 @@
   import logs from '../../api/endpoints/logs'
   import Button from '../../lib/ui/Button.svelte'
   import Card from '../../lib/ui/Card.svelte'
+  import Skeleton from '../Skeleton.svelte'
   import Drawer from './Drawer.svelte'
   import RequestDetail from './RequestDetail.svelte'
   import { formatMs } from './filters'
@@ -16,6 +17,10 @@
 
   let rows = $state.raw<TimelineRow[]>([])
   let error = $state('')
+  let loaded = $state(false)
+  let loading = $state(false)
+  let showSkeleton = $state(false)
+  let retry = $state(0)
   let span = $state(300_000)
   let follow = $state(true)
   let now = $state(Date.now())
@@ -38,19 +43,33 @@
   const axis = $derived(axisTicks(start, end))
   const percent = (t: number) => ((t - start) / span) * 100
 
-  $effect(() =>
-    poll(async (signal) => {
+  $effect(() => {
+    void retry
+    loading = true
+    let firstAttempt = true
+    const timer = loaded ? undefined : setTimeout(() => (showSkeleton = true), 150)
+    return poll(async (signal) => {
       const latest = loadedRows.reduce((max, r) => Math.max(max, r.ts + r.durationMs), 0)
       try {
         const data = await logs.timeline(latest ? latest - 5000 : Date.now() - 3_600_000, signal)
-        loadedRows = mergeRows(loadedRows, data.rows)
-        rows = loadedRows
+        if (data.rows.length > 0) {
+          loadedRows = mergeRows(loadedRows, data.rows)
+          rows = loadedRows
+        }
+        loaded = true
         error = ''
       } catch (err) {
         if (!signal.aborted) error = (err as Error).message
+      } finally {
+        if (firstAttempt) {
+          firstAttempt = false
+          loading = false
+          showSkeleton = false
+          if (timer !== undefined) clearTimeout(timer)
+        }
       }
     }, 3000)
-  )
+  })
 
   $effect(() => {
     if (!follow) return
@@ -116,11 +135,16 @@
       <label class="flex items-center gap-1 text-xs text-text-main"><input type="checkbox" bind:checked={errorsOnly} />Errors only</label>
       <span class="ml-auto text-xs text-text-muted">{visible.length} shown / {rows.length} loaded · darker part of a bar is time to first byte</span>
     </div>
-    {#if error}<p class="mt-2 text-xs text-danger" role="alert">Timeline fetch failed: {error}</p>{/if}
+    {#if error}<p class="mt-2 text-xs text-danger" role="alert">Timeline fetch failed: {error} <button type="button" class="underline" disabled={loading} onclick={() => (retry += 1)}>Retry</button></p>{/if}
   </Card>
 
   <Card padding="none" class="overflow-hidden">
-    <div class="relative h-6 select-none border-b border-border-subtle bg-surface-2 text-[10px] text-text-muted" aria-hidden="true">
+    {#if !loaded && showSkeleton}
+      <div class="p-3"><Skeleton variant="lines" rows={6} /></div>
+    {:else if !loaded && loading}
+      <div class="min-h-24"></div>
+    {/if}
+    <div class="relative h-6 select-none border-b border-border-subtle bg-surface-2 text-2xs text-text-muted" aria-hidden="true">
       {#each axis.ticks as tick (tick)}
         <span class="absolute top-1 -translate-x-1/2 font-mono" style:left="{percent(tick)}%">{formatTick(tick, axis.step)}</span>
       {/each}
@@ -153,7 +177,7 @@
             onclick={() => !dragged && (selected = row)}
           >
             {#if row.ttftMs}<span class="absolute inset-y-0 left-0 bg-black/30" style:width="{(row.ttftMs / row.durationMs) * 100}%"></span>{/if}
-            <span class="pointer-events-none relative block truncate px-1 text-[10px] font-medium leading-4 text-white">{row.model ?? row.provider}</span>
+            <span class="pointer-events-none relative block truncate px-1 text-2xs font-medium leading-4 text-white">{row.model ?? row.provider}</span>
           </button>
         {/each}
         {#if !visible.length}

@@ -191,7 +191,7 @@
         <div class="w-full min-w-0 flex-1">
           <select
             bind:value={selectedModel}
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+            class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"
           >
             {#each sttModels as m (m.id)}
               <option value={m.id}>{m.name || m.id}</option>
@@ -206,7 +206,7 @@
           <input
             bind:value={selectedModel}
             placeholder="Enter model id"
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+            class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
           />
         </div>
       </div>
@@ -241,7 +241,7 @@
           {#if activeApiKey}
             {activeApiKey.slice(0, 8)}{'•'.repeat(Math.min(20, Math.max(0, activeApiKey.length - 8)))}
           {:else if connectionCount > 0}
-            <span class="text-text-muted italic">Using stored key(s) · {connectionCount} connection{connectionCount > 1 ? 's' : ''}</span>
+            <span class="text-text-muted italic">Using stored key(s), {connectionCount} connection{connectionCount > 1 ? 's' : ''}</span>
           {:else}
             <span class="text-text-muted italic">No key configured</span>
           {/if}
@@ -264,7 +264,7 @@
         />
         {#if audioFile}
           <span class="text-xs text-text-muted font-mono">
-            {audioFile.name} · {(audioFile.size / 1024).toFixed(1)} KB
+            {audioFile.name}, {(audioFile.size / 1024).toFixed(1)} KB
           </span>
         {/if}
       </div>
@@ -278,7 +278,7 @@
           <input
             bind:value={language}
             placeholder="e.g. en, vi, id, ja (auto-detect if empty)"
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
+            class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
           />
         </div>
       </div>
@@ -292,7 +292,7 @@
           <input
             bind:value={prompt}
             placeholder="optional context to improve accuracy"
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+            class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"
           />
         </div>
       </div>
@@ -310,7 +310,7 @@
             max="1"
             bind:value={temperature}
             placeholder="0 - 1 (default 0)"
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+            class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"
           />
         </div>
       </div>
@@ -323,7 +323,7 @@
         <div class="w-full min-w-0 flex-1">
           <select
             bind:value={responseFormat}
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+            class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"
           >
             <option value="json">json</option>
             <option value="text">text</option>
@@ -342,7 +342,7 @@
         <div class="w-full min-w-0 flex-1">
           <select
             bind:value={granularity}
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
+            class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"
           >
             <option value="">provider default</option>
             <option value="word">word</option>
@@ -397,7 +397,7 @@
             bind:value={numSpeakers}
             disabled={diarize}
             placeholder="auto-detect"
-            class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main disabled:opacity-50"
+            class="w-full px-3 py-1.5 text-sm rounded-lg bg-background text-text-main disabled:opacity-50 border border-field bg-surface"
           />
         </div>
       </div>
@@ -406,7 +406,7 @@
     <!-- Curl + Run -->
     <div class="mt-1">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-1.5">
-        <span class="text-xs font-semibold text-text-muted uppercase tracking-wider">Request</span>
+        <span class="text-xs font-semibold text-text-muted">Request</span>
         <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
           <button
             type="button"
@@ -439,8 +439,8 @@
     <!-- Response preview -->
     <div class="mt-1">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-1.5">
-        <span class="text-xs font-semibold text-text-muted uppercase tracking-wider">
-          Response {#if result && latency}<span class="font-normal normal-case">⚡ {latency}ms</span>{/if}
+        <span class="text-xs font-semibold text-text-muted">
+          Response {#if result && latency}<span class="font-normal normal-case">{latency}ms</span>{/if}
         </span>
         {#if result}
           <button

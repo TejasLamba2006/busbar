@@ -200,7 +200,7 @@
 
 <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
   <div
-    class="absolute inset-0 bg-black/60 backdrop-blur-[2px] fade-in"
+    class="absolute inset-0 bg-black/60 fade-in"
     onclick={onClose}
     role="presentation"
   ></div>
@@ -208,7 +208,7 @@
        controls must stay reachable without scrolling back to the top, and the
        footer is where the running totals belong. -->
   <div
-    class="relative flex max-h-[96vh] w-full max-w-5xl flex-col overflow-hidden rounded-[14px] border border-border-subtle bg-surface shadow-[var(--shadow-elevated)] fade-in"
+    class="relative flex max-h-[96vh] w-full max-w-5xl flex-col overflow-hidden rounded-panel border border-border-subtle bg-surface shadow-[var(--shadow-elevated)] fade-in"
     role="dialog"
     aria-modal="true"
     aria-labelledby="import-preview-title"
@@ -221,7 +221,7 @@
       <h2 id="import-preview-title" class="shrink-0 whitespace-nowrap text-sm font-semibold text-text-main">
         Preview Fetch Models
       </h2>
-      <span class="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-text-muted">
+      <span class="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-2xs font-semibold tabular-nums text-text-muted">
         {headerCount}
       </span>
       <button
@@ -246,7 +246,7 @@
           oninput={(e) => onSearch((e.target as HTMLInputElement).value)}
           placeholder="Search models (e.g. dee, flash)..."
           aria-label="Search models by id"
-          class="h-9 w-full rounded-md border border-border bg-background pl-8 pr-8 text-xs text-text-main placeholder:text-text-muted focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+          class="h-9 w-full rounded-md bg-background pl-8 pr-8 text-xs text-text-main placeholder:text-text-muted border border-field bg-surface"
         />
         {#if search.trim()}
           <button
@@ -274,9 +274,9 @@
             type="button"
             onclick={() => (stateFilter = opt.value)}
             aria-pressed={stateFilter === opt.value}
-            class="inline-flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors cursor-pointer {stateFilter ===
+            class="inline-flex h-6 items-center gap-1 rounded-md px-2 text-2xs font-medium transition-colors cursor-pointer {stateFilter ===
             opt.value
-              ? 'bg-surface text-text-main shadow-[var(--shadow-soft)]'
+              ? 'bg-surface text-text-main '
               : 'text-text-muted hover:text-text-main'}"
           >
             {opt.label}
@@ -285,13 +285,13 @@
         {/each}
       </div>
 
-      <label class="ml-auto flex items-center gap-1 text-[11px] text-text-muted">
+      <label class="ml-auto flex items-center gap-1 text-2xs text-text-muted">
         <span class="material-symbols-outlined text-sm">sort</span>
         <select
           value={sort}
           onchange={(e) => (sort = (e.target as HTMLSelectElement).value as ImportPreviewSort)}
           aria-label="Sort the list"
-          class="h-7 cursor-pointer rounded-md border border-border bg-background px-1.5 text-[11px] text-text-main focus:border-primary focus:outline-none"
+          class="h-7 cursor-pointer rounded-md bg-background px-1.5 text-2xs text-text-main border border-field bg-surface"
         >
           {#each IMPORT_PREVIEW_SORTS as opt (opt.value)}
             <option value={opt.value}>{opt.label}</option>
@@ -314,7 +314,7 @@
         disabled={filtered.length === 0 || busy}
         title={selection.allSelected ? 'Deselect every visible model' : 'Select every model matching the current filter'}
         aria-pressed={selection.allSelected}
-        class="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition-colors disabled:opacity-50 cursor-pointer {selection.selected > 0
+        class="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-2xs font-medium transition-colors disabled:opacity-50 cursor-pointer {selection.selected > 0
           ? 'border-primary/50 bg-primary/10 text-primary'
           : 'border-border bg-surface text-text-main hover:bg-surface-3'}"
       >
@@ -329,7 +329,7 @@
           onclick={() => onAddAll(bulkAddIds)}
           disabled={busy}
           title="Add {bulkAddIds.length} models {bulkScope}"
-          class="inline-flex h-7 items-center gap-1 rounded-md border border-brand-500/40 bg-brand-500/10 px-2.5 text-[11px] font-medium text-brand-600 transition-colors hover:bg-brand-500/20 disabled:opacity-50 cursor-pointer dark:text-brand-400"
+          class="inline-flex h-7 items-center gap-1 rounded-md border border-brand-500/40 bg-brand-500/10 px-2.5 text-2xs font-medium text-brand-600 transition-colors hover:bg-brand-500/20 disabled:opacity-50 cursor-pointer dark:text-brand-400"
         >
           <span class="material-symbols-outlined text-sm">library_add</span>
           Add {hasSelection ? 'selected' : 'all'} ({bulkAddIds.length})
@@ -342,7 +342,7 @@
           onclick={() => onTestSelected(bulkTestIds)}
           disabled={testing || busy}
           title="Test {bulkTestIds.length} models {bulkScope}; each probe consumes account quota"
-          class="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-[11px] font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer"
+          class="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-2xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer"
         >
           <span class="material-symbols-outlined text-sm" style={testing ? 'animation: spin 1s linear infinite' : undefined}>
             {testing ? 'progress_activity' : 'science'}
@@ -357,7 +357,7 @@
           onclick={() => onRemoveAll(bulkRemoveIds)}
           disabled={busy}
           title="Remove {bulkRemoveIds.length} models {bulkScope}"
-          class="inline-flex h-7 items-center gap-1 rounded-md border border-red-500/40 bg-red-500/10 px-2.5 text-[11px] font-medium text-red-600 transition-colors hover:bg-red-500/20 disabled:opacity-50 cursor-pointer dark:text-red-400"
+          class="inline-flex h-7 items-center gap-1 rounded-md border border-red-500/40 bg-red-500/10 px-2.5 text-2xs font-medium text-red-600 transition-colors hover:bg-red-500/20 disabled:opacity-50 cursor-pointer dark:text-red-400"
         >
           <span class="material-symbols-outlined text-sm">delete_sweep</span>
           Remove {hasSelection ? 'selected' : 'all'} ({bulkRemoveIds.length})
@@ -368,7 +368,7 @@
         <button
           type="button"
           onclick={clearSelection}
-          class="ml-auto inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] text-text-muted hover:text-text-main cursor-pointer"
+          class="ml-auto inline-flex h-7 items-center gap-1 rounded-md px-2 text-2xs text-text-muted hover:text-text-main cursor-pointer"
           title="Clear the selection"
         >
           <span class="material-symbols-outlined text-sm">deselect</span>
@@ -384,7 +384,7 @@
          being parked at the far end of the action row where it read as a label
          for whatever button preceded it. -->
     <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-3 pt-2">
-      <p class="mb-2 flex items-center gap-1.5 rounded-md bg-surface-2/60 px-2 py-1.5 text-[11px] text-text-muted">
+      <p class="mb-2 flex items-center gap-1.5 rounded-md bg-surface-2/60 px-2 py-1.5 text-2xs text-text-muted">
         <span class="material-symbols-outlined text-sm shrink-0">tips_and_updates</span>
         <span>
           Click a chip's name to select it. Its
@@ -409,7 +409,7 @@
             <button
               type="button"
               onclick={() => { onSearch(''); stateFilter = 'all' }}
-              class="mt-1 text-[11px] font-medium text-brand-500 hover:underline cursor-pointer"
+              class="mt-1 text-2xs font-medium text-brand-500 hover:underline cursor-pointer"
             >
               Reset search and filter
             </button>
@@ -448,12 +448,12 @@
                    hides the one number the operator is choosing on. -->
               {#if latency !== undefined}
                 <span
-                  class="shrink-0 rounded bg-surface-2 px-1 py-px font-sans text-[10px] font-semibold tabular-nums {latencyClass(latency)}"
+                  class="shrink-0 rounded bg-surface-2 px-1 py-px font-sans text-2xs font-semibold tabular-nums {latencyClass(latency)}"
                   title="Round-trip {latency} ms"
                 >{latency >= 1000 ? `${(latency / 1000).toFixed(1)}s` : `${latency}ms`}</span>
               {/if}
               {#if isActive}
-                <span class="rounded bg-green-500/20 px-1 py-px font-sans text-[10px] font-semibold text-green-600 dark:text-green-400">Added</span>
+                <span class="rounded bg-green-500/20 px-1 py-px font-sans text-2xs font-semibold text-green-600 dark:text-green-400">Added</span>
               {/if}
               <button
                 type="button"
@@ -499,7 +499,7 @@
     <!-- Footer: running totals on the left, page control on the right. No Done
          button: the header's X and Escape already close the panel, and a second
          close control in the corner the eye lands on last was a duplicate. -->
-    <footer class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-border-subtle bg-surface-2/40 px-4 py-2 text-[11px] text-text-muted">
+    <footer class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-border-subtle bg-surface-2/40 px-4 py-2 text-2xs text-text-muted">
       <span><span class="font-semibold text-text-main tabular-nums">{filtered.length}</span> shown</span>
       <span><span class="font-semibold text-green-600 tabular-nums dark:text-green-400">{addedCount}</span> added</span>
       <span><span class="font-semibold text-text-main tabular-nums">{availableCount}</span> available</span>
@@ -518,7 +518,7 @@
             disabled={page <= 1}
             title="Previous page"
             aria-label="Previous page"
-            class="inline-flex h-7 items-center gap-0.5 rounded-md border border-border bg-surface px-2 text-[11px] font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            class="inline-flex h-7 items-center gap-0.5 rounded-md border border-border bg-surface px-2 text-2xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             <span class="material-symbols-outlined text-sm">chevron_left</span>
             Prev
@@ -533,7 +533,7 @@
                 onclick={() => (page = item as number)}
                 aria-current={page === item ? 'page' : undefined}
                 aria-label="Page {item}"
-                class="inline-flex h-7 min-w-7 items-center justify-center rounded-md border px-1.5 text-[11px] font-medium tabular-nums transition-colors cursor-pointer {page ===
+                class="inline-flex h-7 min-w-7 items-center justify-center rounded-md border px-1.5 text-2xs font-medium tabular-nums transition-colors cursor-pointer {page ===
                 item
                   ? 'border-brand-500 bg-brand-500/15 text-brand-600 dark:text-brand-400'
                   : 'border-border bg-surface text-text-main hover:bg-surface-3'}"
@@ -549,7 +549,7 @@
             disabled={page >= pageCount}
             title="Next page"
             aria-label="Next page"
-            class="inline-flex h-7 items-center gap-0.5 rounded-md border border-border bg-surface px-2 text-[11px] font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            class="inline-flex h-7 items-center gap-0.5 rounded-md border border-border bg-surface px-2 text-2xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             Next
             <span class="material-symbols-outlined text-sm">chevron_right</span>
@@ -557,7 +557,7 @@
 
           <!-- Jump straight to a page: on an 8-page catalogue the window hides
                middle pages, so typing the number is the direct route. -->
-          <label class="flex items-center gap-1 pl-1 text-[11px] text-text-muted">
+          <label class="flex items-center gap-1 pl-1 text-2xs text-text-muted">
             <span class="hidden sm:inline">Page</span>
             <input
               type="number"
@@ -570,7 +570,7 @@
                 ;(e.target as HTMLInputElement).value = String(page)
               }}
               aria-label="Go to page"
-              class="h-7 w-12 rounded-md border border-border bg-background px-1 text-center text-[11px] tabular-nums text-text-main focus:border-primary focus:outline-none"
+              class="h-7 w-12 rounded-md bg-background px-1 text-center text-2xs tabular-nums text-text-main border border-field bg-surface"
             />
             <span class="tabular-nums">/ {pageCount}</span>
           </label>

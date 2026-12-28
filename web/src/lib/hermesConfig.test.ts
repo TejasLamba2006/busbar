@@ -4,7 +4,7 @@ import {
   hermesConfigYaml,
   hermesEnvContent,
   hermesHomeDir,
-  isKnown9RouterEndpoint,
+  isBusbarEndpoint,
   normalizeHermesEndpoint,
   profileStatus,
   type HermesProfileSummary,
@@ -46,25 +46,25 @@ describe('normalizeHermesEndpoint', () => {
   })
 })
 
-describe('isKnown9RouterEndpoint', () => {
+describe('isBusbarEndpoint', () => {
   it('accepts the local origin, with or without /v1', () => {
-    expect(isKnown9RouterEndpoint(LOCAL, ctx)).toBe(true)
-    expect(isKnown9RouterEndpoint(`${LOCAL}/v1`, ctx)).toBe(true)
+    expect(isBusbarEndpoint(LOCAL, ctx)).toBe(true)
+    expect(isBusbarEndpoint(`${LOCAL}/v1`, ctx)).toBe(true)
   })
 
   it('accepts the tunnel, Tailscale and configured public endpoints', () => {
-    expect(isKnown9RouterEndpoint('https://abc.trycloudflare.com', ctx)).toBe(true)
-    expect(isKnown9RouterEndpoint('http://box.tail1234.ts.net', ctx)).toBe(true)
-    expect(isKnown9RouterEndpoint('https://gw.example.com', { ...ctx, publicEndpoints: ['https://gw.example.com'] })).toBe(true)
+    expect(isBusbarEndpoint('https://abc.trycloudflare.com', ctx)).toBe(true)
+    expect(isBusbarEndpoint('http://box.tail1234.ts.net', ctx)).toBe(true)
+    expect(isBusbarEndpoint('https://gw.example.com', { ...ctx, publicEndpoints: ['https://gw.example.com'] })).toBe(true)
   })
 
   it('rejects a foreign provider URL — applying it everywhere would leak the key', () => {
-    expect(isKnown9RouterEndpoint('https://openrouter.ai/api/v1', ctx)).toBe(false)
-    expect(isKnown9RouterEndpoint('http://10.0.0.9:20130', ctx)).toBe(false)
+    expect(isBusbarEndpoint('https://openrouter.ai/api/v1', ctx)).toBe(false)
+    expect(isBusbarEndpoint('http://10.0.0.9:20130', ctx)).toBe(false)
   })
 
   it('rejects an empty endpoint', () => {
-    expect(isKnown9RouterEndpoint('  ', ctx)).toBe(false)
+    expect(isBusbarEndpoint('  ', ctx)).toBe(false)
   })
 })
 
@@ -74,13 +74,13 @@ const profile = (over: Partial<HermesProfileSummary> = {}): HermesProfileSummary
   displayName: null,
   command: 'hermes -p work',
   baseUrl: null,
-  has9Router: false,
+  hasBusbar: false,
   ...over,
 })
 
 describe('profileStatus', () => {
-  it('is configured when the backend flagged it as 9router-wired', () => {
-    expect(profileStatus(profile({ has9Router: true }), ctx)).toBe('configured')
+  it('is configured when the backend flagged it as Busbar-wired', () => {
+    expect(profileStatus(profile({ hasBusbar: true }), ctx)).toBe('configured')
   })
 
   it('is configured when its base_url points at a known 9router endpoint', () => {
@@ -134,6 +134,6 @@ describe('hermesConfigYaml', () => {
 
 describe('hermesEnvContent', () => {
   it('exports the key the yaml references by name', () => {
-    expect(hermesEnvContent('sk-9router-local-token')).toBe('OPENAI_API_KEY=sk-9router-local-token\n')
+    expect(hermesEnvContent('sk-busbar-local-token')).toBe('OPENAI_API_KEY=sk-busbar-local-token\n')
   })
 })

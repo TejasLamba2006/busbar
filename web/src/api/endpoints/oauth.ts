@@ -1,6 +1,6 @@
-import { BRAND, IS_BUSBAR } from '../../lib/brand'
+import { BRAND } from '../../lib/brand'
 import type { FreebuffInitiateResponse, FreebuffPollResponse, FreebuffSessionStatusResponse, FreebuffSessionSwitchResponse, SystemVersionInfo } from '../types'
-import { ApiError, getAuthHeaders, getStoredAPIKey, handleUnauthorized, request, responseErrorMessage } from '../runtime'
+import { ApiError, getStoredAPIKey, handleUnauthorized, request, responseErrorMessage } from '../runtime'
 
 const oauthEndpoints = {
   // OAuth Flows
@@ -360,27 +360,7 @@ const oauthEndpoints = {
       body: JSON.stringify({}),
     }),
   getChangelog: async (): Promise<string> => {
-    // The server's copy is 9router-go's; Busbar publishes its own.
-    if (IS_BUSBAR) {
-      const res = await fetch(BRAND.changelogRawUrl)
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      return await res.text()
-    }
-    try {
-      const res = await fetch('/api/changelog', { headers: getAuthHeaders() })
-      if (res.ok) {
-        const text = await res.text()
-        if (text && text.trim().length > 0) return text
-      }
-    } catch {}
-    try {
-      const res = await fetch(BRAND.changelogRawUrl)
-      if (res.ok) {
-        const text = await res.text()
-        if (text && text.trim().length > 0) return text
-      }
-    } catch {}
-    const res = await fetch('https://raw.githubusercontent.com/decolua/9router/refs/heads/master/CHANGELOG.md')
+    const res = await fetch(BRAND.changelogRawUrl)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return await res.text()
   },

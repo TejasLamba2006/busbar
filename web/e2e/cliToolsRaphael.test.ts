@@ -91,7 +91,7 @@ describe('Raphael Agent CLI connection', () => {
     expect(text).toContain('~/.raphael/config.yaml')
     expect(text).toContain('~/.raphael/.env')
     expect(text).toContain('OPENAI_API_KEY')
-    expect(text).not.toContain('<your-9router-api-key>')
+    expect(text).not.toContain('<your-busbar-api-key>')
   })
 
   test('captures the base page without Raphael', async () => {

@@ -7,7 +7,6 @@
 </script>
 
 <script lang="ts">
-  import { Info, Search, X } from 'lucide-svelte'
   import { api, type Combo, type ProviderConnection, type ProviderNode } from '../../api/client'
   import ModelPill from './ModelPill.svelte'
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
@@ -153,29 +152,16 @@
        Combo, its overlay swallowed under the editor's backdrop. -->
   <div class="fixed inset-0 z-[110] flex items-center justify-center p-4">
     <!-- Overlay -->
-    <div class="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in" onclick={onClose} aria-hidden="true"></div>
+    <div class="absolute inset-0 bg-black/50 fade-in" onclick={onClose} aria-hidden="true"></div>
 
     <div
-      class="relative w-full max-w-md bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in overflow-hidden flex flex-col max-h-[85vh] z-10 p-4!"
+      class="relative w-full max-w-md bg-surface border border-border-subtle rounded-panel shadow-[var(--shadow-elev)] fade-in overflow-hidden flex flex-col max-h-[85vh] z-10 p-4!"
       role="dialog"
       aria-modal="true"
     >
-      <!-- Header (traffic lights + title) -->
+      <!-- Header -->
       <div class="flex items-center justify-between p-2 border-b border-border-subtle -m-4 mb-4">
         <div class="flex items-center">
-          <div class="hidden md:flex items-center gap-2 mr-4 ml-2">
-            <button
-              type="button"
-              onclick={onClose}
-              aria-label="Close"
-              title="Close"
-              class="w-4 h-4 rounded-full bg-[#FF5F56] hover:brightness-90 transition-all cursor-pointer flex items-center justify-center"
-            >
-              <span class="text-[9px] font-bold text-white leading-none">✕</span>
-            </button>
-            <div class="w-4 h-4 rounded-full bg-[#3a3a3a]/20 dark:bg-white/15 cursor-not-allowed"></div>
-            <div class="w-4 h-4 rounded-full bg-[#3a3a3a]/20 dark:bg-white/15 cursor-not-allowed"></div>
-          </div>
           <h2 class="text-lg font-semibold text-text-main">
             {target === 'vision'
               ? 'Add Vision Model'
@@ -194,15 +180,15 @@
           type="button"
           onclick={onClose}
           aria-label="Close"
-          class="md:hidden p-1.5 rounded-[10px] text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors"
+          class="p-1.5 rounded-control text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors"
         >
-          <X class="w-4 h-4" />
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
         </button>
       </div>
 
       <!-- Info bar -->
       <div class="flex items-center gap-2 mb-3 px-2.5 py-2 bg-brand-500/10 border border-brand-500/20 rounded-lg text-xs text-text-muted">
-        <Info class="w-3.5 h-3.5 text-brand-500 shrink-0" />
+        <span class="material-symbols-outlined text-[16px] text-brand-500 shrink-0" aria-hidden="true">info</span>
         <span>
           {target === 'key'
             ? 'Click to add or remove a model. The change is applied when the policy is saved.'
@@ -213,18 +199,18 @@
       <!-- Search -->
       <div class="mb-3">
         <div class="relative">
-          <Search class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
+          <span class="material-symbols-outlined text-[16px] absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" aria-hidden="true">search</span>
           <input
             type="text"
             placeholder="Search models (e.g. claude -haiku, !embed, /regex/)..."
             bind:value={searchQuery}
-            class="w-full bg-surface border border-border rounded pl-8 pr-24 py-1.5 text-xs text-text-main placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-brand-500/50"
+            class="w-full rounded pl-8 pr-24 py-1.5 text-xs text-text-main placeholder:text-text-muted border border-field bg-surface"
           />
           <div class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
             {#if parsedQuery.isRegex}
-              <span class="text-[10px] px-1 py-0.2 rounded bg-brand-500/10 text-brand-500 font-mono font-medium">regex</span>
+              <span class="text-2xs px-1 py-0.2 rounded bg-brand-500/10 text-brand-500 font-mono font-medium">regex</span>
             {:else if parsedQuery.negativeTerms.length > 0}
-              <span class="text-[10px] px-1 py-0.2 rounded bg-amber-500/10 text-amber-500 font-mono font-medium">!exclude</span>
+              <span class="text-2xs px-1 py-0.2 rounded bg-amber-500/10 text-amber-500 font-mono font-medium">!exclude</span>
             {/if}
             {#if searchQuery}
               <button
@@ -233,7 +219,7 @@
                 aria-label="Clear search"
                 class="p-1 rounded text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors"
               >
-                <X class="w-3.5 h-3.5" />
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">close</span>
               </button>
             {/if}
           </div>
@@ -247,7 +233,7 @@
           <div>
             <div class="flex items-center gap-1.5 mb-1.5 sticky top-0 bg-surface py-0.5 z-10">
               <span class="text-xs font-medium text-brand-500">Combos</span>
-              <span class="text-[10px] text-text-muted">({filteredCombos.length})</span>
+              <span class="text-2xs text-text-muted">({filteredCombos.length})</span>
             </div>
             <div class="flex flex-wrap gap-1.5">
               {#each filteredCombos as combo (combo.id)}
@@ -269,12 +255,12 @@
               <ProviderArtwork
                 id={group.id}
                 alt={group.name}
-                class="w-3.5 h-3.5 object-contain rounded-sm text-[9px] leading-none font-semibold"
+                class="w-3.5 h-3.5 object-contain rounded-sm text-2xs leading-none font-semibold"
               />
               <span class="text-xs font-medium text-brand-500">
                 {formatEmailLabel(group.name, $emailPrivacy)}
               </span>
-              <span class="text-[10px] text-text-muted">
+              <span class="text-2xs text-text-muted">
                 ({group.models.length})
               </span>
               {#if target === 'key' && group.models[0]?.value.includes('/')}
@@ -284,7 +270,7 @@
                   aria-pressed={addedModelValues.includes(wildcard)}
                   aria-label="All models of {group.name} ({wildcard})"
                   onclick={() => handleToggle(wildcard)}
-                  class="ml-auto rounded border px-1.5 py-0.5 font-mono text-[10px] cursor-pointer {addedModelValues.includes(wildcard)
+                  class="ml-auto rounded border px-1.5 py-0.5 font-mono text-2xs cursor-pointer {addedModelValues.includes(wildcard)
                     ? 'border-brand-500 bg-brand-500/15 text-brand-500'
                     : 'border-border text-text-muted hover:text-text-main'}"
                 >
@@ -310,7 +296,7 @@
 
         {#if filteredCombos.length === 0 && filteredGroups.length === 0}
           <div class="text-center py-4 text-text-muted">
-            <Search class="w-6 h-6 mx-auto mb-1 opacity-50" />
+            <span class="material-symbols-outlined text-[24px] mx-auto mb-1 opacity-50" aria-hidden="true">search</span>
             <p class="text-xs">No models found</p>
           </div>
         {/if}

@@ -6,17 +6,56 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#0b0e13" />
+    <meta name="theme-color" content="#131614" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="9router-go" />
-    <meta name="application-name" content="9router-go" />
+    <meta name="apple-mobile-web-app-title" content="Busbar" />
+    <meta name="application-name" content="Busbar" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>9router-go - High-Throughput AI Gateway</title>
+    <title>Busbar</title>
+    <script>
+      try {
+        var theme = localStorage.getItem('9router-theme') || localStorage.getItem('theme');
+        if (theme) document.documentElement.classList.toggle('dark', theme === 'dark');
+        // Signed in last time: show the frame at once. App removes it when the session is known.
+        if (localStorage.getItem('9router_auth') === 'true' && location.pathname !== '/login') document.documentElement.classList.add('boot-ready');
+      } catch {}
+    </script>
+    <style>
+      :root { color-scheme: light; --boot-bg:#f1f4f1; --boot-side:#e8ece9; --boot-surface:#fcfdfc; --boot-line:#d8dfda; }
+      :root.dark { color-scheme:dark; --boot-bg:#131614; --boot-side:#0d0f0e; --boot-surface:#1b1f1c; --boot-line:#343b36; }
+      html,body,#app { margin:0; min-height:100%; background:var(--boot-bg); }
+      .boot-frame { display:none; height:100dvh; overflow:hidden; background:var(--boot-bg); }
+      html.boot-ready .boot-frame { display:flex; }
+      .boot-sidebar { box-sizing:border-box; display:flex; flex:0 0 256px; flex-direction:column; gap:36px; padding:20px; background:var(--boot-side); border-right:1px solid var(--boot-line); }
+      .boot-brand { display:flex; align-items:center; gap:10px; height:32px; }
+      .boot-brand i { width:24px; height:24px; background:var(--boot-line); }
+      .boot-brand b { width:96px; height:22px; background:var(--boot-line); }
+      .boot-nav { display:grid; gap:12px; }
+      .boot-nav i { height:14px; width:76%; background:var(--boot-line); }
+      .boot-main { flex:1; min-width:0; padding:32px; }
+      .boot-main > i { display:block; width:42%; height:26px; margin-bottom:24px; background:var(--boot-surface); }
+      .boot-main section { display:grid; grid-template-columns:repeat(4,1fr); gap:1px; margin-bottom:24px; }
+      .boot-main article { display:grid; gap:1px; }
+      .boot-main section b { height:76px; background:var(--boot-surface); }
+      .boot-main article b { height:52px; background:var(--boot-surface); }
+      .boot-brand i,.boot-brand b,.boot-nav i,.boot-main > i,.boot-main section b,.boot-main article b { animation:boot-pulse 1.6s ease-in-out infinite; }
+      @keyframes boot-pulse { 50% { opacity:.55; } }
+      @media(max-width:1023px) { .boot-sidebar { display:none; } .boot-main { padding:16px; } .boot-main section { grid-template-columns:repeat(2,1fr); } }
+      @media(prefers-reduced-motion:reduce) { .boot-brand i,.boot-brand b,.boot-nav i,.boot-main > i,.boot-main section b,.boot-main article b { animation:none; } }
+    </style>
   </head>
-  <body class="bg-[#0b0e13] text-[#e1e2ea] font-sans antialiased selection:bg-[#ff5c35]/30 selection:text-white">
-    <div id="app"></div>
+  <body>
+    <div id="app">
+      <div class="boot-frame" id="boot-frame" aria-hidden="true">
+        <aside class="boot-sidebar">
+          <div class="boot-brand"><i></i><b></b></div>
+          <div class="boot-nav"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </aside>
+        <main class="boot-main"><i></i><section><b></b><b></b><b></b><b></b></section><article><b></b><b></b><b></b><b></b></article></main>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

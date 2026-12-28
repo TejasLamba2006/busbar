@@ -1,6 +1,5 @@
 <script lang="ts">
   import { api, type APIKey, type ApiKeyBudget, type APIKeyPolicy, type Combo, type Plan, type ProviderConnection, type ProviderNode } from '../../api/client'
-  import { Loader2, Save, X } from 'lucide-svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import { ENDPOINT_SCOPES } from './keyPresentation'
   import { pushEscapeHandler } from '../../lib/ui/escapeStack'
@@ -168,7 +167,7 @@
       hasLoadedModels = true
       error = null
     } catch (err) {
-      error = `Could not load the model allowlist: ${err instanceof Error ? err.message : String(err)}. Saving the policy will not change the allowlist — press Reload first.`
+      error = `Could not load the model allowlist: ${err instanceof Error ? err.message : String(err)}. Saving the policy will not change the allowlist. Press Reload first.`
     } finally {
       isLoadingModels = false
     }
@@ -313,7 +312,7 @@
     // told to retry rather than being shown a success that lost data.
     if (!hasLoadedModels) {
       error = isLoadingModels
-        ? 'Still loading the model allowlist — try Save again in a moment.'
+        ? 'Still loading the model allowlist. Try Save again in a moment.'
         : 'The model allowlist could not be read, so saving now could erase it. Press Reload, then Save.'
       return
     }
@@ -436,7 +435,7 @@
 </script>
 
 <div
-  class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+  class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
   onclick={(e) => {
     if (e.target === e.currentTarget) onClose()
   }}
@@ -445,9 +444,9 @@
     <div class="sticky top-0 bg-surface-2 border-b border-border px-6 py-4 flex items-center justify-between z-10">
       <div class="min-w-0">
         <h2 class="font-headline text-sm font-bold text-text-main truncate">
-          Policy — {apiKey.name || apiKey.keyDisplay || apiKey.key}
+          Policy: {apiKey.name || apiKey.keyDisplay || apiKey.key}
         </h2>
-        <p class="font-code text-[10px] text-text-subtle truncate">{apiKey.id}</p>
+        <p class="text-2xs text-text-subtle truncate">{apiKey.id}</p>
       </div>
       <button
         type="button"
@@ -455,7 +454,7 @@
         aria-label="Close policy dialog"
         class="p-1.5 rounded-lg text-text-subtle hover:text-text-main hover:bg-surface-3 transition cursor-pointer"
       >
-        <X class="w-4 h-4" />
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
       </button>
     </div>
 
@@ -477,7 +476,7 @@
           maxlength="200"
           placeholder="Client Token"
           aria-label="Key name"
-          class="w-full bg-surface border border-border rounded-lg px-3 py-2 text-xs text-text-main focus:outline-none focus:border-brand-500"
+          class="w-full rounded-lg px-3 py-2 text-xs text-text-main border border-field bg-surface"
         />
       </section>
 
@@ -496,17 +495,17 @@
           <select
             bind:value={planId}
             aria-label="Plan"
-            class="w-full bg-surface border border-border rounded-lg px-3 py-2 text-xs text-text-main focus:outline-none focus:border-brand-500"
+            class="w-full rounded-lg px-3 py-2 text-xs text-text-main border border-field bg-surface"
           >
-            <option value="">No plan — this key's own columns only</option>
+            <option value="">No plan: this key's own columns only</option>
             {#each plans as plan (plan.id)}
               <option value={plan.id}>{plan.name}</option>
             {/each}
           </select>
           {#if isLoadingPlans}
-            <p class="text-text-subtle text-[11px]">Loading plans…</p>
+            <p class="text-text-subtle text-2xs">Loading plans…</p>
           {:else if plans.length === 0}
-            <p class="text-text-subtle text-[11px]">
+            <p class="text-text-subtle text-2xs">
               No plans defined yet. Create one on the Plans page.
             </p>
           {/if}
@@ -518,7 +517,7 @@
         <div>
           <h3 class="font-headline text-xs font-bold text-text-main">Rate limits</h3>
           <p class="text-text-subtle mt-0.5">
-            Applied per key. <span class="font-code">0</span> means unlimited — a rejected request
+            Applied per key. <span class="font-code">0</span> means unlimited: a rejected request
             returns 429 with <span class="font-code">Retry-After</span> and never reaches the provider.
           </p>
         </div>
@@ -534,7 +533,7 @@
               min="0"
               step="1"
               bind:value={rpm}
-              class="w-full bg-surface border border-border rounded-lg px-3 py-2 font-code text-xs text-text-main focus:outline-none focus:border-brand-500"
+              class="w-full rounded-lg px-3 py-2 font-code text-xs text-text-main border border-field bg-surface"
             />
           </div>
           <div>
@@ -547,7 +546,7 @@
               min="0"
               step="1"
               bind:value={tpm}
-              class="w-full bg-surface border border-border rounded-lg px-3 py-2 font-code text-xs text-text-main focus:outline-none focus:border-brand-500"
+              class="w-full rounded-lg px-3 py-2 font-code text-xs text-text-main border border-field bg-surface"
             />
           </div>
           <div>
@@ -560,7 +559,7 @@
               min="0"
               step="1"
               bind:value={rph}
-              class="w-full bg-surface border border-border rounded-lg px-3 py-2 font-code text-xs text-text-main focus:outline-none focus:border-brand-500"
+              class="w-full rounded-lg px-3 py-2 font-code text-xs text-text-main border border-field bg-surface"
             />
           </div>
           <div>
@@ -573,7 +572,7 @@
               min="0"
               step="1"
               bind:value={rpd}
-              class="w-full bg-surface border border-border rounded-lg px-3 py-2 font-code text-xs text-text-main focus:outline-none focus:border-brand-500"
+              class="w-full rounded-lg px-3 py-2 font-code text-xs text-text-main border border-field bg-surface"
             />
           </div>
           <div>
@@ -586,7 +585,7 @@
               min="0"
               step="1"
               bind:value={concurrency}
-              class="w-full bg-surface border border-border rounded-lg px-3 py-2 font-code text-xs text-text-main focus:outline-none focus:border-brand-500"
+              class="w-full rounded-lg px-3 py-2 font-code text-xs text-text-main border border-field bg-surface"
             />
           </div>
         </div>
@@ -602,7 +601,7 @@
               inputmode="text"
               placeholder="1M"
               bind:value={tokenQuota}
-              class="w-full bg-surface border border-border rounded-lg px-3 py-2 font-code text-xs text-text-main focus:outline-none focus:border-brand-500"
+              class="w-full rounded-lg px-3 py-2 font-code text-xs text-text-main border border-field bg-surface"
             />
             <p class="text-text-subtle mt-1">
               Total prompt + completion tokens for the key's lifetime. Accepts a number or a scale
@@ -619,7 +618,7 @@
               min="0"
               step="1"
               bind:value={queueTimeoutMs}
-              class="w-full bg-surface border border-border rounded-lg px-3 py-2 font-code text-xs text-text-main focus:outline-none focus:border-brand-500"
+              class="w-full rounded-lg px-3 py-2 font-code text-xs text-text-main border border-field bg-surface"
             />
             <p class="text-text-subtle mt-1">
               How long a request waits for a free concurrency slot before it is refused with 429.
@@ -643,7 +642,7 @@
                 inputmode="decimal"
                 placeholder="25.00"
                 bind:value={budgetLimitUsd}
-                class="w-full bg-surface border border-border rounded-lg px-3 py-2 font-code text-xs text-text-main focus:outline-none focus:border-brand-500"
+                class="w-full rounded-lg px-3 py-2 font-code text-xs text-text-main border border-field bg-surface"
               />
               <p class="text-text-subtle mt-1">
                 USD the key may spend each {budgetPeriod}. Blank = no cost limit.
@@ -658,7 +657,7 @@
                 type="text"
                 placeholder="1M"
                 bind:value={budgetLimitTokens}
-                class="w-full bg-surface border border-border rounded-lg px-3 py-2 font-code text-xs text-text-main focus:outline-none focus:border-brand-500"
+                class="w-full rounded-lg px-3 py-2 font-code text-xs text-text-main border border-field bg-surface"
               />
               <p class="text-text-subtle mt-1">
                 Prompt + completion tokens per period. Blank = no token limit.
@@ -674,12 +673,12 @@
               <select
                 id="pol-bud-period"
                 bind:value={budgetPeriod}
-                class="w-full bg-surface border border-border rounded-lg px-3 py-2 text-xs text-text-main focus:outline-none focus:border-brand-500"
+                class="w-full rounded-lg px-3 py-2 text-xs text-text-main border border-field bg-surface"
               >
                 <option value="daily">Daily</option>
                 <option value="weekly">Weekly</option>
                 <option value="monthly">Monthly</option>
-                <option value="total">Total — never resets</option>
+                <option value="total">Total: never resets</option>
               </select>
             </div>
             <div>
@@ -692,7 +691,7 @@
                 min="0"
                 max="100"
                 bind:value={alertPct}
-                class="w-full bg-surface border border-border rounded-lg px-3 py-2 font-code text-xs text-text-main focus:outline-none focus:border-brand-500"
+                class="w-full rounded-lg px-3 py-2 font-code text-xs text-text-main border border-field bg-surface"
               />
               <p class="text-text-subtle mt-1">
                 Warn at this share of the budget. 0 = no warning.
@@ -712,9 +711,9 @@
 
           {#if couldBeArmed}
             {#if budgetLoadError}
-              <p class="text-text-subtle text-[11px]">Could not load period spend.</p>
+              <p class="text-text-subtle text-2xs">Could not load period spend.</p>
             {:else if budget?.armed}
-              <div class="mt-2 space-y-1 rounded-lg border border-border bg-surface-2 px-3 py-2 font-code text-[11px] text-text-main">
+              <div class="mt-2 space-y-1 rounded-lg border border-border bg-surface-2 px-3 py-2 font-code text-2xs text-text-main">
                 <p>
                   {#if budget!.limitMicros === 0}
                     Spent {fmtMicros(budget!.spentMicros)} (no cost limit)
@@ -731,7 +730,7 @@
                 </p>
                 <p class="flex items-center gap-1.5">
                   <span
-                    class="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium {statusClasses[budget!.status]}"
+                    class="inline-flex items-center rounded border px-2 py-0.5 text-2xs font-medium {statusClasses[budget!.status]}"
                   >
                     {statusLabel[budget!.status]}
                   </span>
@@ -754,7 +753,7 @@
             inputmode="text"
             placeholder="200K"
             bind:value={contextLimit}
-            class="w-full bg-surface border border-border rounded-lg px-3 py-2 font-code text-xs text-text-main focus:outline-none focus:border-brand-500"
+            class="w-full rounded-lg px-3 py-2 font-code text-xs text-text-main border border-field bg-surface"
           />
           <p class="text-text-subtle mt-1">
             The largest context one request may use. Accepts a number or a scale (200K, 1M). A
@@ -776,7 +775,7 @@
           type="datetime-local"
           bind:value={expiresLocal}
           aria-label="Expiry date and time"
-          class="w-full sm:w-64 bg-surface border border-border rounded-lg px-3 py-2 font-code text-xs text-text-main focus:outline-none focus:border-brand-500"
+          class="w-full sm:w-64 rounded-lg px-3 py-2 font-code text-xs text-text-main border border-field bg-surface"
         />
       </section>
 
@@ -791,7 +790,7 @@
             <span class="font-code">billingCycle</span> (one-off, monthly, quarterly, yearly),
             <span class="font-code">contact</span>,
             <span class="font-code">notes</span>
-            — up to 2 KB. Any other key is refused, so a typo cannot silently drop
+           : up to 2 KB. Any other key is refused, so a typo cannot silently drop
             the key out of the resale report.
           </p>
         </div>
@@ -800,7 +799,7 @@
           rows="3"
           spellcheck="false"
           placeholder={'{\n  "customerId": "acme",\n  "priceCents": 5000,\n  "billingCycle": "monthly"\n}'}
-          class="w-full bg-surface border border-border rounded-lg px-3 py-2 font-code text-[11px] text-text-main focus:outline-none focus:border-brand-500 resize-y"
+          class="w-full rounded-lg px-3 py-2 font-code text-2xs text-text-main resize-y border border-field bg-surface"
         ></textarea>
       </section>
 
@@ -817,10 +816,10 @@
             type="button"
             onclick={loadModels}
             disabled={isLoadingModels}
-            class="shrink-0 px-2.5 py-1.5 rounded-lg border border-border text-[11px] text-text-muted hover:text-text-main hover:border-brand-500/40 transition cursor-pointer disabled:opacity-50"
+            class="shrink-0 px-2.5 py-1.5 rounded-lg border border-border text-2xs text-text-muted hover:text-text-main hover:border-brand-500/40 transition cursor-pointer disabled:opacity-50"
           >
             {#if isLoadingModels}
-              <Loader2 class="w-3.5 h-3.5 animate-spin inline" />
+              <span class="material-symbols-outlined text-[16px] animate-spin inline" aria-hidden="true">progress_activity</span>
             {:else}
               Reload
             {/if}
@@ -828,7 +827,7 @@
         </div>
 
         {#if !hasLoadedModels}
-          <p class="text-text-subtle text-[11px]">{isLoadingModels ? 'Loading access…' : 'Access could not be read.'}</p>
+          <p class="text-text-subtle text-2xs">{isLoadingModels ? 'Loading access…' : 'Access could not be read.'}</p>
         {:else}
           <div class="flex items-center gap-2">
             <Toggle size="sm" label="Restrict access" checked={restrictModels} onChange={(v) => (restrictModels = v)} />
@@ -836,21 +835,21 @@
           </div>
 
           {#if planOnly && !restrictModels}
-            <p class="text-warning text-[11px]">This key is restricted by its plan's model list.</p>
+            <p class="text-warning text-2xs">This key is restricted by its plan's model list.</p>
           {/if}
           {#if nativeAlso.length > 0}
-            <p class="text-warning text-[11px] break-all">
+            <p class="text-warning text-2xs break-all">
               Also limited by pattern rules ({nativeAlso.join(', ')}). Saving a change to the access list replaces them.
             </p>
           {/if}
 
           {#if restrictModels}
             {#if models.length === 0}
-              <p class="text-warning text-[11px]">No combos or models allowed — this key can call nothing.</p>
+              <p class="text-warning text-2xs">No combos or models allowed. This key can call nothing.</p>
             {:else}
               <div class="flex flex-wrap gap-1.5">
                 {#each models as entry (entry)}
-                  <span class="inline-flex max-w-full items-center gap-1.5 px-2 py-1 rounded-lg bg-brand-500/10 border border-brand-500/25 font-code text-[11px] text-brand-500 break-all">
+                  <span class="inline-flex max-w-full items-center gap-1.5 px-2 py-1 rounded-lg bg-brand-500/10 border border-brand-500/25 font-code text-2xs text-brand-500 break-all">
                     {entry}
                     <button
                       type="button"
@@ -858,7 +857,7 @@
                       aria-label="Remove {entry}"
                       class="hover:text-danger transition cursor-pointer"
                     >
-                      <X class="w-3 h-3" />
+                      <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
                     </button>
                   </span>
                 {/each}
@@ -868,7 +867,7 @@
             <button
               type="button"
               onclick={openModelPicker}
-              class="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-[11px] text-text-main hover:border-brand-500/40 transition cursor-pointer"
+              class="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-2xs text-text-main hover:border-brand-500/40 transition cursor-pointer"
             >
               Add combo or model
             </button>
@@ -876,7 +875,7 @@
             <button
               type="button"
               onclick={() => (showPatternInput = !showPatternInput)}
-              class="self-start text-[11px] text-text-subtle hover:text-text-main transition cursor-pointer"
+              class="self-start text-2xs text-text-subtle hover:text-text-main transition cursor-pointer"
             >
               {showPatternInput ? 'Hide pattern input' : 'Add a pattern instead'}
             </button>
@@ -889,17 +888,17 @@
                   onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), addModel())}
                   placeholder="openai/*"
                   aria-label="Model pattern"
-                  class="min-w-0 flex-1 bg-surface border border-border rounded-lg px-3 py-2 font-code text-[11px] text-text-main focus:outline-none focus:border-brand-500"
+                  class="min-w-0 flex-1 rounded-lg px-3 py-2 font-code text-2xs text-text-main border border-field bg-surface"
                 />
                 <button
                   type="button"
                   onclick={addModel}
-                  class="px-3 py-2 rounded-lg bg-surface-3 border border-border text-[11px] text-text-main hover:border-brand-500/40 transition cursor-pointer"
+                  class="px-3 py-2 rounded-lg bg-surface-3 border border-border text-2xs text-text-main hover:border-brand-500/40 transition cursor-pointer"
                 >
                   Add
                 </button>
               </div>
-              <p class="text-text-subtle text-[11px]">
+              <p class="text-text-subtle text-2xs">
                 Other <span class="font-code">*</span> globs and <span class="font-code">!</span>/<span class="font-code">-</span> deny entries
                 work here but Busbar cannot read them.
               </p>
@@ -934,10 +933,10 @@
           </fieldset>
           <div class="flex flex-wrap gap-1.5">
             {#each endpoints.filter((e) => !ENDPOINT_SCOPES.some((s) => s.id === e)) as raw (raw)}
-              <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border font-code text-[11px] text-text-main">
+              <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border font-code text-2xs text-text-main">
                 {raw}
                 <button type="button" onclick={() => toggleEndpoint(raw)} aria-label="Remove {raw}" class="hover:text-danger cursor-pointer">
-                  <X class="w-3 h-3" />
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
                 </button>
               </span>
             {/each}
@@ -954,12 +953,12 @@
           type="email"
           bind:value={clientEmail}
           placeholder="client@example.com"
-          class="w-full bg-surface border border-border rounded-lg px-3 py-2 text-xs text-text-main focus:outline-none focus:border-brand-500"
+          class="w-full rounded-lg px-3 py-2 text-xs text-text-main border border-field bg-surface"
         />
       </section>
 
       {#if error}
-        <p class="text-danger text-[11px] border border-danger/30 bg-danger/5 rounded-lg px-3 py-2">
+        <p class="text-danger text-2xs border border-danger/30 bg-danger/5 rounded-lg px-3 py-2">
           {error}
         </p>
       {/if}
@@ -978,9 +977,9 @@
           class="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-bold shadow-md shadow-brand-500/25 transition cursor-pointer disabled:opacity-60"
         >
           {#if isSaving}
-            <Loader2 class="w-3.5 h-3.5 animate-spin" />
+            <span class="material-symbols-outlined text-[16px] animate-spin" aria-hidden="true">progress_activity</span>
           {:else}
-            <Save class="w-3.5 h-3.5" />
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">save</span>
           {/if}
           <span>Save Policy</span>
         </button>

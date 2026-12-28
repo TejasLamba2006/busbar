@@ -2,7 +2,6 @@
   // Renders the console buffer: filter by level, search, and read the rows.
   // The server stamps each row's level (internal/log.ConsoleEntry), so colour
   // follows the emitted severity — never a guess made from the message text.
-  import { ArrowDown, Copy, Download, Search, X } from 'lucide-svelte'
   import Button from '../lib/ui/Button.svelte'
   import { notifications } from '../lib/notifications'
   import {
@@ -18,9 +17,10 @@
 
   interface Props {
     entries: ConsoleEntry[]
+    connected: boolean
   }
 
-  let { entries }: Props = $props()
+  let { entries, connected }: Props = $props()
 
   // Paired light/dark values: each pair is checked against the panel surface
   // for 4.5:1 contrast, so a level stays legible in both themes.
@@ -58,16 +58,19 @@
   let following = $state(true)
   let mutedLevels = $state<Set<LogLevel>>(new Set())
   let viewport = $state<HTMLDivElement | null>(null)
+  let renderLimit = $state(300)
 
   const counts = $derived(countByLevel(entries))
-  const kept = $derived(entries.filter((entry) => !mutedLevels.has(entry.level)))
-  const visible = $derived(filterEntries(kept, query))
+  const filtered = $derived(filterEntries(entries.filter((entry) => !mutedLevels.has(entry.level)), query))
+  const startIndex = $derived(Math.max(0, filtered.length - renderLimit))
+  const visible = $derived(filtered.slice(startIndex))
 
   function toggleLevel(level: LogLevel) {
     const next = new Set(mutedLevels)
     if (next.has(level)) next.delete(level)
     else next.add(level)
     mutedLevels = next
+    renderLimit = 300
   }
 
   function scrollToLatest() {
@@ -109,7 +112,7 @@
   }
 
   $effect(() => {
-    void entries.length
+    void visible.length
     if (following && viewport) viewport.scrollTop = viewport.scrollHeight
   })
 </script>
@@ -129,11 +132,11 @@
           aria-pressed={!muted}
           title={muted ? `Show ${meta.label} lines` : `Hide ${meta.label} lines`}
           onclick={() => toggleLevel(level)}
-          class="inline-flex h-11 sm:h-6 items-center gap-1.5 rounded-full border px-3 sm:px-2 text-[11px] font-semibold transition-colors duration-150 {meta.chip} {muted
+          class="inline-flex h-11 sm:h-6 items-center gap-1.5 rounded border px-3 sm:px-2 text-2xs font-semibold transition-colors duration-150 {meta.chip} {muted
             ? 'opacity-40'
             : ''}"
         >
-          <span class="h-1.5 w-1.5 rounded-full {meta.dot}"></span>
+          <span class="h-1.5 w-1.5 {meta.dot}"></span>
           {meta.label}
           <span class="tabular-nums font-normal opacity-80">{counts[level]}</span>
         </button>
@@ -141,13 +144,13 @@
     </div>
 
     <div class="relative ml-auto w-full sm:w-64">
-      <Search class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+      <span class="material-symbols-outlined text-[16px] pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true">search</span>
       <input
         type="search"
         bind:value={query}
         placeholder="Search lines…"
         aria-label="Search console log lines"
-        class="w-full rounded-[8px] border border-border bg-surface py-1.5 pl-8 pr-7 text-xs text-text-main placeholder:text-text-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+        class="w-full rounded-lg py-1.5 pl-8 pr-7 text-xs text-text-main placeholder:text-text-muted border border-field bg-surface"
       />
       {#if query}
         <button
@@ -156,7 +159,7 @@
           onclick={() => (query = '')}
           class="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-text-muted hover:text-text-main"
         >
-          <X class="h-3.5 w-3.5" />
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">close</span>
         </button>
       {/if}
     </div>
@@ -166,7 +169,7 @@
       aria-pressed={wrap}
       title={wrap ? 'Disable line wrap' : 'Wrap long lines'}
       onclick={() => (wrap = !wrap)}
-      class="h-11 sm:h-7 cursor-pointer rounded-[8px] border border-border px-3 sm:px-2.5 text-xs text-text-main transition-colors duration-150 hover:bg-surface-2 {wrap
+      class="h-11 sm:h-7 cursor-pointer rounded-lg border border-border px-3 sm:px-2.5 text-xs text-text-main transition-colors duration-150 hover:bg-surface-2 {wrap
         ? 'border-brand-500/40 bg-brand-500/10 text-brand-600 dark:text-brand-400'
         : ''}"
     >
@@ -174,11 +177,11 @@
     </button>
 
     <Button size="sm" variant="outline" title="Copy visible lines" disabled={visible.length === 0} onclick={copyVisible}>
-      <Copy class="h-3.5 w-3.5" />
+      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
       Copy
     </Button>
     <Button size="sm" variant="outline" title="Download visible lines" disabled={visible.length === 0} onclick={downloadVisible}>
-      <Download class="h-3.5 w-3.5" />
+      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">download</span>
       Export
     </Button>
   </div>
@@ -188,7 +191,9 @@
     onscroll={handleScroll}
     class="custom-scrollbar relative h-[calc(100vh-260px)] min-h-[320px] overflow-y-auto bg-surface-2/50 font-mono text-xs"
   >
-    {#if entries.length === 0}
+    {#if entries.length === 0 && !connected}
+      <!-- Connecting or failed; the page says which. -->
+    {:else if entries.length === 0}
       <div class="flex h-full flex-col items-center justify-center gap-1.5 px-6 text-center">
         <p class="text-sm text-text-main">No console output yet</p>
         <p class="max-w-md text-xs text-text-muted">
@@ -213,6 +218,7 @@
           onclick={() => {
             query = ''
             mutedLevels = new Set()
+            renderLimit = 300
           }}
         >
           Show all {entries.length} lines
@@ -224,8 +230,8 @@
           {@const meta = LEVEL_META[entry.level]}
           {@const parts = splitTag(entry.line)}
           <div class="flex items-baseline gap-3 px-3 py-1 hover:bg-surface-3/40">
-            <time class="shrink-0 tabular-nums text-[11px] text-text-muted">{formatClock(entry.time)}</time>
-            <span class="w-8 shrink-0 text-[11px] font-bold {meta.text}">{meta.label}</span>
+            <time class="shrink-0 tabular-nums text-2xs text-text-muted">{formatClock(entry.time)}</time>
+            <span class="w-8 shrink-0 text-2xs font-bold {meta.text}">{meta.label}</span>
             <span class="min-w-0 flex-1 {wrap ? 'break-words' : 'whitespace-pre'} {meta.text}">
               {#if parts}<span class="opacity-70">{parts.tag}</span>{' '}{:else}{/if}{parts?.message ?? entry.line}
             </span>
@@ -235,26 +241,29 @@
     {/if}
 
     {#if !following && entries.length > 0}
+      {#if startIndex > 0}
+        <button type="button" class="absolute bottom-3 right-3 rounded border border-border bg-surface px-3 py-1.5 text-xs text-text-main shadow-[var(--shadow-elev)]" onclick={() => (renderLimit = Math.min(filtered.length, renderLimit + 300))}>Show older lines</button>
+      {/if}
       <button
         type="button"
         onclick={() => {
           following = true
           scrollToLatest()
         }}
-        class="absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-main shadow-[var(--shadow-elev)] transition-colors duration-150 hover:bg-surface-2"
+        class="absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-main shadow-[var(--shadow-elev)] transition-colors duration-150 hover:bg-surface-2"
       >
-        <ArrowDown class="h-3.5 w-3.5" />
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_downward</span>
         Jump to latest
       </button>
     {/if}
   </div>
 
-  <div class="flex items-center justify-between border-t border-border-subtle px-4 py-2 text-[11px] text-text-muted">
+  <div class="flex items-center justify-between border-t border-border-subtle px-4 py-2 text-2xs text-text-muted" class:invisible={!connected && entries.length === 0}>
     <span class="tabular-nums">
-      Showing {visible.length} of {entries.length} buffered {entries.length === 1 ? 'line' : 'lines'}
+      Showing {visible.length} of {filtered.length} matching buffered {filtered.length === 1 ? 'line' : 'lines'}
     </span>
     <span class="tabular-nums">
-      {counts.error} error · {counts.warn} warn · {counts.info} info · {counts.debug} debug
+      {counts.error} error, {counts.warn} warn, {counts.info} info, {counts.debug} debug
     </span>
   </div>
 </div>

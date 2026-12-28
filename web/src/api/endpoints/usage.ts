@@ -9,9 +9,10 @@ const usageEndpoints = {
    * `none` is totals only (plus byProvider, which the totals are summed from),
    * and omitting it returns every breakdown — the shape this call always had.
    */
-  getUsageStats: (period = 'today', views?: string) =>
+  getUsageStats: (period = 'today', views?: string, signal?: AbortSignal) =>
     request<any>(
-      `/api/usage/stats?period=${encodeURIComponent(period)}${views ? `&views=${encodeURIComponent(views)}` : ''}`
+      `/api/usage/stats?period=${encodeURIComponent(period)}${views ? `&views=${encodeURIComponent(views)}` : ''}`,
+      { signal }
     ),
   /** One chart point: bucket label (HH:MM or MMM D), totals, and the per-model-family token split. */
   getUsageChart: (period = '7d') =>
@@ -48,7 +49,7 @@ const usageEndpoints = {
       }
     } catch {}
     signal?.throwIfAborted()
-    const conns = await connectionsEndpoints.getConnections().catch(() => [])
+    const conns = await connectionsEndpoints.getConnections()
     return { connections: conns }
   },
   // Paginated provider fetch with filters (mirrors Next.js /api/providers/client).

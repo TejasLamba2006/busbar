@@ -287,7 +287,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
         </div>
       </div>
       <p class="text-sm text-text-muted mt-1">
-        git/grep/ls/tree/logs → 60-90% fewer input tokens ({rtkFiltersList.length || 55} OmniRoute filters)
+        Output of git, grep, ls, tree and logs. 60 to 90% fewer input tokens ({rtkFiltersList.length || 55} OmniRoute filters)
       </p>
     </div>
 
@@ -300,7 +300,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
               type="button"
               onclick={() => handleSetRtkMode('simple')}
               class="px-3 py-1 rounded text-xs font-medium transition-colors cursor-pointer {rtkMode === 'simple'
-                ? 'bg-primary text-white shadow-sm'
+                ? 'bg-strip text-on-strip'
                 : 'text-text-muted hover:text-text-main'}"
             >
               Simple
@@ -309,7 +309,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
               type="button"
               onclick={() => handleSetRtkMode('advance')}
               class="px-3 py-1 rounded text-xs font-medium transition-colors cursor-pointer {rtkMode === 'advance'
-                ? 'bg-primary text-white shadow-sm'
+                ? 'bg-strip text-on-strip'
                 : 'text-text-muted hover:text-text-main'}"
             >
               Advance
@@ -334,7 +334,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                     type="button"
                     onclick={() => handleSelectRtkIntensity(item.id as any)}
                     class="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer {rtkIntensity === item.id
-                      ? 'bg-primary text-white border-primary shadow-sm'
+                      ? 'bg-strip text-on-strip border-strip'
                       : 'bg-surface-2 border-border text-text-muted hover:bg-surface-3 hover:text-text-main'}"
                     title={item.desc}
                   >
@@ -385,7 +385,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
             <div class="flex items-center justify-between pt-2 border-t border-border/60">
               <div>
                 <p class="text-xs font-medium text-text-main">Consecutive Line Deduplication</p>
-                <p class="text-[11px] text-text-muted">Collapse repetitive log entries into "... (repeated N times)"</p>
+                <p class="text-2xs text-text-muted">Collapse repetitive log entries into "... (repeated N times)"</p>
               </div>
               <Toggle
                 checked={rtkDeduplicate}
@@ -404,7 +404,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                   { id: 'package', label: 'Package Managers (npm/pnpm/pip)' },
                   { id: 'docker', label: 'Docker / System (containers/ls/ps)' }
                 ] as cat}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-primary/10 text-primary border border-primary/20">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-2xs font-medium bg-primary/10 text-primary border border-primary/20">
                     <span class="material-symbols-outlined text-[13px]">check_circle</span>
                     {cat.label}
                   </span>
@@ -420,7 +420,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
               <div class="flex items-center justify-between">
                 <div>
                   <p class="text-xs font-medium text-text-main">Granular Filter Controls (55 Filters)</p>
-                  <p class="text-[11px] text-text-muted">Configure active OmniRoute rules per category or toggle individual tool filters</p>
+                  <p class="text-2xs text-text-muted">Configure active OmniRoute rules per category or toggle individual tool filters</p>
                 </div>
                 {#if rtkFiltersLoading}
                   <span class="text-xs text-text-muted flex items-center gap-1">
@@ -459,15 +459,15 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                       <button type="button" class="min-w-0 flex-1 text-left cursor-pointer bg-transparent border-0 p-0" onclick={() => toggleFilterCategoryExpand(group.key)}>
                         <div class="flex items-center gap-2">
                           <span class="text-xs font-semibold text-text-main">{group.label}</span>
-                          <span class="text-[10px] px-1.5 py-0.2 rounded-full font-mono {isCatOn ? 'bg-primary/10 text-primary' : 'bg-surface-3 text-text-muted'}">
+                          <span class="text-2xs px-1.5 py-0.2 rounded font-mono {isCatOn ? 'bg-primary/10 text-primary' : 'bg-surface-3 text-text-muted'}">
                             {catFilters.length} filters
                           </span>
                         </div>
-                        <p class="text-[10px] text-text-muted truncate">{group.desc}</p>
+                        <p class="text-2xs text-text-muted truncate">{group.desc}</p>
                       </button>
                     </div>
                     <div class="flex items-center gap-2 shrink-0 ml-2">
-                      <span class="text-[11px] font-medium {isCatOn ? 'text-primary' : 'text-text-muted'}">
+                      <span class="text-2xs font-medium {isCatOn ? 'text-primary' : 'text-text-muted'}">
                         {isCatOn ? 'Enabled' : 'Disabled'}
                       </span>
                       <Toggle
@@ -487,9 +487,9 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                           <div class="min-w-0 flex-1">
                             <div class="flex items-center gap-1.5">
                               <span class="text-xs font-medium text-text-main">{f.label}</span>
-                              <span class="text-[9px] font-mono text-text-muted">({f.id})</span>
+                              <span class="text-2xs font-mono text-text-muted">({f.id})</span>
                             </div>
-                            <p class="text-[10px] text-text-muted leading-tight mt-0.5">{f.description}</p>
+                            <p class="text-2xs text-text-muted leading-tight mt-0.5">{f.description}</p>
                           </div>
                           <Toggle
                             size="sm"
@@ -508,7 +508,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
             <div class="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-border/60">
               <div>
                 <p class="text-xs font-medium text-text-main">Raw Output Retention</p>
-                <p class="text-[11px] text-text-muted">Retain uncompressed raw tool execution outputs for debugging</p>
+                <p class="text-2xs text-text-muted">Retain uncompressed raw tool execution outputs for debugging</p>
               </div>
               <div class="flex items-center gap-1.5">
                 {#each [
@@ -520,7 +520,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                     type="button"
                     onclick={() => handleSelectRtkRetention(ret.id as any)}
                     class="px-2.5 py-1 rounded text-xs font-medium border transition-colors cursor-pointer {rtkRawRetention === ret.id
-                      ? 'bg-primary text-white border-primary'
+                      ? 'bg-strip text-on-strip border-strip'
                       : 'bg-surface-1 border-border text-text-muted hover:bg-surface-2'}"
                   >
                     {ret.label}
@@ -532,30 +532,30 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
             <!-- Live Test Bench -->
             <div class="pt-3 border-t border-border space-y-2">
               <div class="flex items-center justify-between flex-wrap gap-2">
-                <span class="text-xs font-semibold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                <span class="text-xs font-semibold text-primary flex items-center gap-1.5">
                   <span class="material-symbols-outlined text-sm">science</span>
                   Live Test Bench
                 </span>
                 <div class="flex items-center gap-1.5">
-                  <span class="text-[11px] text-text-muted mr-1">Sample Presets:</span>
+                  <span class="text-2xs text-text-muted mr-1">Sample Presets:</span>
                   <button
                     type="button"
                     onclick={() => handleSetRtkPreset('git')}
-                    class="px-2 py-0.5 rounded text-[11px] bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
+                    class="px-2 py-0.5 rounded text-2xs bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
                   >
                     git diff
                   </button>
                   <button
                     type="button"
                     onclick={() => handleSetRtkPreset('test')}
-                    class="px-2 py-0.5 rounded text-[11px] bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
+                    class="px-2 py-0.5 rounded text-2xs bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
                   >
                     npm test
                   </button>
                   <button
                     type="button"
                     onclick={() => handleSetRtkPreset('docker')}
-                    class="px-2 py-0.5 rounded text-[11px] bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
+                    class="px-2 py-0.5 rounded text-2xs bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
                   >
                     docker logs
                   </button>
@@ -566,7 +566,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                 bind:value={rtkTestInput}
                 rows={4}
                 placeholder="Paste sample tool output here (e.g. git diff, npm test, docker logs)..."
-                class="w-full px-3 py-2 text-xs font-mono rounded bg-surface-1 border border-border focus:outline-none focus:ring-1 focus:ring-primary text-text-main"
+                class="w-full px-3 py-2 text-xs font-mono rounded bg-surface-1 text-text-main border border-field bg-surface"
               ></textarea>
 
               <div class="flex justify-end gap-2">
@@ -604,7 +604,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                         Category: {rtkTestResult.detectedCategory}
                       </span>
                       {#each rtkTestResult.techniquesUsed as tech}
-                        <span class="px-2 py-0.5 rounded bg-black/10 dark:bg-white/10 text-[11px] font-mono text-text-muted">
+                        <span class="px-2 py-0.5 rounded bg-surface-2 text-2xs font-mono text-text-muted">
                           {tech}
                         </span>
                       {/each}
@@ -621,11 +621,11 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
 
                   <!-- Compressed Output Preview -->
                   <div class="relative">
-                    <pre class="p-2.5 rounded bg-black/5 dark:bg-white/5 font-mono text-[11px] overflow-auto max-h-48 whitespace-pre-wrap">{rtkTestResult.text}</pre>
+                    <pre class="p-2.5 rounded bg-surface-2 font-mono text-2xs overflow-auto max-h-48 whitespace-pre-wrap">{rtkTestResult.text}</pre>
                     <button
                       type="button"
                       onclick={() => copyToClipboard(rtkTestResult?.text || '')}
-                      class="absolute top-2 right-2 px-2 py-1 rounded bg-surface-2 border border-border text-[10px] text-text-muted hover:text-text-main cursor-pointer"
+                      class="absolute top-2 right-2 px-2 py-1 rounded bg-surface-2 border border-border text-2xs text-text-muted hover:text-text-main cursor-pointer"
                     >
                       Copy
                     </button>

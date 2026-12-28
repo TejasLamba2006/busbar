@@ -141,15 +141,15 @@
   )
 
   // A header is a button: the arrow marks the active column and its direction,
-  // and an inactive column shows a dimmed pair so the affordance is visible.
+  // and an inactive column shows none.
   function arrow(key: SortKey): string {
-    if (sortKey !== key) return '↕'
+    if (sortKey !== key) return ''
     return sortDir === 'asc' ? '↑' : '↓'
   }
 
   function headerClass(key: SortKey, align: 'left' | 'right' = 'left'): string {
     const base =
-      'inline-flex w-full items-center gap-1 text-[10px] font-semibold uppercase tracking-wider cursor-pointer select-none hover:text-text-main transition-colors'
+      'inline-flex w-full items-center gap-1 text-2xs font-semibold cursor-pointer select-none hover:text-text-main transition-colors'
     return `${base} ${align === 'right' ? 'justify-end' : 'justify-start'} ${
       sortKey === key ? 'text-text-main' : 'text-text-muted'
     }`
@@ -161,7 +161,7 @@
     <!-- View selector dropdown -->
     <select
       bind:value={tableView}
-      class="w-full sm:w-auto rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-semibold text-text-main focus:outline-none focus:ring-2 focus:ring-brand-500/50 cursor-pointer"
+      class="w-full sm:w-auto rounded-lg px-3 py-1.5 text-sm font-semibold text-text-main cursor-pointer border border-field bg-surface"
     >
       {#each TABLE_OPTIONS as opt}
         <option value={opt.value}>{opt.label}</option>
@@ -174,7 +174,7 @@
         type="button"
         onclick={() => (viewMode = 'costs')}
         class="rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer {viewMode === 'costs'
-          ? 'bg-brand-500 text-white shadow-sm'
+          ? 'bg-strip text-on-strip'
           : 'text-text-muted hover:text-text-main'}"
       >
         Costs
@@ -183,7 +183,7 @@
         type="button"
         onclick={() => (viewMode = 'tokens')}
         class="rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer {viewMode === 'tokens'
-          ? 'bg-brand-500 text-white shadow-sm'
+          ? 'bg-strip text-on-strip'
           : 'text-text-muted hover:text-text-main'}"
       >
         Tokens
@@ -200,52 +200,52 @@
     {:else}
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse text-xs font-body">
-          <thead class="bg-surface-2 border-b border-border uppercase font-semibold">
+          <thead class="bg-surface-2 border-b border-border font-semibold">
             <tr>
               <th class="py-3 px-4" aria-sort={sortKey === 'name' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                 <button type="button" class={headerClass('name')} onclick={() => toggleSort('name')}>
                   {nameHeader}
-                  <span class="text-[9px]">{arrow('name')}</span>
+                  <span class="text-2xs">{arrow('name')}</span>
                 </button>
               </th>
               {#if tableView !== 'provider'}
                 <th class="py-3 px-4" aria-sort={sortKey === 'provider' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                   <button type="button" class={headerClass('provider')} onclick={() => toggleSort('provider')}>
                     Provider
-                    <span class="text-[9px]">{arrow('provider')}</span>
+                    <span class="text-2xs">{arrow('provider')}</span>
                   </button>
                 </th>
               {/if}
               <th class="py-3 px-4" aria-sort={sortKey === 'requests' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                 <button type="button" class={headerClass('requests', 'right')} onclick={() => toggleSort('requests')}>
                   Requests
-                  <span class="text-[9px]">{arrow('requests')}</span>
+                  <span class="text-2xs">{arrow('requests')}</span>
                 </button>
               </th>
               {#if viewMode === 'costs'}
                 <th class="py-3 px-4" aria-sort={sortKey === 'cost' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                   <button type="button" class={headerClass('cost', 'right')} onclick={() => toggleSort('cost')}>
                     Total Cost
-                    <span class="text-[9px]">{arrow('cost')}</span>
+                    <span class="text-2xs">{arrow('cost')}</span>
                   </button>
                 </th>
               {:else}
                 <th class="py-3 px-4" aria-sort={sortKey === 'promptTokens' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                   <button type="button" class={headerClass('promptTokens', 'right')} onclick={() => toggleSort('promptTokens')}>
                     In Tokens
-                    <span class="text-[9px]">{arrow('promptTokens')}</span>
+                    <span class="text-2xs">{arrow('promptTokens')}</span>
                   </button>
                 </th>
                 <th class="py-3 px-4" aria-sort={sortKey === 'completionTokens' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                   <button type="button" class={headerClass('completionTokens', 'right')} onclick={() => toggleSort('completionTokens')}>
                     Out Tokens
-                    <span class="text-[9px]">{arrow('completionTokens')}</span>
+                    <span class="text-2xs">{arrow('completionTokens')}</span>
                   </button>
                 </th>
                 <th class="py-3 px-4" aria-sort={sortKey === 'cachedTokens' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                   <button type="button" class={headerClass('cachedTokens', 'right')} onclick={() => toggleSort('cachedTokens')}>
                     Cached Tokens
-                    <span class="text-[9px]">{arrow('cachedTokens')}</span>
+                    <span class="text-2xs">{arrow('cachedTokens')}</span>
                   </button>
                 </th>
               {/if}
@@ -253,14 +253,14 @@
                 <th class="py-3 px-4" aria-sort={sortKey === 'avgTps' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                   <button type="button" class={headerClass('avgTps', 'right')} onclick={() => toggleSort('avgTps')}>
                     Avg Speed
-                    <span class="text-[9px]">{arrow('avgTps')}</span>
+                    <span class="text-2xs">{arrow('avgTps')}</span>
                   </button>
                 </th>
               {/if}
               <th class="py-3 px-4" aria-sort={sortKey === 'lastUsed' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                 <button type="button" class={headerClass('lastUsed', 'right')} onclick={() => toggleSort('lastUsed')}>
                   Last Used
-                  <span class="text-[9px]">{arrow('lastUsed')}</span>
+                  <span class="text-2xs">{arrow('lastUsed')}</span>
                 </button>
               </th>
             </tr>
@@ -274,7 +274,7 @@
                       <ProviderArtwork
                         id={row.provider}
                         alt={row.provider}
-                        class="w-4 h-4 object-contain rounded shrink-0 bg-surface-2 p-0.5 border border-border/40 text-[9px] leading-none font-semibold"
+                        class="w-4 h-4 object-contain rounded shrink-0 bg-surface-2 p-0.5 border border-border/40 text-2xs leading-none font-semibold"
                       />
                     {/if}
                     <span class="truncate">{row.label}</span>
@@ -287,7 +287,7 @@
                         <ProviderArtwork
                           id={row.provider}
                           alt={row.provider}
-                          class="w-3.5 h-3.5 object-contain rounded shrink-0 text-[9px] leading-none font-semibold"
+                          class="w-3.5 h-3.5 object-contain rounded shrink-0 text-2xs leading-none font-semibold"
                         />
                       {/if}
                       <Badge variant="neutral" size="sm">{row.provider || 'unknown'}</Badge>
@@ -316,13 +316,13 @@
                   <td class="py-3 px-4 text-right font-mono font-medium text-text-main">
                     {#if ((row.avgTps ?? row.avgSpeed) || 0) > 0}
                       <span class="text-brand-500 font-semibold">{((row.avgTps ?? row.avgSpeed) as number).toFixed(1)}</span>
-                      <span class="text-[10px] text-text-muted"> tok/s</span>
+                      <span class="text-2xs text-text-muted"> tok/s</span>
                     {:else}
                       <span class="text-text-muted">—</span>
                     {/if}
                   </td>
                 {/if}
-                <td class="py-3 px-4 text-right text-text-muted whitespace-nowrap text-[11px]">
+                <td class="py-3 px-4 text-right text-text-muted whitespace-nowrap text-2xs">
                   {timeAgo(row.lastUsed)}
                 </td>
               </tr>

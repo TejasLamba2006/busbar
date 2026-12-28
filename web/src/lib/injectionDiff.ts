@@ -297,7 +297,7 @@ export function extractResult(json: unknown): { text: string; finish: string; no
     const reasoning = reasoningOf(field(choice, 'message'))
     if (typeof reasoning === 'string' && reasoning.trim()) {
       text = reasoning
-      note = 'reasoning only — no final answer'
+      note = 'reasoning only: no final answer'
     }
   }
   const finish = finishOf(choice)

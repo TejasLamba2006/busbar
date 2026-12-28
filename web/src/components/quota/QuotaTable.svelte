@@ -83,7 +83,6 @@
         text: 'text-text-muted',
         bg: 'bg-gray-400 dark:bg-gray-600',
         bgLight: 'bg-gray-400/10 dark:bg-gray-600/10',
-        emoji: '⚪',
       }
     }
     if (remaining > 70) {
@@ -91,7 +90,6 @@
         text: 'text-green-600 dark:text-green-400',
         bg: 'bg-green-500',
         bgLight: 'bg-green-500/10',
-        emoji: '🟢',
       }
     }
     if (remaining >= 30) {
@@ -99,21 +97,19 @@
         text: 'text-yellow-600 dark:text-yellow-400',
         bg: 'bg-yellow-500',
         bgLight: 'bg-yellow-500/10',
-        emoji: '🟡',
       }
     }
     return {
       text: 'text-red-600 dark:text-red-400',
       bg: 'bg-red-500',
       bgLight: 'bg-red-500/10',
-      emoji: '🔴',
     }
   }
 
   const cellPad = $derived(compact ? 'py-1 px-1.5' : 'py-2 px-3')
-  const nameText = $derived(compact ? 'text-[11px]' : 'text-sm')
-  const resetPrimary = $derived(compact ? 'text-[11px]' : 'text-sm')
-  const resetSecondary = $derived(compact ? 'text-[10px] leading-tight' : 'text-xs')
+  const nameText = $derived(compact ? 'text-2xs' : 'text-sm')
+  const resetPrimary = $derived(compact ? 'text-2xs' : 'text-sm')
+  const resetSecondary = $derived(compact ? 'text-2xs leading-tight' : 'text-xs')
 
   function fmtNum(n?: number): string {
     return (n || 0).toLocaleString()
@@ -123,12 +119,12 @@
 {#if quotas && quotas.length > 0}
   <div class="space-y-2">
     <div class="flex items-center justify-between gap-2">
-      <div class="text-[10px] text-text-muted">
+      <div class="text-2xs text-text-muted">
         {sortedQuotas.length} quota{sortedQuotas.length > 1 ? 's' : ''}
       </div>
       {#if showSortLabel}
         <div
-          class="rounded-md border border-border-subtle bg-surface-2 px-2 py-1 text-[10px] text-text-muted"
+          class="rounded-md border border-border-subtle bg-surface-2 px-2 py-1 text-2xs text-text-muted"
         >
           Sorted by account remaining
         </div>
@@ -147,7 +143,6 @@
               text: 'text-blue-600 dark:text-blue-400',
               bg: 'bg-blue-500',
               bgLight: 'bg-blue-500/10',
-              emoji: '💰',
             }
           : colorClassesFor((quota.colorPercentage as number | undefined) ?? quota.remainingPct)}
         {@const countdown = formatResetTime(quota.resetAt)}
@@ -161,7 +156,7 @@
         >
           <!-- Name -->
           <div class="flex w-full sm:w-36 min-w-0 items-center gap-1.5">
-            <span class="text-[10px] shrink-0">{colors.emoji}</span>
+            <span class="size-2 shrink-0 {colors.bg}" aria-hidden="true"></span>
             <span class="{nameText} font-medium text-text-main truncate">
               {quota.name}
             </span>
@@ -177,7 +172,7 @@
                   : 'border-transparent'}"
               >
                 <div
-                  class="h-full transition-all duration-300 {colors.bg}"
+                  class="h-full transition duration-300 {colors.bg}"
                   style:width="{Math.min(quota.remainingPct ?? 0, 100)}%"
                 ></div>
               </div>
@@ -185,19 +180,19 @@
 
             <div
               class="flex items-center justify-between gap-1 min-w-0 {compact
-                ? 'text-[10px]'
+                ? 'text-2xs'
                 : 'text-xs'}"
             >
               <span
                 class="text-text-muted truncate"
                 title={isUnlimited
-                  ? `${fmtNum(quota.used)} used · Unlimited`
+                  ? `${fmtNum(quota.used)} used, no limit`
                   : isCreditBalance
                     ? `Credit balance: ${(quota.total || 0).toFixed(2)} ${quota.currency || ''}`
                     : `${fmtNum(quota.used)} / ${(quota.total || 0) > 0 ? fmtNum(quota.total) : '∞'}`}
               >
                 {isUnlimited
-                  ? `${fmtNum(quota.used)} used · Unlimited`
+                  ? `${fmtNum(quota.used)} used, no limit`
                   : isCreditBalance
                     ? `Credit: ${(quota.total || 0).toFixed(2)} ${quota.currency || ''}`
                     : `${fmtNum(quota.used)} / ${(quota.total || 0) > 0 ? fmtNum(quota.total) : '∞'}`}
@@ -214,7 +209,7 @@
             </div>
             {#if !compact && burnLabel}
               <!-- Burn-rate forecast (issue #2680): drains at the observed rate -->
-              <div class="text-[10px] text-text-muted truncate" title={burnLabel}>{burnLabel}</div>
+              <div class="text-2xs text-text-muted truncate" title={burnLabel}>{burnLabel}</div>
             {/if}
           </div>
 
@@ -268,7 +263,7 @@
 
     {#if totalPages > 1}
       <div class="rounded-md border border-border-subtle bg-surface-2 px-2 py-1.5">
-        <div class="flex items-center justify-between gap-2 text-[10px] text-text-muted">
+        <div class="flex items-center justify-between gap-2 text-2xs text-text-muted">
           <span>
             Showing {(page - 1) * PAGE_SIZE + 1}-{Math.min(page * PAGE_SIZE, sortedQuotas.length)}
             of {sortedQuotas.length}
@@ -282,7 +277,7 @@
             type="button"
             onclick={() => (page = Math.max(1, page - 1))}
             disabled={page === 1}
-            class="flex h-6 items-center rounded-md border border-border-subtle px-2 text-[10px] text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
+            class="flex h-6 items-center rounded-md border border-border-subtle px-2 text-2xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
           >
             Prev
           </button>
@@ -290,7 +285,7 @@
             type="button"
             onclick={() => (page = Math.min(totalPages, page + 1))}
             disabled={page === totalPages}
-            class="flex h-6 items-center rounded-md border border-border-subtle px-2 text-[10px] text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
+            class="flex h-6 items-center rounded-md border border-border-subtle px-2 text-2xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
           >
             Next
           </button>

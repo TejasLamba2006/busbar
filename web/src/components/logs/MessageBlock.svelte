@@ -44,16 +44,16 @@
   const long = $derived(parts.some((part) => part.text.length > CAP))
 </script>
 
-<div class="rounded-[10px] border p-3 [content-visibility:auto] [contain-intrinsic-size:auto_80px] {ROLE[role] ?? 'border-border-subtle bg-surface-2'}">
-  <div class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-text-muted">{role}</div>
+<div class="rounded-control border p-3 [content-visibility:auto] [contain-intrinsic-size:auto_80px] {ROLE[role] ?? 'border-border-subtle bg-surface-2'}">
+  <div class="mb-1 text-2xs font-semibold text-text-muted">{role}</div>
   {#if thinking}
     <details class="mb-2">
-      <summary class="cursor-pointer text-[11px] text-text-muted">Thinking</summary>
+      <summary class="cursor-pointer text-2xs text-text-muted">Thinking</summary>
       <div class="mt-1 whitespace-pre-wrap break-words text-xs italic text-text-muted">{thinking}</div>
     </details>
   {/if}
   {#each parts as part, i (i)}
-    {#if part.label}<div class="mt-1 font-mono text-[11px] text-text-muted">{part.label}</div>{/if}
+    {#if part.label}<div class="mt-1 font-mono text-2xs text-text-muted">{part.label}</div>{/if}
     <div class="whitespace-pre-wrap break-words text-xs text-text-main">{full ? part.text : part.text.slice(0, CAP)}</div>
   {/each}
   {#if long}

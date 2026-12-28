@@ -1,20 +1,11 @@
 <script lang="ts">
   import { BRAND } from '../lib/brand'
   import { onMount } from 'svelte'
-  import {
-    Check,
-    Copy,
-    ExternalLink,
-    Key,
-    RefreshCw,
-    Search,
-    Terminal,
-    X
-  } from 'lucide-svelte'
   import { copyToClipboard } from '../lib/clipboard'
   import { api, type APIKey } from '../api/client'
   import HermesToolCard from './cli-tools/HermesToolCard.svelte'
   import CliToolConfigForm from './cli-tools/CliToolConfigForm.svelte'
+  import Skeleton from './Skeleton.svelte'
 
   interface Props {
     apiKeys?: APIKey[]
@@ -25,9 +16,15 @@
     apiKeys = []
   }: Props = $props()
 
-  let statuses = $state<Record<string, { installed?: boolean; version?: string | null; has9Router?: boolean } | null>>({})
+  let statuses = $state<Record<string, { installed?: boolean; version?: string | null; hasBusbar?: boolean } | null>>({})
+  let statusesLoaded = $state(false)
   let isLoading = $state(true)
+  let statusLoadInFlight = false
+  let showInitialSkeleton = $state(false)
+  let statusError = $state('')
+  let initialLoadTimer: ReturnType<typeof setTimeout> | undefined
   let searchQuery = $state('')
+  const CATEGORY_LABELS: Record<string, string> = { cli: 'Command line', ide: 'Editor', mitm: 'Proxy' }
   let activeCategory = $state<'all' | 'cli' | 'ide' | 'mitm'>('all')
   let copiedSnippetId = $state<string | null>(null)
   // Modal target for the tool-detail dialog. d8aa5ec3 dropped this declaration
@@ -68,11 +65,25 @@
   let noApiKey = $derived(!apiKeys[0]?.key)
 
   async function loadStatuses() {
+    if (statusLoadInFlight) return
+    statusLoadInFlight = true
+    if (!statusesLoaded) {
+      showInitialSkeleton = false
+      clearTimeout(initialLoadTimer)
+      initialLoadTimer = setTimeout(() => (showInitialSkeleton = true), 150)
+    }
     isLoading = true
+    statusError = ''
     try {
       statuses = await api.getCliToolsStatuses()
+      statusesLoaded = true
+    } catch {
+      statusError = 'Could not scan installed tools.'
     } finally {
+      clearTimeout(initialLoadTimer)
       isLoading = false
+      showInitialSkeleton = false
+      statusLoadInFlight = false
     }
   }
 
@@ -405,7 +416,7 @@
       category: 'cli',
       image: '/providers/qwen.png',
       color: '#10B981',
-      description: 'Alibaba Qwen Code CLI — supports OpenAI, Anthropic & Gemini providers',
+      description: 'Alibaba Qwen Code CLI: supports OpenAI, Anthropic & Gemini providers',
       configType: 'guide',
       instructions: [
         `Configure ~/.qwen/settings.json:`,
@@ -429,13 +440,12 @@
       id: 'jcode',
       name: 'jcode',
       category: 'cli',
-      image: '/providers/jcode.png',
       color: '#FF6B35',
       description: 'High-performance Rust-based coding agent harness',
       configType: 'env',
       instructions: [
-        `export JCODE_9ROUTER_API_KEY="<your-api-key>"`,
-        `Configure [[providers.9router]] with base_url = "${localOrigin}/v1"`,
+        `export JCODE_BUSBAR_API_KEY="<your-api-key>"`,
+        `Configure [[providers.busbar]] with base_url = "${localOrigin}/v1"`,
       ],
     },
     {
@@ -444,7 +454,7 @@
       category: 'cli',
       image: '/providers/opendesign.png',
       color: '#7C3AED',
-      description: 'OpenDesign — claude.ai/design open-sourced! Agent-native design skills pack',
+      description: 'OpenDesign, an open-source design skills pack for agents',
       configType: 'guide',
       instructions: [
         `/plugin marketplace add manalkaff/opendesign`,
@@ -458,14 +468,14 @@
       category: 'cli',
       image: '/providers/pi.png',
       color: '#111827',
-      description: `pi coding agent — point ~/.pi/agent/models.json at the ${BRAND.name} gateway`,
+      description: `pi coding agent: point ~/.pi/agent/models.json at the ${BRAND.name} gateway`,
       configType: 'settings',
       instructions: [
         `Add a ${BRAND.name} provider to ~/.pi/agent/models.json (Windows: %USERPROFILE%\\.pi\\agent\\models.json):`,
-        `{"providers":{"9router":{"baseUrl":"${localOrigin}/v1","api":"openai-completions","apiKey":"${snippetApiKey}","models":[{"id":"kr/claude-sonnet-4.5","name":"${BRAND.slug} kr/claude-sonnet-4.5","reasoning":true,"contextWindow":200000,"maxTokens":64000}]}}}`,
+        `{"providers":{"busbar":{"baseUrl":"${localOrigin}/v1","api":"openai-completions","apiKey":"${snippetApiKey}","models":[{"id":"kr/claude-sonnet-4.5","name":"${BRAND.slug} kr/claude-sonnet-4.5","reasoning":true,"contextWindow":200000,"maxTokens":64000}]}}}`,
         noApiKey
-          ? `No API key exists yet — open API Keys, create one, then reopen this card. Pasting the line as-is will send "${API_KEY_PLACEHOLDER}" upstream and get 401.`
-          : `Run 'pi', then /model to pick the model — models.json is re-read without a restart.`,
+          ? `No API key exists yet. Open API Keys, create one, then reopen this card. Pasting the line as-is will send "${API_KEY_PLACEHOLDER}" upstream and get 401.`
+          : `Run 'pi', then /model to pick the model. models.json is re-read without a restart.`,
         `If the model does not show up, set "api" to "openai-responses"; the gateway serves both lanes.`,
         `List every routable id with: curl -s ${localOrigin}/v1/models -H "Authorization: Bearer ${snippetApiKey}"`,
       ],
@@ -476,14 +486,14 @@
       category: 'cli',
       color: '#7C3AED',
       image: '/providers/omp.png',
-      description: 'omp coding agent — register the gateway in ~/.omp/agent/models.yml',
+      description: 'omp coding agent: register the gateway in ~/.omp/agent/models.yml',
       configType: 'guide',
       instructions: [
         `Add a ${BRAND.name} provider to ~/.omp/agent/models.yml (profiles live in ~/.omp/profiles/<name>/agent/):`,
-        `providers:\n  9router:\n    baseUrl: ${localOrigin}/v1\n    api: openai-completions\n    authHeader: true\n    apiKey: 9ROUTER_API_KEY\n    models:\n      - id: kr/claude-sonnet-4.5\n        name: ${BRAND.slug} kr/claude-sonnet-4.5\n        reasoning: true\n        contextWindow: 200000\n        maxTokens: 64000`,
+        `providers:\n  busbar:\n    baseUrl: ${localOrigin}/v1\n    api: openai-completions\n    authHeader: true\n    apiKey: BUSBAR_API_KEY\n    models:\n      - id: kr/claude-sonnet-4.5\n        name: ${BRAND.slug} kr/claude-sonnet-4.5\n        reasoning: true\n        contextWindow: 200000\n        maxTokens: 64000`,
         noApiKey
-          ? `No API key exists yet — open API Keys, create one, then reopen this card; 9ROUTER_API_KEY has to be set to that key before 'omp' can authenticate.`
-          : `export 9ROUTER_API_KEY="${snippetApiKey}" before starting 'omp' — the key is read from the environment first, and an unset variable is sent as its literal name.`,
+          ? `No API key exists yet. Open API Keys, create one, then reopen this card; BUSBAR_API_KEY has to be set to that key before 'omp' can authenticate.`
+          : `export BUSBAR_API_KEY="${snippetApiKey}" before starting 'omp': the key is read from the environment first, and an unset variable is sent as its literal name.`,
         `Run 'omp', then /model to select the model. 'omp models' lists everything the gateway exposes.`,
         `Use api: openai-responses instead if a model does not stream correctly over Chat Completions.`,
       ],
@@ -494,14 +504,14 @@
       category: 'cli',
       image: '/providers/crush.png',
       color: '#8B5CF6',
-      description: 'Crush AI terminal agent — configure ~/.config/crush/crush.json',
+      description: 'Crush AI terminal agent: configure ~/.config/crush/crush.json',
       configType: 'guide',
       instructions: [
         `Add ${BRAND.name} to your Crush config in ~/.config/crush/crush.json:`,
-        `{"providers":{"9router":{"type":"openai-compat","base_url":"${localOrigin}/v1","api_key":"${snippetApiKey}","models":["claude-sonnet-4-6"]}}}`,
+        `{"providers":{"busbar":{"type":"openai-compat","base_url":"${localOrigin}/v1","api_key":"${snippetApiKey}","models":["claude-sonnet-4-6"]}}}`,
         noApiKey
-          ? `No API key exists yet — create one in API Keys first, then update "api_key".`
-          : `Point your active model to 9router in crush.json or pass --provider 9router on startup.`,
+          ? `No API key exists yet. Create one in API Keys first, then update "api_key".`
+          : `Point your active model to busbar in crush.json or pass --provider busbar on startup.`,
         `List available models: curl -s ${localOrigin}/v1/models -H "Authorization: Bearer ${snippetApiKey}"`,
       ],
     },
@@ -511,13 +521,13 @@
       category: 'cli',
       image: '/providers/forge.png',
       color: '#F97316',
-      description: 'Forge AI coding CLI — configure ~/.forge/config.toml',
+      description: 'Forge AI coding CLI: configure ~/.forge/config.toml',
       configType: 'guide',
       instructions: [
         `Configure ${BRAND.name} endpoint under the [openai] section in ~/.forge/config.toml:`,
         `[openai]\nbase_url = "${localOrigin}/v1"\napi_key = "${snippetApiKey}"`,
         noApiKey
-          ? `No API key exists yet — create one in API Keys first, then update api_key.`
+          ? `No API key exists yet. Create one in API Keys first, then update api_key.`
           : `Run 'forge' to start working with models routed through ${BRAND.name}.`,
         `Optionally override model via --model flag or config.toml default_model setting.`,
       ],
@@ -528,13 +538,13 @@
       category: 'cli',
       image: '/providers/smelt.svg',
       color: '#E11D48',
-      description: 'Smelt terminal coding agent — configure ~/.smelt/config.json',
+      description: 'Smelt terminal coding agent: configure ~/.smelt/config.json',
       configType: 'guide',
       instructions: [
         `Add ${BRAND.name} gateway configuration to ~/.smelt/config.json:`,
-        `{"baseUrl":"${localOrigin}/v1","apiKey":"${snippetApiKey}","_managedBy":"9router"}`,
+        `{"baseUrl":"${localOrigin}/v1","apiKey":"${snippetApiKey}","_managedBy":"busbar"}`,
         noApiKey
-          ? `No API key exists yet — create one in API Keys first, then update "apiKey".`
+          ? `No API key exists yet. Create one in API Keys first, then update "apiKey".`
           : `Launch 'smelt' in your workspace directory to begin.`,
         `Compatible with standard OpenAI completions and Responses endpoints.`,
       ],
@@ -545,13 +555,13 @@
       category: 'cli',
       image: '/providers/codewhale.svg',
       color: '#06B6D4',
-      description: 'CodeWhale terminal developer suite — configure ~/.codewhale/config.toml',
+      description: 'CodeWhale terminal developer suite: configure ~/.codewhale/config.toml',
       configType: 'guide',
       instructions: [
         `Add ${BRAND.name} endpoint under [openai] in ~/.codewhale/config.toml:`,
         `[openai]\nbase_url = "${localOrigin}/v1"\napi_key = "${snippetApiKey}"`,
         noApiKey
-          ? `No API key exists yet — create one in API Keys first, then update api_key.`
+          ? `No API key exists yet. Create one in API Keys first, then update api_key.`
           : `Run 'codewhale' to begin terminal-assisted coding workflows.`,
         `Verify connection with: codewhale check`,
       ],
@@ -584,7 +594,7 @@
       return { label: 'Guide', cls: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20' }
     }
     if (s.installed) {
-      if (s.has9Router) {
+      if (s.hasBusbar) {
         return { label: 'Connected', cls: 'bg-success/10 text-success border-success/20' }
       }
       return { label: 'Not configured', cls: 'bg-warning/10 text-warning border-warning/20' }
@@ -594,44 +604,15 @@
 </script>
 
 <div class="flex flex-col gap-6">
-  <!-- PAGE HEADER & FILTERS -->
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-    <div class="space-y-1">
-      <div class="flex items-center gap-2">
-        <div class="p-2 rounded-lg bg-brand-500/10 text-brand-500">
-          <Terminal class="w-5 h-5" />
-        </div>
-        <div>
-          <h1 class="font-headline text-2xl sm:text-3xl font-bold text-text-main tracking-tight flex items-center gap-2">
-            CLI & IDE Tools
-          </h1>
-          <p class="font-body text-xs sm:text-sm text-text-muted">
-            Configure Cursor, Claude Code, Cline, and terminal agents to connect to {BRAND.name}
-          </p>
-        </div>
-      </div>
-    </div>
-
-    <button
-      type="button"
-      onclick={loadStatuses}
-      disabled={isLoading}
-      class="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main font-semibold text-xs border border-border transition cursor-pointer self-start sm:self-auto"
-    >
-      <RefreshCw class="w-3.5 h-3.5 {isLoading ? 'animate-spin text-brand-500' : 'text-text-muted'}" />
-      <span>Scan Installed Tools</span>
-    </button>
-  </div>
-
   <!-- SEARCH & CATEGORY FILTER TABS -->
   <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
     <!-- Category Tabs -->
-    <div class="flex items-center gap-1.5 bg-surface-2 p-1 rounded-xl border border-border w-full sm:w-auto">
+    <div class="flex items-center gap-1.5 overflow-x-auto rounded-control border border-border p-0.5 w-full sm:w-auto">
       <button
         type="button"
         onclick={() => (activeCategory = 'all')}
-        class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer {activeCategory === 'all'
-          ? 'bg-surface text-brand-500 shadow-sm'
+        class="flex-1 sm:flex-initial px-3 h-8 whitespace-nowrap rounded-sm text-xs font-medium transition cursor-pointer {activeCategory === 'all'
+          ? 'bg-strip text-on-strip'
           : 'text-text-muted hover:text-text-main'}"
       >
         All Tools ({toolsCatalog.length})
@@ -639,8 +620,8 @@
       <button
         type="button"
         onclick={() => (activeCategory = 'cli')}
-        class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer {activeCategory === 'cli'
-          ? 'bg-surface text-brand-500 shadow-sm'
+        class="flex-1 sm:flex-initial px-3 h-8 whitespace-nowrap rounded-sm text-xs font-medium transition cursor-pointer {activeCategory === 'cli'
+          ? 'bg-strip text-on-strip'
           : 'text-text-muted hover:text-text-main'}"
       >
         CLI Agents
@@ -648,8 +629,8 @@
       <button
         type="button"
         onclick={() => (activeCategory = 'ide')}
-        class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer {activeCategory === 'ide'
-          ? 'bg-surface text-brand-500 shadow-sm'
+        class="flex-1 sm:flex-initial px-3 h-8 whitespace-nowrap rounded-sm text-xs font-medium transition cursor-pointer {activeCategory === 'ide'
+          ? 'bg-strip text-on-strip'
           : 'text-text-muted hover:text-text-main'}"
       >
         IDE & Editors
@@ -657,28 +638,53 @@
       <button
         type="button"
         onclick={() => (activeCategory = 'mitm')}
-        class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer {activeCategory === 'mitm'
-          ? 'bg-surface text-brand-500 shadow-sm'
+        class="flex-1 sm:flex-initial px-3 h-8 whitespace-nowrap rounded-sm text-xs font-medium transition cursor-pointer {activeCategory === 'mitm'
+          ? 'bg-strip text-on-strip'
           : 'text-text-muted hover:text-text-main'}"
       >
         MITM Proxies
       </button>
     </div>
 
+    <div class="flex w-full items-center gap-2 sm:w-auto">
     <!-- Search Input -->
     <div class="relative w-full sm:w-64">
-      <Search class="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+      <span class="material-symbols-outlined text-[18px] text-text-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
       <input
         type="text"
         bind:value={searchQuery}
-        placeholder="Filter tools..."
-        class="w-full pl-9 pr-3 py-1.5 rounded-xl bg-surface-2 border border-border text-xs text-text-main focus:outline-none focus:border-brand-500"
+        placeholder="Filter tools"
+        class="h-9 w-full pl-9 pr-3 rounded-control text-xs text-text-main border border-field bg-surface"
       />
+    </div>
+    <button
+      type="button"
+      onclick={loadStatuses}
+      disabled={isLoading}
+      class="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-control border border-border px-3 text-xs font-semibold text-text-main transition-colors hover:bg-surface-2"
+    >
+      <span class="material-symbols-outlined text-[16px] {isLoading ? 'animate-spin text-brand-500' : 'text-text-muted'}" aria-hidden="true">refresh</span>
+      <span>Scan installed tools</span>
+    </button>
     </div>
   </div>
 
+  {#if statusError && statusesLoaded}
+    <p class="text-xs text-danger" role="alert">{statusError}</p>
+  {/if}
+
   <!-- TOOLS GRID -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+  {#if isLoading && !statusesLoaded && showInitialSkeleton}
+    <Skeleton variant="grid" rows={6} />
+  {:else if isLoading && !statusesLoaded}
+    <div class="min-h-72" aria-busy="true"><span class="sr-only">Loading</span></div>
+  {:else if statusError && !statusesLoaded}
+    <div class="flex items-center justify-between gap-3 border border-danger/30 bg-surface p-4 text-sm" role="alert">
+      <p class="text-text-muted">{statusError}</p>
+      <button type="button" class="rounded-control border border-border px-3 py-2 text-xs" disabled={isLoading} onclick={loadStatuses}>Retry</button>
+    </div>
+  {:else}
+  <div class="grid grid-cols-1 gap-px sm:grid-cols-2 lg:grid-cols-3">
     {#each filteredTools as tool (tool.id)}
       {@const status = getToolStatus(tool.id)}
       <div
@@ -686,13 +692,13 @@
         tabindex="0"
         onclick={() => (selectedTool = tool)}
         onkeydown={(e) => e.key === 'Enter' && (selectedTool = tool)}
-        class="group p-4 rounded-xl bg-surface border border-border hover:border-brand-500/40 hover:shadow-lg transition cursor-pointer flex flex-col justify-between space-y-3"
+        class="flex cursor-pointer flex-col justify-between gap-3 bg-surface p-4 outline outline-border-subtle transition-colors hover:bg-surface-2 focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary"
       >
         <div class="space-y-2">
           <!-- Top Row: Icon, Name, Status Badge -->
           <div class="flex items-start justify-between gap-2">
             <div class="flex items-center gap-3">
-              <div class="size-10 rounded-xl flex items-center justify-center shrink-0 overflow-hidden bg-surface-2 border border-border/50 p-1">
+              <div class="size-10 rounded flex items-center justify-center shrink-0 overflow-hidden border border-border-subtle bg-logo p-1">
                 {#if tool.image}
                   <img
                     src={tool.image}
@@ -727,16 +733,14 @@
                 {/if}
               </div>
               <div>
-                <h3 class="font-bold text-sm text-text-main group-hover:text-brand-500 transition-colors">
+                <h3 class="text-sm font-semibold text-text-main">
                   {tool.name}
                 </h3>
-                <span class="text-[10px] font-mono text-text-subtle capitalize">
-                  {tool.category} tool
-                </span>
+                <span class="text-xs text-text-muted">{CATEGORY_LABELS[tool.category] ?? tool.category}</span>
               </div>
             </div>
 
-            <span class="text-[10px] font-semibold px-2 py-0.5 rounded border shrink-0 {status.cls}">
+            <span class="text-2xs font-semibold px-2 py-0.5 rounded border shrink-0 {status.cls}">
               {status.label}
             </span>
           </div>
@@ -746,17 +750,16 @@
           </p>
         </div>
 
-        <div class="flex items-center justify-between pt-2 border-t border-border/40 text-xs">
+        <div class="flex items-center justify-between text-xs">
           <button
             type="button"
             onclick={() => (selectedTool = tool)}
-            class="inline-flex h-10 sm:h-7 items-center gap-1.5 px-3 rounded-lg border border-brand-500/40 bg-brand-500/10 text-[11px] font-semibold text-brand-600 transition-colors hover:bg-brand-500/20 dark:text-brand-400 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
+            class="inline-flex h-10 cursor-pointer items-center rounded-control border border-border px-3 text-xs font-semibold text-text-main transition-colors hover:border-text-subtle sm:h-8"
           >
             <span>Configure</span>
-            <ExternalLink class="w-3 h-3" />
           </button>
 
-          <span class="text-[10px] font-mono text-text-subtle">
+          <span class="text-xs text-text-subtle">
             {tool.configType === 'env' ? 'Environment' : tool.configType === 'mitm' ? 'Transparent' : 'Settings UI'}
           </span>
           {#if tool.url}
@@ -767,23 +770,24 @@
               aria-label="{tool.name} repository"
               onclick={(e) => e.stopPropagation()}
               onkeydown={(e) => e.stopPropagation()}
-              class="inline-flex items-center gap-1 rounded text-[11px] font-semibold text-brand-500 hover:text-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
+              class="inline-flex items-center gap-1 rounded text-2xs font-semibold text-brand-500 hover:text-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
             >
               GitHub
-              <ExternalLink class="w-3 h-3" />
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">open_in_new</span>
             </a>
           {/if}
         </div>
       </div>
     {/each}
   </div>
+  {/if}
 </div>
 
 <!-- MODAL: Tool Configuration Detail -->
 {#if selectedTool}
   {@const status = getToolStatus(selectedTool.id)}
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
     onclick={(e) => {
       if (e.target === e.currentTarget) selectedTool = null
     }}
@@ -792,7 +796,7 @@
       <!-- Modal Header -->
       <div class="flex items-start justify-between pb-3 border-b border-border">
         <div class="flex items-center gap-3">
-          <div class="size-12 rounded-xl flex items-center justify-center shrink-0 overflow-hidden bg-surface-2 border border-border/50 p-1.5">
+          <div class="size-12 rounded flex items-center justify-center shrink-0 overflow-hidden border border-border-subtle bg-logo p-1.5">
             {#if selectedTool.image}
               <img
                 src={selectedTool.image}
@@ -829,7 +833,7 @@
           <div>
             <h3 class="text-base font-bold text-text-main flex items-center gap-2">
               <span>{selectedTool.name}</span>
-              <span class="text-[10px] font-semibold px-2 py-0.5 rounded border {status.cls}">
+              <span class="text-2xs font-semibold px-2 py-0.5 rounded border {status.cls}">
                 {status.label}
               </span>
             </h3>
@@ -842,7 +846,7 @@
                 class="mt-1 inline-flex items-center gap-1 rounded text-xs font-semibold text-brand-500 hover:text-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
               >
                 {selectedTool.name} repository
-                <ExternalLink class="w-3 h-3" />
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">open_in_new</span>
               </a>
             {/if}
           </div>
@@ -853,7 +857,7 @@
           onclick={() => (selectedTool = null)}
           class="text-text-muted hover:text-text-main cursor-pointer"
         >
-          <X class="w-4 h-4" />
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
         </button>
       </div>
 
@@ -866,7 +870,7 @@
           toolName={selectedTool.name}
           {apiKeys}
           installed={!!statuses[selectedTool.id]?.installed}
-          has9Router={!!statuses[selectedTool.id]?.has9Router}
+          hasBusbar={!!statuses[selectedTool.id]?.hasBusbar}
           envVars={selectedTool.envVars}
           instructions={selectedTool.instructions}
           onStatusChange={loadStatuses}
@@ -888,10 +892,10 @@
                 class="flex items-center gap-1 text-xs font-semibold text-brand-500 hover:opacity-80 cursor-pointer"
               >
                 {#if copiedSnippetId === 'all-env'}
-                  <Check class="w-3.5 h-3.5 text-success" />
+                  <span class="material-symbols-outlined text-[16px] text-success" aria-hidden="true">check</span>
                   <span>Copied!</span>
                 {:else}
-                  <Copy class="w-3.5 h-3.5" />
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
                   <span>Copy Export Commands</span>
                 {/if}
               </button>
@@ -908,9 +912,9 @@
                     title="Copy single variable"
                   >
                     {#if copiedSnippetId === key}
-                      <Check class="w-3 h-3 text-success" />
+                      <span class="material-symbols-outlined text-[14px] text-success" aria-hidden="true">check</span>
                     {:else}
-                      <Copy class="w-3 h-3" />
+                      <span class="material-symbols-outlined text-[14px]" aria-hidden="true">content_copy</span>
                     {/if}
                   </button>
                 </div>
@@ -926,7 +930,7 @@
             <div class="space-y-2 text-xs">
               {#each selectedTool.instructions as step, idx}
                 <div class="flex items-start gap-2.5 p-2.5 rounded-lg bg-surface-2 border border-border/60">
-                  <span class="w-5 h-5 rounded-full bg-brand-500/10 text-brand-500 font-bold flex items-center justify-center text-[10px] shrink-0 mt-0.5">
+                  <span class="w-5 h-5 rounded-full bg-brand-500/10 text-brand-500 font-bold flex items-center justify-center text-2xs shrink-0 mt-0.5">
                     {idx + 1}
                   </span>
                   <span class="text-text-muted leading-relaxed select-text flex-1">
@@ -942,7 +946,7 @@
       <!-- Footer -->
       <div class="flex items-center justify-between pt-3 border-t border-border">
         <div class="flex items-center gap-1.5 text-xs text-text-subtle font-mono">
-          <Key class="w-3.5 h-3.5 text-brand-500" />
+          <span class="material-symbols-outlined text-[16px] text-text-muted" aria-hidden="true">key</span>
           <span>Active Token: {noApiKey ? 'none created' : `${effectiveApiKey.slice(0, 10)}••••`}</span>
         </div>
 

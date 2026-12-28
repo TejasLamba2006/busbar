@@ -3,6 +3,7 @@
   import Badge from '../../lib/ui/Badge.svelte'
   import Button from '../../lib/ui/Button.svelte'
   import Card from '../../lib/ui/Card.svelte'
+  import Skeleton from '../Skeleton.svelte'
   import ConfirmModal from '../../lib/ui/ConfirmModal.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import { costIn } from '../../lib/currency.svelte'
@@ -20,6 +21,8 @@
   let settings = $state.raw<RequestLogSettings | null>(null)
   let providers = $state.raw<string[]>([])
   let loaded = $state(false)
+  let loading = $state(false)
+  let showSkeleton = $state(false)
   let error = $state('')
   let page = $state(1)
   let search = $state('')
@@ -30,6 +33,7 @@
   let confirming = $state(false)
   let busy = $state(false)
   let reload = $state(0)
+  let requestGeneration = 0
   const seen = new Set<string>()
 
   const maxDuration = $derived(items.reduce((max, item) => Math.max(max, item.durationMs), 0))
@@ -48,9 +52,14 @@
   $effect(() => {
     void reload
     const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE), provider, status, q: query })
+    const mine = ++requestGeneration
+    loading = true
+    let firstAttempt = true
+    const timer = loaded ? undefined : setTimeout(() => (showSkeleton = true), 150)
     return poll(async (signal) => {
       try {
         const data = await logs.requestLog(params, signal)
+        if (mine !== requestGeneration) return
         items = data.items
         pagination = data.pagination
         settings = data.observability
@@ -59,7 +68,13 @@
         loaded = true
         error = ''
       } catch (err) {
-        if (!signal.aborted) error = (err as Error).message
+        if (!signal.aborted && mine === requestGeneration) error = (err as Error).message
+      }
+      if (firstAttempt) {
+        firstAttempt = false
+        loading = false
+        showSkeleton = false
+        if (timer !== undefined) clearTimeout(timer)
       }
     }, 5000)
   })
@@ -131,14 +146,14 @@
         <option value="success">Success</option>
         <option value="error">Error</option>
       </select>
-      <Button size="sm" variant="outline" icon="refresh" onclick={() => reload++}>Refresh</Button>
+      <Button size="sm" variant="outline" icon="refresh" loading={loading && loaded} disabled={loading} onclick={() => reload++}>Refresh</Button>
       <div class="ml-auto flex items-center gap-2 text-xs text-text-muted">
         <Button size="sm" variant="ghost" icon="chevron_left" title="Previous page" disabled={page <= 1} onclick={() => page--}><span class="sr-only">Previous page</span></Button>
-        <span>page {pagination.page} of {pagination.totalPages || 1} · {pagination.totalItems} requests</span>
+        <span>page {pagination.page} of {pagination.totalPages || 1}, {pagination.totalItems} requests</span>
         <Button size="sm" variant="ghost" icon="chevron_right" title="Next page" disabled={page >= pagination.totalPages} onclick={() => page++}><span class="sr-only">Next page</span></Button>
       </div>
     </div>
-    {#if error}<p class="mt-2 text-xs text-danger" role="alert">{error}</p>{/if}
+    {#if error}<p class="mt-2 text-xs text-danger" role="alert">{error} <button type="button" class="underline" disabled={loading} onclick={() => reload++}>Retry</button></p>{/if}
   </Card>
 
   <Card padding="none">
@@ -152,29 +167,36 @@
           </tr>
         </thead>
         <tbody>
-          {#each items as item (item.id)}
+          {#if !items.length && error}
+            <tr><td colspan="7" class="px-3 py-10 text-center text-danger"><span role="alert">Failed to load requests. {error} <button type="button" class="underline" disabled={loading} onclick={() => reload++}>Retry</button></span></td></tr>
+          {:else if !items.length && !loaded && showSkeleton}
+            <tr><td colspan="7" class="p-3"><Skeleton variant="table" rows={5} /></td></tr>
+          {:else if !items.length && !loaded && loading}
+            <tr><td colspan="7" class="h-28"></td></tr>
+          {:else if items.length > 0}
+            {#each items as item (item.id)}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the time button is the keyboard path -->
             <tr class="cursor-pointer border-t border-border-subtle hover:bg-surface-2/60" onclick={() => (openId = item.id)}>
               <td class="whitespace-nowrap px-3 py-1.5">
                 <button type="button" class="block text-left font-mono text-text-main underline-offset-2 hover:underline" aria-label="Open request {item.model} from {new Date(item.ts).toLocaleTimeString()}">
                   {new Date(item.ts).toLocaleTimeString([], { hour12: false })}
                 </button>
-                <span class="text-[10px] text-text-muted">{relTime(item.ts)}</span>
+                <span class="text-2xs text-text-muted">{relTime(item.ts)}</span>
               </td>
               <td class="px-3 py-1.5"><Badge tone={item.status === 'success' ? 'success' : 'danger'} size="sm">{item.status || '?'}</Badge></td>
               <td class="px-3 py-1.5">
                 <div class="font-mono text-text-main">{item.model}</div>
-                <div class="text-[10px] text-text-muted">{item.provider}</div>
+                <div class="text-2xs text-text-muted">{item.provider}</div>
               </td>
               <td class="whitespace-nowrap px-3 py-1.5 font-mono text-text-main">
                 {item.promptTokens.toLocaleString()} / {item.completionTokens.toLocaleString()}
-                {#if item.cachedTokens > 0}<div class="text-[10px] text-text-muted">{item.cachedTokens.toLocaleString()} cached</div>{/if}
+                {#if item.cachedTokens > 0}<div class="text-2xs text-text-muted">{item.cachedTokens.toLocaleString()} cached</div>{/if}
               </td>
               <td class="whitespace-nowrap px-3 py-1.5 font-mono text-text-main">{costIn(item.cost, 6)}</td>
               <td class="min-w-[110px] px-3 py-1.5">
                 <div class="whitespace-nowrap font-mono text-text-main">
                   {formatMs(item.durationMs)}
-                  {#if item.ttftMs != null}<span class="ml-1 text-[10px] text-text-muted">TTFB {formatMs(item.ttftMs)}</span>{/if}
+                  {#if item.ttftMs != null}<span class="ml-1 text-2xs text-text-muted">TTFB {formatMs(item.ttftMs)}</span>{/if}
                 </div>
                 <div class="mt-0.5 h-1 rounded bg-surface-2">
                   <div class="h-1 rounded {item.status === 'success' ? 'bg-success/70' : 'bg-danger/70'}" style:width="{maxDuration ? Math.max(2, (item.durationMs / maxDuration) * 100) : 0}%"></div>
@@ -184,9 +206,10 @@
                 {item.hasPayload ? item.preview : 'No payload stored'}
               </td>
             </tr>
+            {/each}
           {:else}
-            <tr><td colspan="7" class="px-3 py-10 text-center text-text-muted">{loaded ? 'No requests logged.' : 'Loading...'}</td></tr>
-          {/each}
+            <tr><td colspan="7" class="px-3 py-10 text-center text-text-muted">No requests logged.</td></tr>
+          {/if}
         </tbody>
       </table>
     </div>

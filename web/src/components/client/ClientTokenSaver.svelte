@@ -49,7 +49,7 @@
               value={String(values[s.level] || 'full')}
               disabled={!loaded}
               onchange={(e) => save(s.level!, e.currentTarget.value)}
-              class="rounded-[10px] border border-border-subtle bg-surface-2 px-3 py-1.5 text-xs text-text-main"
+              class="rounded-control px-3 py-1.5 text-xs text-text-main border border-field bg-surface"
             >
               {#each LEVELS as l (l)}<option value={l}>{l}</option>{/each}
             </select>

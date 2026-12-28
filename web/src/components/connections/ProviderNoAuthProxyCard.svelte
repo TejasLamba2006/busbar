@@ -23,7 +23,7 @@
 </script>
 
 <!-- Free Provider: NoAuthProxyCard -->
-<div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6 flex flex-col gap-4">
+<div class="bg-surface border border-border-subtle rounded-panel p-6 flex flex-col gap-4">
   <div class="flex items-start gap-3">
     <span class="material-symbols-outlined text-[20px] text-primary mt-0.5">lock_open</span>
     <div class="flex-1 min-w-0">
@@ -47,7 +47,7 @@
       value={freeProxyPoolId}
       onchange={(e) => onChange(e.currentTarget.value, freeRotateStrategy)}
       disabled={isSavingFreeProxy || freeRotateStrategy !== 'none'}
-      class="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-text-main focus:outline-none focus:border-primary disabled:opacity-50 cursor-pointer"
+      class="w-full rounded-lg px-3 py-2 text-sm text-text-main disabled:opacity-50 cursor-pointer border border-field bg-surface"
     >
       <option value="none">None (direct)</option>
       {#each activeProxyPools as pool}
@@ -56,7 +56,7 @@
     </select>
     {#if freeRotateStrategy !== 'none'}
       <p class="text-xs text-text-muted">
-        Pool selector is ignored when rotation is active — all active pools are used.
+        Pool selector is ignored when rotation is active. All active pools are used.
       </p>
     {/if}
   </div>
@@ -69,7 +69,7 @@
         type="button"
         onclick={() => onChange(freeProxyPoolId, 'none')}
         class="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer {freeRotateStrategy === 'none'
-          ? 'bg-primary text-white border-primary'
+          ? 'bg-strip text-on-strip border-strip'
           : 'bg-surface-2 text-text-main border-border hover:bg-surface-3'}"
       >
         None (single pool)
@@ -79,7 +79,7 @@
         onclick={() => onChange(freeProxyPoolId, 'round-robin')}
         disabled={activeProxyPools.length < 2}
         class="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed {freeRotateStrategy === 'round-robin'
-          ? 'bg-primary text-white border-primary'
+          ? 'bg-strip text-on-strip border-strip'
           : 'bg-surface-2 text-text-main border-border hover:bg-surface-3'}"
       >
         Round-robin
@@ -89,7 +89,7 @@
         onclick={() => onChange(freeProxyPoolId, 'random')}
         disabled={activeProxyPools.length < 2}
         class="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed {freeRotateStrategy === 'random'
-          ? 'bg-primary text-white border-primary'
+          ? 'bg-strip text-on-strip border-strip'
           : 'bg-surface-2 text-text-main border-border hover:bg-surface-3'}"
       >
         Random
@@ -113,7 +113,7 @@
     <button
       type="button"
       onclick={onCustomHeaders}
-      class="inline-flex h-7 items-center gap-1.5 rounded-[8px] px-3 text-xs font-medium text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
+      class="inline-flex h-7 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
     >
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
       Custom headers

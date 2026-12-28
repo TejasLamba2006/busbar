@@ -23,9 +23,9 @@
   let nextFieldId = 0
 
   const selectCls =
-    'w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 border border-transparent rounded-[10px] appearance-none focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition-all duration-150'
+    'w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 border border-transparent rounded-control appearance-none focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition duration-150'
   const textareaCls =
-    'w-full rounded-[10px] border border-transparent bg-surface-2 p-3 font-mono text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40'
+    'w-full rounded-control border border-transparent bg-surface-2 p-3 font-mono text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40'
   const defaultTemplateText = JSON.stringify(CUSTOM_JSON_DEFAULT_TEMPLATE, null, 2)
 
   function changeMode(mode: CustomJsonForm['templateMode']) {
@@ -83,7 +83,7 @@
       <p class="text-xs text-text-muted">Sends model and messages by default. Extra fields are optional.</p>
       <pre aria-label="Default request template" class="{textareaCls} overflow-x-auto">{defaultTemplateText}</pre>
       {#each value.extraFields as field, index (field.id)}
-        <div class="flex flex-col gap-3 rounded-[10px] border border-border-subtle p-3">
+        <div class="flex flex-col gap-3 rounded-control border border-border-subtle p-3">
           <div class="flex items-center justify-between gap-3">
             <span class="text-sm text-text-main">Extra field {index + 1} <span class="text-text-muted">(optional)</span></span>
             <Button size="sm" variant="ghost" onclick={() => removeField(field.id)}>Delete</Button>

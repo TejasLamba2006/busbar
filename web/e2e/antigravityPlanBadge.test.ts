@@ -35,7 +35,7 @@ async function shot(name: string): Promise<void> {
   await page
     .locator('[data-plan-badge]')
     .first()
-    .locator('xpath=ancestor::div[contains(@class,"rounded-[14px]")][1]')
+    .locator('xpath=ancestor::div[contains(@class,"rounded-panel")][1]')
     .screenshot({ path: `${dir}/${name}.png` })
 }
 
@@ -88,7 +88,7 @@ async function expandGroups(): Promise<void> {
 /** The plan badge inside the Antigravity card. */
 function badge() {
   return page
-    .locator('div.rounded-\\[14px\\]')
+    .locator('div.rounded-panel')
     .filter({ hasText: ACCOUNT })
     .locator('[data-plan-badge]')
 }

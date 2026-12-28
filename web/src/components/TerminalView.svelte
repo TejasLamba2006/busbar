@@ -1,7 +1,6 @@
 <script lang="ts">
   // Console Log page. Owns the authenticated SSE transport, the server log
   // level, and the buffer window; ConsoleLogStream owns how rows are read.
-  import { Trash2 } from 'lucide-svelte'
   import ConsoleLogStream from './ConsoleLogStream.svelte'
   import Button from '../lib/ui/Button.svelte'
   import Card from '../lib/ui/Card.svelte'
@@ -9,19 +8,38 @@
   import { notifications } from '../lib/notifications'
   import { toConsoleEntry, type ConsoleEntry } from '../lib/consoleLog'
 
-  const MAX_LINES = 200
+  const MAX_LINES = 5000
   const LOG_LEVELS = ['debug', 'info', 'warn', 'error'] as const
 
   let entries = $state<ConsoleEntry[]>([])
   let logLevel = $state<string>('info')
   let levelBusy = $state(false)
+  // Nothing may be called empty until the stream has sent its buffer.
+  let stream = $state<'connecting' | 'open' | 'failed'>('connecting')
+  // Bumped by Retry, which restarts the stream without waiting for the timer.
+  let attempt = $state(0)
   let seq = 0
+  let pendingEntries: ConsoleEntry[] = []
+  let publishTimer: ReturnType<typeof setTimeout> | null = null
+
+  function publishEntries() {
+    publishTimer = null
+    if (!pendingEntries.length) return
+    entries = [...entries, ...pendingEntries].slice(-MAX_LINES)
+    pendingEntries = []
+  }
+
+  function queueEntry(entry: ConsoleEntry) {
+    pendingEntries.push(entry)
+    publishTimer ??= setTimeout(publishEntries, 100)
+  }
 
   // A reconnect replays the whole buffer as "init", so the old rows have to go
   // or the same line would appear twice.
   function adoptBuffer(raw: unknown[]): void {
     seq = 0
-    entries = raw.map((item) => toConsoleEntry(item as Record<string, unknown>, seq++))
+    pendingEntries = []
+    entries = raw.slice(-MAX_LINES).map((item) => toConsoleEntry(item as Record<string, unknown>, seq++))
   }
 
   async function fetchLogLevel() {
@@ -77,9 +95,16 @@
 
   fetchLogLevel()
 
+  function retryStream() {
+    stream = 'connecting'
+    attempt++
+  }
+
   $effect(() => {
+    void attempt
     let cancelled = false
     let controller: AbortController | null = null
+    let reconnect: ReturnType<typeof setTimeout> | undefined
 
     // Read through fetch so the stream rides the same authenticated transport
     // and error handling as the rest of the dashboard.
@@ -117,12 +142,14 @@
             }
 
             if (msg.type === 'init') {
+              stream = 'open'
               adoptBuffer(Array.isArray(msg.entries) ? msg.entries : [])
             } else if (msg.type === 'line') {
-              entries = [...entries, toConsoleEntry(msg.entry as Record<string, unknown>, seq++)].slice(
-                -MAX_LINES
-              )
+              queueEntry(toConsoleEntry(msg.entry as Record<string, unknown>, seq++))
             } else if (msg.type === 'clear') {
+              if (publishTimer !== null) clearTimeout(publishTimer)
+              publishTimer = null
+              pendingEntries = []
               entries = []
             }
           }
@@ -131,14 +158,21 @@
         // stream closed or aborted — reconnect below
       }
 
-      if (!cancelled) setTimeout(connect, 5000)
+      if (!cancelled) {
+        stream = 'failed'
+        reconnect = setTimeout(connect, 5000)
+      }
     }
 
     connect()
 
     return () => {
       cancelled = true
+      clearTimeout(reconnect)
       controller?.abort()
+      if (publishTimer !== null) clearTimeout(publishTimer)
+      publishTimer = null
+      pendingEntries = []
     }
   })
 </script>
@@ -148,7 +182,7 @@
     <label class="text-xs text-text-muted" for="console-log-level">Level</label>
     <select
       id="console-log-level"
-      class="rounded-[8px] border border-border bg-surface px-2 py-1 text-xs text-text-main disabled:opacity-50"
+      class="rounded-lg px-2 py-1 text-xs text-text-main disabled:opacity-50 border border-field bg-surface"
       bind:value={logLevel}
       disabled={levelBusy}
       onchange={handleLevelChange}
@@ -157,15 +191,22 @@
         <option value={level}>{level}</option>
       {/each}
     </select>
-    <span class="text-[11px] text-text-muted">
-      Applies immediately — lines below this level are not buffered.
+    <span class="text-2xs text-text-muted">
+      Applies immediately: lines below this level are not buffered.
     </span>
 
     <Button size="sm" variant="outline" class="ml-auto" onclick={handleClear}>
-      <Trash2 class="h-3.5 w-3.5" />
+      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
       Clear
     </Button>
   </div>
 
-  <ConsoleLogStream {entries} />
+  {#if stream === 'failed'}
+    <p class="border-b border-border-subtle px-4 py-2 text-sm text-danger" role="alert">
+      Could not reach the log stream.
+      <button type="button" class="ml-1 font-medium underline" onclick={retryStream}>Retry</button>
+    </p>
+  {/if}
+
+  <ConsoleLogStream {entries} connected={stream === 'open'} />
 </Card>

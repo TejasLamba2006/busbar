@@ -50,22 +50,22 @@
 <div class="space-y-2">
   <div class="flex items-baseline justify-between gap-2">
     <span class="text-xs text-text-muted">{label}</span>
-    <span class="text-[11px] text-text-subtle">{rules.length}/{MAX_JAILBREAK_KEYWORDS}</span>
+    <span class="text-2xs text-text-subtle">{rules.length}/{MAX_JAILBREAK_KEYWORDS}</span>
   </div>
-  {#if hint}<p class="text-[11px] text-text-subtle">{hint}</p>{/if}
+  {#if hint}<p class="text-2xs text-text-subtle">{hint}</p>{/if}
   {#if rules.length > 0}
     <ul class="flex flex-wrap gap-1.5">
       {#each rules as rule (rule.text + '|' + (rule.mode ?? ''))}
         <li
-          class="inline-flex items-center gap-1.5 px-2 py-1 rounded-[8px] bg-surface-2 border border-border text-xs text-text-main font-code"
+          class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-surface-2 border border-border text-xs text-text-main font-code"
         >
           <span class="break-all">{rule.text}</span>
-          <span class="text-[10px] text-text-subtle">{modeLabel(rule.mode)}</span>
+          <span class="text-2xs text-text-subtle">{modeLabel(rule.mode)}</span>
           <button
             type="button"
             onclick={() => remove(rule.text)}
             aria-label={`Remove ${rule.text}`}
-            class="text-text-subtle hover:text-error leading-none"
+            class="text-text-subtle hover:text-danger leading-none"
           >
             ×
           </button>
@@ -81,11 +81,11 @@
       onkeydown={(e) => {
         if (e.key === 'Enter') add()
       }}
-      class="flex-1 px-3 py-2 rounded-[10px] bg-surface-2 border border-border text-text-main text-sm outline-none focus:border-brand-500"
+      class="flex-1 px-3 py-2 rounded-control text-text-main text-sm outline-none border border-field bg-surface"
     />
     <select
       bind:value={mode}
-      class="px-3 py-2 rounded-[10px] bg-surface-2 border border-border text-text-main text-sm outline-none focus:border-brand-500"
+      class="px-3 py-2 rounded-control text-text-main text-sm outline-none border border-field bg-surface"
     >
       <option value={JAILBREAK_KEYWORD_WORD}>word</option>
       <option value={JAILBREAK_KEYWORD_PARTIAL}>partial</option>
@@ -94,10 +94,10 @@
     <button
       type="button"
       onclick={add}
-      class="px-3 py-2 rounded-[10px] border border-border text-text-main text-sm font-medium hover:bg-surface-2"
+      class="px-3 py-2 rounded-control border border-border text-text-main text-sm font-medium hover:bg-surface-2"
     >
       Add
     </button>
   </div>
-  {#if error}<p class="text-xs text-error">{error}</p>{/if}
+  {#if error}<p class="text-xs text-danger">{error}</p>{/if}
 </div>

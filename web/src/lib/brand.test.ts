@@ -1,61 +1,40 @@
 import { describe, expect, it } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
+import { BRAND } from './brand'
 
-const SRC = join(import.meta.dirname, '..')
+const WEB = join(import.meta.dirname, '..', '..')
 
-/** 9router spellings that are identifiers: renaming them would lose a user's data or break a config. */
-const IDENTIFIERS = [
-  /9router[_.-](?:auth|key|pending_add|pending_import|mask_email|theme|locale|nav-\w+|oauth-(?:success|error))\b/g,
-  /9router:\/\//g, // share link scheme
-  /\.9router(?:\.json)?(?=[<",'\s])/g, // share file format
-  /JCODE_9ROUTER_API_KEY|9ROUTER_API_KEY/g,
-  /providers\.9router\b|providers\?\.\['9router'\]|["']9router["']\s*:|\\n\s*9router:|"_managedBy":"9router"/g,
-  /(?:--provider|active model to) 9router\b/g, // provider id inside the user's crush.json
-  /['"]9router(?:-(?:chat|image|tts|stt|video|embeddings|web-search|web-fetch))?['"]/g, // skill directory ids
-  /has9Router|isKnown9RouterEndpoint/g,
+/** Old names nobody sees: stored keys and what an import still accepts. */
+const COMPATIBILITY = [
+  /['"]9router[_.:-][\w.:-]*['"]/g, // browser storage keys and message names
+  /'9router'|,\.9router,/g, // an older Pi config block, the old share file suffix
+  /'9router:\/\/'/g, // the old share link scheme
+  /decolua\/9router/g,
 ]
 
-function components(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) return components(path)
-    return entry.name.endsWith('.svelte') ? [path] : []
-  })
-}
-
-function visibleText(source: string): string {
-  const uncommented = source
+function withoutComments(source: string): string {
+  return source
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/(^|\s)\/\/.*$/gm, '$1')
-  return IDENTIFIERS.reduce((text, identifier) => text.replace(identifier, ''), uncommented)
 }
 
-describe('Busbar mode names', () => {
-  it('leaves no 9router in a component outside lib/brand.ts and the identifiers', () => {
-    const hits = components(SRC).flatMap((path) =>
-      visibleText(readFileSync(path, 'utf8'))
+describe('product name', () => {
+  it('is Busbar in everything the dashboard shows', () => {
+    const sources = readdirSync(join(WEB, 'src'), { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.(svelte|ts)$/.test(file) && !/test\.ts$/.test(file) && file !== join('lib', 'brand.ts'))
+      .map((file) => join('src', file))
+    expect(sources.length).toBeGreaterThan(200)
+
+    const pages = ['index.html', 'public/sw.js', 'public/manifest.json', 'public/manifest.webmanifest']
+    const hits = [...sources, ...pages].flatMap((file) =>
+      COMPATIBILITY.reduce((text, name) => text.replace(name, ''), withoutComments(readFileSync(join(WEB, file), 'utf8')))
         .split('\n')
-        .filter((line) => /9router/i.test(line))
-        .map((line) => `${relative(SRC, path)}: ${line.trim()}`),
+        .filter((line) => /9.?router/i.test(line) && !/Import from 9Router/.test(line))
+        .map((line) => `${file}: ${line.trim()}`),
     )
     expect(hits).toEqual([])
-  })
-
-  it('gives Busbar its own names, commands and links', async () => {
-    const previous = globalThis.document
-    globalThis.document = { querySelector: () => ({ getAttribute: () => 'Busbar' }) } as never
-    try {
-      // The query makes a second module instance that reads the stubbed meta tag.
-      const { BRAND, IS_BUSBAR } = await import(`./brand.ts?busbar`)
-      expect(IS_BUSBAR).toBe(true)
-      expect(JSON.stringify(BRAND)).not.toMatch(/9router/i)
-      expect(BRAND.updateCommand).toBe('npm install -g busbar-ai@beta && busbar restart')
-      expect(BRAND.port).toBe(20128)
-      expect(BRAND.changelogRawUrl).toContain('TejasLamba2006/busbar')
-    } finally {
-      globalThis.document = previous
-    }
+    expect(JSON.stringify(BRAND)).not.toMatch(/9router/i)
   })
 })

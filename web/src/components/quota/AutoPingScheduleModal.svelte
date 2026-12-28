@@ -125,18 +125,18 @@
 <Modal isOpen={open} title="Auto-ping settings" size="lg" onClose={onClose}>
   <div class="flex flex-col gap-4">
     <p class="text-sm text-text-muted">
-      Configure automated quota pings{connectionName ? ` for ${connectionName}` : ''} — pick one
+      Configure automated quota pings{connectionName ? ` for ${connectionName}` : ''}: pick one
       mode.
     </p>
 
-    <div class="grid grid-cols-3 gap-1 rounded-[10px] bg-surface-2 p-1">
+    <div class="grid grid-cols-3 gap-1 rounded-control bg-surface-2 p-1">
       {#each MODE_OPTIONS as option (option.value)}
         {@const isSelected = mode === option.value}
         <button
           type="button"
           onclick={() => (mode = option.value)}
           aria-pressed={isSelected}
-          class="flex h-9 items-center justify-center gap-1.5 rounded-[8px] px-3 text-sm font-medium transition-all cursor-pointer {isSelected
+          class="flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium transition cursor-pointer {isSelected
             ? 'bg-surface text-text-main shadow-sm'
             : 'text-text-muted hover:text-text-main'}"
         >
@@ -184,13 +184,13 @@
       </div>
 
       {#if previewSlots.length > 0}
-        <div class="rounded-[10px] bg-surface-2 px-3 py-2.5">
-          <p class="text-xs font-medium uppercase tracking-wide text-text-muted">
+        <div class="rounded-control bg-surface-2 px-3 py-2.5">
+          <p class="text-xs font-medium text-text-muted">
             Daily slots ({timezone})
           </p>
           <p class="mt-1 text-sm font-medium text-text-main">{previewSlots.join('  →  ')}</p>
           <p class="mt-1 text-xs text-text-muted">
-            Covers {previewSlots[0]} – {coverageEnd}, then pauses until {previewSlots[0]} next day.
+            Covers {previewSlots[0]} to {coverageEnd}, then pauses until {previewSlots[0]} next day.
           </p>
         </div>
       {/if}

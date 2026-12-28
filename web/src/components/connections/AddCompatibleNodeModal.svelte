@@ -302,7 +302,7 @@
             role="radio"
             aria-checked={selectedType === option.value}
             onclick={() => selectType(option.value)}
-            class="flex flex-col items-start gap-0.5 rounded-[10px] border px-3 py-2 text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 {selectedType === option.value
+            class="flex flex-col items-start gap-0.5 rounded-control border px-3 py-2 text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 {selectedType === option.value
               ? 'border-brand-500 bg-brand-500/10'
               : 'border-border bg-surface-2 hover:border-brand-500/40'}"
           >
@@ -317,7 +317,7 @@
         {/each}
       </div>
       <p class="text-xs text-text-muted">
-        Already entered your endpoint? Switch type here — your name, prefix and base URL stay put.
+        Already entered your endpoint? Switch type here. Your name, prefix and base URL stay put.
       </p>
     </fieldset>
 
@@ -355,7 +355,7 @@
       {#if availabilityLoading}
         <p class="text-xs text-text-muted" role="status">Checking availability…</p>
       {:else if availabilityError}
-        <p class="text-xs text-error" role="alert">{availabilityError}</p>
+        <p class="text-xs text-danger" role="alert">{availabilityError}</p>
       {:else if availability}
         <ul class="flex flex-col gap-1" aria-label="Name availability">
           {#each [availability.prefix, availability.urlSuffix] as field, i (i)}
@@ -388,7 +388,7 @@
         <select
           id="api-type"
           bind:value={formApiType}
-          class="w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition-all duration-150 ease-out text-[16px] sm:text-sm"
+          class="w-full py-2.5 px-3 text-sm text-text-main rounded-control transition duration-150 ease-out text-[16px] sm:text-sm border border-field bg-surface"
         >
           <option value="chat">Chat Completions</option>
           <option value="responses">Responses API</option>

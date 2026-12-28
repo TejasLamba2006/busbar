@@ -2,7 +2,7 @@
 export interface CliToolSettingsResponse {
   tool: string
   installed: boolean
-  has9Router?: boolean
+  hasBusbar?: boolean
   files?: Array<{ path: string; format: string; purpose: string }>
   plan?: Array<{ path: string; purpose: string; removeFile?: boolean; edits?: Array<{ keyPath: string[] }> }>
   currentConfig?: {

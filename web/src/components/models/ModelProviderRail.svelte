@@ -49,10 +49,10 @@
         type="button"
         role="option"
         aria-selected={isSelected}
-        aria-label="{summary.label} — {summary.enabled} of {summary.total} published, {summary.disabled} hidden"
+        aria-label="{summary.label}: {summary.enabled} of {summary.total} published, {summary.disabled} hidden"
         onclick={() => onSelect(summary.publisher.provider)}
-        title="{summary.label} — {status.label}"
-        class="flex w-full items-center gap-2 rounded-[10px] px-2 py-1.5 text-left transition-colors {isSelected
+        title="{summary.label}: {status.label}"
+        class="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left transition-colors {isSelected
           ? 'bg-brand-500/10 text-text-main'
           : 'text-text-muted hover:bg-surface-2 hover:text-text-main'} {dimmed ? 'opacity-40' : ''}"
       >
@@ -62,19 +62,19 @@
             {summary.label}
           </span>
           <span class="mt-0.5 flex items-center gap-1.5">
-            <span class="size-1.5 shrink-0 rounded-full {status.dot}" title={status.label}></span>
-            <span class="font-code text-[10px] tabular-nums text-text-subtle">
+            <span class="size-1.5 shrink-0 {status.dot}" title={status.label}></span>
+            <span class="font-code text-2xs tabular-nums text-text-subtle">
               {summary.enabled}/{summary.total}
             </span>
             {#if summary.disabled > 0}
-              <span class="font-code text-[10px] tabular-nums text-text-subtle">
-                · {summary.disabled} off
+              <span class="font-code text-2xs tabular-nums text-text-subtle">
+                , {summary.disabled} off
               </span>
             {/if}
           </span>
         </span>
         {#if summary.publisher.kind === 'combos'}
-          <span class="shrink-0 rounded-full bg-info/10 px-1.5 py-0.5 text-[10px] font-medium text-info">
+          <span class="shrink-0 rounded bg-info/10 px-1.5 py-0.5 text-2xs font-medium text-info">
             combo
           </span>
         {/if}

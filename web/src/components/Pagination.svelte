@@ -13,8 +13,8 @@
 </script>
 
 <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border-subtle">
-  <span class="text-[11px] text-text-subtle">
-    Page {page} of {pageCount} · {total} {noun}{total === 1 ? '' : 's'}
+  <span class="text-2xs text-text-subtle">
+    Page {page} of {pageCount}, {total} {noun}{total === 1 ? '' : 's'}
   </span>
   <div class="flex items-center gap-2">
     <button
@@ -22,18 +22,18 @@
       onclick={() => onPage(Math.max(1, page - 1))}
       disabled={page <= 1}
       aria-label="Previous page"
-      class="px-3 py-1.5 rounded-[8px] bg-surface-3 border border-border-subtle text-text-main text-sm font-medium disabled:opacity-40 hover:bg-brand-500 hover:text-white transition-colors"
+      class="flex size-10 items-center justify-center rounded-control border border-border text-text-main transition-colors hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50 sm:size-8"
     >
-      ‹
+      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_left</span>
     </button>
     <button
       type="button"
       onclick={() => onPage(Math.min(pageCount, page + 1))}
       disabled={page >= pageCount}
       aria-label="Next page"
-      class="px-3 py-1.5 rounded-[8px] bg-surface-3 border border-border-subtle text-text-main text-sm font-medium disabled:opacity-40 hover:bg-brand-500 hover:text-white transition-colors"
+      class="flex size-10 items-center justify-center rounded-control border border-border text-text-main transition-colors hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50 sm:size-8"
     >
-      ›
+      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_right</span>
     </button>
   </div>
 </div>

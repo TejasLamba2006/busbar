@@ -107,7 +107,7 @@
   <p class="mb-3 text-xs text-text-muted">US dollars per million tokens. A price you save overrides the built-in one for this provider.</p>
   <label class="mb-3 block">
     <span class="sr-only">Search models</span>
-    <input type="search" bind:value={query} placeholder="Search models..." class="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm text-text-main focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40" />
+    <input type="search" bind:value={query} placeholder="Search models..." class="w-full rounded-lg bg-background px-3 py-1.5 text-sm text-text-main border border-field bg-surface" />
   </label>
   {#if error}<p role="alert" class="mb-3 text-xs text-red-500">{error}</p>{/if}
   {#if loading && Object.keys(prices).length === 0}
@@ -128,7 +128,7 @@
           </div>
           <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {#each PRICE_FIELDS as field (field)}
-              <label class="flex flex-col gap-1 text-[11px] text-text-muted">
+              <label class="flex flex-col gap-1 text-2xs text-text-muted">
                 {FIELD_LABELS[field]}
                 <input
                   type="number"
@@ -137,7 +137,7 @@
                   placeholder="—"
                   value={edits[model]?.[field] ?? price?.rates[field] ?? ''}
                   oninput={(e) => edit(model, field, e.currentTarget)}
-                  class="w-full rounded-lg border border-border bg-background px-2 py-1 text-right text-xs text-text-main focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                  class="w-full rounded-lg bg-background px-2 py-1 text-right text-xs text-text-main border border-field bg-surface"
                 />
               </label>
             {/each}

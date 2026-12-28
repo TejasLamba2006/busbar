@@ -19,6 +19,7 @@
   import ModelList from './models/ModelList.svelte'
   import ModelProviderRail from './models/ModelProviderRail.svelte'
   import ModelsToolbar from './models/ModelsToolbar.svelte'
+  import Skeleton from './Skeleton.svelte'
 
   // Central control for what /v1/models publishes.
   //
@@ -45,6 +46,8 @@
 
   let providers = $state<ModelInventoryProvider[]>([])
   let loading = $state(true)
+  let showInitialSkeleton = $state(false)
+  let hasLoaded = $state(false)
   let loadError = $state('')
   let search = $state('')
   let statusFilter = $state<StatusFilter>('all')
@@ -181,17 +184,31 @@
     return { label: 'No connection', dot: 'bg-text-muted/50' }
   }
 
+  let initialLoadTimer: ReturnType<typeof setTimeout> | undefined
+  let loadInFlight = $state(false)
+
   async function load() {
+    if (loadInFlight) return
+    loadInFlight = true
     loading = true
+    if (!hasLoaded) {
+      showInitialSkeleton = false
+      clearTimeout(initialLoadTimer)
+      initialLoadTimer = setTimeout(() => (showInitialSkeleton = true), 150)
+    }
     loadError = ''
     try {
       const res = await api.getModelInventory()
       providers = res.providers || []
+      hasLoaded = true
     } catch {
       loadError = 'Could not load the model inventory.'
       notifications.error('Failed to load models')
     } finally {
+      clearTimeout(initialLoadTimer)
       loading = false
+      showInitialSkeleton = false
+      loadInFlight = false
     }
   }
 
@@ -319,7 +336,10 @@
   /** The toolbar, for the "/" shortcut that focuses its search field. */
   let toolbar: { focusSearch: () => void } | undefined = $state()
 
-  onMount(load)
+  onMount(() => {
+    void load()
+    return () => clearTimeout(initialLoadTimer)
+  })
 </script>
 
 <svelte:window onkeydown={onPageKeydown} />
@@ -327,16 +347,16 @@
 <div class="flex min-h-0 flex-1 flex-col gap-3">
   <h1 class="sr-only">Models</h1>
 
-  {#if loading}
-    <div class="rounded-xl border border-border bg-surface px-4 py-6 text-sm text-text-muted">
-      Loading models…
-    </div>
-  {:else if loadError}
+  {#if loading && !hasLoaded && showInitialSkeleton}
+    <Skeleton variant="table" rows={6} />
+  {:else if loading && !hasLoaded}
+    <div class="min-h-72" aria-busy="true"><span class="sr-only">Loading</span></div>
+  {:else if loadError && providers.length === 0}
     <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-4">
       <p class="text-sm text-text-muted">{loadError}</p>
-      <Button variant="secondary" size="sm" onclick={load}>Retry</Button>
+      <Button variant="secondary" size="sm" disabled={loadInFlight} onclick={load}>Retry</Button>
     </div>
-  {:else if providers.length === 0}
+  {:else if providers.length === 0 && !loadError}
     <div class="rounded-xl border border-dashed border-border bg-surface px-4 py-8 text-center">
       <p class="text-sm font-medium text-text-main">No models yet</p>
       <p class="mx-auto mt-1 max-w-md text-sm text-text-muted">
@@ -348,6 +368,7 @@
       </div>
     </div>
   {:else}
+    {#if loadError}<div class="flex items-center justify-between gap-3 border border-danger/30 bg-surface p-3 text-sm" role="alert"><p>{loadError}</p><Button variant="secondary" size="sm" disabled={loadInFlight} onclick={load}>Retry</Button></div>{/if}
     <!-- One toolbar row: the search, the status filter, the counts and the
          reload. The numbers live here and nowhere else, so the answer to
          "what does this publish?" is in one place. -->
@@ -376,11 +397,11 @@
         id="models-publisher-picker"
         value={selectedGroup?.provider ?? ''}
         onchange={(e) => (selectedProvider = (e.target as HTMLSelectElement).value)}
-        class="h-10 w-full rounded-[10px] border border-border bg-surface px-2 text-xs text-text-main focus:border-brand-500/50 focus:outline-none focus:ring-1 focus:ring-brand-500/40"
+        class="h-10 w-full rounded-control px-2 text-xs text-text-main border border-field bg-surface"
       >
         {#each summaries as summary (summary.publisher.provider)}
           <option value={summary.publisher.provider}>
-            {summary.label} — {summary.enabled}/{summary.total} published
+            {summary.label}: {summary.enabled}/{summary.total} published
           </option>
         {/each}
       </select>
@@ -409,15 +430,15 @@
             <span class="text-xs font-semibold text-text-main">
               {selectedGroup.label || selectedGroup.provider}
             </span>
-            <span class="hidden shrink-0 font-code text-[10px] text-text-subtle sm:inline">
+            <span class="hidden shrink-0 font-code text-2xs text-text-subtle sm:inline">
               {selectedGroup.provider}
             </span>
             {#if selectedGroup.kind === 'combos'}
               <Badge tone="info" size="sm">combo</Badge>
             {:else}
-              <span class="size-1.5 shrink-0 rounded-full {status.dot}" title={status.label}></span>
+              <span class="size-1.5 shrink-0 {status.dot}" title={status.label}></span>
             {/if}
-            <span class="font-code text-[10px] tabular-nums text-text-muted">
+            <span class="font-code text-2xs tabular-nums text-text-muted">
               {groupCounts.enabled}/{selectedGroup.models.length} published
             </span>
 
@@ -428,7 +449,7 @@
                 disabled={bulkBusy || !!busy[selectedGroup.provider] || groupCounts.disabled === 0}
                 aria-label={`Enable all ${selectedGroup.label || selectedGroup.provider} models`}
                 title={`Enable all ${selectedGroup.label || selectedGroup.provider} models`}
-                class="inline-flex size-7 items-center justify-center rounded-[6px] text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main disabled:cursor-not-allowed disabled:opacity-30"
+                class="inline-flex size-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main disabled:cursor-not-allowed disabled:opacity-30"
               >
                 <span class="material-symbols-outlined text-[15px]">visibility</span>
               </button>
@@ -438,7 +459,7 @@
                 disabled={bulkBusy || !!busy[selectedGroup.provider] || groupCounts.enabled === 0}
                 aria-label={`Disable all ${selectedGroup.label || selectedGroup.provider} models`}
                 title={`Disable all ${selectedGroup.label || selectedGroup.provider} models`}
-                class="inline-flex size-7 items-center justify-center rounded-[6px] text-text-muted transition-colors hover:bg-red-500/10 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-30"
+                class="inline-flex size-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-red-500/10 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-30"
               >
                 <span class="material-symbols-outlined text-[15px]">block</span>
               </button>
@@ -484,11 +505,11 @@
 
             {#if pageCount > 1}
               <nav
-                class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-surface-2/40 px-3 py-1.5 text-[11px] text-text-muted"
+                class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-surface-2/40 px-3 py-1.5 text-2xs text-text-muted"
                 aria-label="Pagination"
               >
                 <span>
-                  Page {page} of {pageCount} · {selectedModels.length} model{selectedModels.length ===
+                  Page {page} of {pageCount}, {selectedModels.length} model{selectedModels.length ===
                   1
                     ? ''
                     : 's'}
@@ -499,7 +520,7 @@
                     onclick={() => (page = Math.max(1, page - 1))}
                     disabled={page <= 1}
                     aria-label="Previous page"
-                    class="inline-flex h-7 items-center rounded-md border border-border bg-surface px-2 text-[11px] font-medium text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
+                    class="inline-flex h-7 items-center rounded-md border border-border bg-surface px-2 text-2xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Prev
                   </button>
@@ -512,7 +533,7 @@
                         onclick={() => (page = item as number)}
                         aria-current={page === item ? 'page' : undefined}
                         aria-label="Page {item}"
-                        class="inline-flex h-7 min-w-7 items-center justify-center rounded-md border px-1.5 text-[11px] font-medium tabular-nums transition-colors {page ===
+                        class="inline-flex h-7 min-w-7 items-center justify-center rounded-md border px-1.5 text-2xs font-medium tabular-nums transition-colors {page ===
                         item
                           ? 'border-brand-500 bg-brand-500/15 text-brand-600 dark:text-brand-400'
                           : 'border-border bg-surface text-text-main hover:bg-surface-3'}"
@@ -526,7 +547,7 @@
                     onclick={() => (page = Math.min(pageCount, page + 1))}
                     disabled={page >= pageCount}
                     aria-label="Next page"
-                    class="inline-flex h-7 items-center rounded-md border border-border bg-surface px-2 text-[11px] font-medium text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
+                    class="inline-flex h-7 items-center rounded-md border border-border bg-surface px-2 text-2xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Next
                   </button>

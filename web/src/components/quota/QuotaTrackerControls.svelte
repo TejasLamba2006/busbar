@@ -5,7 +5,7 @@
   import MenuItem from '../../lib/ui/MenuItem.svelte'
   import { maxPanelWidth, placePanel, placementStyle } from '../../lib/ui/menuPosition'
   import { portal } from '../../lib/ui/portal'
-  import { getIconPath } from '../connections/types'
+  import ProviderArtwork from '../providers/ProviderArtwork.svelte'
   import { ACCOUNT_FILTER_OPTIONS, QUOTA_SORT_OPTIONS } from './types'
 
   interface Props {
@@ -148,14 +148,7 @@ function refreshAll(_force?: boolean) {
             {#if providerFilter === 'all'}
               <span class="material-symbols-outlined text-[14px] text-text-muted">apps</span>
             {:else}
-              <img
-                src={getIconPath(providerFilter)}
-                alt={providerFilter}
-                class="size-[18px] rounded object-contain"
-                onerror={(e) => {
-                  ;(e.currentTarget as HTMLImageElement).style.display = 'none'
-                }}
-              />
+              <ProviderArtwork id={providerFilter} class="size-[18px] rounded object-contain" />
             {/if}
             <span class="hidden truncate lg:inline">{selectedProviderLabel}</span>
           </span>
@@ -197,14 +190,7 @@ function refreshAll(_force?: boolean) {
                     ? 'bg-brand-500/10 text-brand-500'
                     : 'text-text-main hover:bg-surface-2'}"
                 >
-                  <img
-                    src={getIconPath(prov)}
-                    alt={prov}
-                    class="size-6 rounded-md object-contain"
-                    onerror={(e) => {
-                      ;(e.currentTarget as HTMLImageElement).style.display = 'none'
-                    }}
-                  />
+                  <ProviderArtwork id={prov} class="size-6 rounded-md object-contain" />
                   <span class="font-medium">{providerLabel(prov)}</span>
                   {#if providerFilter === prov}
                     <span class="material-symbols-outlined ml-auto text-[20px]">check</span>
@@ -220,7 +206,7 @@ function refreshAll(_force?: boolean) {
       <select
         bind:value={accountFilter}
         onchange={handleAccountFilterChange}
-        class="h-11 sm:h-8 rounded-lg border border-border-subtle bg-surface-2 px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3"
+        class="h-11 sm:h-8 rounded-lg px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3 border border-field bg-surface"
         aria-label="Filter accounts by status"
       >
         {#each ACCOUNT_FILTER_OPTIONS as option (option.value)}
@@ -232,7 +218,7 @@ function refreshAll(_force?: boolean) {
       {#if providerFilter === 'codex'}
         <select
           bind:value={quotaSortMode}
-          class="h-11 sm:h-8 rounded-lg border border-border-subtle bg-surface-2 px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3"
+          class="h-11 sm:h-8 rounded-lg px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3 border border-field bg-surface"
           aria-label="Sort Codex quotas by remaining"
         >
           {#each QUOTA_SORT_OPTIONS as option (option.value)}

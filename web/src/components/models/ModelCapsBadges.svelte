@@ -29,7 +29,7 @@
 {:else}
   <span class="inline-flex items-center gap-1.5">
     {#if ctx > 0}
-      <span class="font-code text-[10px] tabular-nums text-text-subtle" title="Context window">
+      <span class="font-code text-2xs tabular-nums text-text-subtle" title="Context window">
         {formatTokenAmount(ctx)}
       </span>
     {/if}

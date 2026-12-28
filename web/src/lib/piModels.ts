@@ -1,8 +1,12 @@
-// Pi model entries for the `9router` provider in ~/.pi/agent/models.json.
+// Pi model entries for the `busbar` provider in ~/.pi/agent/models.json.
 //
 // Port of upstream `src/shared/utils/piModels.js`.
 
-export const PI_PROVIDER_KEY = '9router'
+/** The gateway's block in models.json; files written before the rename say `9router`. */
+export const piProviderBlock = (cfg: unknown): Record<string, any> => {
+  const providers = (cfg as { providers?: Record<string, any> } | null)?.providers
+  return providers?.busbar ?? providers?.['9router'] ?? {}
+}
 
 export const PI_CONTEXT_WINDOWS = [200000, 400000, 600000, 1000000]
 export const PI_MAX_TOKENS = [16000, 32000, 64000, 128000]
@@ -114,10 +118,7 @@ export const buildPiModelEntry = (id: string, caps: unknown = {}) => {
 }
 
 export const readPiModels = (cfg: unknown) => {
-  const c = (cfg ?? {}) as Record<string, unknown>
-  const providers = (c.providers ?? {}) as Record<string, unknown>
-  const block = (providers[PI_PROVIDER_KEY] ?? {}) as Record<string, unknown>
-  const list = block.models
+  const list = piProviderBlock(cfg).models
   if (!Array.isArray(list) || list.length === 0) return null
 
   const caps: Record<string, unknown> = {}

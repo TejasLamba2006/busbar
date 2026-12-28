@@ -337,8 +337,8 @@
     if (modelErrors.length || cardErrors.length) {
       const parts: string[] = []
       if (added > 0) parts.push(`${added} model(s) added`)
-      if (modelErrors.length) parts.push(`model import failed — ${modelErrors.join('; ')}`)
-      if (cardErrors.length) parts.push(`could not add — ${cardErrors.join('; ')}`)
+      if (modelErrors.length) parts.push(`model import failed: ${modelErrors.join('; ')}`)
+      if (cardErrors.length) parts.push(`could not add: ${cardErrors.join('; ')}`)
       error = parts.join('. ')
       return
     }
@@ -394,10 +394,10 @@
               </span>
               <span class="min-w-0 flex-1 truncate font-mono text-xs text-text-main">{link.prov}</span>
               {#if link.name && link.name !== link.prov}
-                <span class="shrink-0 text-[11px] text-text-muted">{link.name}</span>
+                <span class="shrink-0 text-2xs text-text-muted">{link.name}</span>
               {/if}
               {#if existing}
-                <span class="shrink-0 rounded bg-surface-3 px-2 py-0.5 text-[10px] text-text-muted">already here</span>
+                <span class="shrink-0 rounded bg-surface-3 px-2 py-0.5 text-2xs text-text-muted">already here</span>
               {/if}
             </button>
           </div>
@@ -417,7 +417,7 @@
                 <button
                   type="button"
                   onclick={() => (endpointChoice = { ...endpointChoice, [link.prov]: 'stored' })}
-                  class="rounded-[8px] border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer {(endpointChoice[link.prov] ?? 'link') === 'stored'
+                  class="rounded-lg border px-2 py-1 text-2xs font-medium transition-colors cursor-pointer {(endpointChoice[link.prov] ?? 'link') === 'stored'
                     ? 'border-brand-500 bg-brand-500/10 text-brand-500'
                     : 'border-border bg-surface-2 text-text-muted'}"
                 >
@@ -426,7 +426,7 @@
                 <button
                   type="button"
                   onclick={() => (endpointChoice = { ...endpointChoice, [link.prov]: 'link' })}
-                  class="rounded-[8px] border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer {(endpointChoice[link.prov] ?? 'link') === 'link'
+                  class="rounded-lg border px-2 py-1 text-2xs font-medium transition-colors cursor-pointer {(endpointChoice[link.prov] ?? 'link') === 'link'
                     ? 'border-brand-500 bg-brand-500/10 text-brand-500'
                     : 'border-border bg-surface-2 text-text-muted'}"
                 >
@@ -443,14 +443,14 @@
                 <input
                   bind:value={form.baseURL}
                   placeholder="https://api.example.com/v1"
-                  class="rounded-[8px] border border-transparent bg-surface-2 px-2 py-1.5 font-mono text-xs text-text-main placeholder:text-text-muted/70 focus:border-brand-500/40 focus:outline-none"
+                  class="rounded-lg px-2 py-1.5 font-mono text-xs text-text-main placeholder:text-text-muted/70 border border-field bg-surface"
                 />
               </label>
               <label class="flex flex-col gap-1">
                 <span class="text-xs text-text-muted">Prefix</span>
                 <input
                   bind:value={form.prefix}
-                  class="rounded-[8px] border border-transparent bg-surface-2 px-2 py-1.5 font-mono text-xs text-text-main focus:border-brand-500/40 focus:outline-none"
+                  class="rounded-lg px-2 py-1.5 font-mono text-xs text-text-main border border-field bg-surface"
                 />
               </label>
               <label class="flex flex-col gap-1 sm:col-span-2">
@@ -459,7 +459,7 @@
                   <input
                     type={form.revealed ? 'text' : 'password'}
                     bind:value={form.apiKey}
-                    class="min-w-0 flex-1 rounded-[8px] border border-transparent bg-surface-2 px-2 py-1.5 font-mono text-xs text-text-main focus:border-brand-500/40 focus:outline-none"
+                    class="min-w-0 flex-1 rounded-lg px-2 py-1.5 font-mono text-xs text-text-main border border-field bg-surface"
                   />
                   <button
                     type="button"
@@ -475,7 +475,7 @@
                 <span class="text-xs text-text-muted">Connection name</span>
                 <input
                   bind:value={form.name}
-                  class="rounded-[8px] border border-transparent bg-surface-2 px-2 py-1.5 text-xs text-text-main focus:border-brand-500/40 focus:outline-none"
+                  class="rounded-lg px-2 py-1.5 text-xs text-text-main border border-field bg-surface"
                 />
               </label>
             </div>
@@ -488,7 +488,7 @@
                   <button
                     type="button"
                     onclick={() => (form.modelMode = opt.v as typeof form.modelMode)}
-                    class="rounded-[8px] border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer {form.modelMode === opt.v
+                    class="rounded-lg border px-2 py-1 text-2xs font-medium transition-colors cursor-pointer {form.modelMode === opt.v
                       ? 'border-brand-500 bg-brand-500/10 text-brand-500'
                       : 'border-border bg-surface-2 text-text-muted hover:text-text-main'}"
                   >
@@ -496,7 +496,7 @@
                   </button>
                 {/each}
                 {#if !Array.isArray(link.models) && typeof link.models === 'object'}
-                  <span class="self-center text-[11px] text-text-muted">
+                  <span class="self-center text-2xs text-text-muted">
                     link asks for {Object.entries(link.models).map(([k, v]) => `${k}=${v}`).join(', ')}
                   </span>
                 {/if}
@@ -505,7 +505,7 @@
                 <textarea
                   bind:value={form.modelIDs}
                   rows={3}
-                  class="w-full rounded-[8px] border border-transparent bg-surface-2 px-2 py-1.5 font-mono text-xs text-text-main focus:border-brand-500/40 focus:outline-none"
+                  class="w-full rounded-lg px-2 py-1.5 font-mono text-xs text-text-main border border-field bg-surface"
                 ></textarea>
               {/if}
             </div>
@@ -517,10 +517,10 @@
                 <div class="flex flex-col gap-1 rounded-lg border border-border-subtle bg-surface-2/60 p-2">
                   {#each keysOf(link) as entry, index (index)}
                     <div class="flex items-center gap-2 text-xs text-text-main">
-                      <span class="w-5 shrink-0 font-mono text-[10px] text-text-muted">#{index + 1}</span>
+                      <span class="w-5 shrink-0 font-mono text-2xs text-text-muted">#{index + 1}</span>
                       <span class="min-w-0 flex-1 truncate">{entry.name || 'unnamed'}</span>
-                      {#if entry.pool}<span class="shrink-0 rounded bg-surface-3 px-1.5 text-[10px] text-text-muted">{entry.pool}</span>{/if}
-                      <span class="shrink-0 font-mono text-[10px] text-text-muted">{entry.key.slice(0, 4)}…{entry.key.slice(-3)}</span>
+                      {#if entry.pool}<span class="shrink-0 rounded bg-surface-3 px-1.5 text-2xs text-text-muted">{entry.pool}</span>{/if}
+                      <span class="shrink-0 font-mono text-2xs text-text-muted">{entry.key.slice(0, 4)}…{entry.key.slice(-3)}</span>
                     </div>
                   {/each}
                 </div>
@@ -534,7 +534,7 @@
               {#if validateState[link.prov] === 'valid'}
                 <span class="text-xs text-success">Endpoint and key accepted</span>
               {:else if validateState[link.prov] === 'invalid'}
-                <span class="text-xs text-error">{validateError[link.prov] || 'Rejected'}</span>
+                <span class="text-xs text-danger">{validateError[link.prov] || 'Rejected'}</span>
               {/if}
             </div>
           {/if}
@@ -544,7 +544,7 @@
       {/each}
 
       {#if error}
-        <p class="rounded-lg border border-error/40 bg-error/10 p-3 text-xs text-text-main">{error}</p>
+        <p class="rounded-lg border border-danger/40 bg-danger/10 p-3 text-xs text-text-main">{error}</p>
       {/if}
     </div>
   {/snippet}

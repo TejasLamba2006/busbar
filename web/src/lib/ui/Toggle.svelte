@@ -30,13 +30,15 @@
     const fn = onChange || onchange
     fn?.(!checked)
   }}
-  class="tap-target relative inline-flex shrink-0 {size === 'sm' ? 'h-4 w-7' : 'h-5 w-9'} items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed {checked
-    ? 'bg-brand-500'
-    : 'bg-surface-3'}"
+  class="tap-target relative inline-flex shrink-0 {size === 'sm' ? 'h-4 w-7' : 'h-5 w-9'} cursor-pointer items-center rounded-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 {checked
+    ? 'bg-strip'
+    : 'bg-zinc-400'}"
 >
   <span
-    class="inline-block {size === 'sm' ? 'h-3 w-3' : 'h-3.5 w-3.5'} transform rounded-full bg-white shadow transition-transform {checked
-      ? (size === 'sm' ? 'translate-x-[13px]' : 'translate-x-[18px]')
-      : 'translate-x-[2px]'}"
+    class="inline-block {size === 'sm' ? 'h-3 w-2.5' : 'h-4 w-3'} rounded-[1px] transition-transform {checked ? 'bg-on-strip' : 'bg-text-muted'} {checked
+      ? size === 'sm'
+        ? 'translate-x-4'
+        : 'translate-x-[22px]'
+      : 'translate-x-0.5'}"
   ></span>
 </button>

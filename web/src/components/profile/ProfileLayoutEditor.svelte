@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { PanelLeft, Sliders } from 'lucide-svelte'
-  import Card from '../../lib/ui/Card.svelte'
+  import SettingsSection from '../../lib/ui/SettingsSection.svelte'
+  import SettingRow from '../../lib/ui/SettingRow.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import {
     ALWAYS_VISIBLE_NAV_IDS,
@@ -151,24 +151,20 @@
          ride the one server-side navVisibility value, so a single Save publishes
          them; the preset fills the switches and leaves the arrangement where the
          operator put it. -->
-    <Card padding="md" class="space-y-4">
-      <div class="flex items-center justify-between gap-2 pb-2 border-b border-border">
-        <div class="flex items-center gap-2">
-          <PanelLeft class="w-4 h-4 text-brand-500" />
-          <h2 class="text-sm font-bold text-text-main">Sidebar</h2>
-        </div>
+    <SettingsSection id="sidebar-entries" title="Sidebar" help="Which entries the sidebar shows, and in what order. Save to apply.">
+      {#snippet action()}
         <button
           type="button"
           onclick={() => markLayoutEdit(() => (navOrder = []))}
-          class="text-[10px] font-medium text-text-muted transition-colors hover:text-text-main cursor-pointer"
+          class="cursor-pointer text-xs font-medium text-text-muted transition-colors hover:text-text-main"
         >
           Reset order
         </button>
-      </div>
+      {/snippet}
 
-      <div class="space-y-2">
+      <div class="space-y-4 border-t border-border-subtle pt-4">
         <div class="space-y-1">
-          <label class="text-[11px] font-medium text-text-muted" for="sidebar-preset">Preset</label>
+          <label class="text-sm font-medium text-text-main" for="sidebar-preset">Preset</label>
           <select
             id="sidebar-preset"
             value={navPreset}
@@ -179,7 +175,7 @@
                   (event.currentTarget as HTMLSelectElement).value as NavPreset
                 ))
               )}
-            class="w-full rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-xs text-text-main focus:border-brand-500 focus:outline-none"
+            class="field-control md:max-w-80"
           >
             <!-- Shown only while the switches match no preset: a selection of
                  one's own is a state to read, not one to pick. -->
@@ -188,7 +184,7 @@
               <option value={preset.id} title={preset.hint}>{preset.label}</option>
             {/each}
           </select>
-          <p class="text-[11px] text-text-subtle">{navPresetHint}</p>
+          <p class="text-2xs text-text-subtle">{navPresetHint}</p>
         </div>
 
         {#snippet navRow(entry: NavEntry, siblings: NavEntry[])}
@@ -218,7 +214,7 @@
                 ondragstart={(event) => startRowDrag(event, 'nav', entry.id)}
                 ondragend={endRowDrag}>drag_indicator</span
               >
-              <p class="min-w-0 truncate text-xs text-text-main">{entry.label}</p>
+              <p class="min-w-0 truncate text-sm text-text-main">{entry.label}</p>
             </div>
             <div class="flex items-center gap-2">
               <div class="flex items-center gap-0.5">
@@ -264,7 +260,7 @@
         {#each arrangedNavGroups(navOrder) as group (group.id)}
           <div class="space-y-1">
             {#if group.label}
-              <p class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">
+              <p class="text-xs font-semibold text-text-muted">
                 {group.label}
               </p>
             {/if}
@@ -281,7 +277,7 @@
           </div>
         {/each}
       </div>
-    </Card>
+    </SettingsSection>
     {/if}
     {#if advancedSettings}
     <!-- SECTION: Usage dashboard. Per-panel visibility and arrangement for every
@@ -291,20 +287,12 @@
          no Save of its own on purpose — the presets, the toggles, the arrows and a
          drag all raise the global reminder, and the global Save writes the
          arrangement with the rest of the form. -->
-    <Card padding="md" class="space-y-4">
-      <div class="flex items-center justify-between gap-2 pb-2 border-b border-border">
-        <div class="flex items-center gap-2">
-          <Sliders class="w-4 h-4 text-brand-500" />
-          <h2 class="text-sm font-bold text-text-main">Usage dashboard</h2>
-        </div>
-      </div>
-      <div class="flex items-center justify-between gap-3">
-        <div class="min-w-0">
-          <p class="text-xs font-semibold text-text-main">Expand usage details</p>
-          <p class="text-[11px] text-text-subtle">
-            Activity Heatmap and Node Health open instead of starting collapsed
-          </p>
-        </div>
+    <SettingsSection id="usage-panels" title="Usage dashboard" help="Which panels each Usage page shows, and in what order.">
+      <SettingRow
+        label="Expand usage details"
+        help="Activity Heatmap and Node Health open instead of starting collapsed"
+        layout="switch"
+      >
         <Toggle
           checked={detailsExpanded}
           size="sm"
@@ -314,11 +302,11 @@
             detailsExpanded = isDetailsExpandedByDefault()
           }}
         />
-      </div>
-      <div class="space-y-4">
+      </SettingRow>
+      <div class="space-y-4 border-t border-border-subtle pt-4">
         <div class="space-y-2">
         <div class="space-y-1">
-          <label class="text-[11px] font-medium text-text-muted" for="usage-panel-preset">Preset</label>
+          <label class="text-sm font-medium text-text-main" for="usage-panel-preset">Preset</label>
           <select
             id="usage-panel-preset"
             value={panelPreset}
@@ -327,7 +315,7 @@
               markLayoutEdit(() =>
                 applyUsagePreset((event.currentTarget as HTMLSelectElement).value as UsagePanelPreset)
               )}
-            class="w-full rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-xs text-text-main focus:border-brand-500 focus:outline-none"
+            class="field-control md:max-w-80"
           >
             <!-- Shown only while the toggles match no preset: an arrangement of
                  one's own is a state to read, not one to pick. -->
@@ -337,25 +325,25 @@
             {/each}
           </select>
         </div>
-          <p class="text-[11px] text-text-subtle">{panelHint}</p>
+          <p class="text-2xs text-text-subtle">{panelHint}</p>
         </div>
         {#each USAGE_PANEL_GROUPS as group (group.id)}
           {@const orderable = USAGE_PANEL_ORDERABLE_GROUPS.includes(group.id)}
           <div class="space-y-2">
             <div class="flex items-center justify-between gap-2">
-              <p class="text-[10px] font-semibold uppercase tracking-wider text-text-subtle">
+              <p class="text-xs font-semibold text-text-muted">
                 {group.label}
               </p>
               {#if orderable}
                 <button
                   type="button"
                   onclick={() => markLayoutEdit(() => resetPanelOrder(group.id))}
-                  class="text-[10px] font-medium text-text-muted transition-colors hover:text-text-main cursor-pointer"
+                  class="text-2xs font-medium text-text-muted transition-colors hover:text-text-main cursor-pointer"
                 >
                   Reset order
                 </button>
               {:else}
-                <span class="text-[10px] text-text-subtle">Order fixed by the layout</span>
+                <span class="text-2xs text-text-subtle">Order fixed by the layout</span>
               {/if}
             </div>
             {#each panelOrder(group.id) as itemId, index (itemId)}
@@ -390,7 +378,7 @@
                       ondragend={endRowDrag}>drag_indicator</span
                     >
                   {/if}
-                  <p class="min-w-0 text-xs text-text-main">{item?.label}</p>
+                  <p class="min-w-0 text-sm text-text-main">{item?.label}</p>
                 </div>
                 <div class="flex items-center gap-2">
                   {#if orderable}
@@ -429,5 +417,5 @@
           </div>
         {/each}
       </div>
-    </Card>
+    </SettingsSection>
     {/if}

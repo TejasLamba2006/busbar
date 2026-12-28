@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { PauseCircle } from 'lucide-svelte'
   import Badge from '../../lib/ui/Badge.svelte'
-  import Card from '../../lib/ui/Card.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import ProviderIcon from './ProviderIcon.svelte'
+  import TierTag from '../providers/TierTag.svelte'
+  import type { ProviderCatalogItem } from '../../lib/providers'
   import { type ProviderStats } from './types'
   import { isProviderTogglePersistent as readProviderTogglePersistent } from '../../lib/compactNumber'
 
@@ -13,6 +13,8 @@
     apiType?: string
     stats: ProviderStats
     noAuth?: boolean
+    /** The catalog's tier fields, for the Free or Promo label. */
+    tier?: Partial<Pick<ProviderCatalogItem, 'tier' | 'promo' | 'freeLimits'>>
     /** Models that matched the page's model search. */
     modelMatch?: { count: number; samples: string[] }
     onClick: () => void
@@ -25,6 +27,7 @@
     apiType,
     stats,
     noAuth = false,
+    tier,
     modelMatch,
     onClick,
     onToggleAll,
@@ -47,86 +50,52 @@
   }}
   role="button"
   tabindex="0"
-  class="group min-w-0 cursor-pointer text-left focus:outline-none"
+  class="group flex min-w-0 cursor-pointer items-center gap-3 bg-surface p-3 text-left outline outline-border-subtle transition-colors hover:bg-surface-2 focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary"
 >
-  <Card
-    padding="xs"
-    class="h-full hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors p-3 rounded-xl border {isAllDisabled
-      ? 'border-border bg-surface opacity-50'
-      : stats.errorCount > 0
-        ? 'border-red-500/50 bg-red-500/[0.02]'
-        : stats.connected > 0 || noAuth
-          ? 'border-emerald-500/40 bg-emerald-500/[0.02]'
-          : 'border-border bg-surface'}"
-  >
-    <div class="flex min-w-0 items-center justify-between gap-3">
-      <div class="flex min-w-0 items-center gap-3">
-        <ProviderIcon {id} {apiType} size="md" />
-        <div class="min-w-0">
-          <h3 class="truncate font-semibold text-sm text-text-main group-hover:text-brand-500 transition-colors">
-            {name}
-          </h3>
-          <div class="flex min-w-0 items-center gap-1.5 text-xs flex-wrap mt-0.5">
-            {#if isAllDisabled}
-              <Badge variant="default" size="sm">
-                <span class="flex items-center gap-1">
-                  <PauseCircle class="w-3 h-3" />
-                  Disabled
-                </span>
-              </Badge>
-            {:else if stats.errorCount > 0}
-              <Badge variant="error" size="sm" dot>
-                {stats.errorCount} Error
-              </Badge>
-              {#if stats.connected > 0}
-                <Badge variant="success" size="sm" dot>
-                  {stats.connected} Connected
-                </Badge>
-              {/if}
-            {:else if noAuth}
-              <Badge variant="success" size="sm" dot>Ready</Badge>
-            {:else if stats.connected > 0}
-              <Badge variant="success" size="sm" dot>
-                {stats.connected} Connected
-              </Badge>
-              {#if apiType}
-                <Badge variant="default" size="sm">
-                  {apiType === 'responses' ? 'Responses' : 'Chat'}
-                </Badge>
-              {/if}
-            {:else}
-              <span class="text-text-muted">No connections</span>
-            {/if}
-          </div>
-          {#if modelMatch}
-            <p class="mt-1 truncate text-[11px] text-text-muted" title={modelMatch.samples.join(', ')}>
-              {modelMatch.count} model{modelMatch.count === 1 ? '' : 's'}: {modelMatch.samples.join(', ')}
-            </p>
-          {/if}
-        </div>
-      </div>
-
-      <div class="flex shrink-0 items-center gap-2">
-        {#if stats.total > 0}
-          <div
-            class={toggleClass}
-            onclick={(e) => {
-              e.stopPropagation()
-              onToggleAll?.(isAllDisabled)
-            }}
-            onkeydown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.stopPropagation()
-                onToggleAll?.(isAllDisabled)
-              }
-            }}
-            role="button"
-            tabindex="0"
-          >
-            <Toggle size="sm" checked={!isAllDisabled} onChange={() => {}} />
-          </div>
+  <ProviderIcon {id} {apiType} size="md" class={isAllDisabled ? 'opacity-50' : ''} />
+  <div class="min-w-0 flex-1">
+    <h3 class="truncate text-sm font-semibold {isAllDisabled ? 'text-text-muted' : 'text-text-main'}">{name}</h3>
+    <div class="flex min-w-0 flex-wrap items-center gap-x-2 text-xs">
+      {#if isAllDisabled}
+        <span class="text-text-muted">Disabled</span>
+      {:else if stats.errorCount > 0}
+        <span class="font-medium text-danger">{stats.errorCount} failing</span>
+        {#if stats.connected > 0}<span class="text-text-muted">{stats.connected} connected</span>{/if}
+      {:else if noAuth}
+        <span class="text-success">Ready</span>
+      {:else if stats.connected > 0}
+        <span class="text-success">{stats.connected} connected</span>
+        {#if apiType}
+          <Badge variant="default" size="sm">{apiType === 'responses' ? 'Responses' : 'Chat'}</Badge>
         {/if}
-      </div>
+      {:else}
+        <span class="text-text-subtle">No connections</span>
+      {/if}
+      <TierTag item={tier} />
     </div>
-  </Card>
+    {#if modelMatch}
+      <p class="mt-1 truncate text-2xs text-text-muted" title={modelMatch.samples.join(', ')}>
+        {modelMatch.count} model{modelMatch.count === 1 ? '' : 's'}: {modelMatch.samples.join(', ')}
+      </p>
+    {/if}
+  </div>
+  {#if stats.total > 0}
+    <div
+      class={toggleClass}
+      onclick={(e) => {
+        e.stopPropagation()
+        onToggleAll?.(isAllDisabled)
+      }}
+      onkeydown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.stopPropagation()
+          onToggleAll?.(isAllDisabled)
+        }
+      }}
+      role="button"
+      tabindex="0"
+    >
+      <Toggle size="sm" checked={!isAllDisabled} label="Use {name}" onChange={() => {}} />
+    </div>
+  {/if}
 </div>

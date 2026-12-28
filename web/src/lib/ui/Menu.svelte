@@ -186,12 +186,12 @@
         void toggle()
       }
     }}
-    class="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-text-main shadow-sm transition-colors hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-50 sm:px-3 sm:text-sm {fullWidth
-      ? 'w-full justify-center py-2.5 text-sm'
+    class="inline-flex items-center gap-2 h-9 rounded-control border border-border bg-surface px-2.5 text-xs font-medium text-text-main transition-colors hover:bg-surface-2 disabled:opacity-50 sm:px-3 sm:text-sm {fullWidth
+      ? 'h-11 w-full justify-center text-sm'
       : iconOnly
         ? compact
-          ? 'size-9 justify-center rounded-lg bg-transparent p-0 shadow-none sm:px-0'
-          : 'w-9 justify-center bg-transparent px-0 py-0 shadow-none'
+          ? 'size-9 justify-center rounded-lg bg-transparent p-0 sm:px-0'
+          : 'w-9 justify-center bg-transparent px-0'
         : ''}"
   >
     <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">
@@ -230,7 +230,7 @@
         // plain buttons that do not need to know about the menu above them.
         if ((e.target as HTMLElement).closest('button')) closeAndFocus()
       }}
-      class="fixed z-50 w-max max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-surface p-1.5 shadow-[var(--shadow-elev)]"
+      class="fixed z-50 w-max max-w-[calc(100vw-1rem)] rounded-panel border border-border bg-surface p-1 shadow-[var(--shadow-elev)]"
     >
       {@render children?.()}
     </div>

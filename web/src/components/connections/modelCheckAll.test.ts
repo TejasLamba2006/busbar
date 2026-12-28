@@ -97,7 +97,7 @@ describe('formatCheckAllSummary', () => {
     expect(summary.failed).toBe(1)
     expect(summary.blocked).toBe(0)
     expect(summary.severity).toBe('error')
-    expect(summary.message).toBe('1 passed · 1 failed — see per-row status.')
+    expect(summary.message).toBe('1 passed · 1 failed. See each row.')
   })
 
   test('formats blocked models correctly with blocked severity and no failed mention', () => {
@@ -110,7 +110,7 @@ describe('formatCheckAllSummary', () => {
     expect(summary.failed).toBe(0)
     expect(summary.blocked).toBe(2)
     expect(summary.severity).toBe('blocked')
-    expect(summary.message).toBe('1 passed · 2 blocked — see per-row status.')
+    expect(summary.message).toBe('1 passed · 2 blocked. See each row.')
     expect(summary.message?.includes('failed')).toBe(false)
   })
 
@@ -124,7 +124,7 @@ describe('formatCheckAllSummary', () => {
     expect(summary.failed).toBe(1)
     expect(summary.blocked).toBe(1)
     expect(summary.severity).toBe('error')
-    expect(summary.message).toBe('1 passed · 1 failed · 1 blocked — see per-row status.')
+    expect(summary.message).toBe('1 passed · 1 failed · 1 blocked. See each row.')
   })
 })
 

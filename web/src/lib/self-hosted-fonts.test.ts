@@ -1,5 +1,5 @@
 /**
- * The dashboard used to load Inter, JetBrains Mono and Material Symbols from
+ * The dashboard used to load its text and icon fonts from
  * fonts.googleapis.com and fonts.gstatic.com.
  *
  * That cost the first dashboard open two render-blocking stylesheets on a
@@ -39,9 +39,9 @@ describe('dashboard fonts are self-hosted', () => {
 
   it('the stylesheet declares the fonts locally', () => {
     const css = readFileSync(join(SRC, 'index.css'), 'utf8')
-    expect(css).toContain("font-family: 'Inter'")
+    expect(css).toContain("font-family: 'Archivo'")
     expect(css).toContain("font-family: 'JetBrains Mono'")
-    expect(css).toContain("font-family: 'Material Symbols Outlined'")
+    expect(css).toContain("font-family: 'Dashboard Icons'")
     expect(css).not.toMatch(CDN_FONT_URL)
   })
 

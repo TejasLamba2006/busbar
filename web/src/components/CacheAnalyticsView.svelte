@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { onMount, onDestroy, type Snippet } from 'svelte'
+  import { poll } from './logs/ui'
+  import Skeleton from './Skeleton.svelte'
+  import { onMount, untrack, type Snippet } from 'svelte'
   import {
     api,
     type CacheStatsResponse,
@@ -42,7 +44,6 @@
   // the chart and the numbers beside it never described the same period.
   let period = $state<Period>('24h')
   let autoRefresh = $state(false)
-  let refreshTimer: ReturnType<typeof setInterval> | null = null
 
   // Semantic entries state
   let entries = $state<CacheEntryMeta[]>([])
@@ -58,8 +59,10 @@
 
   async function loadStats() {
     loading = true
+    const wanted = period
     try {
-      stats = await api.getCacheStats(period)
+      const next = await api.getCacheStats(wanted)
+      if (wanted === period) stats = next
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
       notifications.error(msg, 'Failed to load cache stats')
@@ -163,10 +166,6 @@
     if (entriesWanted()) loadEntries()
   })
 
-  onDestroy(() => {
-    if (refreshTimer) clearInterval(refreshTimer)
-  })
-
   function exportJSON() {
     if (!stats) return
     const blob = new Blob([JSON.stringify(stats, null, 2)], { type: 'application/json' })
@@ -199,16 +198,8 @@
   }
 
   $effect(() => {
-    if (autoRefresh) {
-      if (!refreshTimer) {
-        refreshTimer = setInterval(refreshAll, 15000)
-      }
-    } else {
-      if (refreshTimer) {
-        clearInterval(refreshTimer)
-        refreshTimer = null
-      }
-    }
+    // Untracked: what a refresh reads must not restart the timer.
+    if (autoRefresh) return poll(async () => untrack(refreshAll), 15000)
   })
 
   // Derived metrics
@@ -329,17 +320,19 @@
     </p>
   </div>
 
-  {#if activeView === 'prompt'}
+  {#if loading && !stats}
+    <Skeleton variant="stats" rows={4} />
+    <Skeleton variant="table" rows={6} />
+  {:else if activeView === 'prompt'}
     <!-- Hero StatCards -->
-    <div class="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3 lg:grid-cols-5">
+    <div class="grid grid-cols-2 gap-px sm:gap-4 sm:grid-cols-3 lg:grid-cols-5">
       <!-- Cache Rate -->
-      <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between">
+      <div class="flex min-w-0 flex-col justify-between bg-surface p-4 outline outline-border-subtle">
         <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Cache Rate</span>
-          <span class="material-symbols-outlined text-[20px] text-emerald-500">speed</span>
+          <span class="text-xs font-medium">Cache Rate</span>
         </div>
         <div class="mt-3">
-          <div class="text-2xl font-bold text-text-main">{cacheRate.toFixed(1)}%</div>
+          <div class="text-2xl font-semibold tabular-nums text-text-main">{cacheRate.toFixed(1)}%</div>
           <p class="text-xs text-text-subtle mt-1 truncate">
             {pc?.requestsWithCacheControl ?? 0} / {pc?.totalRequests ?? 0} requests
           </p>
@@ -347,25 +340,23 @@
       </div>
 
       <!-- Reuse Ratio -->
-      <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between">
+      <div class="flex min-w-0 flex-col justify-between bg-surface p-4 outline outline-border-subtle">
         <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Reuse Ratio</span>
-          <span class="material-symbols-outlined text-[20px] text-blue-400">savings</span>
+          <span class="text-xs font-medium">Reuse Ratio</span>
         </div>
         <div class="mt-3">
-          <div class="text-2xl font-bold text-text-main">{reuseRatio.toFixed(1)}%</div>
+          <div class="text-2xl font-semibold tabular-nums text-text-main">{reuseRatio.toFixed(1)}%</div>
           <p class="text-xs text-text-subtle mt-1 truncate">Cached vs input tokens</p>
         </div>
       </div>
 
       <!-- Cached Tokens Read -->
-      <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between">
+      <div class="flex min-w-0 flex-col justify-between bg-surface p-4 outline outline-border-subtle">
         <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Cached Tokens</span>
-          <span class="material-symbols-outlined text-[20px] text-cyan-400">token</span>
+          <span class="text-xs font-medium">Cached Tokens</span>
         </div>
         <div class="mt-3">
-          <div class="text-2xl font-bold text-text-main">
+          <div class="text-2xl font-semibold tabular-nums text-text-main">
             {(pc?.totalCachedTokens ?? 0).toLocaleString()}
           </div>
           <p class="text-xs text-text-subtle mt-1 truncate">Read from prompt cache</p>
@@ -373,13 +364,12 @@
       </div>
 
       <!-- Cache Creation Tokens -->
-      <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between">
+      <div class="flex min-w-0 flex-col justify-between bg-surface p-4 outline outline-border-subtle">
         <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Creation Tokens</span>
-          <span class="material-symbols-outlined text-[20px] text-purple-400">upload</span>
+          <span class="text-xs font-medium">Creation Tokens</span>
         </div>
         <div class="mt-3">
-          <div class="text-2xl font-bold text-text-main">
+          <div class="text-2xl font-semibold tabular-nums text-text-main">
             {(pc?.totalCacheCreationTokens ?? 0).toLocaleString()}
           </div>
           <p class="text-xs text-text-subtle mt-1 truncate">Written to prompt cache</p>
@@ -387,13 +377,12 @@
       </div>
 
       <!-- Est Cost Saved -->
-      <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm flex flex-col justify-between col-span-2 sm:col-span-1">
+      <div class="flex min-w-0 flex-col justify-between bg-surface p-4 outline outline-border-subtle col-span-2 sm:col-span-1">
         <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Cost Saved</span>
-          <span class="material-symbols-outlined text-[20px] text-emerald-400">attach_money</span>
+          <span class="text-xs font-medium">Cost Saved</span>
         </div>
         <div class="mt-3">
-          <div class="text-2xl font-bold text-emerald-500">
+          <div class="text-2xl font-semibold tabular-nums text-text-main">
             {costIn(pc?.estimatedCostSaved ?? 0)}
           </div>
           <p class="text-xs text-text-subtle mt-1 truncate">Estimated savings</p>
@@ -409,7 +398,7 @@
       <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h3 class="text-sm font-semibold text-text-main flex items-center gap-1.5">
-            <span class="material-symbols-outlined text-[18px] text-brand-500">monitoring</span>
+            <span class="material-symbols-outlined text-[18px] text-text-muted">monitoring</span>
             Hourly Cache Trend
           </h3>
           <p class="text-xs text-text-subtle">Requests and cached tokens over time.</p>
@@ -417,7 +406,7 @@
 
         {#if hoveredTrendPoint}
           <div class="flex flex-wrap items-center gap-2.5 px-3 py-1.5 rounded-xl bg-surface-2 border border-border text-xs shadow-sm">
-            <span class="font-semibold text-text-muted flex items-center gap-1 font-mono text-[11px]">
+            <span class="font-semibold text-text-muted flex items-center gap-1 font-mono text-2xs">
               <span class="material-symbols-outlined text-[14px]">schedule</span>
               {hoveredTrendPoint.timestamp.replace('T', ' ').replace(':00:00Z', ':00')}
             </span>
@@ -429,7 +418,7 @@
             <span class="text-cyan-400">Tokens: <strong class="font-mono">{hoveredTrendPoint.cachedTokens.toLocaleString()}</strong></span>
           </div>
         {:else}
-          <div class="text-[11px] text-text-subtle hidden sm:block">
+          <div class="text-2xs text-text-subtle hidden sm:block">
             Hover over any column to inspect hourly breakdown
           </div>
         {/if}
@@ -437,7 +426,7 @@
 
       {#if period === 'all'}
         <div class="py-12 text-center text-xs text-text-subtle">
-          The hourly trend needs a bounded window — it is one bucket per hour
+          The hourly trend needs a bounded window: one bucket per hour
           since the ledger began over "All time". Pick a shorter period to see it.
         </div>
       {:else if !stats?.trend || stats.trend.length === 0}
@@ -457,19 +446,19 @@
             >
               <!-- Bar visual -->
               <div
-                class="w-full rounded-t transition-all duration-200 relative overflow-hidden bg-primary/20 group-hover:bg-primary/30 {isHovered ? 'ring-2 ring-brand-500 shadow-md brightness-110' : ''}"
+                class="w-full rounded-t transition duration-200 relative overflow-hidden bg-primary/20 group-hover:bg-primary/30 {isHovered ? 'ring-2 ring-brand-500 shadow-md brightness-110' : ''}"
                 style="height: {heightPct}%"
               >
                 <!-- Filled portion for cached requests -->
                 <div
-                  class="w-full bg-emerald-500 absolute bottom-0 left-0 transition-all duration-200"
+                  class="w-full bg-emerald-500 absolute bottom-0 left-0 transition duration-200"
                   style="height: {cachedRatio}%"
                 ></div>
               </div>
             </div>
           {/each}
         </div>
-        <div class="flex flex-wrap items-center justify-between text-[11px] text-text-subtle mt-2 pt-2 border-t border-border-subtle gap-2">
+        <div class="flex flex-wrap items-center justify-between text-2xs text-text-subtle mt-2 pt-2 border-t border-border-subtle gap-2">
           <div class="flex items-center gap-4">
             <span class="inline-flex items-center gap-1.5">
               <span class="w-2.5 h-2.5 rounded-sm bg-primary/30"></span> Total Requests
@@ -488,7 +477,7 @@
     {#if isPanelVisible('cache.provider')}
     <div class="rounded-2xl border border-border bg-surface p-5 shadow-sm">
       <h3 class="text-sm font-semibold text-text-main mb-3 flex items-center gap-1.5">
-        <span class="material-symbols-outlined text-[18px] text-brand-500">dns</span>
+        <span class="material-symbols-outlined text-[18px] text-text-muted">dns</span>
         Breakdown by Provider
       </h3>
 
@@ -512,7 +501,7 @@
               {#each providerRows as row}
                 <tr class="hover:bg-surface-2/60 transition-colors">
                   <td class="py-2.5 px-3 font-semibold text-text-main flex items-center gap-2">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span class="w-2 h-2 bg-emerald-500"></span>
                     {row.name}
                   </td>
                   <td class="py-2.5 px-3 text-right text-text-muted">
@@ -546,7 +535,7 @@
     {#if isPanelVisible('cache.model')}
     <div class="rounded-2xl border border-border bg-surface p-5 shadow-sm">
       <h3 class="text-sm font-semibold text-text-main mb-3 flex items-center gap-1.5">
-        <span class="material-symbols-outlined text-[18px] text-brand-500">model_training</span>
+        <span class="material-symbols-outlined text-[18px] text-text-muted">model_training</span>
         Breakdown by Model
       </h3>
 
@@ -569,7 +558,7 @@
             <tbody class="divide-y divide-border-subtle">
               {#each modelRows as row}
                 <tr class="hover:bg-surface-2/60 transition-colors">
-                  <td class="py-2.5 px-3 font-semibold text-text-main font-mono text-[11px]">
+                  <td class="py-2.5 px-3 font-semibold text-text-main font-mono text-2xs">
                     {row.name}
                   </td>
                   <td class="py-2.5 px-3 text-right text-text-muted">
@@ -605,11 +594,10 @@
       <!-- Memory Entries -->
       <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm">
         <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Memory Entries</span>
-          <span class="material-symbols-outlined text-[20px] text-blue-400">memory</span>
+          <span class="text-xs font-medium">Memory Entries</span>
         </div>
         <div class="mt-3">
-          <div class="text-2xl font-bold text-text-main">{sc?.memoryEntries ?? 0}</div>
+          <div class="text-2xl font-semibold tabular-nums text-text-main">{sc?.memoryEntries ?? 0}</div>
           <p class="text-xs text-text-subtle mt-1">In-memory LRU store</p>
         </div>
       </div>
@@ -617,11 +605,10 @@
       <!-- Hit Rate -->
       <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm">
         <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Hit Rate</span>
-          <span class="material-symbols-outlined text-[20px] text-emerald-500">percent</span>
+          <span class="text-xs font-medium">Hit Rate</span>
         </div>
         <div class="mt-3">
-          <div class="text-2xl font-bold text-emerald-500">{sc?.hitRate ?? '0.0'}%</div>
+          <div class="text-2xl font-semibold tabular-nums text-text-main">{sc?.hitRate ?? '0.0'}%</div>
           <p class="text-xs text-text-subtle mt-1">{sc?.hits ?? 0} hits / {(sc?.hits ?? 0) + (sc?.misses ?? 0)} total</p>
         </div>
       </div>
@@ -629,11 +616,10 @@
       <!-- Cache Hits -->
       <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm">
         <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Hits / Misses</span>
-          <span class="material-symbols-outlined text-[20px] text-purple-400">sync_alt</span>
+          <span class="text-xs font-medium">Hits / Misses</span>
         </div>
         <div class="mt-3">
-          <div class="text-2xl font-bold text-text-main">{sc?.hits ?? 0} / {sc?.misses ?? 0}</div>
+          <div class="text-2xl font-semibold tabular-nums text-text-main">{sc?.hits ?? 0} / {sc?.misses ?? 0}</div>
           <p class="text-xs text-text-subtle mt-1">Exact & semantic matches</p>
         </div>
       </div>
@@ -641,11 +627,10 @@
       <!-- Tokens Saved -->
       <div class="rounded-2xl border border-border bg-surface p-4 shadow-sm">
         <div class="flex items-center justify-between text-text-muted">
-          <span class="text-xs font-medium uppercase tracking-wider">Tokens Saved</span>
-          <span class="material-symbols-outlined text-[20px] text-emerald-400">savings</span>
+          <span class="text-xs font-medium">Tokens Saved</span>
         </div>
         <div class="mt-3">
-          <div class="text-2xl font-bold text-emerald-400">{(sc?.tokensSaved ?? 0).toLocaleString()}</div>
+          <div class="text-2xl font-semibold tabular-nums text-text-main">{(sc?.tokensSaved ?? 0).toLocaleString()}</div>
           <p class="text-xs text-text-subtle mt-1">From cached responses</p>
         </div>
       </div>
@@ -657,7 +642,7 @@
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 class="text-sm font-semibold text-text-main flex items-center gap-1.5">
-            <span class="material-symbols-outlined text-[18px] text-brand-500">tune</span>
+            <span class="material-symbols-outlined text-[18px] text-text-muted">tune</span>
             Cache Invalidation & Cleanup
           </h3>
           <p class="text-xs text-text-subtle">Invalidate cached responses by model or clear the entire store.</p>
@@ -681,7 +666,7 @@
           type="text"
           placeholder="Invalidate by model (e.g. gpt-4o, claude-3-5)"
           bind:value={invalidateModelInput}
-          class="flex-1 min-w-[240px] rounded-xl border border-border bg-surface-2 px-3 py-1.5 text-xs text-text-main focus:outline-none focus:border-brand-500"
+          class="flex-1 min-w-[240px] rounded-xl px-3 py-1.5 text-xs text-text-main border border-field bg-surface"
         />
         <button
           type="button"
@@ -700,10 +685,10 @@
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex items-center gap-2">
           <h3 class="text-sm font-semibold text-text-main flex items-center gap-1.5">
-            <span class="material-symbols-outlined text-[18px] text-brand-500">table_rows</span>
+            <span class="material-symbols-outlined text-[18px] text-text-muted">table_rows</span>
             Cached Entries
           </h3>
-          <span class="rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+          <span class="rounded bg-surface-2 px-2 py-0.5 text-2xs font-semibold text-text-muted">
             {totalEntries}
           </span>
         </div>
@@ -719,7 +704,7 @@
               placeholder="Search signature/key..."
               value={search}
               oninput={handleSearchInput}
-              class="w-48 sm:w-64 rounded-xl border border-border bg-surface-2 pl-8 pr-3 py-1.5 text-xs text-text-main focus:outline-none focus:border-brand-500"
+              class="w-48 sm:w-64 rounded-xl pl-8 pr-3 py-1.5 text-xs text-text-main border border-field bg-surface"
             />
           </div>
         </div>
@@ -750,7 +735,7 @@
             <tbody class="divide-y divide-border-subtle">
               {#each entries as entry (entry.id)}
                 <tr class="hover:bg-surface-2/60 transition-colors">
-                  <td class="py-2.5 px-3 font-mono text-[11px] text-text-main">
+                  <td class="py-2.5 px-3 font-mono text-2xs text-text-main">
                     <div class="flex items-center gap-1.5 max-w-[280px]">
                       <span class="truncate" title={entry.signature}>{entry.signature}</span>
                       <button
@@ -764,7 +749,7 @@
                     </div>
                   </td>
                   <td class="py-2.5 px-3 font-medium text-text-muted">
-                    <span class="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] text-text-main font-mono">
+                    <span class="rounded bg-surface-2 px-1.5 py-0.5 text-2xs text-text-main font-mono">
                       {entry.model}
                     </span>
                   </td>

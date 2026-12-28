@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte'
   // Port of upstream src/app/(dashboard)/dashboard/proxy-pools/page.js
   import { onMount } from 'svelte'
   import Badge from '../lib/ui/Badge.svelte'
@@ -110,11 +111,13 @@
     })
   }
 
+  let loadFailed = $state(false)
   async function fetchProxyPools() {
     try {
       proxyPools = sortPools(await api.getProxyPools(true))
-    } catch (err) {
-      console.log('Error fetching proxy pools:', err)
+      loadFailed = false
+    } catch {
+      loadFailed = true
     } finally {
       loading = false
     }
@@ -777,15 +780,19 @@
 {/snippet}
 
 {#if loading}
-  <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 px-1 sm:gap-6 sm:px-0">
-    <div class="h-20 rounded-[14px] bg-surface border border-border-subtle animate-pulse"></div>
-    <div class="h-64 rounded-[14px] bg-surface border border-border-subtle animate-pulse"></div>
+  <div class="flex flex-col gap-4 px-1 sm:gap-6 sm:px-0">
+    <Skeleton variant="table" rows={6} />
+  </div>
+{:else if loadFailed && proxyPools.length === 0}
+  <div class="space-y-3" role="alert">
+    <p class="text-sm text-danger">Could not load proxy pools.</p>
+    <button type="button" class="text-sm font-medium text-primary underline" onclick={fetchProxyPools}>Retry</button>
   </div>
 {:else}
-  <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 px-1 sm:gap-6 sm:px-0">
+  <div class="flex flex-col gap-4 px-1 sm:gap-6 sm:px-0">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div class="min-w-0">
-        <h1 class="text-xl font-semibold sm:text-2xl">Proxy Pools</h1>
+        <p class="text-sm text-text-muted">Outbound proxies you can assign to connections.</p>
       </div>
 
       <!-- Test All, Batch Import and Add Proxy Pool moved into one menu: the
@@ -809,7 +816,7 @@
 
           {#if showRelayMenu}
             <div
-              class="absolute left-0 top-full z-50 mt-1 w-48 rounded-xl border border-black/10 bg-white p-1 shadow-xl dark:border-white/10 dark:bg-zinc-900 sm:left-auto sm:right-0"
+              class="absolute left-0 top-full z-50 mt-1 w-48 rounded-xl border border-border-subtle bg-surface p-1 shadow-xl sm:left-auto sm:right-0"
             >
               <button
                 type="button"
@@ -817,7 +824,7 @@
                   openCloudflareModal()
                   showRelayMenu = false
                 }}
-                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-text-main transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-text-main transition-colors hover:bg-surface-2 cursor-pointer"
               >
                 <span class="material-symbols-outlined text-[20px] text-orange-500">cloud</span>
                 Cloudflare Relay
@@ -828,9 +835,9 @@
                   openVercelModal()
                   showRelayMenu = false
                 }}
-                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-text-main transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-text-main transition-colors hover:bg-surface-2 cursor-pointer"
               >
-                <span class="material-symbols-outlined text-[20px] text-blue-500">cloud_upload</span>
+                <span class="material-symbols-outlined text-[20px] text-text-muted">cloud_upload</span>
                 Vercel Relay
               </button>
               <button
@@ -839,7 +846,7 @@
                   openDenoModal()
                   showRelayMenu = false
                 }}
-                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-text-main transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-text-main transition-colors hover:bg-surface-2 cursor-pointer"
               >
                 <span class="material-symbols-outlined text-[20px] text-green-500">terminal</span>
                 Deno Relay
@@ -850,7 +857,7 @@
                   openNetlifyModal()
                   showRelayMenu = false
                 }}
-                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-text-main transition-colors hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-text-main transition-colors hover:bg-surface-2 cursor-pointer"
               >
                 <span class="material-symbols-outlined text-[20px] text-teal-500">deployed_code</span>
                 Netlify Relay
@@ -877,6 +884,17 @@
       </div>
     </div>
 
+    {#if proxyPools.length === 0}
+      <div class="flex flex-col gap-3 border border-border-subtle bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+          <h2 class="text-sm font-semibold text-text-main">No proxy pools yet</h2>
+          <p class="mt-0.5 max-w-prose text-sm text-text-muted">
+            Add a proxy, then pick it on a provider's connection to send that account's requests through it.
+          </p>
+        </div>
+        <Button size="sm" icon="add" onclick={() => openCreateModal('single')}>Add Proxy Pool</Button>
+      </div>
+    {:else}
     <Card>
       <!-- Filter & Sort Controls & Quick Cleanup -->
       <div class="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -896,7 +914,7 @@
             <span class="text-xs text-text-muted shrink-0">Sort:</span>
             <select
               bind:value={sortOption}
-              class="h-8 rounded-lg border border-border-subtle bg-surface-2 px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3 cursor-pointer"
+              class="h-8 rounded-lg px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3 cursor-pointer border border-field bg-surface"
               aria-label="Sort proxy pools"
             >
               <option value="default">Default</option>
@@ -928,7 +946,7 @@
         </div>
       </div>
 
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.06] pb-3 dark:border-white/[0.06]">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
         {#if displayedPools.length > 0}
           <label class="flex items-center gap-1.5 text-xs text-text-muted cursor-pointer">
             <input
@@ -1011,23 +1029,9 @@
         </div>
       {/if}
 
-      {#if proxyPools.length === 0}
-        <div class="text-center py-10">
-          <p class="text-text-main font-medium mb-1">No proxy pool entries yet</p>
-          <p class="text-sm text-text-muted mb-4">
-            Create a proxy pool entry, then assign it to connections.
-          </p>
-          <Button onclick={() => openCreateModal('single')}>
-            <span class="material-symbols-outlined text-[18px]">add</span>
-            Add Proxy Pool
-          </Button>
-        </div>
-      {:else if displayedPools.length === 0}
-        <div class="text-center py-10">
-          <p class="text-text-main font-medium mb-1">No proxy pools match current filter</p>
-          <p class="text-sm text-text-muted mb-4">
-            Try selecting a different filter option or reset filters.
-          </p>
+      {#if displayedPools.length === 0}
+        <div class="flex flex-wrap items-center gap-3">
+          <p class="text-sm text-text-muted">No proxy pool matches this filter.</p>
           <Button variant="secondary" onclick={() => (statusFilter = 'all')}>
             Reset Filter
           </Button>
@@ -1089,7 +1093,7 @@
                   {#if pool.noProxy}
                     <p class="text-xs text-text-muted truncate">No proxy: {pool.noProxy}</p>
                   {/if}
-                  <p class="text-[11px] text-text-muted mt-1">
+                  <p class="text-2xs text-text-muted mt-1">
                     Last tested: {formatDateTime(pool.lastTestedAt)}
                     {pool.lastError ? ` · ${pool.lastError}` : ''}
                   </p>
@@ -1106,7 +1110,7 @@
                 <button
                   type="button"
                   onclick={() => handleTest(pool.id)}
-                  class="p-2 rounded hover:bg-black/5 dark:hover:bg-white/5 text-text-muted hover:text-primary cursor-pointer disabled:opacity-50"
+                  class="p-2 rounded hover:bg-surface-2 text-text-muted hover:text-primary cursor-pointer disabled:opacity-50"
                   title="Test proxy"
                   disabled={testingId === pool.id}
                 >
@@ -1120,7 +1124,7 @@
                 <button
                   type="button"
                   onclick={() => openEditModal(pool)}
-                  class="p-2 rounded hover:bg-black/5 dark:hover:bg-white/5 text-text-muted hover:text-primary cursor-pointer"
+                  class="p-2 rounded hover:bg-surface-2 text-text-muted hover:text-primary cursor-pointer"
                   title="Edit"
                 >
                   <span class="material-symbols-outlined text-[18px]">edit</span>
@@ -1139,6 +1143,7 @@
         </div>
       {/if}
     </Card>
+    {/if}
 
     <Modal isOpen={showVercelModal} title="Deploy Vercel Relay" onClose={closeVercelModal}>
       <div class="flex flex-col gap-4">
@@ -1154,7 +1159,7 @@
               regions)
             </li>
             <li>
-              Vercel serves millions of apps — providers can't block Vercel IPs without affecting
+              Vercel serves millions of apps, so providers can't block Vercel IPs without affecting
               legitimate traffic
             </li>
             <li>Free tier: 100GB bandwidth/month, 500K edge invocations</li>
@@ -1176,7 +1181,7 @@
               rel="noopener noreferrer"
               class="text-primary hover:underline"
             >
-              Get token →
+              Get token
             </a>
           </p>
         </div>
@@ -1252,7 +1257,7 @@
               rel="noopener noreferrer"
               class="text-primary hover:underline"
             >
-              Get token →
+              Get token
             </a>
           </p>
         </div>
@@ -1282,7 +1287,7 @@
     <Modal isOpen={showDenoModal} title="Deploy Deno Relay" onClose={closeDenoModal}>
       <div class="flex flex-col gap-4">
         <div
-          class="rounded-lg bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 p-3 flex flex-col gap-1.5"
+          class="rounded-lg bg-surface-2 border border-border-subtle p-3 flex flex-col gap-1.5"
         >
           <p class="text-sm text-text-main font-medium">What is Deno Relay?</p>
           <p class="text-xs text-text-muted">
@@ -1297,7 +1302,7 @@
             <li>Deploy multiple relays for maximum IP diversity</li>
           </ul>
           <div
-            class="mt-2 pt-2 border-t border-black/10 dark:border-white/10 text-xs text-text-muted"
+            class="mt-2 pt-2 border-t border-border-subtle text-xs text-text-muted"
           >
             <p class="font-medium text-text-main mb-1">How to generate API token:</p>
             <ol class="list-decimal pl-4 space-y-0.5">
@@ -1352,7 +1357,7 @@
     >
       <div class="flex flex-col gap-4">
         <div
-          class="rounded-lg bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 p-3 flex flex-col gap-1.5"
+          class="rounded-lg bg-surface-2 border border-border-subtle p-3 flex flex-col gap-1.5"
         >
           <p class="text-sm text-text-main font-medium">What is Netlify Relay?</p>
           <p class="text-xs text-text-muted">
@@ -1368,13 +1373,13 @@
             <li>Deploy multiple relays on different accounts for more IP diversity</li>
           </ul>
           <div
-            class="mt-2 pt-2 border-t border-black/10 dark:border-white/10 text-xs text-text-muted"
+            class="mt-2 pt-2 border-t border-border-subtle text-xs text-text-muted"
           >
             <p class="font-medium text-text-main mb-1">How to generate API token:</p>
             <ol class="list-decimal pl-4 space-y-0.5">
               <li>Go to <b>User Settings</b> → <b>Applications</b> → <b>Personal access tokens</b></li>
               <li>Select <b>New access token</b> and generate a token</li>
-              <li>Copy the token — you won't see it again after leaving the page</li>
+              <li>Copy the token: you won't see it again after leaving the page</li>
             </ol>
           </div>
         </div>
@@ -1442,7 +1447,7 @@
                 onclick={() => (formTab = tab.value as 'single' | 'bulk')}
                 class="flex-1 rounded-md px-3 py-2.5 sm:py-1.5 text-xs font-medium transition-colors {formTab ===
                 tab.value
-                  ? 'bg-brand-500 text-white shadow-sm'
+                  ? 'bg-strip text-on-strip'
                   : 'text-text-muted hover:text-text-main'}"
               >
                 {tab.label}
@@ -1473,7 +1478,7 @@
                 id="bulk-proxies"
                 bind:value={batchImportText}
                 placeholder={'http://user:pass@127.0.0.1:7897\n127.0.0.1:7897:user:pass'}
-                class="w-full min-h-[180px] py-2 px-3 text-sm text-text-main bg-surface-2 border border-transparent rounded-[10px] focus:ring-1 focus:ring-primary/30 focus:border-primary/50 focus:outline-none transition-all font-mono"
+                class="w-full min-h-[180px] py-2 px-3 text-sm text-text-main rounded-control transition font-mono border border-field bg-surface"
               ></textarea>
               <p class="text-xs text-text-muted mt-1">
                 Supported formats: protocol://user:pass@host:port, host:port:user:pass

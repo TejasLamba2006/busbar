@@ -92,7 +92,7 @@
   <div class="fixed inset-0 z-[100] flex items-center justify-center p-4">
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
-      class="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in"
+      class="absolute inset-0 bg-black/50 fade-in"
       onclick={closeOnOverlay ? () => onClose?.() : undefined}
       role="presentation"
     ></div>
@@ -104,13 +104,13 @@
       aria-labelledby={title ? titleId : labelledBy}
       tabindex="-1"
       onkeydown={keepTabInside}
-      class="relative flex max-h-full w-full flex-col rounded-[14px] border border-border-subtle bg-surface shadow-[var(--shadow-elev)] outline-none fade-in {sizes[size]} {klass}"
+      class="relative flex max-h-full w-full flex-col rounded-panel border border-border-subtle bg-surface shadow-[var(--shadow-elev)] outline-none fade-in {sizes[size]} {klass}"
     >
       {#if title}
         <header class="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle px-4 py-2 sm:px-6">
           <h2 id={titleId} class="flex min-w-0 items-center gap-2 text-base font-semibold text-text-main">
             {#if icon}
-              <span class="material-symbols-outlined text-[20px] text-brand-500" aria-hidden="true">{icon}</span>
+              <span class="material-symbols-outlined text-[20px] text-text-muted" aria-hidden="true">{icon}</span>
             {/if}
             {title}
           </h2>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Skeleton from '../Skeleton.svelte'
   // Details-section dashboard (issue #280): activity heatmap and node health
   // above the request-details table.
   import { api, type UsageDashboardResponse, type UsageLifetime } from '../../api/client'
@@ -149,12 +150,8 @@
     <!-- Every card in this stack is hidden in the arrangement: the section
          draws nothing, so it must not paint a loading card either (#506). -->
   {:else if loading}
-    <Card padding="md">
-      <div class="flex items-center justify-center gap-2 py-8 text-text-muted text-sm">
-        <span class="material-symbols-outlined animate-spin text-[20px]" aria-hidden="true">progress_activity</span>
-        Loading dashboard...
-      </div>
-    </Card>
+    <Skeleton variant="stats" rows={4} />
+    <Skeleton variant="table" rows={6} />
   {:else if failed || !data}
     <Card padding="md">
       <p class="py-6 text-center text-sm text-text-muted">Failed to load usage dashboard</p>
@@ -163,20 +160,20 @@
     {#each detailBlocks as block (block.key)}
       {#if block.key === 'details.lifetime'}
     {#if cards.length > 0}
-      <div class="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 sm:gap-4">
+      <div class="grid min-w-0 grid-cols-2 gap-px md:grid-cols-3 lg:grid-cols-5">
         {#each cards as c (c.label)}
-          <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] flex min-w-0 flex-col gap-1 px-4 py-3">
-            <span class="truncate text-text-muted text-sm uppercase font-semibold">{c.label}</span>
+          <div class="flex min-w-0 flex-col gap-1 bg-surface px-4 py-3 outline outline-border-subtle">
+            <span class="truncate text-xs text-text-muted">{c.label}</span>
             <div class="flex h-8 items-center min-w-0">
               <span
-                class="whitespace-nowrap font-bold truncate {c.shrink ? 'text-sm' : 'text-2xl'} {c.valueClass}"
+                class="truncate whitespace-nowrap font-semibold {c.shrink ? 'text-sm' : 'text-2xl'} tabular-nums text-text-main"
                 title={c.value}
               >{c.value}</span>
             </div>
             {#if c.sub}
-              <span class="truncate text-[10px] text-text-muted">{c.sub}</span>
+              <span class="truncate text-2xs text-text-muted">{c.sub}</span>
             {:else}
-              <span class="text-[10px] invisible select-none leading-none">&nbsp;</span>
+              <span class="text-2xs invisible select-none leading-none">&nbsp;</span>
             {/if}
           </div>
         {/each}

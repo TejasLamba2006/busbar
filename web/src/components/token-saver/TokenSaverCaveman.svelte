@@ -212,7 +212,7 @@
         </div>
       </div>
       <p class="text-sm text-text-muted mt-1">
-        Terse-style system prompt → ~65% fewer output tokens (up to 87%)
+        Terse-style system prompt. About 65% fewer output tokens, up to 87%
       </p>
     </div>
 
@@ -225,7 +225,7 @@
               type="button"
               onclick={() => handleSetCavemanMode('simple')}
               class="px-3 py-1 rounded text-xs font-medium transition-colors cursor-pointer {cavemanMode === 'simple'
-                ? 'bg-primary text-white shadow-sm'
+                ? 'bg-strip text-on-strip'
                 : 'text-text-muted hover:text-text-main'}"
             >
               Simple
@@ -234,7 +234,7 @@
               type="button"
               onclick={() => handleSetCavemanMode('advance')}
               class="px-3 py-1 rounded text-xs font-medium transition-colors cursor-pointer {cavemanMode === 'advance'
-                ? 'bg-primary text-white shadow-sm'
+                ? 'bg-strip text-on-strip'
                 : 'text-text-muted hover:text-text-main'}"
             >
               Advance
@@ -256,7 +256,7 @@
                       type="button"
                       onclick={() => handleSelectCavemanLevel(lvl.id)}
                       class="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer {cavemanLevel === lvl.id
-                        ? 'bg-primary text-white border-primary shadow-sm'
+                        ? 'bg-strip text-on-strip border-strip'
                         : 'bg-surface-2 border-border text-text-muted hover:bg-surface-3 hover:text-text-main'}"
                       title={lvl.desc}
                     >
@@ -264,7 +264,7 @@
                     </button>
                   {/each}
                 </div>
-                <p class="text-[11px] text-primary mt-1.5">
+                <p class="text-2xs text-primary mt-1.5">
                   {CAVEMAN_LEVELS.find((lvl) => lvl.id === cavemanLevel)?.desc || ''}
                 </p>
               </div>
@@ -280,7 +280,7 @@
                       type="button"
                       onclick={() => handleSelectCavemanLanguage(lang.id)}
                       class="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer {cavemanLanguage === lang.id
-                        ? 'bg-primary text-white border-primary shadow-sm'
+                        ? 'bg-strip text-on-strip border-strip'
                         : 'bg-surface-2 border-border text-text-muted hover:bg-surface-3 hover:text-text-main'}"
                     >
                       {lang.label}
@@ -295,11 +295,11 @@
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2">
                   <p class="text-xs font-medium text-text-main">Auto-Clarity Bypass</p>
-                  <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-warning/15 text-warning">
+                  <span class="px-1.5 py-0.5 rounded text-2xs font-mono bg-warning/15 text-warning">
                     Security & Detail Guard
                   </span>
                 </div>
-                <p class="text-[11px] text-text-muted mt-0.5">
+                <p class="text-2xs text-text-muted mt-0.5">
                   Bypasses terse compression on destructive commands (`rm -rf`, `DROP TABLE`), CVE/security alerts, or when explicit detailed explanations are asked.
                 </p>
               </div>
@@ -320,7 +320,7 @@
                   <button
                     type="button"
                     onclick={() => copyToClipboard(cavemanPromptPreview)}
-                    class="px-2 py-0.5 rounded bg-surface-1 border border-border text-[10px] text-text-muted hover:text-text-main cursor-pointer"
+                    class="px-2 py-0.5 rounded bg-surface-1 border border-border text-2xs text-text-muted hover:text-text-main cursor-pointer"
                   >
                     Copy Prompt
                   </button>
@@ -331,7 +331,7 @@
                   Loading system prompt...
                 </div>
               {:else}
-                <pre class="p-2.5 rounded bg-black/5 dark:bg-white/5 font-mono text-[11px] overflow-auto max-h-36 whitespace-pre-wrap text-text-muted">{cavemanPromptPreview || 'Prompt preview unavailable'}</pre>
+                <pre class="p-2.5 rounded bg-surface-2 font-mono text-2xs overflow-auto max-h-36 whitespace-pre-wrap text-text-muted">{cavemanPromptPreview || 'Prompt preview unavailable'}</pre>
               {/if}
             </div>
           </div>
@@ -342,7 +342,7 @@
             <div class="flex items-center justify-between gap-4">
               <div class="min-w-0 flex-1">
                 <p class="text-xs font-medium text-text-main">Input Message Pre-compression (User Prompts)</p>
-                <p class="text-[11px] text-text-muted">
+                <p class="text-2xs text-text-muted">
                   Strips greetings, conversational filler, and polite hedges ("Hello", "Please help me to", "Thank you") from incoming user prompts.
                 </p>
               </div>
@@ -363,9 +363,9 @@
                 bind:value={cavemanPreserveKeywords}
                 onblur={handleCavemanPreserveKeywordsBlur}
                 placeholder="e.g. please, thank you, exact"
-                class="w-full px-3 py-1.5 rounded-lg bg-surface-1 border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary text-text-main font-mono"
+                class="w-full px-3 py-1.5 rounded-lg bg-surface-1 text-xs text-text-main font-mono border border-field bg-surface"
               />
-              <p class="text-[10px] text-text-muted">
+              <p class="text-2xs text-text-muted">
                 Comma-separated words that will be preserved intact if found in user prompts.
               </p>
             </div>
@@ -373,30 +373,30 @@
             <!-- Live Prompt Compressor Bench -->
             <div class="pt-3 border-t border-border space-y-2">
               <div class="flex items-center justify-between flex-wrap gap-2">
-                <span class="text-xs font-semibold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                <span class="text-xs font-semibold text-primary flex items-center gap-1.5">
                   <span class="material-symbols-outlined text-sm">compress</span>
                   Live Prompt Compressor Bench
                 </span>
                 <div class="flex items-center gap-1.5">
-                  <span class="text-[11px] text-text-muted mr-1">Sample Presets:</span>
+                  <span class="text-2xs text-text-muted mr-1">Sample Presets:</span>
                   <button
                     type="button"
                     onclick={() => handleSetCavemanPreset('polite')}
-                    class="px-2 py-0.5 rounded text-[11px] bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
+                    class="px-2 py-0.5 rounded text-2xs bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
                   >
                     Polite Query
                   </button>
                   <button
                     type="button"
                     onclick={() => handleSetCavemanPreset('troubleshoot')}
-                    class="px-2 py-0.5 rounded text-[11px] bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
+                    class="px-2 py-0.5 rounded text-2xs bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
                   >
                     Troubleshooting
                   </button>
                   <button
                     type="button"
                     onclick={() => handleSetCavemanPreset('indonesia')}
-                    class="px-2 py-0.5 rounded text-[11px] bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
+                    class="px-2 py-0.5 rounded text-2xs bg-surface-1 border border-border hover:bg-surface-2 cursor-pointer"
                   >
                     Bahasa Indonesia
                   </button>
@@ -407,7 +407,7 @@
                 bind:value={cavemanTestInput}
                 rows={3}
                 placeholder="Type user message here to test input pre-compression (e.g. 'Hello, please help me to...')"
-                class="w-full px-3 py-2 text-xs font-mono rounded bg-surface-1 border border-border focus:outline-none focus:ring-1 focus:ring-primary text-text-main"
+                class="w-full px-3 py-2 text-xs font-mono rounded bg-surface-1 text-text-main border border-field bg-surface"
               ></textarea>
 
               <div class="flex justify-end gap-2">
@@ -455,11 +455,11 @@
 
                   <!-- Compressed Text -->
                   <div class="relative">
-                    <pre class="p-2.5 rounded bg-black/5 dark:bg-white/5 font-mono text-[11px] overflow-auto max-h-36 whitespace-pre-wrap">{cavemanTestResult.text}</pre>
+                    <pre class="p-2.5 rounded bg-surface-2 font-mono text-2xs overflow-auto max-h-36 whitespace-pre-wrap">{cavemanTestResult.text}</pre>
                     <button
                       type="button"
                       onclick={() => copyToClipboard(cavemanTestResult?.text || '')}
-                      class="absolute top-2 right-2 px-2 py-1 rounded bg-surface-2 border border-border text-[10px] text-text-muted hover:text-text-main cursor-pointer"
+                      class="absolute top-2 right-2 px-2 py-1 rounded bg-surface-2 border border-border text-2xs text-text-muted hover:text-text-main cursor-pointer"
                     >
                       Copy
                     </button>

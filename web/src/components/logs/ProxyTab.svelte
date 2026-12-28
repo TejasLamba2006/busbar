@@ -3,6 +3,7 @@
   import Badge from '../../lib/ui/Badge.svelte'
   import Button from '../../lib/ui/Button.svelte'
   import Card from '../../lib/ui/Card.svelte'
+  import Skeleton from '../Skeleton.svelte'
   import ConfirmModal from '../../lib/ui/ConfirmModal.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
   import { copyToClipboard } from '../../lib/clipboard'
@@ -17,6 +18,9 @@
   let entries = $state.raw<ProxyEntry[]>([])
   let loaded = $state(false)
   let error = $state('')
+  let loading = $state(false)
+  let showSkeleton = $state(false)
+  let retry = $state(0)
   let paused = $state(false)
   let search = $state('')
   let via = $state('all')
@@ -24,6 +28,7 @@
   let proxy = $state<string | null>(null)
   let selected = $state.raw<ProxyEntry | null>(null)
   let confirming = $state(false)
+  let clearing = $state(false)
   // Newest first; `lastId` asks the server only for what is new.
   let held: ProxyEntry[] = []
   let lastId = 0
@@ -34,7 +39,11 @@
   const maxLatency = $derived(visible.reduce((max, e) => Math.max(max, e.latencyMs), 0))
 
   $effect(() => {
+    void retry
     if (paused) return
+    loading = true
+    let firstAttempt = true
+    const timer = loaded ? undefined : setTimeout(() => (showSkeleton = true), 150)
     return poll(async (signal) => {
       try {
         const data = await logs.proxyLogs(lastId, signal)
@@ -46,11 +55,20 @@
         entries = held
       } catch (err) {
         if (!signal.aborted) error = (err as Error).message
+      } finally {
+        if (firstAttempt) {
+          firstAttempt = false
+          loading = false
+          showSkeleton = false
+          if (timer !== undefined) clearTimeout(timer)
+        }
       }
     }, 3000)
   })
 
   async function clear() {
+    if (clearing) return
+    clearing = true
     try {
       await logs.clearProxyLogs()
       held = []
@@ -59,6 +77,8 @@
       confirming = false
     } catch (err) {
       notifications.error(`Failed to clear the proxy log: ${(err as Error).message}`)
+    } finally {
+      clearing = false
     }
   }
 </script>
@@ -82,21 +102,21 @@
       <Button size="sm" variant="outline" icon="delete" disabled={!entries.length} onclick={() => (confirming = true)}>Clear</Button>
       <span class="ml-auto text-xs text-text-muted">{paused ? 'Paused' : 'Refreshes every 3s'} · kept in memory only</span>
     </div>
-    {#if error}<p class="mt-2 text-xs text-danger" role="alert">{error}</p>{/if}
+    {#if error}<p class="mt-2 text-xs text-danger" role="alert">{error} <button type="button" class="underline" disabled={loading} onclick={() => (retry += 1)}>Retry</button></p>{/if}
   </Card>
 
   <Card padding="sm">
     <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
       {#each [['Total', summary.total], ['Success', `${summary.rate}%`], ['p50', formatMs(summary.p50)], ['p95', formatMs(summary.p95)]] as [label, value] (label)}
         <div class="flex flex-col">
-          <span class="text-[11px] text-text-muted">{label}</span>
+          <span class="text-2xs text-text-muted">{label}</span>
           <span class="font-mono text-sm font-semibold text-text-main">{value}</span>
         </div>
       {/each}
       <div class="flex flex-wrap gap-1.5 sm:ml-auto">
         {#each summary.proxies as [name, count] (name)}
           <button type="button" aria-pressed={proxy === name} title="Filter by proxy" onclick={() => (proxy = proxy === name ? null : name)}
-            class="break-all rounded-full border px-2 py-0.5 font-mono text-[11px] {proxy === name ? 'border-brand-500 bg-brand-500 text-white' : 'border-border-subtle bg-surface-2 text-text-muted'}">
+            class="break-all rounded border px-2 py-0.5 font-mono text-2xs {proxy === name ? 'border-strip bg-strip text-on-strip' : 'border-border-subtle bg-surface-2 text-text-muted'}">
             {name} · {count}
           </button>
         {/each}
@@ -113,7 +133,14 @@
           </tr>
         </thead>
         <tbody>
-          {#each visible as entry (entry.id)}
+          {#if !loaded && error}
+            <tr><td colspan="7" class="px-3 py-10 text-center text-danger"><span role="alert">Failed to load proxy attempts. {error} <button type="button" class="underline" disabled={loading} onclick={() => (retry += 1)}>Retry</button></span></td></tr>
+          {:else if !loaded && showSkeleton}
+            <tr><td colspan="7" class="px-3 py-2"><Skeleton variant="table" rows={4} /></td></tr>
+          {:else if !loaded && loading}
+            <tr><td colspan="7" class="h-28"></td></tr>
+          {:else}
+            {#each visible as entry (entry.id)}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: the time button is the keyboard path -->
             <tr class="cursor-pointer border-t border-border-subtle hover:bg-surface-2/60" onclick={() => (selected = entry)}>
               <td class="whitespace-nowrap px-3 py-1.5">
@@ -133,14 +160,15 @@
               </td>
               <td class="max-w-[260px] truncate px-3 py-1.5 text-danger" title={entry.error ?? ''}>{entry.error ?? ''}</td>
             </tr>
-          {:else}
-            <tr><td colspan="7" class="px-3 py-10 text-center text-text-muted">{!loaded ? 'Loading...' : entries.length ? 'No attempts match the filter.' : 'No proxied requests yet.'}</td></tr>
-          {/each}
+            {:else}
+              <tr><td colspan="7" class="px-3 py-10 text-center text-text-muted">{entries.length ? 'No attempts match the filter.' : 'No proxied requests yet.'}</td></tr>
+            {/each}
+          {/if}
         </tbody>
       </table>
     </div>
     {#if filtered.length > RENDERED}
-      <p class="border-t border-border-subtle px-3 py-1.5 text-center text-[11px] text-text-muted">Showing the latest {RENDERED} of {filtered.length}; narrow the filter to see more.</p>
+      <p class="border-t border-border-subtle px-3 py-1.5 text-center text-2xs text-text-muted">Showing the latest {RENDERED} of {filtered.length}; narrow the filter to see more.</p>
     {/if}
   </Card>
 </div>

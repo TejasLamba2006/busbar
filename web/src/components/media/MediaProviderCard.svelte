@@ -4,7 +4,7 @@
   import Badge from '../../lib/ui/Badge.svelte'
   import Card from '../../lib/ui/Card.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
-  import ProviderArtwork from '../providers/ProviderArtwork.svelte'
+  import ProviderIcon from '../connections/ProviderIcon.svelte'
 
   interface Props {
     provider: ProviderCatalogItem
@@ -48,11 +48,6 @@
   let total = $derived(providerConns.length)
   let allDisabled = $derived(total > 0 && providerConns.every((c) => c.isActive === 0))
 
-  let bgColor = $derived(
-    provider.color && provider.color.length > 7
-      ? provider.color
-      : (provider.color ?? '#888888') + '15'
-  )
 
   function handleToggleClick(e: MouseEvent | KeyboardEvent) {
     e.preventDefault()
@@ -75,19 +70,11 @@
 >
   <Card
     padding="xs"
-    class="h-full hover:bg-black/[0.01] dark:hover:bg-white/[0.01] transition-colors cursor-pointer {allDisabled ? 'opacity-50' : ''}"
+    class="h-full hover:bg-surface-2 transition-colors cursor-pointer {allDisabled ? 'opacity-50' : ''}"
   >
     <div class="flex min-w-0 items-center justify-between gap-3">
       <div class="flex min-w-0 items-center gap-3">
-        <div
-          class="size-8 rounded-lg flex items-center justify-center shrink-0"
-          style="background-color: {bgColor}"
-        >
-          <ProviderArtwork
-            id={provider.id}
-            class="object-contain rounded-lg max-w-[30px] max-h-[30px]"
-          />
-        </div>
+        <ProviderIcon id={provider.id} size="md" />
         <div class="min-w-0">
           <h3 class="font-semibold text-sm text-text-main truncate">{provider.name}</h3>
           <div class="flex items-center gap-2 mt-0.5 flex-wrap">

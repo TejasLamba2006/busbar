@@ -17,6 +17,8 @@ const appVersion = (() => {
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
+    // The logos that exist, so a provider without one never costs a request.
+    __PROVIDER_ARTWORK__: JSON.stringify(fs.readdirSync(path.resolve(__dirname, 'public/providers'))),
   },
   plugins: [svelte(), tailwindcss()],
   server: {

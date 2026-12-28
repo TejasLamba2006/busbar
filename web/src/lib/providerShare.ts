@@ -168,12 +168,12 @@ export function parseKeysBlock(raw: string): KeyEntry[] {
       // than guessing — an operator holding a cookie credential with a ';' in it
       // needs to know that is why the link was refused.
       throw new Error(
-        `share link: credential entry "${entry}" has no key — a key containing ";" or "|" is split by the keys= block and cannot be carried in a share link`
+        `share link: credential entry "${entry}" has no key: a key containing ";" or "|" is split by the keys= block and cannot be carried in a share link`
       )
     }
     if (key.includes(';') || key.includes('|')) {
       throw new Error(
-        `share link: credential "${key}" contains ";" or "|", which the keys= block uses as separators — it cannot be carried in a share link`
+        `share link: credential "${key}" contains ";" or "|", which the keys= block uses as separators. It cannot be carried in a share link`
       )
     }
     const parsed: KeyEntry = { name, key }
@@ -214,7 +214,7 @@ export function encodeSetPayload(links: ProviderShareLink[]): string {
   const encoded = toBase64Url(JSON.stringify(links))
   if (encoded.length > SET_CAPS.maxChars) {
     throw new Error(
-      `share link: this set encodes to ${encoded.length} characters, over the ${SET_CAPS.maxChars} limit — export the credentials separately and share fewer providers`
+      `share link: this set encodes to ${encoded.length} characters, over the ${SET_CAPS.maxChars} limit: export the credentials separately and share fewer providers`
     )
   }
   return encoded
@@ -292,14 +292,14 @@ export function parseProviderShareHash(input: string): ProviderShareLink | Provi
   const set = (params.get('set') || '').trim()
   if (!prov && !set) return null
   if (prov && set) {
-    throw new Error('share link: prov= and set= are mutually exclusive — carry one provider or a set, not both')
+    throw new Error('share link: prov= and set= are mutually exclusive. Carry one provider or a set, not both')
   }
   if (set) return decodeSetPayload(set)
 
   const apiRaw = params.get('api')
   const keysRaw = params.get('keys')
   if (apiRaw !== null && keysRaw !== null) {
-    throw new Error('share link: api= and keys= are mutually exclusive — use api= for one key and keys= for a bulk block')
+    throw new Error('share link: api= and keys= are mutually exclusive. Use api= for one key and keys= for a bulk block')
   }
   return normalizeLink({
     prov,
@@ -373,11 +373,11 @@ export function applyModelFilters(models: CatalogModel[], selection: ModelSelect
 }
 
 // ---------------------------------------------------------------------------
-// 9router:// scheme
+// busbar:// scheme
 // ---------------------------------------------------------------------------
 
 /**
- * The scheme form: `9router://<base64url JSON>`.
+ * The scheme form: `busbar://<base64url JSON>`.
  *
  * The same payload as `set=`, without the `#`-fragment wrapping. It exists
  * because a query-string URL grows past what a chat client or an SMS will
@@ -388,11 +388,13 @@ export function applyModelFilters(models: CatalogModel[], selection: ModelSelect
  * URL form holds, because an explicit scheme makes the link look ordinary
  * enough to be pasted somewhere it will be logged. Identity and models only.
  */
-export const SHARE_SCHEME = '9router://'
+export const SHARE_SCHEME = 'busbar://'
+/** What links made before the rename start with; still read, never written. */
+const OLD_SHARE_SCHEME = '9router://'
 /** Max decoded payload, mirroring SET_CAPS so both forms refuse the same input. */
 export const SCHEME_CAPS = { maxEntries: 8, maxChars: 4000 } as const
 
-/** A `.9router.json` file: the same array, on disk. */
+/** A `.busbar.json` file: the same array, on disk. */
 export interface ShareFile {
   version: 1
   links: ProviderShareLink[]
@@ -408,46 +410,47 @@ export function encodeScheme(links: ProviderShareLink[]): string {
   const encoded = toBase64Url(JSON.stringify(links))
   if (encoded.length > SCHEME_CAPS.maxChars) {
     throw new Error(
-      `share link: this set encodes to ${encoded.length} characters, over the ${SCHEME_CAPS.maxChars} limit — export the credentials separately and share fewer providers`
+      `share link: this set encodes to ${encoded.length} characters, over the ${SCHEME_CAPS.maxChars} limit: export the credentials separately and share fewer providers`
     )
   }
   return SHARE_SCHEME + encoded
 }
 
-/** Decodes a `9router://…` token, enforcing the same caps as the encoder. */
+/** Decodes a `busbar://…` token, enforcing the same caps as the encoder. */
 export function decodeScheme(token: string): ProviderShareLink[] {
   const trimmed = token.trim()
-  const body = trimmed.startsWith(SHARE_SCHEME) ? trimmed.slice(SHARE_SCHEME.length) : trimmed
-  if (!body) throw new Error('share link: the 9router:// payload is empty')
+  const scheme = [SHARE_SCHEME, OLD_SHARE_SCHEME].find((s) => trimmed.startsWith(s)) ?? ''
+  const body = trimmed.slice(scheme.length)
+  if (!body) throw new Error('share link: the busbar:// payload is empty')
   let parsed: unknown
   try {
     parsed = JSON.parse(fromBase64Url(body))
   } catch {
-    throw new Error('share link: the 9router:// payload is not valid base64url JSON')
+    throw new Error('share link: the busbar:// payload is not valid base64url JSON')
   }
   // A bare array is accepted too, so a hand-assembled token without the version
   // wrapper still loads rather than failing on a shape nobody was told about.
   const raw = Array.isArray(parsed)
     ? parsed
     : (parsed as ShareFile | null)?.links
-  if (!Array.isArray(raw)) throw new Error('share link: the 9router:// payload is not a provider list')
-  if (raw.length === 0) throw new Error('share link: the 9router:// payload carries no providers')
+  if (!Array.isArray(raw)) throw new Error('share link: the busbar:// payload is not a provider list')
+  if (raw.length === 0) throw new Error('share link: the busbar:// payload carries no providers')
   if (raw.length > SCHEME_CAPS.maxEntries) {
-    throw new Error(`share link: the 9router:// payload carries ${raw.length} providers, over the ${SCHEME_CAPS.maxEntries} limit`)
+    throw new Error(`share link: the busbar:// payload carries ${raw.length} providers, over the ${SCHEME_CAPS.maxEntries} limit`)
   }
   if (body.length > SCHEME_CAPS.maxChars) {
-    throw new Error(`share link: the 9router:// payload is ${body.length} characters, over the ${SCHEME_CAPS.maxChars} limit`)
+    throw new Error(`share link: the busbar:// payload is ${body.length} characters, over the ${SCHEME_CAPS.maxChars} limit`)
   }
   return raw.map((entry) => normalizeLink(entry as Record<string, unknown>))
 }
 
-/** Serialises links for a `.9router.json` download. */
+/** Serialises links for a `.busbar.json` download. */
 export function encodeShareFile(links: ProviderShareLink[]): string {
   const payload: ShareFile = { version: 1, links }
   return JSON.stringify(payload, null, 2)
 }
 
-/** Parses the contents of a `.9router.json` file. */
+/** Parses the contents of a `.busbar.json` file. */
 export function decodeShareFile(text: string): ProviderShareLink[] {
   let parsed: unknown
   try {
@@ -467,7 +470,7 @@ export function decodeShareFile(text: string): ProviderShareLink[] {
 /**
  * The one entry point every import path goes through.
  *
- * Accepts, in order: a `9router://` token, a `.9router.json` body, or a
+ * Accepts, in order: a `busbar://` token, a `.busbar.json` body, or a
  * `/add#…` URL (the original form). Returns `null` for text that is none of
  * those, so a caller can tell "not a share link" from "a malformed one" —
  * the latter throws.
@@ -475,7 +478,7 @@ export function decodeShareFile(text: string): ProviderShareLink[] {
 export function parseShareInput(input: string): ProviderShareLink[] | null {
   const trimmed = input.trim()
   if (!trimmed) return null
-  if (trimmed.startsWith(SHARE_SCHEME)) return decodeScheme(trimmed)
+  if (trimmed.startsWith(SHARE_SCHEME) || trimmed.startsWith(OLD_SHARE_SCHEME)) return decodeScheme(trimmed)
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) return decodeShareFile(trimmed)
   // A fragment, with or without its leading '#', or a full /add URL. The '#'
   // check comes first so a bare "prov=…" fragment is recognised rather than

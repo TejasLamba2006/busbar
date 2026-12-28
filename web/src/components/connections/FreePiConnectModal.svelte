@@ -220,7 +220,7 @@
       if (shouldStopPolling(status, pollFailures)) {
         stopPolling()
         error = status === 410
-          ? 'This sign-in attempt expired before it completed. Start again — the code is still valid only until it expires.'
+          ? 'This sign-in attempt expired before it completed. Start again: the code is still valid only until it expires.'
           : `Polling stopped after repeated failures: ${detail}. Use Start over to try a new code.`
         if (status !== 410) {
           phase = 'consent'
@@ -303,7 +303,7 @@
           <!-- Rendered verbatim: a paraphrase would let the user agree to
                something narrower than what upstream records. -->
           <div class="mb-3 max-h-64 overflow-y-auto rounded-lg border border-border-subtle bg-surface-2 px-3 py-2">
-            <pre class="whitespace-pre-wrap break-words font-sans text-[11px] leading-relaxed text-text-main">{consentText}</pre>
+            <pre class="whitespace-pre-wrap break-words font-sans text-2xs leading-relaxed text-text-main">{consentText}</pre>
           </div>
 
           <label class="mb-4 flex items-start gap-2 text-xs text-text-main">
@@ -344,12 +344,12 @@
               : 'Open GitHub and approve the request.'} This window updates by itself once you do.
           </p>
           <div class="flex flex-wrap items-center gap-3 rounded-lg border border-border-subtle bg-surface-2 px-3 py-3">
-            <span class="text-[10px] font-medium uppercase tracking-wide text-text-subtle">Code</span>
-            <code class="font-mono text-lg tracking-widest text-text-main">{userCode}</code>
+            <span class="text-2xs font-medium text-text-subtle">Code</span>
+            <code class="font-mono text-lg text-text-main">{userCode}</code>
             <button
               type="button"
               onclick={copyCode}
-              class="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium text-text-muted hover:bg-surface-3"
+              class="rounded-md border border-border px-2 py-0.5 text-2xs font-medium text-text-muted hover:bg-surface-3"
             >
               {codeCopied ? 'Copied' : 'Copy'}
             </button>
@@ -369,7 +369,7 @@
           </a>
           <p class="flex items-center gap-2 text-xs text-text-muted">
             <span class="material-symbols-outlined animate-spin text-[16px]" aria-hidden="true">progress_activity</span>
-            Waiting for authorisation… {#if waitedSeconds > 45}<span class="text-amber-500">({waitedSeconds}s — make sure you approved code {userCode}, not an earlier one)</span>{/if}
+            Waiting for authorisation… {#if waitedSeconds > 45}<span class="text-amber-500">({waitedSeconds}s: make sure you approved code {userCode}, not an earlier one)</span>{/if}
           </p>
           <div class="flex justify-end">
             <button

@@ -268,7 +268,7 @@
     setTimeout(() => (copied = false), 1500)
   }
 
-  /** Downloads the current links as a `.9router.json` file. */
+  /** Downloads the current links as a `.busbar.json` file. */
   function downloadFile() {
     if (!fileBody) return
     const blob = new Blob([fileBody], { type: 'application/json' })
@@ -284,7 +284,7 @@
    * Renders a QR code for the scheme token, lazily and without a dependency.
    *
    * The QR encoder is imported on first use: it is a few kilobytes of pure
-   * logic, and a modal that is never switched to the 9router:// form should not
+   * logic, and a modal that is never switched to the busbar:// form should not
    * pay for it. Cached per token, so re-rendering the same token is free.
    */
   const qrCache = new Map<string, string>()
@@ -328,7 +328,7 @@
             <button
               type="button"
               onclick={() => (scope = opt.v as Scope)}
-              class="rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer {scope === opt.v
+              class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer {scope === opt.v
                 ? 'border-brand-500 bg-brand-500/10 text-brand-500'
                 : 'border-border bg-surface-2 text-text-muted hover:text-text-main'}"
             >
@@ -346,7 +346,7 @@
             <button
               type="button"
               onclick={() => (credentialScope = 'none')}
-              class="rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer {credentialScope === 'none'
+              class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer {credentialScope === 'none'
                 ? 'border-brand-500 bg-brand-500/10 text-brand-500'
                 : 'border-border bg-surface-2 text-text-muted hover:text-text-main'}"
             >
@@ -355,7 +355,7 @@
             <button
               type="button"
               onclick={() => (credentialScope = 'single')}
-              class="rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer {credentialScope === 'single'
+              class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer {credentialScope === 'single'
                 ? 'border-brand-500 bg-brand-500/10 text-brand-500'
                 : 'border-border bg-surface-2 text-text-muted hover:text-text-main'}"
             >
@@ -368,13 +368,13 @@
             {:else}
               <select
                 bind:value={pickedKeyId}
-                class="w-full rounded-[10px] border border-transparent bg-surface-2 px-3 py-2 text-sm text-text-main focus:border-brand-500/40 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+                class="w-full rounded-control px-3 py-2 text-sm text-text-main border border-field bg-surface"
               >
                 {#each keyedConnections as c (c.id)}
                   <option value={c.id}>{c.name || c.id}</option>
                 {/each}
               </select>
-              {#if exportError}<p class="text-xs text-error">{exportError}</p>{/if}
+              {#if exportError}<p class="text-xs text-danger">{exportError}</p>{/if}
               {#if pickedKey}
                 <p class="font-mono text-xs text-text-muted">
                   {pickedKey.slice(0, 6)}…{pickedKey.slice(-4)}
@@ -392,7 +392,7 @@
               <button
                 type="button"
                 onclick={() => (modelMode = opt.v as typeof modelMode)}
-                class="rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer {modelMode === opt.v
+                class="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer {modelMode === opt.v
                   ? 'border-brand-500 bg-brand-500/10 text-brand-500'
                   : 'border-border bg-surface-2 text-text-muted hover:text-text-main'}"
               >
@@ -405,17 +405,17 @@
               <input
                 bind:value={modelFilter.caps}
                 placeholder="capability, e.g. vision"
-                class="rounded-[8px] border border-transparent bg-surface-2 px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 focus:border-brand-500/40 focus:outline-none"
+                class="rounded-lg px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 border border-field bg-surface"
               />
               <input
                 bind:value={modelFilter.ctxAtLeast}
                 placeholder="min context, e.g. 128k"
-                class="rounded-[8px] border border-transparent bg-surface-2 px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 focus:border-brand-500/40 focus:outline-none"
+                class="rounded-lg px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 border border-field bg-surface"
               />
               <input
                 bind:value={modelFilter.limit}
                 placeholder="limit, e.g. 50"
-                class="rounded-[8px] border border-transparent bg-surface-2 px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 focus:border-brand-500/40 focus:outline-none"
+                class="rounded-lg px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 border border-field bg-surface"
               />
             </div>
           {/if}
@@ -424,7 +424,7 @@
               bind:value={modelIDs}
               rows={4}
               placeholder="model-id, model-id (one per line or comma-separated)"
-              class="w-full rounded-[8px] border border-transparent bg-surface-2 px-3 py-2 font-mono text-xs text-text-main placeholder:text-text-muted/70 focus:border-brand-500/40 focus:outline-none"
+              class="w-full rounded-lg px-3 py-2 font-mono text-xs text-text-main placeholder:text-text-muted/70 border border-field bg-surface"
             ></textarea>
           {/if}
         </div>
@@ -464,9 +464,9 @@
                   <input
                     bind:value={row.name}
                     aria-label="Connection name"
-                    class="min-w-0 flex-1 rounded-[8px] border border-transparent bg-surface-2 px-2 py-1 text-xs text-text-main focus:border-brand-500/40 focus:outline-none"
+                    class="min-w-0 flex-1 rounded-lg px-2 py-1 text-xs text-text-main border border-field bg-surface"
                   />
-                  <span class="shrink-0 font-mono text-[10px] text-text-muted">#{index + 1}</span>
+                  <span class="shrink-0 font-mono text-2xs text-text-muted">#{index + 1}</span>
                 </div>
               {/each}
             </div>
@@ -497,7 +497,7 @@
           {/if}
           <p class="text-xs text-text-muted">
             Each checked provider is added on the receiver with its model catalogue auto-fetched. Credentials are not
-            carried — the receiver pastes them.
+            carried: the receiver pastes them.
           </p>
         </div>
       {/if}
@@ -510,7 +510,7 @@
           bind:value={note}
           maxlength="200"
           placeholder="e.g. prod account, do not rotate"
-          class="w-full rounded-[8px] border border-transparent bg-surface-2 px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 focus:border-brand-500/40 focus:outline-none"
+          class="w-full rounded-lg px-3 py-1.5 text-xs text-text-main placeholder:text-text-muted/70 border border-field bg-surface"
         />
       </div>
 
@@ -522,32 +522,32 @@
       {/if}
       {#if scope === 'set'}
         <p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-text-main">
-          A multi-provider link is encoded, not encrypted — anyone who obtains it can read everything in it.
+          A multi-provider link is encoded, not encrypted. Anyone who obtains it can read everything in it.
         </p>
       {/if}
       {#if shownTier === 'split'}
         <p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-text-main">
-          This link is {shownURL.length} characters — too long for many chat clients and browser history. Use
+          This link is {shownURL.length} characters: too long for many chat clients and browser history. Use
           <strong>Copy in two parts</strong> and send the credentials separately.
         </p>
       {/if}
       {#if shownTier === 'refuse'}
-        <p class="rounded-lg border border-error/40 bg-error/10 p-3 text-xs text-text-main">
+        <p class="rounded-lg border border-danger/40 bg-danger/10 p-3 text-xs text-text-main">
           This link would be {shownURL.length} characters, which no client can carry reliably. Share the provider link
           without credentials and send the keys through <strong>Export Keys</strong> instead.
         </p>
       {/if}
-      {#if buildError}<p class="text-xs text-error">{buildError}</p>{/if}
+      {#if buildError}<p class="text-xs text-danger">{buildError}</p>{/if}
 
       <!-- Preview: three output forms, one codec -->
       <div class="flex flex-col gap-1.5">
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-sm font-medium text-text-main">Share as</span>
-          {#each [{ v: 'url', l: 'URL' }, { v: 'scheme', l: '9router://' }, { v: 'file', l: '.9router.json' }] as opt (opt.v)}
+          {#each [{ v: 'url', l: 'URL' }, { v: 'scheme', l: 'busbar://' }, { v: 'file', l: '.busbar.json' }] as opt (opt.v)}
             <button
               type="button"
               onclick={() => (outputFormat = opt.v as typeof outputFormat)}
-              class="rounded-[8px] border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer {outputFormat === opt.v
+              class="rounded-lg border px-2 py-1 text-2xs font-medium transition-colors cursor-pointer {outputFormat === opt.v
                 ? 'border-brand-500 bg-brand-500/10 text-brand-500'
                 : 'border-border bg-surface-2 text-text-muted hover:text-text-main'}"
             >
@@ -560,13 +560,13 @@
             readonly
             rows={5}
             value={fileBody}
-            class="w-full rounded-[8px] border border-border-subtle bg-surface-2 px-3 py-2 font-mono text-xs text-text-main"
+            class="w-full rounded-lg px-3 py-2 font-mono text-xs text-text-main border border-field bg-surface"
           ></textarea>
         {:else}
           <input
             readonly
             value={shownOutput}
-            class="w-full rounded-[8px] border border-border-subtle bg-surface-2 px-3 py-2 font-mono text-xs text-text-main"
+            class="w-full rounded-lg px-3 py-2 font-mono text-xs text-text-main border border-field bg-surface"
           />
         {/if}
         <div class="flex items-center justify-between gap-2">
@@ -586,15 +586,15 @@
                 <img src={dataURL} alt="QR code for this share link" width={168} height={168} class="rounded" />
               {/if}
             {:catch}
-              <p class="text-xs text-text-muted">QR unavailable — copy the token instead.</p>
+              <p class="text-xs text-text-muted">QR unavailable: copy the token instead.</p>
             {/await}
             <p class="text-xs text-text-muted">Scan to import on another device</p>
           </div>
         {/if}
         {#if shownOutputTier === 'refuse' && outputFormat === 'url'}
-          <p class="rounded-lg border border-error/40 bg-error/10 p-3 text-xs text-text-main">
+          <p class="rounded-lg border border-danger/40 bg-danger/10 p-3 text-xs text-text-main">
             This URL would be {shownOutput.length} characters, which no client can carry reliably. Use the
-            <strong>9router://</strong> token or download a <strong>.9router.json</strong> file instead.
+            <strong>busbar://</strong> token or download a <strong>.busbar.json</strong> file instead.
           </p>
         {/if}
       </div>

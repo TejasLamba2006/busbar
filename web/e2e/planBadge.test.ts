@@ -32,7 +32,7 @@ async function shot(name: string): Promise<void> {
   await page
     .locator('[data-plan-badge]')
     .first()
-    .locator('xpath=ancestor::div[contains(@class,"rounded-[14px]")][1]')
+    .locator('xpath=ancestor::div[contains(@class,"rounded-panel")][1]')
     .screenshot({ path: `${dir}/${name}.png` })
 }
 
@@ -109,7 +109,7 @@ async function expandGroups(): Promise<void> {
  */
 function badgeFor(name: string) {
   return page
-    .locator('div.rounded-\\[14px\\]')
+    .locator('div.rounded-panel')
     .filter({ hasText: name })
     .last()
     .locator('[data-plan-badge]')

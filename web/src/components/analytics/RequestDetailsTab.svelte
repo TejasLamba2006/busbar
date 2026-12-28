@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { RefreshCw, X } from 'lucide-svelte'
+  import Skeleton from '../Skeleton.svelte'
   import Badge from '../../lib/ui/Badge.svelte'
   import Button from '../../lib/ui/Button.svelte'
   import Card from '../../lib/ui/Card.svelte'
@@ -145,12 +145,12 @@
           type="text"
           placeholder="Filter model, account, provider..."
           bind:value={searchFilter}
-          class="w-44 sm:w-56 rounded-xl border border-border bg-surface pl-8 pr-3 py-1 text-xs text-text-main focus:outline-none focus:border-brand-500"
+          class="w-44 sm:w-56 rounded-xl pl-8 pr-3 py-1 text-xs text-text-main border border-field bg-surface"
         />
       </div>
 
       <Button variant="secondary" size="sm" onclick={onRefresh} disabled={detailsLoading}>
-        <RefreshCw class="w-3.5 h-3.5 mr-1 {detailsLoading ? 'animate-spin' : ''}" />
+        <span class="material-symbols-outlined text-[16px] mr-1 {detailsLoading ? 'animate-spin' : ''}" aria-hidden="true">refresh</span>
         Refresh
       </Button>
     </div>
@@ -161,16 +161,13 @@
       <span class="material-symbols-outlined mt-px text-[18px] text-red-600 dark:text-red-400" aria-hidden="true">error</span>
       <div class="min-w-0 flex-1">
         <p class="font-headline text-xs font-semibold text-red-600 dark:text-red-400">Failed to load request history</p>
-        <p class="mt-0.5 break-words font-body text-[11px] text-text-muted">{detailsError}</p>
+        <p class="mt-0.5 break-words font-body text-2xs text-text-muted">{detailsError}</p>
       </div>
     </div>
   {/if}
 
   {#if detailsLoading}
-    <div class="p-12 text-center text-text-muted text-sm flex items-center justify-center gap-2">
-      <RefreshCw class="w-4 h-4 animate-spin" />
-      Loading request history...
-    </div>
+    <div class="p-4"><Skeleton variant="table" rows={10} /></div>
   {:else if displayDetails.length === 0}
     <div class="p-12 text-center text-text-muted text-sm font-body">
       {#if detailsError}
@@ -184,7 +181,7 @@
   {:else}
     <div class="overflow-x-auto">
       <table class="w-full text-left border-collapse text-xs font-body">
-        <thead class="bg-surface-2 border-b border-border text-text-muted uppercase text-[10px] font-semibold tracking-wider">
+        <thead class="bg-surface-2 border-b border-border text-text-muted text-2xs font-semibold">
           <tr>
             <th class="py-3 px-4 w-2"></th>
             <th class="py-3 px-4">Time</th>
@@ -200,7 +197,7 @@
             <th class="py-3 px-4 text-right">Actions</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-border/60 font-code text-[11px]">
+        <tbody class="divide-y divide-border/60 font-code text-2xs">
           {#each displayDetails as item}
             {@const acc = resolveAccount(item)}
             <tr
@@ -209,18 +206,18 @@
             >
               <td class="py-3 px-4">
                 <span
-                  class="block w-2 h-2 rounded-full {item.status === 'success' || item.status === 'ok'
+                  class="block w-2 h-2 {item.status === 'success' || item.status === 'ok'
                     ? 'bg-success'
                     : 'bg-danger'}"
                 ></span>
               </td>
-              <td class="py-3 px-4 text-text-muted whitespace-nowrap text-[11px]">
+              <td class="py-3 px-4 text-text-muted whitespace-nowrap text-2xs">
                 {timeAgo(item.timestamp)}
               </td>
               <td class="py-3 px-4">
                 <div class="flex items-center gap-1.5 max-w-[130px] truncate" title={acc.email ? `${acc.name} (${acc.email})` : acc.name}>
                   <span class="material-symbols-outlined text-[13px] text-text-subtle shrink-0">person</span>
-                  <span class="truncate font-sans font-medium text-text-main text-[11px]">{acc.name}</span>
+                  <span class="truncate font-sans font-medium text-text-main text-2xs">{acc.name}</span>
                 </div>
               </td>
               <td class="py-3 px-4">
@@ -237,10 +234,10 @@
                   </span>
                 </div>
               </td>
-              <td class="py-3 px-4 font-mono text-[11px] text-text-muted">
-                <div class="flex items-center gap-1 max-w-[140px] truncate" title={item.loopWarning ? `⚠️ ${item.loopWarning} · ${item.model}` : item.model}>
+              <td class="py-3 px-4 font-mono text-2xs text-text-muted">
+                <div class="flex items-center gap-1 max-w-[140px] truncate" title={item.loopWarning ? `${item.loopWarning} · ${item.model}` : item.model}>
                   {#if item.loopWarning || (item.anomalies && item.anomalies.length > 0)}
-                    <span class="text-amber-500 text-[12px] shrink-0" title={item.loopWarning || 'Possible loop detected'}>⚠️</span>
+                    <span class="text-amber-500 text-xs shrink-0" title={item.loopWarning || 'Possible loop detected'}></span>
                   {/if}
                   <span class="truncate block">{item.model}</span>
                 </div>
@@ -256,7 +253,7 @@
                   <span>{fmt(getInputTokens(item.tokens))}</span>
                   {#if item.tokens?.saved_tokens}
                     <span title={`Saved ${fmt(item.tokens.saved_tokens)} tokens`}>
-                      <Badge variant="success" size="sm" class="text-[10px] px-1.5 py-0 font-semibold">
+                      <Badge variant="success" size="sm" class="text-2xs px-1.5 py-0 font-semibold">
                         {item.tokens.saved_percent ? `-${item.tokens.saved_percent}% RTK` : `saved ${fmt(item.tokens.saved_tokens)}`}
                       </Badge>
                     </span>
@@ -269,7 +266,7 @@
               <td class="py-3 px-4 text-right text-info">
                 {fmt(cachedTokensFor(item))}
               </td>
-              <td class="py-3 px-4 text-right font-mono text-emerald-500 text-[11px]">
+              <td class="py-3 px-4 text-right font-mono text-emerald-500 text-2xs">
                 {item.cost ? costIn(item.cost, 4) : '—'}
               </td>
               {#if isPanelVisible('details.payload')}
@@ -326,7 +323,7 @@
 {#if selectedDetail && isPanelVisible('details.payload')}
   {@const acc = resolveAccount(selectedDetail)}
   <div
-    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
     onclick={(e) => {
       if (e.target === e.currentTarget) closeDetail()
     }}
@@ -336,7 +333,7 @@
       <div class="px-6 py-4 border-b border-border flex items-center justify-between bg-surface-2">
         <div class="flex flex-wrap items-center gap-2">
           <span
-            class="w-2.5 h-2.5 rounded-full {selectedDetail.status === 'success' || selectedDetail.status === 'ok'
+            class="w-2.5 h-2.5 {selectedDetail.status === 'success' || selectedDetail.status === 'ok'
               ? 'bg-success'
               : 'bg-danger'}"
           ></span>
@@ -344,13 +341,13 @@
           <span title={selectedDetail.provider || undefined}>
             <Badge variant="neutral" size="sm">{providerDisplayName(selectedDetail.provider, providerNodes)}</Badge>
           </span>
-          <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface border border-border text-xs font-medium text-text-main" title={acc.email ? `${acc.name} (${acc.email})` : acc.name}>
+          <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-surface border border-border text-xs font-medium text-text-main" title={acc.email ? `${acc.name} (${acc.email})` : acc.name}>
             <span class="material-symbols-outlined text-[13px] text-brand-500">person</span>
             {acc.name}
           </span>
           {#if selectedDetail.combo}
-            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-500/10 border border-purple-500/20 text-[11px] font-mono font-medium text-purple-400">
-              <span class="material-symbols-outlined text-[12px]">layers</span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-purple-500/10 border border-purple-500/20 text-2xs font-mono font-medium text-purple-400">
+              <span class="material-symbols-outlined text-xs">layers</span>
               {selectedDetail.combo}
             </span>
           {/if}
@@ -361,7 +358,7 @@
           class="p-1 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-3 transition-colors cursor-pointer"
           aria-label="Close"
         >
-          <X class="w-5 h-5" />
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
         </button>
       </div>
 
@@ -370,25 +367,25 @@
         <!-- Top Metrics / Execution Summary (OmniRoute style) -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div class="p-3 rounded-lg bg-surface-2 border border-border">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Duration</div>
+            <div class="text-text-muted text-2xs font-bold">Duration</div>
             <div class="font-code text-sm font-bold text-text-main mt-1" title={selectedDetail.latency?.total ? `${selectedDetail.latency.total}ms` : undefined}>
               {formatDuration(selectedDetail.latency?.total)}
             </div>
           </div>
           <div class="p-3 rounded-lg bg-surface-2 border border-border">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">TTFT</div>
+            <div class="text-text-muted text-2xs font-bold">TTFT</div>
             <div class="font-code text-sm font-bold text-text-main mt-1" title={selectedDetail.latency?.ttft ? `${selectedDetail.latency.ttft}ms` : undefined}>
               {selectedDetail.latency?.ttft && selectedDetail.latency.ttft > 0 ? formatDuration(selectedDetail.latency.ttft) : '— (non-stream)'}
             </div>
           </div>
           <div class="p-3 rounded-lg bg-surface-2 border border-border">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Speed</div>
+            <div class="text-text-muted text-2xs font-bold">Speed</div>
             <div class="font-code text-sm font-bold text-emerald-500 mt-1">
               {calculateTPS(getOutputTokens(selectedDetail.tokens), selectedDetail.latency?.total, selectedDetail.latency?.ttft) || '—'}
             </div>
           </div>
           <div class="p-3 rounded-lg bg-surface-2 border border-border">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Status</div>
+            <div class="text-text-muted text-2xs font-bold">Status</div>
             <div class="font-code text-sm font-bold {selectedDetail.status === 'success' || selectedDetail.status === 'ok' ? 'text-success' : 'text-danger'} mt-1">
               {formatDetailStatus(selectedDetail)}
             </div>
@@ -398,7 +395,7 @@
         <!-- Loop & Anomaly Detection (when loop or anomalies detected) -->
         {#if selectedDetail.anomalies && selectedDetail.anomalies.length > 0}
           <div class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2">
-            <div class="text-[10px] text-amber-600 dark:text-amber-400 uppercase font-bold tracking-wider flex items-center justify-between">
+            <div class="text-2xs text-amber-600 dark:text-amber-400 font-bold flex items-center justify-between">
               <span class="flex items-center gap-1.5">
                 <span class="material-symbols-outlined text-[16px]">warning</span>
                 Anomaly Detected: Possible Loop ({selectedDetail.anomalies.length})
@@ -417,7 +414,7 @@
           </div>
         {:else if selectedDetail.loopWarning}
           <div class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
-            <div class="text-[10px] text-amber-600 dark:text-amber-400 uppercase font-bold tracking-wider flex items-center gap-1.5">
+            <div class="text-2xs text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1.5">
               <span class="material-symbols-outlined text-[16px]">warning</span>
               Anomaly Detected: Possible Loop
             </div>
@@ -432,7 +429,7 @@
           {@const errInfo = extractDetailError(selectedDetail)}
           {#if errInfo}
             <div class="p-3.5 rounded-xl bg-red-500/10 border border-red-500/25 space-y-1.5">
-              <div class="text-[10px] text-red-600 dark:text-red-400 uppercase font-bold tracking-wider flex items-center justify-between">
+              <div class="text-2xs text-red-600 dark:text-red-400 font-bold flex items-center justify-between">
                 <span class="flex items-center gap-1.5">
                   <span class="material-symbols-outlined text-[15px]">error</span>
                   Error Details {#if errInfo.status}({errInfo.status}){/if}
@@ -470,7 +467,7 @@
           {@const reasoningTokens = selectedDetail.tokens.reasoning_tokens ?? 0}
 
           <div class="p-3.5 rounded-xl bg-surface-2/60 border border-border space-y-1.5">
-            <div class="text-[10px] text-text-muted uppercase font-bold tracking-wider">
+            <div class="text-2xs text-text-muted font-bold">
               Input
             </div>
             <div class="flex flex-wrap items-center gap-1.5 font-code">
@@ -481,14 +478,14 @@
                 <span class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 text-xs font-bold">
                   Cache Read: {fmt(cacheRead)}
                   {#if promptTokens > 0}
-                    <span class="font-normal opacity-85 font-sans text-[11px]">({Math.min(100, Math.round((cacheRead / promptTokens) * 100))}%)</span>
+                    <span class="font-normal opacity-85 font-sans text-2xs">({Math.min(100, Math.round((cacheRead / promptTokens) * 100))}%)</span>
                   {/if}
                 </span>
               {/if}
               <span class="px-2 py-0.5 rounded bg-surface-3 text-text-muted text-xs">
                 Cache Write: {selectedDetail.tokens.cache_creation_input_tokens ? fmt(selectedDetail.tokens.cache_creation_input_tokens) : 'N/A'}
                 {#if cacheWrite5m > 0 || cacheWrite1h > 0}
-                  <span class="font-normal opacity-85 font-sans text-[11px]">
+                  <span class="font-normal opacity-85 font-sans text-2xs">
                     (5m: {fmt(cacheWrite5m)} &middot; 1h: {fmt(cacheWrite1h)})
                   </span>
                 {/if}
@@ -503,7 +500,7 @@
 
           <!-- Token Group: Output (OmniRoute style) -->
           <div class="p-3.5 rounded-xl bg-surface-2/60 border border-border space-y-1.5">
-            <div class="text-[10px] text-text-muted uppercase font-bold tracking-wider">
+            <div class="text-2xs text-text-muted font-bold">
               Output
             </div>
             <div class="flex flex-wrap items-center gap-1.5 font-code">
@@ -521,7 +518,7 @@
 
         {#if selectedDetail.attempts && selectedDetail.attempts.length > 1}
           <div class="p-3.5 rounded-xl bg-surface-2/60 border border-border space-y-2">
-            <div class="text-[10px] text-text-muted uppercase font-bold tracking-wider">
+            <div class="text-2xs text-text-muted font-bold">
               Account Failover Trail ({selectedDetail.attempts.length} attempts)
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -530,15 +527,15 @@
                   <span class="material-symbols-outlined text-[16px] text-text-subtle">arrow_forward</span>
                 {/if}
                 <div class="flex items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5">
-                  <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold {att.statusCode === 200 || att.statusCode === '200' ? 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20' : 'text-red-500 bg-red-500/10 border-red-500/20'}">
+                  <span class="px-1.5 py-0.5 rounded border text-2xs font-bold {att.statusCode === 200 || att.statusCode === '200' ? 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20' : 'text-red-500 bg-red-500/10 border-red-500/20'}">
                     {att.statusCode ?? '—'}
                   </span>
                   <span class="font-medium text-text-main text-xs">{att.account || att.connectionId}</span>
                   {#if att.latencyMs != null}
-                    <span class="text-text-muted text-[11px]">({att.latencyMs}ms)</span>
+                    <span class="text-text-muted text-2xs">({att.latencyMs}ms)</span>
                   {/if}
                   {#if att.error}
-                    <span class="text-[11px] text-text-muted truncate max-w-[200px]">{att.error}</span>
+                    <span class="text-2xs text-text-muted truncate max-w-[200px]">{att.error}</span>
                   {/if}
                 </div>
               {/each}
@@ -549,37 +546,37 @@
         <!-- Routing & Account Details (OmniRoute style) -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Started At</div>
+            <div class="text-text-muted text-2xs font-bold">Started At</div>
             <div class="font-code text-xs text-text-main font-medium">
               {formatLocalTimestamp(selectedDetail.startedAt || selectedDetail.timestamp)}
             </div>
           </div>
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Ended At</div>
+            <div class="text-text-muted text-2xs font-bold">Ended At</div>
             <div class="font-code text-xs text-text-main font-medium">
               {formatLocalTimestamp(selectedDetail.endedAt)}
             </div>
           </div>
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Requested Model</div>
+            <div class="text-text-muted text-2xs font-bold">Requested Model</div>
             <div class="font-code text-xs text-text-main break-all font-medium">
               {selectedDetail.requestedModel || selectedDetail.model}
             </div>
           </div>
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Req Protocol</div>
+            <div class="text-text-muted text-2xs font-bold">Req Protocol</div>
             <div class="font-code text-xs text-text-main font-medium">
               {selectedDetail.protocol || 'OpenAI-Chat'}
             </div>
           </div>
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Cache Source</div>
+            <div class="text-text-muted text-2xs font-bold">Cache Source</div>
             <div class="font-code text-xs text-cyan-400 font-medium">
               {selectedDetail.cacheSource || (cachedTokensFor(selectedDetail) > 0 ? 'Upstream (Provider)' : 'None')}
             </div>
           </div>
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Account</div>
+            <div class="text-text-muted text-2xs font-bold">Account</div>
             <div class="flex items-center justify-between gap-1">
               <div class="font-code text-xs text-text-main break-all font-medium" title={acc.name}>
                 {acc.name}
@@ -595,26 +592,26 @@
             </div>
           </div>
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">API Key</div>
+            <div class="text-text-muted text-2xs font-bold">API Key</div>
             <div class="font-code text-xs text-text-main break-all font-mono" title={selectedDetail.apiKey || 'Default'}>
               {selectedDetail.apiKey || 'Default'}
             </div>
           </div>
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Combo</div>
+            <div class="text-text-muted text-2xs font-bold">Combo</div>
             <div class="font-code text-xs text-purple-400 font-mono font-medium">
               {selectedDetail.combo || 'Direct (None)'}
             </div>
           </div>
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Est. Cost</div>
+            <div class="text-text-muted text-2xs font-bold">Est. Cost</div>
             <div class="font-code text-xs text-emerald-500 font-bold">
               {costIn(selectedDetail.cost ?? 0, 4)}
             </div>
           </div>
           {#if selectedDetail.id}
             <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1 col-span-1 sm:col-span-2 lg:col-span-3">
-              <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Request ID</div>
+              <div class="text-text-muted text-2xs font-bold">Request ID</div>
               <div class="font-code text-xs text-text-muted flex items-center justify-between gap-2" title={selectedDetail.id}>
                 <span class="break-all select-all">{selectedDetail.id}</span>
                 <button
@@ -632,7 +629,7 @@
         <!-- Raw JSON details inspector with loading & error states -->
         <div class="space-y-1.5 pt-2 border-t border-border/60">
           <div class="flex items-center justify-between text-xs text-text-muted">
-            <span class="font-semibold text-text-main uppercase text-[10px] tracking-wider">Payload</span>
+            <span class="font-semibold text-text-main text-2xs">Payload</span>
             <button
               type="button"
               onclick={() => copyToClipboard(JSON.stringify(selectedDetail, null, 2))}
@@ -643,16 +640,16 @@
             </button>
           </div>
           {#if detailError}
-            <div role="alert" class="p-3 rounded-xl bg-red-500/10 border border-red-500/25 font-body text-[11px] text-red-600 dark:text-red-400 break-words">
+            <div role="alert" class="p-3 rounded-xl bg-red-500/10 border border-red-500/25 font-body text-2xs text-red-600 dark:text-red-400 break-words">
               {detailError}
             </div>
           {:else if detailLoading}
-            <div class="p-8 rounded-xl bg-bg border border-border flex items-center justify-center gap-2 font-body text-[11px] text-text-muted">
+            <div class="p-8 rounded-xl bg-bg border border-border flex items-center justify-center gap-2 font-body text-2xs text-text-muted">
               <span class="w-3.5 h-3.5 border-2 border-brand-500 border-t-transparent rounded-full animate-spin"></span>
               Loading full payload...
             </div>
           {:else}
-            <pre class="font-code text-[11px] p-3 rounded-lg bg-surface-3/80 border border-border-subtle max-h-60 overflow-y-auto overflow-x-auto text-text-main whitespace-pre-wrap">
+            <pre class="font-code text-2xs p-3 rounded-lg bg-surface-3/80 border border-border-subtle max-h-60 overflow-y-auto overflow-x-auto text-text-main whitespace-pre-wrap">
 {JSON.stringify(selectedDetail, null, 2)}
             </pre>
           {/if}

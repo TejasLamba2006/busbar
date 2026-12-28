@@ -110,7 +110,7 @@
     })
 
   const field =
-    'w-full px-3 py-2 rounded-[10px] bg-surface-2 border border-border-subtle text-sm text-text-main outline-none focus:border-brand-500'
+    'w-full px-3 py-2 rounded-control bg-surface-2 border border-border-subtle text-sm text-text-main outline-none focus:border-brand-500'
 </script>
 
 <div class="flex min-w-0 flex-col gap-4">

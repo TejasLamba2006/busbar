@@ -240,7 +240,7 @@
           bind:value={bindingPrefix}
           aria-label="Filter by provider prefix"
           title="Narrow the list to one provider's model ids"
-          class="px-2 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs outline-none"
+          class="px-2 py-1.5 rounded-control text-text-main text-xs outline-none border border-field bg-surface"
         >
           <option value="">All providers</option>
           {#each bindingPrefixOptions as prefix (prefix)}
@@ -252,12 +252,12 @@
           bind:value={bindingSearch}
           placeholder="Filter bindings…"
           aria-label="Filter bindings"
-          class="min-w-[240px] flex-1 px-3 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs placeholder:text-text-subtle"
+          class="min-w-[240px] flex-1 px-3 py-1.5 rounded-control text-text-main text-xs placeholder:text-text-subtle border border-field bg-surface"
         />
         <select
           bind:value={bindingPageSize}
           aria-label="Rows per page"
-          class="px-2 py-1.5 rounded-[10px] bg-surface-2 border border-border-subtle text-text-main text-xs outline-none"
+          class="px-2 py-1.5 rounded-control text-text-main text-xs outline-none border border-field bg-surface"
         >
           <option value={10}>10 / page</option>
           <option value={20}>20 / page</option>
@@ -294,7 +294,7 @@
           Select all ({filteredBindings.length})
         </label>
         {#if selectedBindingIds.size > 0}
-          <span class="inline-flex items-center rounded-[6px] bg-brand-500/10 border border-brand-500/30 px-1.5 py-0.5 text-[11px] font-semibold text-brand-500">{selectedBindingIds.size} selected</span>
+          <span class="inline-flex items-center rounded-md bg-brand-500/10 border border-brand-500/30 px-1.5 py-0.5 text-2xs font-semibold text-brand-500">{selectedBindingIds.size} selected</span>
         {/if}
       </div>
       {#if selectedBindingIds.size > 0}
@@ -302,7 +302,7 @@
           <select
             bind:value={bindingBatchPresetId}
             aria-label="Preset for the selected bindings"
-            class="px-2 py-1 rounded-[8px] bg-surface-2 border border-border-subtle text-text-main text-xs outline-none"
+            class="px-2 py-1 rounded-lg text-text-main text-xs outline-none border border-field bg-surface"
           >
             <option value="">Choose preset…</option>
             {#each presets as preset (preset.id ?? preset.name)}
@@ -313,7 +313,7 @@
             type="button"
             onclick={batchRebindPreset}
             disabled={bindingBatchBusy || !bindingBatchPresetId}
-            class="px-2.5 py-1 rounded-[8px] bg-brand-500 text-white text-xs font-medium disabled:opacity-50 hover:bg-primary-hover"
+            class="px-2.5 py-1 rounded-lg bg-brand-500 text-white text-xs font-medium disabled:opacity-50 hover:bg-primary-hover"
           >
             Rebind
           </button>
@@ -321,7 +321,7 @@
             type="button"
             onclick={() => batchSetBindingsEnabled(true)}
             disabled={bindingBatchBusy}
-            class="px-2.5 py-1 rounded-[8px] border border-border-subtle text-text-main text-xs hover:bg-surface-2"
+            class="px-2.5 py-1 rounded-lg border border-border-subtle text-text-main text-xs hover:bg-surface-2"
           >
             Turn on
           </button>
@@ -329,7 +329,7 @@
             type="button"
             onclick={() => batchSetBindingsEnabled(false)}
             disabled={bindingBatchBusy}
-            class="px-2.5 py-1 rounded-[8px] border border-border-subtle text-text-main text-xs hover:bg-surface-2"
+            class="px-2.5 py-1 rounded-lg border border-border-subtle text-text-main text-xs hover:bg-surface-2"
           >
             Turn off
           </button>
@@ -360,13 +360,13 @@
               <div class="flex items-center gap-2 min-w-0">
                 {#if provider}
                   <span
-                    class="shrink-0 rounded-[6px] border border-border-subtle bg-surface-3 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-text-muted"
+                    class="shrink-0 rounded-md border border-border-subtle bg-surface-3 px-1.5 py-0.5 text-2xs font-semibold text-text-muted"
                     title={`Provider prefix: ${provider}`}>{provider}</span
                   >
                 {/if}
                 <span class="text-sm text-text-main font-code truncate">{model}</span>
               </div>
-              <div class="text-[11px] text-text-subtle truncate">
+              <div class="text-2xs text-text-subtle truncate">
                 {presetLabel(cfg.presetId)}{cfg.enabled ? '' : ' · injection off'}
               </div>
             </div>
@@ -385,7 +385,7 @@
               <Toggle
                 checked={cfg.enabled}
                 label={`${cfg.enabled ? 'Disable' : 'Enable'} ${id}`}
-                title={cfg.enabled ? 'On — click to disable' : 'Off — click to enable'}
+                title={cfg.enabled ? 'On: click to disable' : 'Off: click to enable'}
                 onChange={() => toggleModel(id, cfg)}
               />
               <button
@@ -393,7 +393,7 @@
                 onclick={() => unbindModel(id)}
                 aria-label={`Unbind ${id}`}
                 title="Unbind"
-                class="text-text-subtle hover:text-error leading-none"
+                class="text-text-subtle hover:text-danger leading-none"
               >
                 <span class="material-symbols-outlined text-[16px]">delete</span>
               </button>

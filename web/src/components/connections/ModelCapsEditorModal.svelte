@@ -161,7 +161,7 @@
           <p class="mt-0.5 text-xs text-text-muted">
             Pin what this model supports. A field left on Auto keeps the detected value.
           </p>
-          <code class="mt-1 inline-block max-w-full truncate rounded bg-sidebar px-1.5 py-0.5 font-mono text-[11px] text-text-muted">
+          <code class="mt-1 inline-block max-w-full truncate rounded bg-sidebar px-1.5 py-0.5 font-mono text-2xs text-text-muted">
             {providerId}/{model}
           </code>
         </div>
@@ -185,9 +185,9 @@
             <div class="flex items-start gap-3 rounded-lg border border-border-subtle px-3 py-2">
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-medium text-text-main">{field.label}</p>
-                <p class="text-[11px] text-text-muted">{field.desc}</p>
+                <p class="text-2xs text-text-muted">{field.desc}</p>
                 {#if field.detected}
-                  <p class="mt-0.5 text-[11px] text-text-muted">
+                  <p class="mt-0.5 text-2xs text-text-muted">
                     Auto: <span class="font-mono text-text-main">{field.detected}</span>
                   </p>
                 {/if}
@@ -198,7 +198,7 @@
                     aria-label={`${field.label} value`}
                     value={field.value}
                     onchange={(e) => setValue(field.key, (e.target as HTMLSelectElement).value)}
-                    class="rounded-lg border border-border bg-background px-2 py-1 text-xs text-text-main outline-none focus:border-primary"
+                    class="rounded-lg bg-background px-2 py-1 text-xs text-text-main outline-none border border-field bg-surface"
                   >
                     <option value="">Auto</option>
                     <option value="true">Yes</option>
@@ -214,7 +214,7 @@
                     aria-label={`${field.label} value`}
                     value={field.value}
                     oninput={(e) => setValue(field.key, (e.target as HTMLInputElement).value)}
-                    class="w-28 rounded-lg border border-border bg-background px-2 py-1 font-mono text-xs text-text-main outline-none focus:border-primary"
+                    class="w-28 rounded-lg bg-background px-2 py-1 font-mono text-xs text-text-main outline-none border border-field bg-surface"
                   />
                 {/if}
                 {#if field.value !== ''}

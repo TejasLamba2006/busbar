@@ -63,7 +63,7 @@
       key: 'jailbreak',
       label: 'Jailbreak',
       on: filter.caps.jailbreak,
-      title: 'Uncensored / unrestricted models — accept prompts a filtered model refuses',
+      title: 'Uncensored / unrestricted models: accept prompts a filtered model refuses',
       toggle: () => onChange({ ...filter, caps: { ...filter.caps, jailbreak: !filter.caps.jailbreak } }),
     },
   ].filter((chip) => !availableCaps || availableCaps[chip.key as keyof typeof availableCaps]))
@@ -73,7 +73,7 @@
       key: 'available',
       label: 'Available',
       on: filter.status.available,
-      title: 'Enabled and usable — not disabled, not failed, not deprecated',
+      title: 'Enabled and usable: not disabled, not failed, not deprecated',
       toggle: () => onChange({ ...filter, status: { ...filter.status, available: !filter.status.available } }),
     },
     {
@@ -120,12 +120,12 @@
   // node (every row there was added by someone) and harmless elsewhere.
   const SORT_LABELS: Record<SortMode, string> = {
     registry: 'Registry order',
-    'added-desc': 'Register date — newest',
-    'added-asc': 'Register date — oldest',
+    'added-desc': 'Register date: newest',
+    'added-asc': 'Register date: oldest',
     az: 'A–Z',
     za: 'Z–A',
-    'latency-asc': 'Latency — fastest',
-    'latency-desc': 'Latency — slowest',
+    'latency-asc': 'Latency: fastest',
+    'latency-desc': 'Latency: slowest',
   }
 
   function setSort(sort: SortMode) {
@@ -144,7 +144,7 @@
           aria-pressed={chip.on}
           onclick={chip.toggle}
           title={chip.title}
-          class="inline-flex min-h-9 cursor-pointer items-center rounded-full border px-2.5 text-xs font-semibold leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:min-h-7 {chip.on
+          class="inline-flex min-h-9 cursor-pointer items-center rounded border px-2.5 text-xs font-semibold leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:min-h-7 {chip.on
             ? 'border-brand-500/40 bg-brand-500/10 text-brand-600 hover:bg-brand-500/20 dark:text-brand-400'
             : 'border-border bg-surface text-text-muted hover:bg-surface-2 hover:text-text-main'}"
         >
@@ -168,7 +168,7 @@
       aria-label="Sort models"
       value={filter.sort}
       onchange={(event) => setSort(event.currentTarget.value as SortMode)}
-      class="h-7 min-w-0 max-w-56 rounded-lg border border-border bg-surface px-2 text-xs text-text-main"
+      class="h-7 min-w-0 max-w-56 rounded-lg px-2 text-xs text-text-main border border-field bg-surface"
     >
       {#each Object.entries(SORT_LABELS) as [mode, label] (mode)}
         <option value={mode}>{label}</option>

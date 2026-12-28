@@ -44,7 +44,7 @@
   {/if}
   <ul class="flex max-h-[60vh] flex-col gap-1 overflow-y-auto">
     {#each sessions as session (session.id)}
-      <li class="flex items-center gap-1 rounded-[8px] {session.id === activeId ? 'bg-surface-2' : ''}">
+      <li class="flex items-center gap-1 rounded-lg {session.id === activeId ? 'bg-surface-2' : ''}">
         {#if renaming === session.id}
           <input
             bind:value={draft}
@@ -55,7 +55,7 @@
               if (event.key === 'Enter') commit()
               if (event.key === 'Escape') renaming = ''
             }}
-            class="min-w-0 flex-1 rounded-[8px] border border-brand-500 bg-surface px-2 py-1.5 text-xs text-text-main outline-none"
+            class="min-w-0 flex-1 rounded-lg border-brand-500 px-2 py-1.5 text-xs text-text-main outline-none border border-field bg-surface"
           />
         {:else}
           <button

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Skeleton from '../Skeleton.svelte'
   /**
    * Usage per client API key — the keys created inside the gateway.
    *
@@ -106,7 +107,7 @@
       </div>
     </div>
     {#if totals && totals.requests > 0}
-      <div class="flex items-center gap-3 text-[11px] text-text-muted font-mono">
+      <div class="flex items-center gap-3 text-2xs text-text-muted font-mono">
         <span>{fmtTokens(totals.promptTokens + totals.completionTokens)} tok</span>
         {#if totals.cachedTokens > 0}
           <span class="text-info">{fmtTokens(totals.cachedTokens)} cached</span>
@@ -117,10 +118,7 @@
   </div>
 
   {#if loading}
-    <div class="flex items-center justify-center gap-2 py-8 text-text-muted text-sm font-body">
-      <span class="material-symbols-outlined animate-spin text-[20px]" aria-hidden="true">progress_activity</span>
-      Loading API key usage...
-    </div>
+    <div class="p-4"><Skeleton variant="table" /></div>
   {:else if failed}
     <div class="p-8 text-center text-text-muted text-sm font-body">
       {errorText || 'Usage per API key could not be loaded.'}
@@ -130,7 +128,7 @@
   {:else}
     <div class="overflow-x-auto">
       <table class="w-full text-left border-collapse text-xs font-body">
-        <thead class="bg-surface-2 border-b border-border uppercase font-semibold">
+        <thead class="bg-surface-2 border-b border-border font-semibold">
           <tr>
             <th class="py-3 px-4">API Key</th>
             <th class="py-3 px-4">Status</th>
@@ -150,7 +148,7 @@
                 <div class="flex flex-col gap-0.5 min-w-0">
                   <span class="truncate font-medium text-text-main">{item.name || item.key || 'Unknown key'}</span>
                   {#if item.keyDisplay && item.keyDisplay !== item.name}
-                    <span class="truncate font-mono text-[10px] text-text-muted">{item.keyDisplay}</span>
+                    <span class="truncate font-mono text-2xs text-text-muted">{item.keyDisplay}</span>
                   {/if}
                 </div>
               </td>
@@ -179,7 +177,7 @@
                 {costIn(item.cost || 0)}
               </td>
               <td class="py-3 px-4 text-right font-mono text-text-muted">{tokenShare(item)}%</td>
-              <td class="py-3 px-4 text-right text-text-muted whitespace-nowrap text-[11px]">
+              <td class="py-3 px-4 text-right text-text-muted whitespace-nowrap text-2xs">
                 {timeAgo(item.lastUsed)}
               </td>
             </tr>

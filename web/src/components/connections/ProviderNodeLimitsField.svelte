@@ -120,7 +120,7 @@
           min="0"
           bind:value={draft.upstreamTimeoutMs}
           placeholder="0"
-          hint="How long one wait against this node's upstream may last — the whole call when not streaming, each gap between chunks on a stream. 0 keeps the server default."
+          hint="How long one wait against this node's upstream may last: the whole call when not streaming, each gap between chunks on a stream. 0 keeps the server default."
         />
         <Input
           id="node-limits-quota"
@@ -153,7 +153,7 @@
           <select
             id="node-limits-cost-period"
             bind:value={draft.costPeriod}
-            class="w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition-all duration-150 ease-out text-[16px] sm:text-sm"
+            class="w-full py-2.5 px-3 text-sm text-text-main rounded-control transition duration-150 ease-out text-[16px] sm:text-sm border border-field bg-surface"
           >
             <option value="daily">Daily</option>
             <option value="weekly">Weekly</option>
@@ -196,7 +196,7 @@
           </div>
           {#if confirmingReset}
             <p class="text-xs text-text-main">
-              Reset the counter to zero from this moment? The node's usage history is not deleted — the Usage page keeps
+              Reset the counter to zero from this moment? The node's usage history is not deleted. The Usage page keeps
               every request, and only the number this quota is measured against restarts.
             </p>
             <div class="flex gap-2">

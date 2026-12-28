@@ -1,19 +1,7 @@
 <script lang="ts">
+  import { piProviderBlock } from '../../lib/piModels'
   import { BRAND } from '../../lib/brand'
   import { onMount } from 'svelte'
-  import {
-    AlertCircle,
-    Check,
-    Copy,
-    Cpu,
-    FileText,
-    Loader2,
-    Save,
-    Sparkles,
-    Terminal,
-    Trash2,
-    Wrench,
-  } from 'lucide-svelte'
   import { copyToClipboard } from '../../lib/clipboard'
   import PiModelsEditor from './PiModelsEditor.svelte'
   import {
@@ -27,7 +15,7 @@
     toolName: string
     apiKeys?: APIKey[]
     installed?: boolean
-    has9Router?: boolean
+    hasBusbar?: boolean
     envVars?: Record<string, string>
     instructions?: string[]
     onStatusChange?: () => void
@@ -38,7 +26,7 @@
     toolName,
     apiKeys = [],
     installed = false,
-    has9Router = false,
+    hasBusbar = false,
     envVars,
     instructions = [],
     onStatusChange,
@@ -164,7 +152,7 @@
 
         model = cfg.model || ''
         if (toolId === 'pi') {
-          const prov = (cfg as any)?.providers?.['9router'] || {}
+          const prov = piProviderBlock(cfg)
           piInitialEntries = Array.isArray(prov?.models) ? prov.models : []
         }
         if (cfg.tiers) {
@@ -267,7 +255,7 @@
   }
 
   async function handleReset() {
-    if (!confirm(`Are you sure you want to disconnect ${BRAND.appName} and reset ${toolName} settings?`)) {
+    if (!confirm(`Are you sure you want to disconnect ${BRAND.name} and reset ${toolName} settings?`)) {
       return
     }
 
@@ -330,7 +318,7 @@
           : 'text-text-muted hover:text-text-main'}"
       >
         <span class="flex items-center gap-1.5">
-          <Wrench class="w-3.5 h-3.5" />
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">build</span>
           <span>Configuration Editor</span>
         </span>
       </button>
@@ -342,15 +330,15 @@
           : 'text-text-muted hover:text-text-main'}"
       >
         <span class="flex items-center gap-1.5">
-          <Terminal class="w-3.5 h-3.5" />
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">terminal</span>
           <span>Manual Shell Setup</span>
         </span>
       </button>
     </div>
 
     {#if targetFiles.length > 0}
-      <span class="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono text-text-subtle truncate max-w-[220px]" title={targetFiles[0].path}>
-        <FileText class="w-3.5 h-3.5 shrink-0" />
+      <span class="hidden sm:inline-flex items-center gap-1 text-2xs font-mono text-text-subtle truncate max-w-[220px]" title={targetFiles[0].path}>
+        <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">description</span>
         <span class="truncate">{targetFiles[0].path.split('/').slice(-2).join('/')}</span>
       </span>
     {/if}
@@ -361,13 +349,13 @@
     <div
       class="p-3 rounded-xl border text-xs flex items-center justify-between gap-2 {message.type === 'success'
         ? 'bg-success/10 border-success/30 text-success'
-        : 'bg-error/10 border-error/30 text-error'}"
+        : 'bg-danger/10 border-danger/30 text-danger'}"
     >
       <div class="flex items-center gap-2">
         {#if message.type === 'success'}
-          <Check class="w-4 h-4 shrink-0" />
+          <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">check</span>
         {:else}
-          <AlertCircle class="w-4 h-4 shrink-0" />
+          <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">error</span>
         {/if}
         <span>{message.text}</span>
       </div>
@@ -383,7 +371,7 @@
 
   {#if loading}
     <div class="flex flex-col items-center justify-center py-10 space-y-2 text-text-muted text-xs">
-      <Loader2 class="w-6 h-6 animate-spin text-brand-500" />
+      <span class="material-symbols-outlined text-[24px] animate-spin text-brand-500" aria-hidden="true">progress_activity</span>
       <span>Loading local client configuration...</span>
     </div>
   {:else if activeTab === 'form'}
@@ -393,17 +381,17 @@
       {#if targetFiles.length > 0}
         <div class="p-2.5 rounded-lg bg-surface-2 border border-border/70 flex items-center justify-between text-xs">
           <div class="flex items-center gap-2 text-text-muted truncate">
-            <FileText class="w-3.5 h-3.5 text-brand-500 shrink-0" />
+            <span class="material-symbols-outlined text-[16px] text-brand-500 shrink-0" aria-hidden="true">description</span>
             <span class="font-medium text-text-main">Config File:</span>
-            <span class="font-mono text-[11px] truncate text-text-subtle" title={targetFiles[0].path}>
+            <span class="font-mono text-2xs truncate text-text-subtle" title={targetFiles[0].path}>
               {targetFiles[0].path}
             </span>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
-            <span class="text-[10px] font-semibold px-2 py-0.5 rounded border {has9Router ? 'bg-success/10 text-success border-success/20' : installed ? 'bg-warning/10 text-warning border-warning/20' : 'bg-surface-2 text-text-subtle border-border'}">
-              {has9Router ? 'Connected' : installed ? 'Not configured' : 'Not installed'}
+            <span class="text-2xs font-semibold px-2 py-0.5 rounded border {hasBusbar ? 'bg-success/10 text-success border-success/20' : installed ? 'bg-warning/10 text-warning border-warning/20' : 'bg-surface-2 text-text-subtle border-border'}">
+              {hasBusbar ? 'Connected' : installed ? 'Not configured' : 'Not installed'}
             </span>
-            <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-surface border border-border text-text-subtle">
+            <span class="text-2xs font-mono px-1.5 py-0.5 rounded bg-surface border border-border text-text-subtle">
               {targetFiles[0].format}
             </span>
           </div>
@@ -420,19 +408,19 @@
             type="text"
             bind:value={baseUrl}
             placeholder={localOrigin}
-            class="w-full px-3 py-1.5 rounded-lg bg-surface-2 border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+            class="w-full px-3 py-1.5 rounded-lg text-xs text-text-main font-mono border border-field bg-surface"
           />
         </div>
 
         <div class="space-y-1">
           <div class="text-xs font-bold text-text-main flex items-center justify-between">
-            <span>{BRAND.appName} API Key</span>
+            <span>{BRAND.name} API Key</span>
           </div>
           {#if apiKeys.length > 0}
             <div class="flex gap-1.5">
               <select
                 bind:value={selectedApiKey}
-                class="w-full px-2.5 py-1.5 rounded-lg bg-surface-2 border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+                class="w-full px-2.5 py-1.5 rounded-lg text-xs text-text-main font-mono border border-field bg-surface"
               >
                 {#if hasStoredApiKey}
                   <option value="">(Keep saved token)</option>
@@ -450,18 +438,18 @@
                 type="password"
                 bind:value={customApiKey}
                 placeholder={`sk-${BRAND.slug}-...`}
-                class="w-full mt-1.5 px-3 py-1.5 rounded-lg bg-surface-2 border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+                class="w-full mt-1.5 px-3 py-1.5 rounded-lg text-xs text-text-main font-mono border border-field bg-surface"
               />
             {/if}
           {:else}
             {#if hasStoredApiKey}
-              <div class="text-[11px] text-text-muted mb-1">Current token is saved in client config. Enter a new key to replace:</div>
+              <div class="text-2xs text-text-muted mb-1">Current token is saved in client config. Enter a new key to replace:</div>
             {/if}
             <input
               type="password"
               bind:value={customApiKey}
               placeholder={hasStoredApiKey ? "Leave empty to keep saved token..." : `sk-${BRAND.slug}-...`}
-              class="w-full px-3 py-1.5 rounded-lg bg-surface-2 border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+              class="w-full px-3 py-1.5 rounded-lg text-xs text-text-main font-mono border border-field bg-surface"
             />
           {/if}
         </div>
@@ -472,24 +460,24 @@
         <div class="p-3.5 rounded-xl bg-surface-2/70 border border-border/80 space-y-3">
           <div class="flex items-center justify-between pb-2 border-b border-border/60">
             <div class="flex items-center gap-2">
-              <Sparkles class="w-4 h-4 text-brand-500" />
+              <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">auto_fix_high</span>
               <span class="text-xs font-bold text-text-main">Claude Code Model Tiers</span>
             </div>
-            <span class="text-[10px] text-text-muted">Managed via ~/.claude/settings.json</span>
+            <span class="text-2xs text-text-muted">Managed via ~/.claude/settings.json</span>
           </div>
 
           <!-- Primary Default Model -->
           <div class="space-y-1">
             <div class="text-xs font-medium text-text-main flex items-center justify-between">
               <span>Primary / Default Model</span>
-              <span class="text-[10px] font-mono text-text-subtle">"model" key</span>
+              <span class="text-2xs font-mono text-text-subtle">"model" key</span>
             </div>
             <input
               type="text"
               list="cli-tool-models-datalist"
               bind:value={model}
               placeholder="e.g. sonnet, opus, or custom combo/model ID"
-              class="w-full px-3 py-1.5 rounded-lg bg-surface border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+              class="w-full px-3 py-1.5 rounded-lg text-xs text-text-main font-mono border border-field bg-surface"
             />
           </div>
 
@@ -497,17 +485,17 @@
           <div class="space-y-1">
             <div class="text-xs font-medium text-text-main flex items-center justify-between">
               <span class="flex items-center gap-1.5">
-                <span class="size-2 rounded-full bg-amber-500"></span>
+                <span class="size-2 bg-amber-500"></span>
                 <span>Sonnet Tier Override</span>
               </span>
-              <span class="text-[10px] font-mono text-text-subtle">ANTHROPIC_DEFAULT_SONNET_MODEL</span>
+              <span class="text-2xs font-mono text-text-subtle">ANTHROPIC_DEFAULT_SONNET_MODEL</span>
             </div>
             <input
               type="text"
               list="cli-tool-models-datalist"
               bind:value={tierSonnet}
               placeholder="e.g. claude-sonnet-5-5[1m], sonnet, or oc/deepseek-v4.1-flash-free"
-              class="w-full px-3 py-1.5 rounded-lg bg-surface border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+              class="w-full px-3 py-1.5 rounded-lg text-xs text-text-main font-mono border border-field bg-surface"
             />
           </div>
 
@@ -515,17 +503,17 @@
           <div class="space-y-1">
             <div class="text-xs font-medium text-text-main flex items-center justify-between">
               <span class="flex items-center gap-1.5">
-                <span class="size-2 rounded-full bg-purple-500"></span>
+                <span class="size-2 bg-purple-500"></span>
                 <span>Opus Tier Override</span>
               </span>
-              <span class="text-[10px] font-mono text-text-subtle">ANTHROPIC_DEFAULT_OPUS_MODEL</span>
+              <span class="text-2xs font-mono text-text-subtle">ANTHROPIC_DEFAULT_OPUS_MODEL</span>
             </div>
             <input
               type="text"
               list="cli-tool-models-datalist"
               bind:value={tierOpus}
               placeholder="e.g. claude-opus-5-5[1m], opus, or combo-opus"
-              class="w-full px-3 py-1.5 rounded-lg bg-surface border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+              class="w-full px-3 py-1.5 rounded-lg text-xs text-text-main font-mono border border-field bg-surface"
             />
           </div>
 
@@ -533,17 +521,17 @@
           <div class="space-y-1">
             <div class="text-xs font-medium text-text-main flex items-center justify-between">
               <span class="flex items-center gap-1.5">
-                <span class="size-2 rounded-full bg-teal-500"></span>
+                <span class="size-2 bg-teal-500"></span>
                 <span>Haiku Tier Override</span>
               </span>
-              <span class="text-[10px] font-mono text-text-subtle">ANTHROPIC_DEFAULT_HAIKU_MODEL</span>
+              <span class="text-2xs font-mono text-text-subtle">ANTHROPIC_DEFAULT_HAIKU_MODEL</span>
             </div>
             <input
               type="text"
               list="cli-tool-models-datalist"
               bind:value={tierHaiku}
               placeholder="e.g. claude-haiku-5-5, haiku, or oc/deepseek-v4.1-flash-free"
-              class="w-full px-3 py-1.5 rounded-lg bg-surface border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+              class="w-full px-3 py-1.5 rounded-lg text-xs text-text-main font-mono border border-field bg-surface"
             />
           </div>
 
@@ -551,7 +539,7 @@
           <div class="pt-2 border-t border-border/60 space-y-1">
             <div class="text-xs font-medium text-text-main flex items-center justify-between">
               <span>Compact Model</span>
-              <span class="text-[10px] font-mono text-text-subtle">ANTHROPIC_CUSTOM_HEADERS</span>
+              <span class="text-2xs font-mono text-text-subtle">ANTHROPIC_CUSTOM_HEADERS</span>
             </div>
             <input
               type="text"
@@ -559,16 +547,16 @@
               bind:value={compactModel}
               aria-invalid={compactModelError !== ''}
               placeholder="Default (same as chat)"
-              class="w-full px-3 py-1.5 rounded-lg bg-surface border {compactModelError
-                ? 'border-error'
-                : 'border-border'} text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+              class="w-full px-3 py-1.5 rounded-lg border border-field bg-surface {compactModelError
+                ? 'border-danger'
+                : 'border-border'} text-xs text-text-main font-mono"
             />
             {#if compactModelError !== ''}
-              <p class="text-[11px] text-error" role="alert">
+              <p class="text-2xs text-danger" role="alert">
                 Invalid compact model ({compactModelError}). Enter a model ID or combo name, or leave it empty for the default.
               </p>
             {:else if compactModel !== ''}
-              <p class="text-[11px] text-text-muted">
+              <p class="text-2xs text-text-muted">
                 Claude Code sends conversation compaction to this model. Pick a trusted model with enough context; background precomputation is disabled while it is set.
               </p>
             {/if}
@@ -579,14 +567,14 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <span class="text-xs font-medium text-text-main">Auto-Compact Window Threshold</span>
-                <p class="text-[11px] text-text-muted">Compact context before token limit (e.g. 330k for DeepSeek, 200k for Claude)</p>
+                <p class="text-2xs text-text-muted">Compact context before token limit (e.g. 330k for DeepSeek, 200k for Claude)</p>
               </div>
               <div class="flex items-center gap-1 bg-surface p-1 rounded-lg border border-border">
                 {#each ['default', '100000', '180000', '200000', '330000', 'custom'] as opt}
                   <button
                     type="button"
-                    class="px-2 py-0.5 text-[10px] font-medium rounded transition-colors {autoCompactWindow === opt
-                      ? 'bg-brand-500 text-white'
+                    class="px-2 py-0.5 text-2xs font-medium rounded transition-colors {autoCompactWindow === opt
+                      ? 'bg-strip text-on-strip'
                       : 'text-text-muted hover:text-text-main'}"
                     onclick={() => (autoCompactWindow = opt)}
                   >
@@ -612,7 +600,7 @@
                   type="number"
                   bind:value={customCompactWindow}
                   placeholder="330000"
-                  class="w-48 px-3 py-1 rounded-lg bg-surface border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+                  class="w-48 px-3 py-1 rounded-lg text-xs text-text-main font-mono border border-field bg-surface"
                 />
                 <span class="text-xs text-text-muted">tokens</span>
               </div>
@@ -624,10 +612,10 @@
         <div class="p-3.5 rounded-xl bg-surface-2/70 border border-border/80 space-y-2">
           <div class="text-xs font-bold text-text-main flex items-center justify-between">
             <span class="flex items-center gap-1.5">
-              <Cpu class="w-4 h-4 text-brand-500" />
+              <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">memory</span>
               <span>Configured Default Model</span>
             </span>
-            <span class="text-[10px] font-mono text-text-subtle">
+            <span class="text-2xs font-mono text-text-subtle">
               {toolId === 'codex' ? 'config.toml' : 'settings file'}
             </span>
           </div>
@@ -636,10 +624,10 @@
             list="cli-tool-models-datalist"
             bind:value={model}
             placeholder="e.g. codex-combo, gemini-2.5-pro, or gpt-4.5"
-            class="w-full px-3 py-1.5 rounded-lg bg-surface border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
+            class="w-full px-3 py-1.5 rounded-lg text-xs text-text-main font-mono border border-field bg-surface"
           />
-          <p class="text-[11px] text-text-muted">
-            Select a combo or model ID configured in {BRAND.appName}. Writes to the client's official config file.
+          <p class="text-2xs text-text-muted">
+            Select a combo or model ID configured in {BRAND.name}. Writes to the client's official config file.
           </p>
         </div>
 
@@ -657,13 +645,13 @@
           type="button"
           onclick={handleReset}
           disabled={resetting || applying}
-          class="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-error/10 hover:bg-error/20 text-error border border-error/20 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+          class="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-danger/10 hover:bg-danger/20 text-danger border border-danger/20 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
         >
           {#if resetting}
-            <Loader2 class="w-3.5 h-3.5 animate-spin" />
+            <span class="material-symbols-outlined text-[16px] animate-spin" aria-hidden="true">progress_activity</span>
             <span>Resetting...</span>
           {:else}
-            <Trash2 class="w-3.5 h-3.5" />
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
             <span>Disconnect / Reset</span>
           {/if}
         </button>
@@ -675,10 +663,10 @@
           class="w-full sm:w-auto flex items-center justify-center gap-1.5 px-5 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-md transition cursor-pointer disabled:opacity-50"
         >
           {#if applying}
-            <Loader2 class="w-3.5 h-3.5 animate-spin" />
+            <span class="material-symbols-outlined text-[16px] animate-spin" aria-hidden="true">progress_activity</span>
             <span>Writing config...</span>
           {:else}
-            <Save class="w-3.5 h-3.5" />
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">save</span>
             <span>Save & Apply Settings</span>
           {/if}
         </button>
@@ -702,10 +690,10 @@
               class="flex items-center gap-1 text-xs font-semibold text-brand-500 hover:opacity-80 cursor-pointer"
             >
               {#if copiedSnippetId === 'all-env'}
-                <Check class="w-3.5 h-3.5 text-success" />
+                <span class="material-symbols-outlined text-[16px] text-success" aria-hidden="true">check</span>
                 <span>Copied!</span>
               {:else}
-                <Copy class="w-3.5 h-3.5" />
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
                 <span>Copy Export Commands</span>
               {/if}
             </button>
@@ -722,9 +710,9 @@
                   title="Copy single variable"
                 >
                   {#if copiedSnippetId === key}
-                    <Check class="w-3 h-3 text-success" />
+                    <span class="material-symbols-outlined text-[14px] text-success" aria-hidden="true">check</span>
                   {:else}
-                    <Copy class="w-3 h-3" />
+                    <span class="material-symbols-outlined text-[14px]" aria-hidden="true">content_copy</span>
                   {/if}
                 </button>
               </div>
@@ -739,7 +727,7 @@
           <div class="space-y-2 text-xs">
             {#each instructions as step, idx}
               <div class="flex items-start gap-2.5 p-2.5 rounded-lg bg-surface-2 border border-border/60">
-                <span class="w-5 h-5 rounded-full bg-brand-500/10 text-brand-500 font-bold flex items-center justify-center text-[10px] shrink-0 mt-0.5">
+                <span class="w-5 h-5 rounded-full bg-brand-500/10 text-brand-500 font-bold flex items-center justify-center text-2xs shrink-0 mt-0.5">
                   {idx + 1}
                 </span>
                 <span class="text-text-muted leading-relaxed select-text flex-1">

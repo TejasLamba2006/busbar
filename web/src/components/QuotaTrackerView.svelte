@@ -20,7 +20,7 @@
   import { emailPrivacy, formatEmailLabel } from '../lib/privacy'
   import { moveBeforeInList, moveInList } from '../lib/orderList'
   import Toggle from '../lib/ui/Toggle.svelte'
-  import { getIconPath } from './connections/types'
+  import ProviderArtwork from './providers/ProviderArtwork.svelte'
   import EditConnectionModal, { type ConnectionUpdate } from './connections/EditConnectionModal.svelte'
   import QuotaTable from './quota/QuotaTable.svelte'
   import QuotaTrackerControls from './quota/QuotaTrackerControls.svelte'
@@ -30,6 +30,8 @@
     type AutoPingSchedule,
   } from './quota/AutoPingScheduleModal.svelte'
   import QuotaResetModals from './QuotaResetModals.svelte'
+  import Skeleton from './Skeleton.svelte'
+  import Button from '../lib/ui/Button.svelte'
   import {
     ACCOUNT_PAGE_SIZE_MAX,
     ACCOUNT_PAGE_SIZE_OPTIONS,
@@ -94,12 +96,25 @@
 
   interface Props {
     connections?: ProviderConnection[]
+    connectionsLoading?: boolean
+    connectionsError?: string
+    retryConnections?: () => void
   }
 
-  let { connections: initialConns = [] }: Props = $props()
+  let {
+    connections: initialConns = [],
+    connectionsLoading = true,
+    connectionsError = '',
+    retryConnections,
+  }: Props = $props()
 
   // ─── State ─────────────────────────────────────────────────────────────────
-  let connections = $state<ProviderConnection[]>([])
+  let connections = $state<ProviderConnection[]>(initialConns)
+  let hasLoadedConnections = $state(initialConns.length > 0)
+  $effect(() => {
+    connections = initialConns
+    if (initialConns.length > 0) hasLoadedConnections = true
+  })
   let quotaData = $state<Record<string, QuotaEntry>>({})
   let quotaLoading = $state<Record<string, boolean>>({})
   let quotaErrors = $state<Record<string, string>>({})
@@ -118,7 +133,12 @@
   let hasHydratedAutoRefresh = $state(false)
   let refreshingAll = $state(false)
   let countdown = $state(60)
-  let connectionsLoading = $state(true)
+  let connectionPageLoading = $state(false)
+  let connectionPageError = $state('')
+  // A page read succeeded; until then nothing can be called empty.
+  let pageRead = $state(false)
+  let showConnectionSkeleton = $state(false)
+  let connectionLoadTimer: ReturnType<typeof setTimeout> | undefined
   let deletingId = $state<string | null>(null)
   let togglingId = $state<string | null>(null)
   let bulkToggling = $state(false)
@@ -404,8 +424,11 @@
       }
       const data = await api.getProvidersClientPage(params.toString(), signal)
       if (signal.aborted) return []
+      connectionPageError = ''
+      hasLoadedConnections = true
+      pageRead = true
       const connectionList = data.connections || []
-      connections = connectionList
+      if (!signal.aborted) connections = connectionList
       providerOptions = getProviderOptions(data.providerOptions)
       pagination = getSafePagination(data.pagination, pageSize)
       totals = getSafeTotals(data.totals, connectionList.length, pagination.total)
@@ -414,10 +437,8 @@
     } catch (error) {
       if (signal.aborted) return []
       console.error('Error fetching connections:', error)
-      connections = []
-      providerOptions = []
-      pagination = { page: 1, pageSize, total: 0, totalPages: 1 }
-      totals = { eligibleConnections: 0, providerFilteredConnections: 0 }
+      connectionPageError = error instanceof Error ? error.message : String(error)
+      hasLoadedConnections = true
       return []
     }
   }
@@ -543,10 +564,16 @@
     quotaCycleController = controller
     const { signal } = controller
 
+    if (!hasLoadedConnections && connections.length === 0 && !connectionsLoading && !connectionsError) {
+      connectionPageLoading = true
+      showConnectionSkeleton = false
+      clearTimeout(connectionLoadTimer)
+      connectionLoadTimer = setTimeout(() => (showConnectionSkeleton = true), 150)
+    }
     try {
       const visible = await fetchConnections(page, signal)
       if (signal.aborted) return
-      connectionsLoading = false
+      if (connectionPageError) throw new Error(connectionPageError)
       const targets = shouldFetch ? visible.filter(shouldFetch) : visible
       await fetchQuotasFor(targets, visible, force, signal)
     } catch (error) {
@@ -555,6 +582,9 @@
       if (quotaCycleController === controller) {
         quotaCycleController = null
         refreshingAll = false
+        connectionPageLoading = false
+        clearTimeout(connectionLoadTimer)
+        showConnectionSkeleton = false
       }
     }
   }
@@ -728,23 +758,30 @@
   )
 
   // Group the sorted rows by provider so the tracker reads as collapsible
-  // sections instead of one long flat list. Until the operator toggles a
-  // section, the first provider opens and the rest start collapsed.
+  // sections instead of one long flat list. Every section is open until the
+  // operator closes it, and the choice is kept in this browser.
   let groupedConnections = $derived(
     orderProviderGroups(groupConnectionsByProvider(sortedConnections), providerOrder),
   )
-  let collapsedProviders = $state<Record<string, boolean> | null>(null)
-  let groupCollapsed = $derived.by<Record<string, boolean>>(() => {
-    if (collapsedProviders !== null) return collapsedProviders
-    const initial: Record<string, boolean> = {}
-    groupedConnections.forEach((group, index) => {
-      initial[group.provider] = index !== 0
-    })
-    return initial
-  })
+  const COLLAPSED_STORAGE_KEY = 'quotaCollapsedProviders'
+  let groupCollapsed = $state<Record<string, boolean>>(readCollapsedProviders())
+  function readCollapsedProviders(): Record<string, boolean> {
+    try {
+      const parsed: unknown = JSON.parse(window.localStorage.getItem(COLLAPSED_STORAGE_KEY) ?? '[]')
+      if (!Array.isArray(parsed)) return {}
+      return Object.fromEntries(parsed.map((provider) => [String(provider), true]))
+    } catch {
+      return {}
+    }
+  }
   function toggleProviderGroup(provider: string): void {
-    const base = groupCollapsed
-    collapsedProviders = { ...base, [provider]: !base[provider] }
+    groupCollapsed = { ...groupCollapsed, [provider]: !groupCollapsed[provider] }
+    try {
+      const closed = Object.keys(groupCollapsed).filter((id) => groupCollapsed[id])
+      window.localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify(closed))
+    } catch {
+      // Private mode or a full quota: the choice still holds for this visit.
+    }
   }
 
   // ─── Provider section order ────────────────────────────────────────────────
@@ -902,11 +939,10 @@
   })
 
   onMount(() => {
-    // Seed from props to avoid a flash of empty state
-    if (initialConns.length > 0 && connections.length === 0) {
-      connections = initialConns
+    connectionPageLoading = connections.length === 0 && !connectionsError && !hasLoadedConnections
+    if (connections.length === 0 && !connectionsError && !hasLoadedConnections) {
+      connectionLoadTimer = setTimeout(() => (showConnectionSkeleton = true), 150)
     }
-
     // A ?provider= deep link must survive a reload and be shareable, so the
     // filter starts from the URL rather than always 'all'. An unknown value is
     // kept until the option list arrives, then dropped — ignoring it up front
@@ -965,6 +1001,7 @@
     return () => {
       quotaCycleController?.abort()
       stopTimers()
+      clearTimeout(connectionLoadTimer)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
   })
@@ -1004,6 +1041,36 @@
 </script>
 
 <div class="space-y-6">
+  {#if connectionPageLoading && showConnectionSkeleton && connections.length === 0}
+    <Skeleton variant="grid" rows={4} />
+  {:else if connectionPageLoading && connections.length === 0}
+    <div class="min-h-72" aria-busy="true"><span class="sr-only">Loading</span></div>
+  {:else if connectionsLoading && !connectionsError && !connectionPageError}
+    <div class="min-h-72" aria-busy="true"><span class="sr-only">Loading</span></div>
+  {:else if connectionPageError && connections.length === 0}
+    <div class="flex items-center justify-between gap-3 border border-danger/30 bg-surface p-4 text-sm" role="alert">
+      <p class="text-text-muted">{connectionPageError}</p>
+      <Button variant="secondary" size="sm" disabled={connectionPageLoading} onclick={() => void loadQuotaPage()}>Retry</Button>
+    </div>
+  {:else if connectionsError && connections.length === 0}
+    <div class="flex items-center justify-between gap-3 border border-danger/30 bg-surface p-4 text-sm" role="alert">
+      <p class="text-text-muted">{connectionsError}</p>
+      {#if retryConnections}<Button variant="secondary" size="sm" loading={connectionsLoading} onclick={retryConnections}>Retry</Button>{/if}
+    </div>
+  {:else if connectionPageError || connectionsError}
+    <div class="flex flex-wrap items-center justify-between gap-3 border border-danger/30 bg-surface p-3 text-sm" role="alert">
+      <p class="text-text-muted">{connectionPageError || connectionsError}</p>
+      {#if connectionPageError}
+        <Button variant="secondary" size="sm" disabled={connectionPageLoading} onclick={() => void loadQuotaPage()}>Retry</Button>
+      {:else if retryConnections}
+        <Button variant="secondary" size="sm" loading={connectionsLoading} onclick={retryConnections}>Retry</Button>
+      {/if}
+    </div>
+  {/if}
+  {#if connectionPageLoading && connections.length > 0}
+    <div class="mb-3 text-xs text-text-muted" role="status">Updating quotas…</div>
+  {/if}
+  {#if connections.length > 0 || (!connectionsError && !connectionPageError && !connectionsLoading)}
   <QuotaTrackerControls
     bind:providerFilter
     bind:accountFilter
@@ -1023,10 +1090,14 @@
     onRefreshAll={() => refreshAll(true)}
   />
 
+  {/if}
+
   <!-- Empty states -->
-  {#if !connectionsLoading && !hasEligibleConnections}
+  {#if !pageRead && connections.length === 0}
+    <!-- Loading or failed; the block above says which. -->
+  {:else if pageRead && !connectionPageLoading && !connectionsLoading && !hasEligibleConnections}
     <div
-      class="rounded-xl border border-border-subtle bg-surface p-12 text-center shadow-[var(--shadow-soft)]"
+      class="rounded-xl border border-border-subtle bg-surface p-12 text-center "
     >
       <span class="material-symbols-outlined text-[64px] text-text-muted opacity-20">
         {emptyState.icon}
@@ -1034,15 +1105,20 @@
       <h3 class="mt-4 text-lg font-semibold text-text-main">{emptyState.title}</h3>
       <p class="mx-auto mt-2 max-w-md text-sm text-text-muted">{emptyState.description}</p>
     </div>
-  {:else if !connectionsLoading && !hasVisibleConnections}
+  {:else if !connectionPageLoading && connections.length > 0 && !connectionsLoading && !hasVisibleConnections}
     <div
-      class="rounded-xl border border-border-subtle bg-surface p-12 text-center shadow-[var(--shadow-soft)]"
+      class="rounded-xl border border-border-subtle bg-surface p-12 text-center "
     >
       <span class="material-symbols-outlined text-[64px] text-text-muted opacity-20">
         {emptyState.icon}
       </span>
       <h3 class="mt-4 text-lg font-semibold text-text-main">{emptyState.title}</h3>
       <p class="mx-auto mt-2 max-w-md text-sm text-text-muted">{emptyState.description}</p>
+    </div>
+  {:else if pageRead && connections.length === 0 && !connectionPageLoading && !connectionsLoading && !connectionPageError && !connectionsError}
+    <div class="rounded-xl border border-border-subtle bg-surface p-12 text-center">
+      <p class="text-lg font-semibold text-text-main">No provider connections</p>
+      <p class="mx-auto mt-2 max-w-md text-sm text-text-muted">Add a provider connection to track quota.</p>
     </div>
   {:else}
     <!-- Provider groups: collapsible sections, two columns per section -->
@@ -1092,12 +1168,12 @@
               >
                 chevron_right
               </span>
-              <img src={getIconPath(group.provider)} alt="" class="h-5 w-5 rounded" />
+              <ProviderArtwork id={group.provider} class="h-5 w-5 rounded" />
               <span class="truncate text-sm font-semibold text-text-main"
                 >{providerLabel(group.provider)}</span
               >
               <span
-                class="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-text-muted"
+                class="rounded bg-surface-2 px-2 py-0.5 text-2xs font-medium text-text-muted"
               >
                 {group.connections.length}
               </span>
@@ -1146,7 +1222,7 @@
         {@const hiddenQuotaRows = getHiddenQuotaRows(conn.provider, rawQuotas, quotaVisibility)}
 
         <div
-          class="flex min-w-0 flex-col overflow-hidden rounded-[14px] border border-border-subtle bg-surface shadow-[var(--shadow-soft)] {isActive
+          class="flex min-w-0 flex-col overflow-hidden rounded-panel border border-border-subtle bg-surface {isActive
             ? ''
             : 'opacity-60'}"
         >
@@ -1157,14 +1233,7 @@
                 <div
                   class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md"
                 >
-                  <img
-                    src={getIconPath(conn.provider)}
-                    alt={conn.provider}
-                    class="size-8 object-contain"
-                    onerror={(e) => {
-                      ;(e.currentTarget as HTMLImageElement).style.display = 'none'
-                    }}
-                  />
+                  <ProviderArtwork id={conn.provider} class="size-8 object-contain" />
                 </div>
                 <div class="min-w-0">
                   <h3 class="truncate text-sm font-semibold text-text-main">
@@ -1174,7 +1243,7 @@
                     <p class="truncate text-xs text-text-muted">{formatEmailLabel(getConnectionLabel(conn), $emailPrivacy)}</p>
                   {/if}
                   {#if getConnectionSecondaryLabel(conn)}
-                    <p class="truncate text-[11px] text-text-muted/80">{formatEmailLabel(getConnectionSecondaryLabel(conn), $emailPrivacy)}</p>
+                    <p class="truncate text-2xs text-text-muted/80">{formatEmailLabel(getConnectionSecondaryLabel(conn), $emailPrivacy)}</p>
                   {/if}
                   {#if conn.provider === 'codex' || conn.provider === 'claude' || conn.provider === 'antigravity' || conn.provider === 'agy-acp'}
                     {@const badge = planBadgeOf(conn.id)}
@@ -1184,7 +1253,7 @@
                     {#if tierLabel || expiry.absolute}
                       <p
                         data-plan-badge
-                        class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-text-muted/80"
+                        class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-2xs text-text-muted/80"
                       >
                         {#if tierLabel}
                           {#if tierAmbiguous}
@@ -1193,7 +1262,7 @@
                                  without a pointer, and the trigger says so. -->
                             <button
                               type="button"
-                              class="rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-600 dark:text-violet-300 transition-colors hover:bg-violet-500/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
+                              class="rounded bg-violet-500/10 px-2 py-0.5 text-2xs font-semibold text-violet-600 dark:text-violet-300 transition-colors hover:bg-violet-500/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
                               title={ANTIGRAVITY_AMBIGUOUS_PLAN_TIP}
                               data-plan-ambiguous
                               aria-describedby="agy-plan-tip-{conn.id}"
@@ -1205,7 +1274,7 @@
                             </span>
                           {:else}
                             <span
-                              class="rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-600 dark:text-violet-300"
+                              class="rounded bg-violet-500/10 px-2 py-0.5 text-2xs font-semibold text-violet-600 dark:text-violet-300"
                               title="Plan tier"
                             >
                               {tierLabel}
@@ -1225,16 +1294,16 @@
                   {/if}
                   {#if conn.provider === 'kiro'}
                     <div class="mt-1 flex flex-wrap items-center gap-1">
-                      <span class="rounded-full bg-brand-500/10 px-2 py-0.5 text-[10px] font-semibold text-brand-600 dark:text-brand-300">
+                      <span class="rounded bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold text-brand-600 dark:text-brand-300">
                         {kiroMethodLabel(conn)}
                       </span>
                       {#if kiroRegion(conn)}
-                        <span class="rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                        <span class="rounded bg-blue-500/10 px-2 py-0.5 text-2xs font-semibold text-blue-600 dark:text-blue-400">
                           {kiroRegion(conn)}
                         </span>
                       {/if}
                       <span
-                        class="rounded-full px-2 py-0.5 text-[10px] font-semibold {!isActive
+                        class="rounded px-2 py-0.5 text-2xs font-semibold {!isActive
                           ? 'bg-surface-3 text-text-muted'
                           : conn.testStatus === 'active' || conn.testStatus === 'success'
                             ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
@@ -1252,9 +1321,9 @@
                           type="button"
                           onclick={() => copyArn(profileArn, conn.id)}
                           title={profileArn}
-                          class="inline-flex max-w-full items-center gap-1 rounded-full border border-border-subtle px-2.5 py-2 sm:py-0.5 text-[10px] text-text-muted transition-colors hover:text-primary cursor-pointer"
+                          class="inline-flex max-w-full items-center gap-1 rounded border border-border-subtle px-2.5 py-2 sm:py-0.5 text-2xs text-text-muted transition-colors hover:text-primary cursor-pointer"
                         >
-                          <span class="material-symbols-outlined text-[12px]">
+                          <span class="material-symbols-outlined text-xs">
                             {copiedArnId === conn.id ? 'check' : 'content_copy'}
                           </span>
                           <code class="truncate font-mono">{profileArn}</code>
@@ -1276,7 +1345,7 @@
                     title={resetCreditCount > 0
                       ? `Redeem a ${conn.provider === 'claude' ? 'Claude' : 'Codex'} reset credit (${resetCreditCount} available)`
                       : `Check ${conn.provider === 'claude' ? 'Claude' : 'Codex'} reset credits`}
-                    class="flex h-11 sm:h-8 min-w-10 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60 {resetCreditCount > 0 ? 'border-primary/30 bg-primary/5 text-primary hover:bg-primary/10' : 'border-border-subtle bg-surface-2 text-text-muted'}"
+                    class="flex h-11 sm:h-8 min-w-10 items-center justify-center gap-1 rounded-lg border px-2 text-2xs font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60 {resetCreditCount > 0 ? 'border-primary/30 bg-primary/5 text-primary hover:bg-primary/10' : 'border-border-subtle bg-surface-2 text-text-muted'}"
                   >
                     <span class="material-symbols-outlined text-[15px]">restart_alt</span>
                     <span>{resetCreditCount}</span>
@@ -1294,7 +1363,7 @@
                     title={resetCardCount > 0
                       ? `Redeem a GLM reset card (${resetCardCount} available)`
                       : 'Check GLM reset cards'}
-                    class="flex h-11 sm:h-8 min-w-10 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60 {resetCardCount > 0 ? 'border-primary/30 bg-primary/5 text-primary hover:bg-primary/10' : 'border-border-subtle bg-surface-2 text-text-muted'}"
+                    class="flex h-11 sm:h-8 min-w-10 items-center justify-center gap-1 rounded-lg border px-2 text-2xs font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60 {resetCardCount > 0 ? 'border-primary/30 bg-primary/5 text-primary hover:bg-primary/10' : 'border-border-subtle bg-surface-2 text-text-muted'}"
                   >
                     <span class="material-symbols-outlined text-[15px]">restart_alt</span>
                     <span>{resetCardCount}</span>
@@ -1312,7 +1381,7 @@
                     title={claimableCount > 0
                       ? `Claim a ZCode plan (${claimableCount} available)`
                       : 'Check claimable ZCode plans'}
-                    class="flex h-11 sm:h-8 min-w-10 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60 {claimableCount > 0 ? 'border-primary/30 bg-primary/5 text-primary hover:bg-primary/10' : 'border-border-subtle bg-surface-2 text-text-muted'}"
+                    class="flex h-11 sm:h-8 min-w-10 items-center justify-center gap-1 rounded-lg border px-2 text-2xs font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60 {claimableCount > 0 ? 'border-primary/30 bg-primary/5 text-primary hover:bg-primary/10' : 'border-border-subtle bg-surface-2 text-text-muted'}"
                   >
                     <span class="material-symbols-outlined text-[15px]">redeem</span>
                     <span>{claimableCount}</span>
@@ -1333,9 +1402,9 @@
                     onclick={() => checkInMiniMaxNow(conn)}
                     aria-label="MiniMax Code daily check-in"
                     title={ci
-                      ? `Daily check-in: ${ci.outcome}${ci.streak ? `, streak ${ci.streak}` : ''}${ci.message ? ` — ${ci.message}` : ''}`
+                      ? `Daily check-in: ${ci.outcome}${ci.streak ? `, streak ${ci.streak}` : ''}${ci.message ? `: ${ci.message}` : ''}`
                       : "Claim today's MiniMax Code check-in"}
-                    class="flex h-11 sm:h-8 min-w-10 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60 {ci && (ci.outcome === 'claimed' || ci.outcome === 'done')
+                    class="flex h-11 sm:h-8 min-w-10 items-center justify-center gap-1 rounded-lg border px-2 text-2xs font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60 {ci && (ci.outcome === 'claimed' || ci.outcome === 'done')
                       ? 'border-primary/30 bg-primary/5 text-primary hover:bg-primary/10'
                       : ci && ci.outcome === 'failed'
                         ? 'border-red-500/30 bg-red-500/5 text-red-600 dark:text-red-400'
@@ -1362,9 +1431,9 @@
                     onclick={() => checkInAutoClawNow(conn)}
                     aria-label="AutoClaw daily sign-in claim"
                     title={aci
-                      ? `Daily sign-in: ${aci.outcome}${aci.message ? ` — ${aci.message}` : ''}`
+                      ? `Daily sign-in: ${aci.outcome}${aci.message ? `: ${aci.message}` : ''}`
                       : "Claim today's AutoClaw sign-in credits"}
-                    class="flex h-11 sm:h-8 min-w-10 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60 {aci && (aci.outcome === 'claimed' || aci.outcome === 'done')
+                    class="flex h-11 sm:h-8 min-w-10 items-center justify-center gap-1 rounded-lg border px-2 text-2xs font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60 {aci && (aci.outcome === 'claimed' || aci.outcome === 'done')
                       ? 'border-primary/30 bg-primary/5 text-primary hover:bg-primary/10'
                       : aci && aci.outcome === 'failed'
                         ? 'border-red-500/30 bg-red-500/5 text-red-600 dark:text-red-400'
@@ -1469,39 +1538,40 @@
 
           <!-- Card body: quota rows -->
           <div class="px-2 py-1.5">
-            {#if isLoading}
-              <div class="py-5 text-center text-text-muted">
-                <span class="material-symbols-outlined text-[28px] animate-spin">
-                  progress_activity
-                </span>
-              </div>
-            {:else if error}
-              <div class="py-5 text-center">
+            {#if isLoading && !quota}
+              <Skeleton variant="table" rows={2} />
+            {:else if error && !quota}
+              <div class="flex flex-wrap items-center justify-between gap-2 py-3" role="alert">
                 <p class="text-xs text-text-muted">{error}</p>
-              </div>
-            {:else if quota?.message}
-              <div class="py-5 text-center">
-                <p class="text-xs text-text-muted">{quota.message}</p>
+                <Button variant="secondary" size="sm" disabled={isLoading} onclick={() => refreshProvider(conn.id, conn.provider)}>Retry</Button>
               </div>
             {:else}
-              <QuotaTable
-                quotas={visibleQuotas}
-                compact
-                sortMode={conn.provider === 'codex' && quotaSortMode !== 'default'
-                  ? (quotaSortMode as 'remaining-asc' | 'remaining-desc')
-                  : 'default'}
-                showSortLabel={conn.provider === 'codex' && quotaSortMode !== 'default'}
-                onHideQuota={(quotaRow) => handleHideQuota(conn.provider, quotaRow)}
-              />
-              {#if visibleQuotas.length === 0 && rawQuotas.length === 0}
-                <div class="py-3 text-center text-xs text-text-muted">
-                  Account active. No quota limits tracked.
+              {#if error}<p class="mb-2 text-xs text-danger" role="alert">{error}</p>{/if}
+              {#if isLoading}<p class="mb-2 text-2xs text-text-muted" role="status">Updating quota…</p>{/if}
+              {#if quota?.message}
+                <div class="py-5 text-center">
+                  <p class="text-xs text-text-muted">{quota.message}</p>
                 </div>
+              {:else}
+                <QuotaTable
+                  quotas={visibleQuotas}
+                  compact
+                  sortMode={conn.provider === 'codex' && quotaSortMode !== 'default'
+                    ? (quotaSortMode as 'remaining-asc' | 'remaining-desc')
+                    : 'default'}
+                  showSortLabel={conn.provider === 'codex' && quotaSortMode !== 'default'}
+                  onHideQuota={(quotaRow) => handleHideQuota(conn.provider, quotaRow)}
+                />
+                {#if visibleQuotas.length === 0 && rawQuotas.length === 0}
+                  <div class="py-3 text-center text-xs text-text-muted">
+                    Account active. No quota limits tracked.
+                  </div>
+                {/if}
               {/if}
             {/if}
             {#if hiddenQuotaRows.length > 0}
               <div
-                class="mt-2 flex min-w-0 items-center gap-1 border-t border-border-subtle/60 pt-2 text-[10px] text-text-muted"
+                class="mt-2 flex min-w-0 items-center gap-1 border-t border-border-subtle/60 pt-2 text-2xs text-text-muted"
               >
                 <span class="material-symbols-outlined shrink-0 text-[14px]">visibility_off</span>
                 <span class="shrink-0">Hidden:</span>
@@ -1531,7 +1601,7 @@
     </div>
 
     <!-- Pagination footer -->
-    <div class="rounded-xl border border-border-subtle bg-surface-2/60 px-3 py-2">
+    <div class="rounded-xl border border-border-subtle bg-surface-2/60 px-3 py-2" class:hidden={!pageRead}>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="text-xs text-text-muted">{connectionsPageSummary}</span>
         <div class="flex flex-wrap items-center gap-2">
@@ -1543,7 +1613,7 @@
               const nextPageSize = Number.parseInt(nextValue, 10)
               if (Number.isFinite(nextPageSize)) handlePageSizeChange(nextPageSize)
             }}
-            class="h-8 rounded-lg border border-border-subtle bg-surface-2 px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3"
+            class="h-8 rounded-lg px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3 border border-field bg-surface"
             aria-label="Accounts per page"
           >
             {#each ACCOUNT_PAGE_SIZE_OPTIONS as option (option)}
@@ -1559,7 +1629,7 @@
             bind:value={customPageSizeInput}
             onblur={commitCustomPageSize}
             onkeydown={handleCustomPageSizeKeydown}
-            class="h-8 w-20 rounded-lg border border-border-subtle bg-surface-2 px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3"
+            class="h-8 w-20 rounded-lg px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3 border border-field bg-surface"
             aria-label="Custom accounts per page"
             placeholder="Custom"
           />

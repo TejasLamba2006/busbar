@@ -48,7 +48,7 @@
           {entry.id}
         </span>
         {#if entry.name && entry.name !== entry.id}
-          <span class="min-w-0 flex-1 truncate text-[11px] text-text-muted">{entry.name}</span>
+          <span class="min-w-0 flex-1 truncate text-2xs text-text-muted">{entry.name}</span>
         {/if}
       </span>
 
@@ -63,7 +63,7 @@
       {/if}
       {#if entry.disabled}
         <span
-          class="hidden shrink-0 text-[10px] uppercase tracking-wide text-text-subtle sm:inline"
+          class="hidden shrink-0 text-2xs text-text-subtle sm:inline"
         >
           hidden
         </span>

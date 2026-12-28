@@ -108,10 +108,16 @@ describe("readPiModels reads the card state back out", () => {
     expect(readPiModels({})).toBeNull();
   });
 
+  it("reads the busbar block, and the 9router block of an older file", () => {
+    const block = (id: string) => ({ models: [{ id }] });
+    expect(readPiModels({ providers: { "9router": block("a/old") } })?.ids).toEqual(["a/old"]);
+    expect(readPiModels({ providers: { "9router": block("a/old"), busbar: block("a/new") } })?.ids).toEqual(["a/new"]);
+  });
+
   it("reads capabilities, tolerating plain string entries", () => {
     const parsed = readPiModels({
       providers: {
-        "9router": {
+        busbar: {
           models: [
             "plain/string-entry",
             {

@@ -97,11 +97,25 @@
 
 
   onMount(() => {
-    void refreshLatestRequestDetails()
-    const detailsTimer = setInterval(() => {
+    let timer: ReturnType<typeof setInterval> | undefined
+    const refresh = () => {
+      if (document.hidden) return
       void refreshLatestRequestDetails()
-    }, 10_000)
-    return () => clearInterval(detailsTimer)
+    }
+    const resume = () => {
+      clearInterval(timer)
+      timer = undefined
+      if (!document.hidden) {
+        refresh()
+        timer = setInterval(refresh, 10_000)
+      }
+    }
+    resume()
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', resume)
+    }
   })
 
   let storageAlias = $derived(
@@ -522,7 +536,7 @@
       if (out.skipped.length > 0) {
         alert(
           `Added ${out.added.length} of ${modelIds.length}.\n\nNot added:\n` +
-            out.skipped.map((s) => `${s.id} — ${s.reason}`).join('\n'),
+            out.skipped.map((s) => `${s.id}: ${s.reason}`).join('\n'),
         )
       }
     } catch (err) {
@@ -550,7 +564,7 @@
             await api.deleteCustomModel(customModelKeyFor(storageAlias, id, row?.kind))
           }
         } catch (err) {
-          failures.push(`${id} — ${err instanceof Error ? err.message : String(err)}`)
+          failures.push(`${id}: ${err instanceof Error ? err.message : String(err)}`)
         }
       }
       await pruneDeletedFromDisabled(
@@ -924,7 +938,7 @@
       if (out.skipped.length > 0) {
         alert(
           `Added ${out.added.length} of ${plan.ids.length}.\n\nNot added:\n` +
-            out.skipped.map((skip) => `${skip.id} — ${skip.reason}`).join('\n'),
+            out.skipped.map((skip) => `${skip.id}: ${skip.reason}`).join('\n'),
         )
       }
     } catch (err) {
@@ -1228,7 +1242,7 @@
       }
       latestModels.sort((a, b) => a.id.localeCompare(b.id))
       if (latestModels.length === 0) {
-        latestError = 'Catalog is up to date — no new models found.'
+        latestError = 'Catalog is up to date. No new models found.'
       }
     } catch (err) {
       if (pid !== providerId) return
@@ -1442,7 +1456,7 @@
           })
           .map((m) => m.id)
     if (deadIds.length === 0) {
-      alert('No dead models — every model that was probed either passed or has not been tested yet.')
+      alert('No dead models: every model that was probed either passed or has not been tested yet.')
       return
     }
     const preview = await api
@@ -1573,7 +1587,7 @@
       await refreshDeprecations()
       if (res.revived > 0) {
         await reloadDeprecations()
-        alert(`Sync complete — ${res.revived} model(s) are serving again and no longer marked Deprecated.`)
+        alert(`Sync complete: ${res.revived} model(s) are serving again and no longer marked Deprecated.`)
       } else {
         await reloadDeprecations()
         alert('Sync complete. Models the provider no longer serves stay marked until a live request confirms they are gone.')
@@ -1594,7 +1608,7 @@
 
   <!-- 4. Models Card: compatible nodes use upstream CompatibleModelsSection layout -->
   {#if isCompatibleNode}
-  <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
+  <div class="bg-surface border border-border-subtle rounded-panel p-6">
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex flex-wrap items-center gap-3">
@@ -1605,7 +1619,7 @@
               title="Sets per-provider thinking override for requests routed to this provider"
               value={thinkingLevel}
               onchange={handleThinkingChange}
-              class="rounded-md border border-border bg-background px-2 py-1 text-xs focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+              class="rounded-md bg-background px-2 py-1 text-xs cursor-pointer border border-field bg-surface"
             >
               {#each providerThinkingLevels as opt (opt)}
                 <option value={opt}>Thinking: {formatThinkingOptionLabel(opt)}</option>
@@ -1624,26 +1638,26 @@
            row 2: they are warnings about quota and about deleting imported
            work, and hiding them behind a hover means an operator meets the
            consequence only after clicking. -->
-      <div class="flex flex-col gap-2 rounded-lg border border-border-subtle bg-surface-2/40 p-2.5">
+      <div class="flex flex-col gap-2 border-b border-border-subtle pb-3">
         <div class="flex flex-wrap items-end gap-2">
           <div class="min-w-[200px] flex-1">
-            <label for="new-compatible-model-input" class="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-text-muted/70">Model ID</label>
+            <label for="new-compatible-model-input" class="mb-1 block text-2xs font-semibold text-text-muted/70">Model ID</label>
             <input
               id="new-compatible-model-input"
               type="text"
               bind:value={newCompatibleModel}
               onkeydown={(e) => { if (e.key === 'Enter') handleAddCompatibleModel() }}
-              placeholder={isAnthropicCompatibleNode ? 'claude-3-opus-20240229' : 'gpt-4o — paste a list for several'}
-              class="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm text-text-main placeholder:text-text-muted focus:outline-none focus:border-primary"
+              placeholder={isAnthropicCompatibleNode ? 'claude-3-opus-20240229' : 'gpt-4o, or paste a list for several'}
+              class="w-full rounded-lg bg-background px-3 py-1.5 text-sm text-text-main placeholder:text-text-muted border border-field bg-surface"
             />
             {#if newCompatibleModelsPlan.ids.length > 1 || newCompatibleModelsPlan.invalid.length > 0}
               <p class="mt-1 text-xs text-text-muted">
                 {newCompatibleModelsPlan.ids.length} id{newCompatibleModelsPlan.ids.length === 1 ? '' : 's'} to add
                 {#if newCompatibleModelsPlan.duplicates.length > 0}
-                  · {newCompatibleModelsPlan.duplicates.length} repeated
+                  , {newCompatibleModelsPlan.duplicates.length} repeated
                 {/if}
                 {#if newCompatibleModelsPlan.invalid.length > 0}
-                  · {newCompatibleModelsPlan.invalid.length} rejected (no slash, pipe or quotes in an id)
+                  , {newCompatibleModelsPlan.invalid.length} rejected (no slash, pipe or quotes in an id)
                 {/if}
               </p>
             {/if}
@@ -1652,7 +1666,7 @@
             type="button"
             onclick={handleAddCompatibleModel}
             disabled={!newCompatibleModel.trim() || isAddingCompatibleModel}
-            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] bg-brand-500 px-3 text-xs font-semibold text-white shadow-sm transition-all duration-150 ease-out hover:bg-brand-600 active:scale-[0.97] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-brand-500 px-3 text-xs font-semibold text-white shadow-sm transition duration-150 ease-out hover:bg-brand-600 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
             <span class="material-symbols-outlined text-[16px]">add</span>
             {isAddingCompatibleModel ? 'Adding...' : 'Add'}
@@ -1664,7 +1678,7 @@
             onclick={() => handleImportCompatibleModels(false)}
             disabled={!canImportCompatible || isImportingCompatibleModels}
             title="Fetch this endpoint's /models into a preview panel; add models one by one from there"
-            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] border border-border bg-surface-2 px-3 text-xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 text-xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
             <span class="material-symbols-outlined text-[16px]">download</span>
             {isImportingCompatibleModels ? 'Fetching...' : 'Import from /models'}
@@ -1674,7 +1688,7 @@
             onclick={() => handleImportCompatibleModels(true)}
             disabled={!canImportCompatible || isImportingCompatibleModels}
             title="Same fetch as Import, but the preview panel only lists the provider's free-tier ids"
-            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] border border-border bg-surface-2 px-3 text-xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 text-xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
             <span class="material-symbols-outlined text-[16px]">savings</span>
             Import free only
@@ -1684,7 +1698,7 @@
             onclick={handleTestAllCompatibleModels}
             disabled={compatibleRows.length === 0 || compatibleTestAllRunning}
             title="Test all sends a real completion per model and consumes account quota"
-            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] border border-border bg-surface-2 px-3 text-xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 text-xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
             <span class="material-symbols-outlined text-[16px]">{compatibleTestAllRunning ? 'progress_activity' : 'science'}</span>
             {compatibleTestAllRunning ? `Testing ${compatibleTestSummary.total}/${compatibleRows.length}...` : 'Test all models'}
@@ -1694,7 +1708,7 @@
             onclick={handleRemoveAllCompatibleModels}
             disabled={compatibleRows.length === 0 || isRemovingCompatibleModels || compatibleTestAllRunning}
             title="Remove all deletes this node's imported models and the aliases pointing at them; models that ship with the build stay"
-            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] border border-border bg-surface-2 px-3 text-xs font-medium text-text-main transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-500 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 text-xs font-medium text-text-main transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-500 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
             <span class="material-symbols-outlined text-[16px]">{isRemovingCompatibleModels ? 'progress_activity' : 'delete_sweep'}</span>
             {isRemovingCompatibleModels ? 'Removing...' : 'Remove all models'}
@@ -1704,7 +1718,7 @@
             onclick={handleAutoDisableDeadModels}
             disabled={compatibleRows.length === 0}
             title="Disable every model whose last probe failed or whose account is in cooldown. They stop appearing in /v1/models and every model picker, and leave the combos they were in."
-            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-medium text-amber-600 transition-colors hover:bg-amber-500/20 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed dark:text-amber-400"
+            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-medium text-amber-600 transition-colors hover:bg-amber-500/20 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed dark:text-amber-400"
           >
             <span class="material-symbols-outlined text-[16px]">heart_broken</span>
             Disable dead models
@@ -1719,7 +1733,7 @@
       <!-- Toolbar: search / filter / batch selection over the rows below.
            Same bordered panel as the registered branch, so the two lists
            read as the same control surface rather than two inventions. -->
-      <div class="flex flex-col gap-2 rounded-lg border border-border-subtle bg-surface-2/40 p-2.5">
+      <div class="flex flex-col gap-2 border-b border-border-subtle pb-3">
         <ModelSearchBar bind:value={modelListFilter.query} onSearch={(q) => (modelListFilter = { ...modelListFilter, query: q })} />
         <ModelFilterChips
           filter={modelListFilter}
@@ -1779,24 +1793,24 @@
                   {#if row.caps.vision}
                     <div class="relative inline-flex group/tt">
                       <span class="material-symbols-outlined leading-none cursor-help text-text-muted/70" style="font-size: 12px;">visibility</span>
-                      <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-[11px] leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
-                        Vision — Supports image input
+                      <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-2xs leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
+                        Vision: Supports image input
                       </div>
                     </div>
                   {/if}
                   {#if row.caps.reasoning}
                     <div class="relative inline-flex group/tt">
                       <span class="material-symbols-outlined leading-none cursor-help text-text-muted/70" style="font-size: 12px;">neurology</span>
-                      <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-[11px] leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
-                        Reasoning — Supports reasoning / thinking
+                      <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-2xs leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
+                        Reasoning: Supports reasoning / thinking
                       </div>
                     </div>
                   {/if}
                   {#if row.caps.jailbreak}
                     <div class="relative inline-flex group/tt">
                       <span class="material-symbols-outlined leading-none cursor-help text-red-500/80" style="font-size: 12px;">local_fire_department</span>
-                      <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-[11px] leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
-                        Jailbreak — Uncensored / unrestricted
+                      <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-2xs leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
+                        Jailbreak: Uncensored / unrestricted
                       </div>
                     </div>
                   {/if}
@@ -1808,7 +1822,7 @@
                     >
                       <span class="material-symbols-outlined text-sm">{copiedModelId === row.id ? 'check' : 'content_copy'}</span>
                     </button>
-                    <span class="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
+                    <span class="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-2xs text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
                       {copiedModelId === row.id ? 'Copied!' : 'Copy'}
                     </span>
                   </div>
@@ -1824,7 +1838,7 @@
                           {isTestingRow ? 'progress_activity' : 'science'}
                         </span>
                       </button>
-                      <span class="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
+                      <span class="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-2xs text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
                         {isTestingRow ? 'Testing...' : 'Test'}
                       </span>
                     </div>
@@ -1842,19 +1856,19 @@
                       type="button"
                       onclick={() => (row.disabled ? handleEnableModel(row.id) : handleDisableModel(row.id))}
                       class="p-0.5 rounded text-text-muted transition-colors hover:text-primary cursor-pointer {row.disabled ? 'text-amber-500' : ''}"
-                      title={row.disabled ? 'Enable this model — it returns to /v1/models and the pickers' : 'Disable this model — it stops appearing in /v1/models and the pickers'}
+                      title={row.disabled ? 'Enable this model: it returns to /v1/models and the pickers' : 'Disable this model: it stops appearing in /v1/models and the pickers'}
                     >
                       <span class="material-symbols-outlined text-sm">{row.disabled ? 'visibility_off' : 'visibility'}</span>
                     </button>
-                    <span class="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-                      {row.disabled ? 'Disabled — enable' : 'Disable'}
+                    <span class="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-2xs text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
+                      {row.disabled ? 'Enable' : 'Disable'}
                     </span>
                   </div>
                 </div>
                 {#if row.disabled}
                   <div class="mt-2 flex items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2.5 py-1.5 rounded-md border border-amber-500/20">
                     <span class="material-symbols-outlined text-sm shrink-0 mt-0.5">visibility_off</span>
-                    <span class="font-medium leading-relaxed">Disabled — hidden from <code class="font-mono">/v1/models</code> and every model picker. The row stays here so you can enable it again.</span>
+                    <span class="font-medium leading-relaxed">Disabled: hidden from <code class="font-mono">/v1/models</code> and every model picker. The row stays here so you can enable it again.</span>
                   </div>
                 {/if}
                 {#if tError}
@@ -1879,14 +1893,14 @@
     </div>
   </div>
   {:else}
-  <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
+  <div class="bg-surface border border-border-subtle rounded-panel p-6">
     <!-- Header -->
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <h2 class="text-lg font-semibold">Available Models</h2>
         {#if modelDeprecationCount > 0}
           <span
-            class="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning border border-warning/25"
+            class="inline-flex items-center gap-1 rounded bg-warning/10 px-2 py-0.5 text-2xs font-medium text-warning border border-warning/25"
             title="These models were retired by the provider and cannot serve a request"
           >
             <span class="material-symbols-outlined text-[13px] leading-none" aria-hidden="true">error</span>
@@ -1899,7 +1913,7 @@
           title="Sets per-provider thinking override (and appends (level) suffix to copied model names when supported)"
           value={thinkingLevel}
           onchange={handleThinkingChange}
-          class="rounded-md border border-border bg-background px-2 py-1 text-xs focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+          class="rounded-md bg-background px-2 py-1 text-xs cursor-pointer border border-field bg-surface"
         >
           {#each providerThinkingLevels as opt (opt)}
             <option value={opt}>Thinking: {formatThinkingOptionLabel(opt)}</option>
@@ -1995,7 +2009,7 @@
          One bordered panel instead of three loose blocks: the search field,
          the two chip rows and the batch bar are one control surface, and
          separating them made the grid look like it started twice. -->
-    <div class="mb-3 flex flex-col gap-2 rounded-lg border border-border-subtle bg-surface-2/40 p-2.5">
+    <div class="mb-3 flex flex-col gap-2 border-b border-border-subtle pb-3">
       <ModelSearchBar bind:value={modelListFilter.query} onSearch={(q) => (modelListFilter = { ...modelListFilter, query: q })} />
       <ModelFilterChips filter={modelListFilter} onChange={(f) => (modelListFilter = f)} {availableCaps} />
       <ModelBatchBar
@@ -2048,13 +2062,13 @@
                     <span class="hidden sm:inline">{displayAlias()}/</span>{model.id}{level ? `(${level})` : ''}
                   </code>
                   {#if rowCaps?.free}
-                    <span class="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                    <span class="inline-flex items-center text-2xs font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                       FREE
                     </span>
                   {/if}
                   {#if isSessionActive}
-                    <span class="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span class="inline-flex items-center gap-1 text-2xs font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                      <span class="w-1.5 h-1.5 bg-emerald-500 animate-pulse"></span>
                       Active Session
                     </span>
                   {/if}
@@ -2062,37 +2076,37 @@
                   {#if probeStale}
                     <span
                       data-testid="latest-request-failed"
-                      class="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
-                      title={`Latest real request failed at ${liveOutcome?.at ?? ''} — the passed probe is stale. Re-test to re-check.`}
+                      class="inline-flex items-center text-2xs font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
+                      title={`Latest real request failed at ${liveOutcome?.at ?? ''}: the passed probe is stale. Re-test to re-check.`}
                     >
-                      Last failed · probe stale
+                      Last failed, probe stale
                     </span>
                   {/if}
                 </div>
-                <span class="flex min-w-0 items-center text-[9px] gap-1 pl-1">
-                  <span class="truncate text-[9px] italic text-text-muted/70">{model.name}</span>
+                <span class="flex min-w-0 items-center text-2xs gap-1 pl-1">
+                  <span class="truncate text-2xs italic text-text-muted/70">{model.name}</span>
                   <span class="inline-flex items-center gap-0.5">
                     {#if rowCaps?.vision}
                       <div class="relative inline-flex group/tt">
                         <span class="material-symbols-outlined leading-none cursor-help text-text-muted/70" style="font-size: 12px;">visibility</span>
-                        <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-[11px] leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
-                          Vision — Supports image input
+                        <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-2xs leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
+                          Vision: Supports image input
                         </div>
                       </div>
                     {/if}
                     {#if rowCaps?.reasoning}
                       <div class="relative inline-flex group/tt">
                         <span class="material-symbols-outlined leading-none cursor-help text-text-muted/70" style="font-size: 12px;">neurology</span>
-                        <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-[11px] leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
-                          Reasoning — Supports reasoning / thinking
+                        <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-2xs leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
+                          Reasoning: Supports reasoning / thinking
                         </div>
                       </div>
                     {/if}
                     {#if rowCaps?.jailbreak}
                       <div class="relative inline-flex group/tt">
                         <span class="material-symbols-outlined leading-none cursor-help text-red-500/80" style="font-size: 12px;">local_fire_department</span>
-                        <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-[11px] leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
-                          Jailbreak — Uncensored / unrestricted
+                        <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-2xs leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
+                          Jailbreak: Uncensored / unrestricted
                         </div>
                       </div>
                     {/if}
@@ -2100,7 +2114,7 @@
                 </span>
                 {#if modelTestErrors[model.id]}
                   <span
-                    class="text-[9px] {testStatus === 'blocked' ? 'text-amber-500 dark:text-amber-400' : 'text-red-500 dark:text-red-400'} font-medium break-words pl-1"
+                    class="text-2xs {testStatus === 'blocked' ? 'text-amber-500 dark:text-amber-400' : 'text-red-500 dark:text-red-400'} font-medium break-words pl-1"
                     title={modelTestErrors[model.id]}
                   >
                     {modelTestErrors[model.id]}
@@ -2130,13 +2144,13 @@
                     <span class="material-symbols-outlined text-sm">science</span>
                   {/if}
                 </button>
-                <span class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity z-20 bg-surface-2 px-1 rounded shadow border border-border">
+                <span class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-2xs text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity z-20 bg-surface-2 px-1 rounded shadow border border-border">
                   {#if isTestingThis}
                     Testing...
                   {:else if testStatus === 'ok'}
                     Passed
                   {:else if testStatus === 'blocked'}
-                    {modelTestErrors[model.id] || 'Blocked — account in cooldown'}
+                    {modelTestErrors[model.id] || 'Blocked: account in cooldown'}
                   {:else if testStatus === 'error'}
                     {modelTestErrors[model.id] || 'Failed'}
                   {:else}
@@ -2157,7 +2171,7 @@
                     <span class="material-symbols-outlined text-sm">content_copy</span>
                   {/if}
                 </button>
-                <span class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
+                <span class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-2xs text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
                   Copy
                 </span>
               </div>
@@ -2208,7 +2222,7 @@
                   type="button"
                   onclick={() => handleDeleteModel(model.id)}
                   class="rounded p-0.5 text-red-500 opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
-                  title={model.isCustom ? 'Delete unusable model' : 'Unusable — disable this registry model'}
+                  title={model.isCustom ? 'Delete unusable model' : 'Unusable: disable this registry model'}
                 >
                   <span class="material-symbols-outlined text-sm">delete</span>
                 </button>
@@ -2253,8 +2267,8 @@
             <button
               type="button"
               onclick={() => submitAddCustomModel(m.id)}
-              class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-black/10 dark:border-white/10 text-xs text-text-muted hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-colors cursor-pointer"
-              title={m.contextLength ? `${m.name || m.id} · ${Math.round(m.contextLength / 1000)}k ctx` : (m.name || m.id)}
+              class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border-subtle text-xs text-text-muted hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-colors cursor-pointer"
+              title={m.contextLength ? `${m.name || m.id}, ${Math.round(m.contextLength / 1000)}k ctx` : (m.name || m.id)}
             >
               <span class="material-symbols-outlined text-[13px]">add</span>
               {m.id.split('/').pop()}
@@ -2273,7 +2287,7 @@
             <button
               type="button"
               onclick={() => handleEnableModel(dId)}
-              class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-black/10 dark:border-white/10 text-xs text-text-muted hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-colors cursor-pointer"
+              class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border-subtle text-xs text-text-muted hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-colors cursor-pointer"
             >
               <span class="material-symbols-outlined text-[13px]">add</span>
               {dId.split('/').pop()}

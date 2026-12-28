@@ -1,6 +1,7 @@
 <script lang="ts">
   import { BRAND } from '../lib/brand'
   import { api } from '../api/client'
+  import Skeleton from './Skeleton.svelte'
   import { marked } from 'marked'
   import { pushEscapeHandler } from '../lib/ui/escapeStack'
 
@@ -15,18 +16,25 @@
   let html = $state('')
   let loading = $state(false)
   let error = $state('')
+  let showSkeleton = $state(false)
+  let loaded = $state(false)
 
   marked.setOptions({ gfm: true, breaks: true })
 
   async function fetchChangelog() {
+    if (loading) return
     loading = true
     error = ''
+    const timer = loaded ? undefined : setTimeout(() => (showSkeleton = true), 150)
     try {
       const md = await api.getChangelog()
       html = await marked.parse(md)
-    } catch (err: any) {
-      error = err?.message || 'Failed to load change log'
+      loaded = true
+    } catch (err) {
+      error = err instanceof Error ? err.message : 'Failed to load change log'
     } finally {
+      if (timer !== undefined) clearTimeout(timer)
+      showSkeleton = false
       loading = false
     }
   }
@@ -59,7 +67,7 @@
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
     <!-- Backdrop -->
     <div
-      class="absolute inset-0 bg-black/50 backdrop-blur-sm"
+      class="absolute inset-0 bg-black/50"
       onclick={onClose}
       onkeydown={(e) => e.key === 'Escape' && onClose()}
       role="button"
@@ -100,18 +108,16 @@
 
       <!-- Body -->
       <div class="p-6 overflow-y-auto flex-1 custom-scrollbar">
-        {#if loading}
-          <div class="flex flex-col items-center justify-center py-16 text-text-muted gap-3">
-            <span class="material-symbols-outlined animate-spin text-[32px] text-primary">
-              progress_activity
-            </span>
-            <p class="text-sm font-medium">Loading change log...</p>
-          </div>
-        {:else if error}
+        {#if showSkeleton && !html}
+          <Skeleton variant="lines" rows={7} />
+        {:else if loading && !html}
+          <div class="min-h-40"></div>
+        {:else if loading && html}
+          <p class="mb-2 text-xs text-text-muted" role="status">Refreshing changes…</p>
+        {/if}
+        {#if error && !html}
           <div class="flex flex-col items-center justify-center py-12 text-center gap-4">
-            <div class="w-12 h-12 rounded-full bg-red-500/10 text-red-500 flex items-center justify-center">
-              <span class="material-symbols-outlined text-[24px]">error</span>
-            </div>
+            <span class="material-symbols-outlined text-text-muted text-[24px]">error</span>
             <div class="max-w-md">
               <p class="text-sm font-semibold text-text-main">Failed to load change log</p>
               <p class="text-xs text-text-muted mt-1">{error}</p>
@@ -119,6 +125,7 @@
             <div class="flex items-center gap-3">
               <button
                 type="button"
+                disabled={loading}
                 onclick={fetchChangelog}
                 class="px-4 py-2 text-xs font-semibold rounded-lg bg-primary hover:bg-primary-hover text-white transition-colors cursor-pointer"
               >
@@ -134,7 +141,9 @@
               </a>
             </div>
           </div>
-        {:else if html}
+        {/if}
+        {#if error && html}<p class="mb-2 text-xs text-danger" role="alert">Refresh failed: {error}</p>{/if}
+        {#if html}
           <div class="changelog-body text-text-main">
             <!-- eslint-disable-next-line svelte/no-at-html-tags -->
             {@html html}

@@ -41,13 +41,13 @@
 </script>
 
 <div class="flex flex-col gap-4">
-  <nav class="inline-flex w-fit max-w-full items-center overflow-x-auto rounded-[10px] bg-surface-2 p-1" aria-label="Logs">
+  <nav class="inline-flex w-fit max-w-full items-center overflow-x-auto rounded-control bg-surface-2 p-1" aria-label="Logs">
     {#each TABS as item (item.id)}
       <a
         href={item.id ? `${BASE}/${item.id}` : BASE}
         onclick={(e) => open(e, item.id)}
         aria-current={item === tab ? 'page' : undefined}
-        class="inline-flex h-10 shrink-0 items-center rounded-[8px] px-3 text-sm font-medium sm:h-9 sm:px-4 {item === tab ? 'bg-surface text-text-main shadow-sm' : 'text-text-muted hover:text-text-main'}"
+        class="inline-flex h-10 shrink-0 items-center rounded-lg px-3 text-sm font-medium sm:h-9 sm:px-4 {item === tab ? 'bg-surface text-text-main shadow-sm' : 'text-text-muted hover:text-text-main'}"
       >{item.label}</a>
     {/each}
   </nav>

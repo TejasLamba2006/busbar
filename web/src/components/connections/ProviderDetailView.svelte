@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FreeLimits from '../providers/FreeLimits.svelte'
   import { untrack } from 'svelte'
   import {
     api,
@@ -31,11 +32,25 @@
   import ShareProviderModal from './ShareProviderModal.svelte'
   import FreebuffSessionBanner from './FreebuffSessionBanner.svelte'
   import FreebuffAdBanner from './FreebuffAdBanner.svelte'
+  import Skeleton from '../Skeleton.svelte'
 
   interface Props {
     providerId: string
     connections: ProviderConnection[]
     providerNodes: ProviderNode[]
+    settings: Settings
+    connectionsLoading?: boolean
+    connectionsError?: string
+    retryConnections?: () => void
+    providerNodesLoading?: boolean
+    providerNodesError?: string
+    retryProviderNodes?: () => void
+    settingsLoading?: boolean
+    settingsError?: string
+    retrySettings?: () => void
+    apiKeysLoading?: boolean
+    apiKeysError?: string
+    retryApiKeys?: () => void
     onBack: () => void
     onRefresh: () => void
     /** Called with the new id after a URL-suffix rename moves this node. */
@@ -46,6 +61,19 @@
     providerId,
     connections = [],
     providerNodes = [],
+    settings: sharedSettings,
+    connectionsLoading = false,
+    connectionsError = '',
+    retryConnections,
+    providerNodesLoading = false,
+    providerNodesError = '',
+    retryProviderNodes,
+    settingsLoading = false,
+    settingsError = '',
+    retrySettings,
+    apiKeysLoading = false,
+    apiKeysError = '',
+    retryApiKeys,
     onBack,
     onRefresh,
     onSelectProvider
@@ -59,7 +87,6 @@
     providerNodes.find((n) => n.id === providerId)
   )
   let providerName = $derived(selectedNode?.name || selectedCatalogItem?.name || providerId)
-  let providerColor = $derived(selectedCatalogItem?.color || '#f59e0b')
   let providerWebsite = $derived(
     selectedCatalogItem?.notice?.apiKeyUrl ||
       selectedCatalogItem?.notice?.signupUrl ||
@@ -159,7 +186,10 @@
 
 
   // Settings & Strategies
-  let settings = $state<Settings | null>(null)
+  let settings = $derived(sharedSettings)
+  let proxyPoolsLoaded = false
+  let localSettingsLoading = $state(false)
+  let localSettingsError = $state('')
 
   // Proxy Pools
   let proxyPools = $state<ProxyPool[]>([])
@@ -308,17 +338,14 @@
 
   async function loadData() {
     const pid = providerId
+    if (!proxyPoolsLoaded) localSettingsLoading = true
     try {
-      const [settingsData, poolsData] = await Promise.all([
-        api.getSettings().catch((): Settings => ({})),
-        api.getProxyPools().catch(() => []),
-      ])
+      const pools = await api.getProxyPools()
       if (pid !== providerId) return
-      settings = settingsData
-      proxyPools = poolsData
-
-      // Extract free provider proxy & rotation settings
-      const strategy = settingsData?.providerStrategies?.[providerId]
+      proxyPools = pools
+      proxyPoolsLoaded = true
+      localSettingsError = ''
+      const strategy = settings?.providerStrategies?.[providerId]
       if (strategy && !isSavingFreeProxy) {
         freeProxyPoolId = strategy.proxyPoolId || 'none'
         freeRotateStrategy = (strategy.rotateStrategy as 'none' | 'round-robin' | 'random') || 'none'
@@ -327,7 +354,9 @@
         loadFreebuffSession()
       }
     } catch (err) {
-      console.error('Failed to load provider details:', err)
+      if (pid === providerId) localSettingsError = err instanceof Error ? err.message : String(err)
+    } finally {
+      localSettingsLoading = false
     }
   }
   $effect(() => {
@@ -384,7 +413,7 @@
     try {
       const res = await api.freePiResetSession(freePiConn.id)
       freePiResetResult = res.released
-        ? 'Cleared your other sessions — you can start a new one now.'
+        ? 'Cleared your other sessions. You can start a new one now.'
         : 'No other session was running.'
     } catch (err) {
       freePiResetResult = err instanceof Error ? err.message : String(err)
@@ -484,20 +513,39 @@
   // Port of upstream ConnectionRow's secondaryDisplayName: the email when the
 </script>
 
+{#if connectionsLoading || providerNodesLoading || settingsLoading || apiKeysLoading || localSettingsLoading}
+  <Skeleton variant="lines" rows={7} />
+{:else if (connectionsError || settingsError || apiKeysError || providerNodesError || localSettingsError) && connections.length === 0}
+  <div class="space-y-3" role="alert">
+    <p class="text-sm text-danger">Could not load provider details.</p>
+    <button type="button" class="text-sm font-medium text-primary underline" onclick={() => { retryConnections?.(); retryProviderNodes?.(); retrySettings?.(); retryApiKeys?.(); void loadData() }}>Retry</button>
+  </div>
+{:else}
 <div class="flex min-w-0 flex-col gap-6 px-1 sm:gap-8 sm:px-0">
 <ProviderDetailHeader
   {providerId}
   {providerName}
-  {providerColor}
   {providerWebsite}
   {providerWebsiteLabel}
   connectionCount={providerConnections.length}
   {isProviderActive}
   {isProviderAllDisabled}
   apiType={selectedNode?.apiType}
+  tier={selectedCatalogItem}
   onBack={onBack}
   onToggleProvider={handleToggleProvider}
 />
+
+  {#if localSettingsError}
+    <p class="text-sm text-danger" role="alert">
+      Proxy pools failed to load: {localSettingsError}
+      <button type="button" class="ml-1 font-medium underline" onclick={() => void loadData()}>Retry</button>
+    </p>
+  {/if}
+
+  {#if selectedCatalogItem}
+    <FreeLimits item={selectedCatalogItem} connected={providerConnections.length > 0} />
+  {/if}
 
   <!-- Claude prompt-cache window: a billing knob that belongs on the provider page. -->
   {#if providerId === 'claude'}
@@ -570,16 +618,16 @@
     {#if isFreePi && freePiConn}
       <div class="mb-4">
         <FreePiAdBanner connectionId={freePiConn.id} />
-        <div class="flex flex-wrap items-center gap-2 rounded-[10px] border border-border-subtle bg-surface-2 px-3 py-2">
+        <div class="flex flex-wrap items-center gap-2 rounded-control border border-border-subtle bg-surface-2 px-3 py-2">
           <span class="material-symbols-outlined text-[16px] text-text-muted" aria-hidden="true">layers_clear</span>
-          <span class="text-[11px] text-text-muted">Clear this account's other sessions if a stale one blocks a request.</span>
+          <span class="text-2xs text-text-muted">Clear this account's other sessions if a stale one blocks a request.</span>
           <button type="button" onclick={clearFreePiSession} disabled={freePiResetBusy}
-            class="ml-auto shrink-0 rounded-lg border border-border px-2.5 py-1 text-[11px] font-medium text-text-main hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50">
+            class="ml-auto shrink-0 rounded-lg border border-border px-2.5 py-1 text-2xs font-medium text-text-main hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-50">
             {freePiResetBusy ? 'Clearing…' : 'Clear session'}
           </button>
         </div>
         {#if freePiResetResult}
-          <p class="mt-1 text-[11px] text-text-muted">{freePiResetResult}</p>
+          <p class="mt-1 text-2xs text-text-muted">{freePiResetResult}</p>
         {/if}
       </div>
     {/if}
@@ -628,7 +676,9 @@
     freePiBanner={freePiBanner}
     freebuffBanner={freebuffBanner}
   />
+
 </div>
+{/if}
 
 <!-- Modals -->
 

@@ -17,7 +17,6 @@
 -->
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { Check, ChevronDown, Copy, Eye, EyeOff, Key, Plus, RotateCcw, RotateCw, Search, Trash2 } from 'lucide-svelte'
   import { api, type APIKey } from '../../api/client'
   import { notifications } from '../../lib/notifications'
   import { copyToClipboard } from '../../lib/clipboard'
@@ -429,21 +428,13 @@
  </script>
 
 <Card padding="md" class="space-y-4">
-  <div class="flex items-center gap-2">
-    <div class="p-2 rounded-lg bg-brand-500/10 text-brand-500">
-      <Key class="w-5 h-5" />
-    </div>
-    <div>
-      <h2 class="text-lg font-semibold text-text-main">API Keys</h2>
-      <p class="text-xs text-text-muted">Manage Bearer tokens for clients connecting to this endpoint</p>
-    </div>
+  <div>
+    <h2 class="text-base font-semibold text-text-main">API Keys</h2>
+    <p class="text-xs text-text-muted">Bearer tokens for the clients that call this endpoint.</p>
   </div>
 
   {#if apiKeys.length === 0}
-    <div class="text-center py-12 space-y-3">
-      <div class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-brand-500/10 text-brand-500">
-        <Key class="w-7 h-7" />
-      </div>
+    <div class="space-y-3 border-t border-border-subtle pt-4">
       <div class="space-y-1">
         <p class="text-text-main font-medium text-sm">No API keys yet</p>
         <p class="text-xs text-text-muted">Create your first API key to get started</p>
@@ -458,7 +449,7 @@
         aria-label="Create Key"
         class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition cursor-pointer"
       >
-        <Plus class="w-3.5 h-3.5" />
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
         <span>Create Key</span>
       </button>
     </div>
@@ -488,20 +479,19 @@
     {@const totalReqs = apiKeys.reduce((sum, k) => sum + (k.usedCount ?? 0), 0)}
     {@const totalTokens = apiKeys.reduce((sum, k) => sum + (k.usedTokens ?? 0), 0)}
     {@const unusedCount = apiKeys.filter((k) => (k.usedCount ?? 0) === 0).length}
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+    <div class="grid grid-cols-2 gap-px sm:grid-cols-4">
       <!-- Active: filters to live keys on a phone. -->
       <button
         type="button"
         onclick={() => (activePill = cycle(activePill))}
         aria-pressed={activePill !== 'off'}
-        class="rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer {activePill !== 'off'
-          ? 'border-brand-500/50 bg-brand-500/10'
-          : 'border-border bg-surface-2/60 hover:bg-surface-2'}"
+        class="cursor-pointer px-3 py-2 text-left outline outline-border-subtle transition-colors {activePill !== 'off'
+          ? 'bg-strip text-on-strip'
+          : 'text-text-main hover:bg-surface-2'}"
       >
-        <span class="block text-[11px] text-text-muted">Active</span>
+        <span class="block text-xs opacity-75">Active</span>
         <span class="mt-0.5 flex items-center gap-1.5">
-          <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
-          <span class="text-sm font-semibold font-mono text-text-main">{activeCount}</span>
+          <span class="text-lg font-semibold tabular-nums">{activeCount}</span>
         </span>
       </button>
       <!-- Requests: a count that is also the sort control. Pressing it orders by
@@ -512,17 +502,17 @@
         type="button"
         onclick={() => (requestsPill = cycle(requestsPill))}
         aria-pressed={requestsPill !== 'off'}
-        class="rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer {requestsPill !== 'off'
-          ? 'border-brand-500/50 bg-brand-500/10'
-          : 'border-border bg-surface-2/60 hover:bg-surface-2'}"
+        class="cursor-pointer px-3 py-2 text-left outline outline-border-subtle transition-colors {requestsPill !== 'off'
+          ? 'bg-strip text-on-strip'
+          : 'text-text-main hover:bg-surface-2'}"
       >
-        <span class="block text-[11px] text-text-muted">Requests</span>
+        <span class="block text-xs opacity-75">Requests</span>
         <span class="mt-0.5 flex items-center gap-1">
-          <span class="text-sm font-semibold font-mono text-text-main">{totalReqs.toLocaleString()}</span>
+          <span class="text-lg font-semibold tabular-nums">{totalReqs.toLocaleString()}</span>
           {#if requestsPill === 'forward'}
-            <span class="material-symbols-outlined text-[12px] text-brand-500" aria-hidden="true">arrow_downward</span>
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_downward</span>
           {:else if requestsPill === 'reverse'}
-            <span class="material-symbols-outlined text-[12px] text-brand-500" aria-hidden="true">arrow_upward</span>
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_upward</span>
           {/if}
         </span>
       </button>
@@ -542,12 +532,12 @@
           if (tokensPill !== 'off') requestsPill = 'off'
         }}
         aria-pressed={tokensPill !== 'off'}
-        class="rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer {tokensPill !== 'off'
-          ? 'border-brand-500/50 bg-brand-500/10'
-          : 'border-border bg-surface-2/60 hover:bg-surface-2'}"
+        class="cursor-pointer px-3 py-2 text-left outline outline-border-subtle transition-colors {tokensPill !== 'off'
+          ? 'bg-strip text-on-strip'
+          : 'text-text-main hover:bg-surface-2'}"
       >
-        <span class="block text-[11px] text-text-muted">Tokens</span>
-        <span class="mt-0.5 block text-sm font-semibold font-mono text-text-main">{compactTokens(totalTokens)}</span>
+        <span class="block text-xs opacity-75">Tokens</span>
+        <span class="mt-0.5 block text-lg font-semibold tabular-nums">{compactTokens(totalTokens)}</span>
       </button>
       <!-- Unused: never spent. Half of a personal deployment can be keys that
            were minted for a tool that never got configured, and each one is a
@@ -557,12 +547,12 @@
         type="button"
         onclick={() => (unusedPill = cycle(unusedPill))}
         aria-pressed={unusedPill !== 'off'}
-        class="rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer {unusedPill !== 'off'
-          ? 'border-brand-500/50 bg-brand-500/10'
-          : 'border-border bg-surface-2/60 hover:bg-surface-2'}"
+        class="cursor-pointer px-3 py-2 text-left outline outline-border-subtle transition-colors {unusedPill !== 'off'
+          ? 'bg-strip text-on-strip'
+          : 'text-text-main hover:bg-surface-2'}"
       >
-        <span class="block text-[11px] text-text-muted">Unused</span>
-        <span class="mt-0.5 block text-sm font-semibold font-mono {unusedCount > 0 ? 'text-warning' : 'text-text-subtle'}">
+        <span class="block text-xs opacity-75">Unused</span>
+        <span class="mt-0.5 block text-lg font-semibold tabular-nums">
           {unusedCount}
         </span>
       </button>
@@ -579,21 +569,21 @@
          card header. It is the one action an operator takes after reading the
          list, so it belongs where the reading ends rather than where it begins,
          and on a phone the header is the first thing to scroll away. -->
-    <div class="flex items-center gap-2 rounded-xl border border-border bg-surface-2/50 p-2.5">
+    <div class="flex items-center gap-2">
       <div class="relative flex-1 min-w-0">
         <span class="absolute left-3 top-1/2 -translate-y-1/2 text-text-subtle pointer-events-none" aria-hidden="true">
-          <Search class="w-4 h-4" />
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
         </span>
         <input
           type="text"
           value={searchTerm}
           oninput={(e) => (searchTerm = e.currentTarget.value)}
-          placeholder="Search keys or tokens..."
+          placeholder="Search keys or tokens"
           aria-label="Search keys"
-          class="w-full pl-9 pr-3 py-1.5 rounded-lg bg-bg border border-border font-mono text-xs text-text-main placeholder:text-text-subtle focus:outline-none focus:border-brand-500/50 transition-colors"
+          class="h-9 w-full rounded-control pl-9 pr-3 text-xs text-text-main placeholder:text-text-subtle transition-colors border border-field bg-surface"
         />
       </div>
-      <label class="flex items-center gap-1.5 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs shrink-0">
+      <label class="flex h-9 shrink-0 items-center gap-1.5 rounded-control border border-field bg-surface px-2.5 text-xs">
         <span class="text-text-subtle">Sort</span>
         <select
           value={sortKey}
@@ -625,9 +615,9 @@
         type="button"
         onclick={() => onCreate?.()}
         aria-label="Create Key"
-        class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition cursor-pointer"
+        class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control px-3 bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition cursor-pointer"
       >
-        <Plus class="w-3.5 h-3.5" />
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
         <!-- One label, not a responsive pair. "Create Key" on desktop and
              "New" on a phone gave the same control two accessible names, so
              getByRole('button', {name: 'Create Key'}) — what the e2e suite and
@@ -652,7 +642,7 @@
             type="button"
             disabled={isBatchBusy(batchBusy, selectedIds)}
             onclick={() => runBatchAction('enabled', (id) => api.setApiKeyActive(id, true))}
-            class="flex items-center gap-1 rounded-lg border border-emerald-500/30 px-2.5 py-2 sm:py-1 text-[11px] text-emerald-600 transition-colors hover:bg-emerald-500/10 disabled:opacity-50 dark:text-emerald-400"
+            class="flex items-center gap-1 rounded-lg border border-emerald-500/30 px-2.5 py-2 sm:py-1 text-2xs text-emerald-600 transition-colors hover:bg-emerald-500/10 disabled:opacity-50 dark:text-emerald-400"
           >
             <span class="material-symbols-outlined text-[14px]">check_circle</span>
             Enable
@@ -661,7 +651,7 @@
             type="button"
             disabled={isBatchBusy(batchBusy, selectedIds)}
             onclick={() => runBatchAction('paused', (id) => api.setApiKeyActive(id, false))}
-            class="flex items-center gap-1 rounded-lg border border-amber-500/30 px-2.5 py-2 sm:py-1 text-[11px] text-amber-600 transition-colors hover:bg-amber-500/10 disabled:opacity-50 dark:text-amber-400"
+            class="flex items-center gap-1 rounded-lg border border-amber-500/30 px-2.5 py-2 sm:py-1 text-2xs text-amber-600 transition-colors hover:bg-amber-500/10 disabled:opacity-50 dark:text-amber-400"
           >
             <span class="material-symbols-outlined text-[14px]">pause</span>
             Pause
@@ -670,15 +660,15 @@
             type="button"
             disabled={isBatchBusy(batchBusy, selectedIds)}
             onclick={batchDelete}
-            class="flex items-center gap-1 rounded-lg border border-red-500/30 px-2.5 py-2 sm:py-1 text-[11px] text-red-500 transition-colors hover:bg-red-500/10 disabled:opacity-50"
+            class="flex items-center gap-1 rounded-lg border border-red-500/30 px-2.5 py-2 sm:py-1 text-2xs text-red-500 transition-colors hover:bg-red-500/10 disabled:opacity-50"
           >
-            <Trash2 class="w-3 h-3" />
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">delete</span>
             Delete
           </button>
           <button
             type="button"
             onclick={() => (selectedIds = [])}
-            class="rounded-lg px-2 py-1 text-[11px] text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main"
+            class="rounded-lg px-2 py-1 text-2xs text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main"
           >
             Clear
           </button>
@@ -786,9 +776,9 @@
            they are the verbs used constantly — hiding them behind a menu made
            the common path slower. -->
       <div
-        class="flex items-center gap-1.5 min-w-0 bg-bg border border-border rounded-lg pl-2.5 pr-1 py-1 {chipWidth ? '' : 'w-full'}" style={chipWidth ? `width:${chipWidth}` : ''}
+        class="flex items-center gap-1.5 min-w-0 {chipWidth ? '' : 'w-full'}" style={chipWidth ? `width:${chipWidth}` : ''}
       >
-        <code class="font-mono text-[11px] text-text-main break-all sm:truncate select-all min-w-0 flex-1">
+        <code class="font-mono text-2xs text-text-main break-all sm:truncate select-all min-w-0 flex-1">
           {shown ? renderedKey(k) : maskSecret(renderedKey(k))}
         </code>
         {#if isRevealable(k)}
@@ -800,9 +790,9 @@
             title={shown ? 'Hide key' : 'Show key'}
           >
             {#if shown}
-              <EyeOff class="w-3.5 h-3.5" />
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">visibility_off</span>
             {:else}
-              <Eye class="w-3.5 h-3.5" />
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">visibility</span>
             {/if}
           </button>
         {/if}
@@ -814,9 +804,9 @@
           title="Copy key"
         >
           {#if copiedId === k.id}
-            <Check class="w-3.5 h-3.5 text-success" />
+            <span class="material-symbols-outlined text-[16px] text-success" aria-hidden="true">check</span>
           {:else}
-            <Copy class="w-3.5 h-3.5" />
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
           {/if}
         </button>
       </div>
@@ -825,11 +815,11 @@
       {@const badges = policyBadges(k)}
       <div class="flex flex-wrap items-center gap-1">
         {#if badges.length === 0}
-          <span class="text-text-subtle text-[11px]">unrestricted</span>
+          <span class="text-text-subtle text-2xs">unrestricted</span>
         {:else}
           {#each badges as badge (badge.label)}
             <span
-              class="px-1.5 py-0.5 rounded text-[10px] border {badge.tone === 'danger'
+              class="px-1.5 py-0.5 rounded text-2xs border {badge.tone === 'danger'
                 ? 'bg-danger/10 text-danger border-danger/20'
                 : 'bg-info/10 text-info border-info/20'}"
             >
@@ -838,10 +828,10 @@
           {/each}
         {/if}
       </div>
-      <p class="mt-0.5 text-[11px] text-text-subtle">
+      <p class="mt-0.5 text-2xs text-text-subtle">
         Created {k.createdAt ? new Date(k.createdAt).toLocaleDateString() : '—'}
         {#if (k.usedCount ?? 0) > 0}
-          · {(k.usedCount ?? 0).toLocaleString()} req
+          , {(k.usedCount ?? 0).toLocaleString()} req
         {/if}
       </p>
     {/snippet}
@@ -850,7 +840,7 @@
       {@const used = k.usedTokens ?? 0}
       {#if quota > 0}
         <div class="space-y-1 min-w-[110px]">
-          <div class="flex justify-between items-center text-[11px]">
+          <div class="flex justify-between items-center text-2xs">
             <span class="text-text-muted">Budget</span>
             <span class="text-text-main font-medium font-mono">
               {compactTokens(used)}
@@ -859,23 +849,23 @@
           </div>
           <div class="w-full bg-surface-2 rounded-full h-1.5 overflow-hidden border border-border/50">
             <div
-              class="h-1.5 rounded-full transition-all {used >= quota ? 'bg-danger' : 'bg-brand-500'}"
+              class="h-1.5 rounded-full transition {used >= quota ? 'bg-danger' : 'bg-brand-500'}"
               style="width: {Math.min(100, Math.round((used / quota) * 100))}%"
             ></div>
           </div>
         </div>
       {:else}
-        <span class="text-text-subtle text-[11px]">unmetered</span>
+        <span class="text-text-subtle text-2xs">unmetered</span>
       {/if}
     {/snippet}
     {#snippet statusCell(k: APIKey)}
       {@const active = isActive(k)}
       <span
-        class="inline-flex items-center gap-1.5 text-[11px] font-medium {active
+        class="inline-flex items-center gap-1.5 text-2xs font-medium {active
           ? 'text-success'
           : 'text-text-muted'}"
       >
-        <span class="w-1.5 h-1.5 rounded-full {active ? 'bg-success' : 'bg-danger opacity-60'}"></span>
+        <span class="w-1.5 h-1.5 {active ? 'bg-success' : 'bg-danger opacity-60'}"></span>
         {active ? 'Active' : 'Paused'}
       </span>
     {/snippet}
@@ -884,10 +874,7 @@
            and the two need different actions: the first is "widen the search",
            the second is "create a key". Saying "no API keys yet" to someone who
            has twelve and typed the wrong name sends them to the wrong button. -->
-      <div class="text-center py-10 space-y-3">
-        <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-surface-2 text-text-muted">
-          <Search class="w-6 h-6" />
-        </div>
+      <div class="space-y-3 border-t border-border-subtle pt-4">
         <div class="space-y-1">
           <p class="text-text-main font-medium text-sm">No keys match</p>
           <p class="text-xs text-text-muted">Nothing matches the current search and filters.</p>
@@ -903,7 +890,7 @@
           }}
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface-2 hover:bg-surface-3 text-xs font-semibold text-text-main transition cursor-pointer"
         >
-          <RotateCcw class="w-3.5 h-3.5" />
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">restart_alt</span>
           Clear filters
         </button>
       </div>
@@ -938,7 +925,7 @@
                    A whitespace-only note renders nothing rather than a blank
                    line, and the full text is the cell's tooltip. -->
               {#if keyNote(k)}
-                <span class="max-w-[180px] truncate text-[11px] text-text-muted" title={keyNote(k)}>
+                <span class="max-w-[180px] truncate text-2xs text-text-muted" title={keyNote(k)}>
                   {keyNote(k)}
                 </span>
               {/if}
@@ -947,18 +934,18 @@
                  badge. A paused key reads at a glance without spending a
                  column on it. -->
             <span
-              class="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium {active
+              class="inline-flex shrink-0 items-center gap-1.5 text-2xs font-medium {active
                 ? 'text-success'
                 : 'text-text-muted'}"
             >
-              <span class="w-1.5 h-1.5 rounded-full {active ? 'bg-success' : 'bg-danger opacity-60'}"></span>
+              <span class="w-1.5 h-1.5 {active ? 'bg-success' : 'bg-danger opacity-60'}"></span>
               {active ? 'Active' : 'Paused'}
             </span>
             <span
               class="shrink-0 text-text-muted transition-transform {expanded ? 'rotate-180' : ''}"
               aria-hidden="true"
             >
-              <ChevronDown class="w-4 h-4" />
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">expand_more</span>
             </span>
           </button>
 
@@ -976,9 +963,9 @@
                 <button
                   type="button"
                   onclick={() => handleRotate(k)}
-                  class="text-[11px] text-text-muted hover:text-text-main px-2 py-1 rounded-lg hover:bg-surface-2 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  class="text-2xs text-text-muted hover:text-text-main px-2 py-1 rounded-lg hover:bg-surface-2 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <RotateCw class="w-3.5 h-3.5" />
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">refresh</span>
                   Regenerate
                 </button>
                 {@render keyActions(k)}
@@ -1005,7 +992,7 @@
     <div class="hidden md:block overflow-x-auto">
       <table class="w-full text-left text-xs">
         <thead>
-          <tr class="border-b border-border text-text-subtle font-code uppercase text-[10px] tracking-wider">
+          <tr class="border-b border-border text-xs text-text-muted">
             <th class="w-8 py-2.5 pl-3">
               <input
                 type="checkbox"
@@ -1048,7 +1035,7 @@
                 <!-- The note under the key it annotates. The full text is the
                      cell's tooltip; a whitespace-only note renders nothing. -->
                 {#if keyNote(k)}
-                  <p class="mt-1 max-w-[220px] truncate text-[11px] text-text-muted" title={keyNote(k)}>
+                  <p class="mt-1 max-w-[220px] truncate text-2xs text-text-muted" title={keyNote(k)}>
                     {keyNote(k)}
                   </p>
                 {/if}
@@ -1103,7 +1090,7 @@
           bind:value={editName}
           placeholder="Production Key"
           maxlength={API_KEY_NAME_MAX}
-          class="w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder:text-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition-all duration-150 ease-out"
+          class="w-full py-2.5 px-3 text-sm text-text-main rounded-control placeholder:text-text-muted/70 transition duration-150 ease-out border border-field bg-surface"
         />
       </div>
       <div class="flex flex-col gap-1.5">
@@ -1114,7 +1101,7 @@
           rows="3"
           maxlength={API_KEY_NOTE_MAX}
           placeholder="What is this key used for?"
-          class="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-text-main placeholder:text-text-muted/70 focus:outline-none focus:border-brand-500/40 resize-y"
+          class="w-full rounded-lg px-3 py-2 text-sm text-text-main placeholder:text-text-muted/70 resize-y border border-field bg-surface"
         ></textarea>
         <p class="text-xs text-text-muted">{editNote.length}/{API_KEY_NOTE_MAX}</p>
       </div>

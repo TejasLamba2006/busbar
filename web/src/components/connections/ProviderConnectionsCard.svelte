@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Toggle from '../../lib/ui/Toggle.svelte'
   import { onMount, untrack } from 'svelte'
   import {
     api,
@@ -170,10 +171,24 @@ let supportsReconnect = $derived(
 
 
   onMount(() => {
-    const timer = setInterval(() => {
-      currentTime = Date.now()
-    }, 1000)
-    return () => clearInterval(timer)
+    let timer: ReturnType<typeof setInterval> | undefined
+    const tick = () => {
+      if (!document.hidden) currentTime = Date.now()
+    }
+    const resume = () => {
+      clearInterval(timer)
+      timer = undefined
+      if (!document.hidden) {
+        tick()
+        timer = setInterval(tick, 1000)
+      }
+    }
+    if (!document.hidden) timer = setInterval(tick, 1000)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', resume)
+    }
   })
 
   // Quotas belong to the connection list, so the card reads them when the list
@@ -640,7 +655,7 @@ let supportsReconnect = $derived(
 </script>
 
   <!-- 3. Connections Card -->
-  <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
+  <div class="bg-surface border border-border-subtle rounded-panel p-6">
     <!-- Header -->
     <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <h2 class="text-lg font-semibold">Connections</h2>
@@ -649,7 +664,7 @@ let supportsReconnect = $derived(
           <button
             type="button"
             onclick={handleDeleteSelected}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30 h-7 px-3 text-xs rounded-[8px]"
+            class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30 h-7 px-3 text-xs rounded-lg"
           >
             <span class="material-symbols-outlined text-[18px]">delete</span>
             Delete Selected ({selectedConnIds.length})
@@ -660,7 +675,7 @@ let supportsReconnect = $derived(
           <button
             type="button"
             onclick={() => (showApplyProxyModal = true)}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px]"
+            class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-lg"
           >
             <span class="material-symbols-outlined text-[18px]">lan</span>
             Apply Proxy
@@ -671,7 +686,7 @@ let supportsReconnect = $derived(
           type="button"
           onclick={runOneByOneTest}
           disabled={isTestingOneByOne || providerConnections.length === 0}
-          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px]"
+          class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-lg"
         >
           <span class="material-symbols-outlined text-[18px] {isTestingOneByOne ? 'animate-spin text-primary' : ''}">sync</span>
           {isTestingOneByOne ? 'Testing Connection One-by-One...' : 'Test Connection One-by-One'}
@@ -682,7 +697,7 @@ let supportsReconnect = $derived(
             type="button"
             onclick={stopOneByOneTest}
             disabled={isStoppingOneByOne}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed bg-transparent hover:bg-surface-2 text-text-muted hover:text-text-main h-7 px-3 text-xs rounded-[8px]"
+            class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-transparent hover:bg-surface-2 text-text-muted hover:text-text-main h-7 px-3 text-xs rounded-lg"
           >
             <span class="material-symbols-outlined text-[18px]">stop</span>
             {isStoppingOneByOne ? 'Stopping...' : 'Stop'}
@@ -691,18 +706,7 @@ let supportsReconnect = $derived(
 
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-xs text-text-muted font-medium">Round Robin</span>
-          <button
-            type="button"
-            role="switch"
-            aria-label="Toggle Round Robin"
-            aria-checked={isRoundRobin}
-            onclick={toggleRoundRobin}
-            class="relative inline-flex shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500/30 {isRoundRobin ? 'bg-brand-500' : 'bg-surface-3'} w-11 h-6"
-          >
-            <span
-              class="pointer-events-none inline-block rounded-full bg-white shadow-sm transform transition duration-200 ease-in-out {isRoundRobin ? 'translate-x-5' : 'translate-x-0.5'} size-5 mt-0.5"
-            ></span>
-          </button>
+          <Toggle checked={isRoundRobin} label="Toggle Round Robin" onChange={toggleRoundRobin} />
           {#if isRoundRobin}
             <div class="flex items-center gap-1.5">
               <span class="text-xs text-text-muted">Sticky:</span>
@@ -712,7 +716,7 @@ let supportsReconnect = $derived(
                 bind:value={stickyLimit}
                 onchange={handleStickyLimitChange}
                 placeholder="1"
-                class="w-14 px-2 py-1 text-xs border border-border rounded-md bg-background focus:outline-none focus:border-primary"
+                class="w-14 px-2 py-1 text-xs rounded-md bg-background border border-field bg-surface"
               />
             </div>
           {/if}
@@ -720,7 +724,7 @@ let supportsReconnect = $derived(
           <button
             type="button"
             onclick={onCustomHeaders}
-            class="inline-flex h-7 items-center gap-1.5 rounded-[8px] px-3 text-xs font-medium text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
+            class="inline-flex h-7 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
           >
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
             Custom headers
@@ -731,7 +735,7 @@ let supportsReconnect = $derived(
 
     <!-- One-by-One summary (upstream parity) -->
     {#if oneByOneSummary}
-      <div class="mb-4 rounded-lg border border-black/10 bg-black/[0.02] px-3 py-2 text-xs text-text-muted dark:border-white/10 dark:bg-white/[0.03]">
+      <div class="mb-4 rounded-lg border border-border-subtle bg-black/[0.02] px-3 py-2 text-xs text-text-muted dark:bg-white/[0.03]">
         <div class="flex flex-wrap items-center gap-3">
           <span>Total: {oneByOneSummary.total}</span>
           <span>Completed: {oneByOneSummary.completed}</span>
@@ -749,9 +753,9 @@ let supportsReconnect = $derived(
       </div>
     {/if}
 
-    <!-- Select All Checkbox & Sensor Email Toggle -->
+    <!-- Select all, and email privacy -->
     {#if providerConnections.length > 0}
-      <div class="mb-3 flex items-center justify-between gap-2 border-b border-black/[0.03] pb-2 dark:border-white/[0.03]">
+      <div class="mb-3 flex items-center justify-between gap-2 border-b border-border-subtle pb-2">
         <label class="flex cursor-pointer items-center gap-1.5 text-xs text-text-muted hover:text-primary">
           <input
             type="checkbox"
@@ -762,17 +766,17 @@ let supportsReconnect = $derived(
           Select All
         </label>
 
-        <!-- Sensor Email Toggle Button -->
+        <!-- Email privacy button -->
         <button
           type="button"
           onclick={() => emailPrivacy.toggle()}
           class="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors cursor-pointer {$emailPrivacy ? 'border-brand-500/40 bg-brand-500/10 text-brand-500 font-medium' : 'border-border-subtle bg-surface text-text-muted hover:text-text-main hover:bg-surface-2'}"
-          title={$emailPrivacy ? 'Tampilkan email lengkap' : 'Sensor / sembunyikan email'}
+          title={$emailPrivacy ? 'Show full email addresses' : 'Hide email addresses'}
         >
           <span class="material-symbols-outlined text-[15px]">
             {$emailPrivacy ? 'visibility_off' : 'visibility'}
           </span>
-          <span>{$emailPrivacy ? 'Email Disensor' : 'Sensor Email'}</span>
+          <span>{$emailPrivacy ? 'Emails hidden' : 'Hide emails'}</span>
         </button>
       </div>
     {/if}
@@ -784,7 +788,7 @@ let supportsReconnect = $derived(
         type="button"
         onclick={() => (connTab = 'active')}
         class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors {connTab === 'active'
-          ? 'bg-primary text-white shadow-[var(--shadow-warm)]'
+          ? 'bg-strip text-on-strip'
           : tabCounts.active === 0
             ? 'text-text-muted/40 pointer-events-none'
             : 'text-text-main hover:text-text-main hover:bg-surface-2'}"
@@ -796,7 +800,7 @@ let supportsReconnect = $derived(
         type="button"
         onclick={() => (connTab = 'error')}
         class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors {connTab === 'error'
-          ? 'bg-red-500/10 text-red-600 dark:text-red-400 shadow-[var(--shadow-warm)]'
+          ? 'bg-red-500/10 text-red-600 dark:text-red-400 '
           : tabCounts.error === 0
             ? 'text-text-muted/40 pointer-events-none'
             : 'text-text-main hover:text-text-main hover:bg-surface-2'}"
@@ -808,7 +812,7 @@ let supportsReconnect = $derived(
         type="button"
         onclick={() => (connTab = 'banned')}
         class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors {connTab === 'banned'
-          ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400 shadow-[var(--shadow-warm)]'
+          ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400 '
           : tabCounts.banned === 0
             ? 'text-text-muted/40 pointer-events-none'
             : 'text-text-main hover:text-text-main hover:bg-surface-2'}"
@@ -823,9 +827,7 @@ let supportsReconnect = $derived(
       {#if tabConnections.length === 0}
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex items-center gap-3">
-          <div class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-primary/10 text-primary shrink-0">
-            <span class="material-symbols-outlined text-[18px]">{isOAuth ? 'lock' : 'key'}</span>
-          </div>
+          <span class="material-symbols-outlined text-text-muted text-[18px]">{isOAuth ? 'lock' : 'key'}</span>
           <div class="min-w-0">
             <p class="text-sm text-text-muted">No connections yet</p>
             {#if hasDualAuthModes}
@@ -841,7 +843,7 @@ let supportsReconnect = $derived(
             type="button"
             onclick={onFreebuffAuthorize}
             disabled={isAuthorizingFreebuff}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-[8px]"
+            class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-lg"
           >
             <span class="material-symbols-outlined text-[18px]">vpn_key</span>
             {isAuthorizingFreebuff ? 'Polling Authorization...' : 'Authorize Freebuff CLI'}
@@ -850,7 +852,7 @@ let supportsReconnect = $derived(
           <button
             type="button"
             onclick={onAddOAuth}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-[8px]"
+            class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-lg"
           >
             <span class="material-symbols-outlined text-[18px]">login</span>
             Connect Google Account
@@ -859,7 +861,7 @@ let supportsReconnect = $derived(
           <button
             type="button"
             onclick={onAddOAuth}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-[8px]"
+            class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-lg"
           >
             <span class="material-symbols-outlined text-[18px]">login</span>
             Connect Kiro
@@ -868,7 +870,7 @@ let supportsReconnect = $derived(
           <button
             type="button"
             onclick={onAddOAuth}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-8 px-4 text-xs rounded-[8px]"
+            class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-8 px-4 text-xs rounded-lg"
           >
             <span class="material-symbols-outlined text-[18px]">lock</span>
             {oauthButtonLabel}
@@ -876,7 +878,7 @@ let supportsReconnect = $derived(
           <button
             type="button"
             onclick={onAddKey}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-[8px]"
+            class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-lg"
           >
             <span class="material-symbols-outlined text-[18px]">key</span>
             {apiKeyButtonLabel}
@@ -885,7 +887,7 @@ let supportsReconnect = $derived(
           <button
             type="button"
             onclick={onAddOAuth}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-[8px]"
+            class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-lg"
           >
             <span class="material-symbols-outlined text-[18px]">add</span>
             Add Connection
@@ -928,9 +930,10 @@ let supportsReconnect = $derived(
 
             <!-- Connection Row Content -->
             <div class="flex-1 min-w-0">
-              <div class="group flex min-w-0 flex-col gap-3 rounded-lg p-2 transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between">
+              <div class="group flex min-w-0 flex-col gap-3 rounded-lg p-2 transition-colors hover:bg-surface-2 sm:flex-row sm:items-center sm:justify-between">
                 <!-- Left info -->
                 <div class="flex min-w-0 flex-1 items-start gap-2 sm:items-center sm:gap-3">
+                  {#if providerConnections.length > 1}
                   <!-- Reorder buttons. z-[60] sits above the row proxy
                        dropdown's fixed inset-0 click-away backdrop (z-40): a
                        positioned backdrop paints above unpositioned content, so
@@ -956,9 +959,7 @@ let supportsReconnect = $derived(
                       <span class="material-symbols-outlined text-sm">keyboard_arrow_down</span>
                     </button>
                   </div>
-
-                  <!-- Lock icon -->
-                  <span class="material-symbols-outlined shrink-0 text-base text-text-muted">lock</span>
+                  {/if}
 
                   <!-- Title & badges -->
                   <div class="flex-1 min-w-0">
@@ -968,11 +969,11 @@ let supportsReconnect = $derived(
                       </p>
                       {#if providerId === 'mistral'}
                         {#if specificData?.usageLane === 'vibe' || (conn.name && conn.name.toLowerCase().includes('vibe'))}
-                          <span class="inline-flex items-center gap-1 rounded font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 px-1.5 py-0.5 text-[10px]">
+                          <span class="inline-flex items-center gap-1 rounded font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 px-1.5 py-0.5 text-2xs">
                             VIBE CODE
                           </span>
                         {:else if specificData?.usageLane === 'api' || (conn.name && conn.name.toLowerCase().includes('api'))}
-                          <span class="inline-flex items-center gap-1 rounded font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 px-1.5 py-0.5 text-[10px]">
+                          <span class="inline-flex items-center gap-1 rounded font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 px-1.5 py-0.5 text-2xs">
                             API PAYG
                           </span>
                         {/if}
@@ -987,31 +988,31 @@ let supportsReconnect = $derived(
                     <div class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
                       {#if connBadge === 'queued'}
                         <span
-                          class="inline-flex items-center gap-1.5 rounded-full font-semibold bg-surface-2 text-text-muted px-2 py-0.5 text-[10px]"
+                          class="inline-flex items-center gap-1.5 rounded font-semibold bg-surface-2 text-text-muted px-2 py-0.5 text-2xs"
                           title="Waiting for its turn"
                         >
-                          <span class="size-1.5 rounded-full bg-text-muted/50"></span>
+                          <span class="size-1.5 bg-text-muted/50"></span>
                           queued
                         </span>
                       {:else if connBadge === 'testing'}
-                        <span class="inline-flex items-center gap-1.5 rounded-full font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 px-2 py-0.5 text-[10px]">
-                          <span class="material-symbols-outlined text-[10px] animate-spin">progress_activity</span>
+                        <span class="inline-flex items-center gap-1.5 rounded font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 px-2 py-0.5 text-2xs">
+                          <span class="material-symbols-outlined text-2xs animate-spin">progress_activity</span>
                           testing
                         </span>
                       {:else if connBadge === 'error'}
                         <span
-                          class="inline-flex items-center gap-1.5 rounded-full font-semibold bg-red-500/10 text-red-600 dark:text-red-400 px-2 py-0.5 text-[10px]"
+                          class="inline-flex items-center gap-1.5 rounded font-semibold bg-red-500/10 text-red-600 dark:text-red-400 px-2 py-0.5 text-2xs"
                           title={status?.state === 'failed' && status.error ? `failed: ${status.error}` : undefined}
                         >
-                          <span class="size-1.5 rounded-full bg-red-500"></span>
+                          <span class="size-1.5 bg-red-500"></span>
                           error
                         </span>
                       {:else}
                         <span
-                          class="inline-flex items-center gap-1.5 rounded-full font-semibold bg-green-500/10 text-green-600 dark:text-green-400 px-2 py-0.5 text-[10px]"
+                          class="inline-flex items-center gap-1.5 rounded font-semibold bg-green-500/10 text-green-600 dark:text-green-400 px-2 py-0.5 text-2xs"
                           title={status?.state === 'success' ? 'last probe passed' : undefined}
                         >
-                          <span class="size-1.5 rounded-full bg-green-500"></span>
+                          <span class="size-1.5 bg-green-500"></span>
                           active
                         </span>
                       {/if}
@@ -1023,19 +1024,19 @@ let supportsReconnect = $derived(
                           </span>
                         {:else}
                           <span
-                            class="inline-flex items-center gap-1 rounded-full font-semibold px-2 py-0.5 text-[10px] border {cooldownInfo.isExhausted
+                            class="inline-flex items-center gap-1 rounded font-semibold px-2 py-0.5 text-2xs border {cooldownInfo.isExhausted
                               ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30'
                               : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'}"
                             title={cooldownInfo.title}
                           >
-                            <span class="material-symbols-outlined text-[12px] animate-pulse">hourglass_top</span>
+                            <span class="material-symbols-outlined text-xs animate-pulse">hourglass_top</span>
                             {cooldownInfo.label}
                           </span>
                         {/if}
                       {/if}
 
                       <!-- Auth type badge -->
-                      <span class="inline-flex items-center gap-1.5 rounded-full font-semibold bg-surface-2 text-text-muted px-2 py-0.5 text-[10px]">
+                      <span class="inline-flex items-center gap-1.5 rounded font-semibold bg-surface-2 text-text-muted px-2 py-0.5 text-2xs">
                         {conn.authType === 'oauth' ? 'OAuth' : 'API Key'}
                       </span>
                       <!-- Codex plan badge: display-only, the resolved tier the
@@ -1047,7 +1048,7 @@ let supportsReconnect = $derived(
                         {#if codexPlan}
                           <span
                             data-codex-plan-badge
-                            class="inline-flex items-center gap-1 rounded-full font-semibold px-2 py-0.5 text-[10px] bg-brand-500/10 text-brand-600 dark:text-brand-400 border border-brand-500/25"
+                            class="inline-flex items-center gap-1 rounded font-semibold px-2 py-0.5 text-2xs bg-brand-500/10 text-brand-600 dark:text-brand-400 border border-brand-500/25"
                             title="ChatGPT plan this connection is seated on"
                           >
                             {codexPlan}
@@ -1060,29 +1061,29 @@ let supportsReconnect = $derived(
                         {@const boundModel = fbSess?.currentModel || (specificData?.freebuffModel as string) || (specificData?.assignedModel as string)}
                         {#if fbSess?.status === 'active' || boundModel}
                           <span
-                            class="inline-flex items-center gap-1 rounded-full font-semibold px-2 py-0.5 text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                            class="inline-flex items-center gap-1 rounded font-semibold px-2 py-0.5 text-2xs bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
                             title="Active session bound to {boundModel}"
                           >
-                            <span>🔒</span>
+                            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">lock</span>
                             <span class="font-mono">{boundModel}</span>
                           </span>
                         {:else if fbSess?.status === 'queued'}
                           <span
-                            class="inline-flex items-center gap-1 rounded-full font-semibold px-2 py-0.5 text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
+                            class="inline-flex items-center gap-1 rounded font-semibold px-2 py-0.5 text-2xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
                             title="Waiting in queue"
                           >
-                            <span>⏳</span> queued
+                            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">hourglass_top</span> queued
                           </span>
                         {:else if fbSess?.status === 'banned'}
                           <span
-                            class="inline-flex items-center gap-1 rounded-full font-semibold px-2 py-0.5 text-[10px] bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20"
+                            class="inline-flex items-center gap-1 rounded font-semibold px-2 py-0.5 text-2xs bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20"
                             title="Account banned"
                           >
-                            <span>🚫</span> banned
+                            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">block</span> banned
                           </span>
                         {:else if fbSess}
                           <span
-                            class="inline-flex items-center gap-1 rounded-full font-normal px-2 py-0.5 text-[10px] bg-surface-2 text-text-muted border border-border/50"
+                            class="inline-flex items-center gap-1 rounded font-normal px-2 py-0.5 text-2xs bg-surface-2 text-text-muted border border-border/50"
                             title="No active session held"
                           >
                             no session
@@ -1093,12 +1094,12 @@ let supportsReconnect = $derived(
                            red when bound to a missing/inactive pool or a legacy proxy) -->
                       {#if proxyBadge.hasAnyProxy}
                         <span
-                          class="inline-flex items-center gap-1.5 rounded-full font-semibold px-2 py-0.5 text-[10px] {proxyBadge.variant === 'success'
+                          class="inline-flex items-center gap-1.5 rounded font-semibold px-2 py-0.5 text-2xs {proxyBadge.variant === 'success'
                             ? 'bg-green-500/10 text-green-600 dark:text-green-400'
                             : 'bg-red-500/10 text-red-600 dark:text-red-400'}"
                           title={proxyBadge.displayText}
                         >
-                          <span class="size-1.5 rounded-full {proxyBadge.variant === 'success' ? 'bg-green-500' : 'bg-red-500'}"></span>
+                          <span class="size-1.5 {proxyBadge.variant === 'success' ? 'bg-green-500' : 'bg-red-500'}"></span>
                           Proxy
                         </span>
                       {/if}
@@ -1111,7 +1112,7 @@ let supportsReconnect = $derived(
                           title={isModelScoped ? `[${conn.lastErrorModel}] ${lastErr}` : lastErr}
                         >
                           {#if isModelScoped}
-                            <span class="font-mono text-[11px] text-text-muted shrink-0">[{conn.lastErrorModel}]</span>
+                            <span class="font-mono text-2xs text-text-muted shrink-0">[{conn.lastErrorModel}]</span>
                           {/if}
                           <span class="truncate text-xs {isHealthy ? 'text-text-muted' : 'text-red-500'}">
                             {lastErr.length > 50 ? lastErr.slice(0, 50) + '...' : lastErr}
@@ -1128,7 +1129,7 @@ let supportsReconnect = $derived(
                         <span class="material-symbols-outlined text-sm shrink-0 mt-0.5">error</span>
                         <span class="break-words font-medium leading-relaxed">
                           {#if conn.lastErrorModel}
-                            <span class="font-mono text-[11px] mr-1">[{conn.lastErrorModel}]</span>
+                            <span class="font-mono text-2xs mr-1">[{conn.lastErrorModel}]</span>
                           {/if}
                           {lastErr}
                         </span>
@@ -1138,21 +1139,21 @@ let supportsReconnect = $derived(
                     {#if proxyBadge.hasAnyProxy}
                       <div class="mt-1 flex min-w-0 flex-wrap items-center gap-2">
                         <span
-                          class="max-w-full truncate text-[11px] text-text-muted sm:max-w-[420px]"
+                          class="max-w-full truncate text-2xs text-text-muted sm:max-w-[420px]"
                           title={proxyBadge.displayText}
                         >
                           {proxyBadge.displayText}
                         </span>
                         {#if proxyBadge.maskedProxyUrl}
                           <code
-                            class="max-w-full truncate rounded bg-black/5 px-1 py-0.5 font-mono text-[10px] text-text-muted dark:bg-white/5 sm:max-w-[260px]"
+                            class="max-w-full truncate rounded bg-surface-2 px-1 py-0.5 font-mono text-2xs text-text-muted sm:max-w-[260px]"
                           >
                             {proxyBadge.maskedProxyUrl}
                           </code>
                         {/if}
                         {#if proxyBadge.noProxyText}
                           <span
-                            class="max-w-full truncate text-[11px] text-text-muted sm:max-w-[320px]"
+                            class="max-w-full truncate text-2xs text-text-muted sm:max-w-[320px]"
                             title={proxyBadge.noProxyText}
                           >
                             no_proxy: {proxyBadge.noProxyText}
@@ -1189,12 +1190,12 @@ let supportsReconnect = $derived(
                           }
                         }}
                         disabled={updatingProxyConnId === conn.id}
-                        class="flex w-full flex-col items-center rounded px-2 py-1 transition-colors hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-60 {proxyBadge.hasAnyProxy ? 'text-primary' : 'text-text-muted hover:text-primary'} cursor-pointer"
+                        class="flex w-full flex-col items-center rounded px-2 py-1 transition-colors hover:bg-surface-2 disabled:opacity-60 {proxyBadge.hasAnyProxy ? 'text-primary' : 'text-text-muted hover:text-primary'} cursor-pointer"
                       >
                         <span class="material-symbols-outlined text-[18px] {updatingProxyConnId === conn.id ? 'animate-spin' : ''}">
                           {updatingProxyConnId === conn.id ? 'progress_activity' : 'lan'}
                         </span>
-                        <span class="text-[10px] leading-tight">Proxy</span>
+                        <span class="text-2xs leading-tight">Proxy</span>
                       </button>
 
                       {#if activeProxyDropdownId === conn.id}
@@ -1235,7 +1236,7 @@ let supportsReconnect = $derived(
                               >
                                 <span class="truncate">{pool.name}</span>
                                 {#if !pool.isActive}
-                                  <span class="text-[10px] text-text-muted shrink-0">(inactive)</span>
+                                  <span class="text-2xs text-text-muted shrink-0">(inactive)</span>
                                 {/if}
                               </button>
                             {/each}
@@ -1297,18 +1298,7 @@ let supportsReconnect = $derived(
 
                   <!-- Active toggle switch -->
                   <div class="flex items-center gap-3">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-label="Toggle connection active"
-                      aria-checked={isConnActive}
-                      onclick={() => toggleConnectionActive(conn)}
-                      class="relative inline-flex shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500/30 {isConnActive ? 'bg-brand-500' : 'bg-surface-3'} w-8 h-4"
-                    >
-                      <span
-                        class="pointer-events-none inline-block rounded-full bg-white shadow-sm transform transition duration-200 ease-in-out {isConnActive ? 'translate-x-4' : 'translate-x-0.5'} size-3 mt-0.5"
-                      ></span>
-                    </button>
+                    <Toggle size="sm" checked={isConnActive} label="Toggle connection active" onChange={() => toggleConnectionActive(conn)} />
                   </div>
                 </div>
               </div>
@@ -1327,7 +1317,7 @@ let supportsReconnect = $derived(
           type="button"
           onclick={onFreebuffAuthorize}
           disabled={isAuthorizingFreebuff}
-          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
+          class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
         >
           <span class="material-symbols-outlined text-[18px]">vpn_key</span>
           {isAuthorizingFreebuff ? 'Polling Authorization...' : 'Authorize Freebuff CLI'}
@@ -1336,7 +1326,7 @@ let supportsReconnect = $derived(
         <button
           type="button"
           onclick={onAddOAuth}
-          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
+          class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
         >
           <span class="material-symbols-outlined text-[18px]">login</span>
           Connect Kiro
@@ -1345,7 +1335,7 @@ let supportsReconnect = $derived(
         <button
           type="button"
           onclick={onAddOAuth}
-          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
+          class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
         >
           <span class="material-symbols-outlined text-[18px]">login</span>
           Sign In
@@ -1354,20 +1344,20 @@ let supportsReconnect = $derived(
           type="button"
           onclick={handleLeaseConnect}
           disabled={isLeaseConnecting}
-          title="Borrow the signed-in MiniMax Code desktop app's login — no second sign-in, refresh stays with the desktop app"
-          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto disabled:opacity-60 disabled:cursor-not-allowed"
+          title="Borrow the signed-in MiniMax Code desktop app's login: no second sign-in, refresh stays with the desktop app"
+          class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-lg w-full sm:w-auto disabled:opacity-60 disabled:cursor-not-allowed"
         >
           <span class="material-symbols-outlined text-[18px]">desktop_windows</span>
           {isLeaseConnecting ? 'Connecting...' : 'Use Desktop App'}
         </button>
         {#if leaseError}
-          <p class="w-full text-xs text-error break-words">{leaseError}</p>
+          <p class="w-full text-xs text-danger break-words">{leaseError}</p>
         {/if}
       {:else if hasDualAuthModes}
         <button
           type="button"
           onclick={onAddOAuth}
-          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
+          class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
         >
           <span class="material-symbols-outlined text-[18px]">lock</span>
           {oauthButtonLabel}
@@ -1375,7 +1365,7 @@ let supportsReconnect = $derived(
         <button
           type="button"
           onclick={onAddKey}
-          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
+          class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
         >
           <span class="material-symbols-outlined text-[18px]">key</span>
           {apiKeyButtonLabel}
@@ -1384,7 +1374,7 @@ let supportsReconnect = $derived(
         <button
           type="button"
           onclick={onAddOAuth}
-          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
+          class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
         >
           <span class="material-symbols-outlined text-[18px]">add</span>
           Add
@@ -1394,7 +1384,7 @@ let supportsReconnect = $derived(
         <button
           type="button"
           onclick={onExportKeys}
-          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
+          class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
         >
           <span class="material-symbols-outlined text-[18px]">download</span>
           Export Keys
@@ -1402,7 +1392,7 @@ let supportsReconnect = $derived(
         <button
           type="button"
           onclick={onShare}
-          class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
+          class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
         >
           <span class="material-symbols-outlined text-[18px]">link</span>
           Share

@@ -4,10 +4,7 @@ import { request } from '../runtime'
 const tunnelEndpoints = {
   // Tunnel & Tailscale
   getTunnelStatus: () =>
-    request<TunnelStatusResponse>('/api/tunnel/status').catch(() => ({
-      tunnel: { enabled: false, running: false, tunnelUrl: '', publicUrl: '' },
-      tailscale: { enabled: false, running: false, tunnelUrl: '', loggedIn: false },
-    })),
+    request<TunnelStatusResponse>('/api/tunnel/status'),
   enableTunnel: (payload?: {
     mode?: string
     shortId?: string

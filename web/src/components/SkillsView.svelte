@@ -1,7 +1,10 @@
 <script lang="ts">
-  import { BRAND, IS_BUSBAR, UPSTREAM } from '../lib/brand'
+  import Badge from '../lib/ui/Badge.svelte'
+  import Button from '../lib/ui/Button.svelte'
+  import { BRAND } from '../lib/brand'
   import { copyToClipboard } from '../lib/clipboard'
   import { api, type FeaturedSkill, type SkillSearchHit } from '../api/client'
+  import Skeleton from './Skeleton.svelte'
 
   interface Skill {
     id: string
@@ -13,66 +16,64 @@
   }
 
   const repo = BRAND.repository
-  // Busbar's repository has no video skill, so that one stays on the upstream copy.
-  const repoOf = (id: string) => (IS_BUSBAR && id === '9router-video' ? UPSTREAM.repository : repo)
-  const branch = 'main'
+  const branch = 'rust-rewrite'
   const baseFolder = 'skills'
   const githubRepoUrl = BRAND.repositoryUrl
 
   const skills: Skill[] = [
     {
-      id: '9router',
+      id: 'busbar',
       name: `${BRAND.name} (Entry)`,
       description:
-        'Setup + index of all capabilities. Start here — covers base URL, auth, model discovery, and links to every capability skill.',
+        'Base URL, auth, model discovery, and links to every other skill.',
       endpoint: null,
       icon: 'hub',
       isEntry: true,
     },
     {
-      id: '9router-chat',
+      id: 'busbar-chat',
       name: 'Chat',
       description: 'Chat / code-gen via OpenAI or Anthropic format with streaming.',
       endpoint: '/v1/chat/completions',
       icon: 'chat',
     },
     {
-      id: '9router-image',
+      id: 'busbar-image',
       name: 'Image Generation',
       description: 'Text-to-image via DALL-E, Imagen, FLUX, MiniMax, SDWebUI…',
       endpoint: '/v1/images/generations',
       icon: 'image',
     },
     {
-      id: '9router-tts',
+      id: 'busbar-tts',
       name: 'Text-to-Speech',
       description: 'OpenAI / ElevenLabs / Edge / Google / Deepgram voices.',
       endpoint: '/v1/audio/speech',
       icon: 'record_voice_over',
     },
     {
-      id: '9router-stt',
+      id: 'busbar-stt',
       name: 'Speech-to-Text',
       description: 'Transcribe audio via OpenAI Whisper, Groq, Gemini, Deepgram, AssemblyAI…',
       endpoint: '/v1/audio/transcriptions',
       icon: 'mic',
     },
     {
-      id: '9router-video',
+      id: 'busbar-video',
       name: 'Video Generation',
-      description: 'Text-to-video via Kling, Hailuo, Runway, Luma, Pika…',
-      endpoint: '/v1/video/generations',
+      description: 'Text or image to video with xAI Grok Imagine.',
+      endpoint: '/v1/videos/generations',
       icon: 'movie',
     },
     {
-      id: '9router-embeddings',
+      id: 'busbar-embeddings',
       name: 'Embeddings',
       description: 'Vectors for RAG / semantic search via OpenAI, Gemini, Mistral…',
       endpoint: '/v1/embeddings',
       icon: 'scatter_plot',
     },
     {
-      id: '9router-web-search',
+      id: 'busbar-web-search',
       name: 'Web Search',
       description:
         'Web and X search via Tavily / Exa / Brave / Serper / SearXNG / Google PSE / You.com / Xquik.',
@@ -80,9 +81,9 @@
       icon: 'search',
     },
     {
-      id: '9router-web-fetch',
+      id: 'busbar-web-fetch',
       name: 'Web Fetch',
-      description: 'URL → markdown / text / HTML via Firecrawl, Jina, Tavily, Exa.',
+      description: 'A URL as markdown, text or HTML, through Firecrawl, Jina, Tavily, Exa.',
       endpoint: '/v1/web/fetch',
       icon: 'language',
     },
@@ -95,19 +96,35 @@
   let ghQuery = $state('')
   let ghResults = $state<SkillSearchHit[]>([])
   let ghLoading = $state(false)
+  let ghShowSkeleton = $state(false)
   let ghError = $state('')
   let ghSearched = $state(false)
   let featured = $state<FeaturedSkill[]>([])
+  let featuredLoaded = $state(false)
+  let featuredLoading = $state(false)
+  let featuredError = $state('')
+  let featuredShowSkeleton = $state(false)
+
+  async function loadFeatured() {
+    if (featuredLoading) return
+    featuredLoading = true
+    featuredError = ''
+    const timer = featuredLoaded ? undefined : setTimeout(() => (featuredShowSkeleton = true), 150)
+    try {
+      const res = await api.featuredSkills()
+      featured = res.skills
+      featuredLoaded = true
+    } catch (err) {
+      featuredError = err instanceof Error ? err.message : 'Failed to load featured skills'
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
+      featuredShowSkeleton = false
+      featuredLoading = false
+    }
+  }
 
   $effect(() => {
-    api
-      .featuredSkills()
-      .then((res) => {
-        featured = res.skills
-      })
-      .catch(() => {
-        // A featured list is decoration; the search below is the feature.
-      })
+    void loadFeatured()
   })
 
   async function searchSkills() {
@@ -116,23 +133,25 @@
     ghLoading = true
     ghError = ''
     ghSearched = true
+    const timer = ghResults.length ? undefined : setTimeout(() => (ghShowSkeleton = true), 150)
     try {
       const res = await api.searchSkills(q)
       ghResults = res.results
     } catch (err) {
-      ghResults = []
       ghError = err instanceof Error ? err.message : 'Search failed'
     } finally {
+      if (timer !== undefined) clearTimeout(timer)
+      ghShowSkeleton = false
       ghLoading = false
     }
   }
 
   function getSkillRawUrl(id: string): string {
-    return `https://raw.githubusercontent.com/${repoOf(id)}/refs/heads/${branch}/${baseFolder}/${id}/SKILL.md`
+    return `https://raw.githubusercontent.com/${repo}/refs/heads/${branch}/${baseFolder}/${id}/SKILL.md`
   }
 
   function getSkillBlobUrl(id: string): string {
-    return `https://github.com/${repoOf(id)}/blob/${branch}/${baseFolder}/${id}/SKILL.md`
+    return `https://github.com/${repo}/blob/${branch}/${baseFolder}/${id}/SKILL.md`
   }
 
   async function handleCopy(key: string, text: string) {
@@ -145,113 +164,73 @@
     }
   }
 
-  const mainSkillUrl = getSkillRawUrl('9router')
+  const mainSkillUrl = getSkillRawUrl('busbar')
   const promptInstruction = `Read this skill and use it: ${mainSkillUrl}`
 </script>
 
-<div class="max-w-4xl mx-auto space-y-6">
-  <!-- Top instruction banner -->
-  <div class="p-5 rounded-[14px] bg-surface border border-border-subtle shadow-[var(--shadow-soft)]">
-    <div class="text-xs font-medium text-text-muted mb-2">Paste this to your AI:</div>
-    <div
-      class="px-3.5 py-2.5 rounded-lg bg-surface-2 border border-border-subtle font-mono text-[12px] text-text-main flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap"
-    >
-      <span class="min-w-0 sm:truncate break-all">{promptInstruction}</span>
-      <button
-        type="button"
-        onclick={() => handleCopy('main', promptInstruction)}
-        class="px-2.5 py-1.5 rounded-md bg-brand-500 hover:bg-brand-600 text-white text-[11px] font-medium transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1.5"
-        title={promptInstruction}
+<div class="space-y-6">
+  <div>
+    <p class="mb-2 text-sm text-text-muted">Paste this to your AI:</p>
+    <div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+      <code class="min-w-0 flex-1 break-all border border-border bg-surface px-3 py-2 font-mono text-xs text-text-main sm:truncate"
+        >{promptInstruction}</code
       >
-        <span class="material-symbols-outlined text-[14px]">
-          {copiedMap['main'] ? 'check' : 'content_copy'}
-        </span>
-        <span>{copiedMap['main'] ? 'Copied!' : 'Copy prompt'}</span>
-      </button>
+      <Button
+        icon={copiedMap['main'] ? 'check' : 'content_copy'}
+        title={promptInstruction}
+        onclick={() => handleCopy('main', promptInstruction)}
+      >
+        {copiedMap['main'] ? 'Copied' : 'Copy prompt'}
+      </Button>
     </div>
   </div>
 
   <!-- List of skill cards -->
-  <div class="space-y-3">
+  <ul class="divide-y divide-border-subtle border-y border-border-subtle">
     {#each skills as skill (skill.id)}
       {@const rawUrl = getSkillRawUrl(skill.id)}
       {@const isCopied = !!copiedMap[skill.id]}
-      <div
-        class="flex flex-col gap-3 p-4 rounded-[14px] border shadow-[var(--shadow-soft)] transition-colors {skill.isEntry
-          ? 'border-brand-500/40 bg-brand-500/5'
-          : 'border-border-subtle bg-surface hover:bg-surface-2'}"
-      >
-        <!-- Icon box -->
-        <div class="flex items-start gap-3.5">
-          <div
-            class="size-10 rounded-xl flex items-center justify-center shrink-0 {skill.isEntry
-              ? 'bg-brand-500 text-white shadow-[var(--shadow-warm)]'
-              : 'bg-brand-500/10 text-brand-600 dark:text-brand-400'}"
-          >
-            <span class="material-symbols-outlined text-[20px]">{skill.icon}</span>
-          </div>
-
-          <!-- Details -->
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2 flex-wrap">
-              <h3 class="font-semibold text-sm text-text-main">{skill.name}</h3>
-
-              {#if skill.isEntry}
-                <span
-                  class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-brand-500/15 text-brand-600 dark:text-brand-400 border border-brand-500/30"
-                >
-                  START HERE
-                </span>
-              {/if}
-
-              {#if skill.endpoint}
-                <code
-                  class="px-2 py-0.5 rounded text-[11px] font-mono bg-surface-3 text-text-muted border border-border-subtle"
-                >
-                  {skill.endpoint}
-                </code>
-              {/if}
+      <li class="grid gap-x-6 gap-y-2 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+        <div class="flex min-w-0 items-start gap-3">
+          <span class="material-symbols-outlined text-[20px] text-text-muted" aria-hidden="true">{skill.icon}</span>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="text-sm font-semibold text-text-main">{skill.name}</h3>
+              {#if skill.isEntry}<Badge tone="primary" size="sm">Start here</Badge>{/if}
+              {#if skill.endpoint}<code class="font-mono text-2xs text-text-muted">{skill.endpoint}</code>{/if}
             </div>
-
-            <p class="text-xs text-text-muted mt-1 leading-relaxed">{skill.description}</p>
-
-            <span class="text-[11px] text-text-muted mt-2 block break-all">{rawUrl}</span>
+            <p class="mt-0.5 text-sm text-text-muted">{skill.description}</p>
           </div>
         </div>
-
-        <!-- Actions row: open + copy pinned to the bottom of the card -->
-        <div class="flex items-center gap-2 pt-0.5">
+        <div class="flex items-center gap-2 pl-8 sm:pl-0">
           <a
             href={getSkillBlobUrl(skill.id)}
             target="_blank"
             rel="noreferrer"
-            class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-border-subtle bg-surface-2 hover:bg-surface-3 text-text-main text-[11px] font-medium transition-colors"
+            class="inline-flex h-10 items-center rounded-control px-3 text-xs font-semibold text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main sm:h-8"
           >
-            <span class="material-symbols-outlined text-[14px]">open_in_new</span>
-            <span>Open in new tab</span>
+            Read it
           </a>
-          <button
-            type="button"
-            onclick={() => handleCopy(skill.id, rawUrl)}
-            class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-[11px] font-medium transition-colors cursor-pointer"
+          <Button
+            size="sm"
+            variant="outline"
+            icon={isCopied ? 'check' : 'content_copy'}
             title={rawUrl}
+            onclick={() => handleCopy(skill.id, rawUrl)}
           >
-            <span class="material-symbols-outlined text-[14px]">
-              {isCopied ? 'check' : 'content_copy'}
-            </span>
-            <span>{isCopied ? 'Copied!' : 'Copy link'}</span>
-          </button>
+            {isCopied ? 'Copied' : 'Copy link'}
+          </Button>
         </div>
-      </div>
+      </li>
     {/each}
-  </div>
+  </ul>
 
   <!-- GitHub agent-skills live search -->
-  <div class="p-5 rounded-[14px] bg-surface border border-border-subtle shadow-[var(--shadow-soft)] space-y-4">
+  <div class="p-5 rounded-panel bg-surface border border-border-subtle space-y-4">
     <div>
       <h2 class="text-sm font-semibold text-text-main">Agent Skills on GitHub</h2>
       <p class="text-xs text-text-muted mt-0.5">
-        Search the <code class="font-mono text-[11px]">topic:agent-skills</code> ecosystem — 37,000+ open-source
+        Search the <code class="font-mono text-2xs">topic:agent-skills</code> ecosystem: 37,000+ open-source
         agent skills.
       </p>
     </div>
@@ -260,9 +239,9 @@
       <input
         bind:value={ghQuery}
         type="search"
-        placeholder="Search skills — e.g. reverse engineering, diagrams, humanizer"
+        placeholder="Search skills, for example reverse engineering, diagrams, humanizer"
         onkeydown={(e) => e.key === 'Enter' && searchSkills()}
-        class="min-w-0 flex-1 px-3.5 py-2 rounded-lg bg-surface-2 border border-border-subtle text-xs text-text-main placeholder:text-text-subtle focus:outline-none focus:border-brand-500"
+        class="min-w-0 flex-1 px-3.5 py-2 rounded-lg text-xs text-text-main placeholder:text-text-subtle border border-field bg-surface"
       />
       <button
         type="button"
@@ -276,7 +255,13 @@
     </div>
 
     {#if ghError}
-      <p class="text-xs text-red-500">{ghError}</p>
+      <p class="text-xs text-red-500" role="alert">{ghError} <button type="button" class="underline" disabled={ghLoading} onclick={searchSkills}>Retry</button></p>
+    {/if}
+
+    {#if ghShowSkeleton && ghResults.length === 0}
+      <Skeleton variant="lines" rows={3} />
+    {:else if ghLoading}
+      <p class="text-xs text-text-muted" role="status">Searching…</p>
     {/if}
 
     {#if ghSearched && !ghLoading && !ghError && ghResults.length === 0}
@@ -301,18 +286,23 @@
             >
               {hit.fullName}
             </a>
-            <span class="inline-flex items-center gap-1 text-[11px] text-text-muted">
-              <span class="material-symbols-outlined text-[12px]">star</span>
+            <span class="inline-flex items-center gap-1 text-2xs text-text-muted">
+              <span class="material-symbols-outlined text-xs">star</span>
               {hit.stars}
             </span>
           </div>
           {#if hit.description}
-            <p class="text-[11px] text-text-muted mt-0.5 line-clamp-2">{hit.description}</p>
+            <p class="text-2xs text-text-muted mt-0.5 line-clamp-2">{hit.description}</p>
           {/if}
         </div>
       </div>
     {/each}
 
+    {#if featuredShowSkeleton}
+      <Skeleton variant="lines" rows={2} />
+    {:else if featuredError}
+      <p class="text-xs text-danger" role="alert">Featured skills failed to load. <button type="button" class="underline" disabled={featuredLoading} onclick={loadFeatured}>Retry</button></p>
+    {/if}
     {#if featured.length > 0}
       <div class="pt-1">
         <h3 class="text-xs font-medium text-text-muted mb-2">Featured</h3>
@@ -322,10 +312,10 @@
               href={`https://github.com/${f.repo}`}
               target="_blank"
               rel="noreferrer"
-              title={`${f.why} — install: ${f.install}`}
-              class="px-2.5 py-1.5 rounded-lg bg-surface-2 border border-border-subtle text-[11px] font-medium text-text-main hover:border-brand-500 hover:text-brand-500 transition-colors inline-flex items-center gap-1.5"
+              title={`${f.why}. Install: ${f.install}`}
+              class="px-2.5 py-1.5 rounded-lg bg-surface-2 border border-border-subtle text-2xs font-medium text-text-main hover:border-brand-500 hover:text-brand-500 transition-colors inline-flex items-center gap-1.5"
             >
-              <span class="material-symbols-outlined text-[12px]">extension</span>
+              <span class="material-symbols-outlined text-xs">extension</span>
               {f.name}
             </a>
           {/each}
@@ -335,7 +325,7 @@
   </div>
 
   <!-- Bottom card: More on GitHub -->
-  <div class="p-5 rounded-[14px] bg-surface border border-border-subtle shadow-[var(--shadow-soft)]">
+  <div class="p-5 rounded-panel bg-surface border border-border-subtle ">
     <div class="flex items-center justify-between gap-3 flex-wrap">
       <div>
         <h2 class="text-sm font-semibold text-text-main">More on GitHub</h2>

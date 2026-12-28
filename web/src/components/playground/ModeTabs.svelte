@@ -13,7 +13,7 @@
   }
 </script>
 
-<div role="tablist" aria-label="Playground mode" class="flex flex-wrap gap-1 rounded-[12px] bg-surface-2 p-1">
+<div role="tablist" aria-label="Playground mode" class="flex flex-wrap gap-1 rounded-xl bg-surface-2 p-1">
   {#each MODES as tab (tab.mode)}
     <button
       type="button"
@@ -23,7 +23,7 @@
       tabindex={tab.mode === mode ? 0 : -1}
       onclick={() => onchange(tab.mode)}
       {onkeydown}
-      class="flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] px-2.5 text-xs font-medium transition-colors sm:min-h-8 sm:flex-none {tab.mode ===
+      class="flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors sm:min-h-8 sm:flex-none {tab.mode ===
       mode
         ? 'bg-surface text-text-main shadow-sm'
         : 'text-text-muted hover:text-text-main'}"

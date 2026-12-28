@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Skeleton from '../Skeleton.svelte'
   // Usage trend chart for the Overview section (issue #280: visualization under
   // Recent Requests, above the usage breakdown filter). Port of
   // techysy/10router's UsageChart, drawn as plain SVG — the dashboard ships no
@@ -212,10 +213,7 @@
 
 <div class="flex min-w-0 flex-col gap-3">
   {#if loading}
-    <div class="flex items-center justify-center py-12 text-text-muted text-xs">
-      <span class="material-symbols-outlined animate-spin text-[20px] mr-2" aria-hidden="true">progress_activity</span>
-      Loading chart...
-    </div>
+    <Skeleton variant="lines" rows={6} />
   {:else if failed}
     <div class="py-10 text-center text-xs text-text-muted">Usage chart could not be loaded.</div>
   {:else if !hasData}
@@ -264,7 +262,7 @@
         <div
           role="status"
           aria-live="polite"
-          class="mt-2 rounded-[10px] border border-border bg-surface-2 px-3 py-2 text-[11px] text-text-main"
+          class="mt-2 rounded-control border border-border bg-surface-2 px-3 py-2 text-2xs text-text-main"
         >
           <div class="font-semibold text-text-muted">{stack[hovered].bucket.label}</div>
           <div class="mt-1 flex items-center justify-between gap-3">
@@ -291,7 +289,7 @@
       {/if}
     </div>
 
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-text-muted pt-2 border-t border-border-subtle">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-text-muted pt-2 border-t border-border-subtle">
       {#each families as s (s.family)}
         <span class="flex items-center gap-1.5">
           <span class="w-2.5 h-2.5 rounded-sm" style="background: {s.color}"></span>
@@ -301,14 +299,14 @@
       <span class="ml-auto font-mono">Peak {fmtTokens(maxTotal)}</span>
     </div>
 
-    <div class="flex justify-between text-[10px] text-text-subtle">
+    <div class="flex justify-between text-2xs text-text-subtle">
       <span>{buckets[0]?.label}</span>
       <span>{buckets[buckets.length - 1]?.label}</span>
     </div>
 
     <!-- The drawn areas carry no text a screen reader can read and the tooltip
          only opens under a pointer, so the same numbers are here as a table. -->
-    <details class="text-[11px] text-text-muted" bind:open={tableOpen}>
+    <details class="text-2xs text-text-muted" bind:open={tableOpen}>
       <summary class="cursor-pointer select-none">View table</summary>
       {#if tableOpen}
         <table class="mt-2 w-full border-collapse text-left" aria-label="Usage trend table">

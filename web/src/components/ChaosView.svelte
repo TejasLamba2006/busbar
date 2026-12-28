@@ -13,13 +13,19 @@
     type ProviderConnection,
   } from '../api/client'
   import { notifications } from '../lib/notifications'
+  import Skeleton from './Skeleton.svelte'
 
   // Chaos Mode (OmniRoute parity): fan one task out to the selected providers
   // and compare the answers — the operator's model-evaluation panel.
 
   let config = $state<ChaosConfig | null>(null)
+  let settingsLoaded = $state(false)
   let connections = $state<ProviderConnection[]>([])
   let loading = $state(true)
+  let showInitialSkeleton = $state(false)
+  let loadError = $state('')
+  let initialLoadTimer: ReturnType<typeof setTimeout> | undefined
+  let loadInFlight = $state(false)
   let saving = $state(false)
   let running = $state(false)
   let runTask = $state('')
@@ -49,22 +55,35 @@
   }
 
   async function load() {
-    loading = true
+    if (loadInFlight) return
+    loadInFlight = true
+    loadError = ''
+    if (!settingsLoaded) {
+      loading = true
+      showInitialSkeleton = false
+      clearTimeout(initialLoadTimer)
+      initialLoadTimer = setTimeout(() => (showInitialSkeleton = true), 150)
+    }
     try {
       const [cfg, conns] = await Promise.all([api.getChaosConfig(), api.getConnections()])
       config = cfg.config
+      settingsLoaded = true
       connections = conns
       loadOverrides(conns, cfg.config)
       runMode = cfg.config.defaultMode
     } catch {
+      loadError = 'Could not load Chaos Mode settings.'
       notifications.error('Failed to load Chaos Mode config')
     } finally {
+      clearTimeout(initialLoadTimer)
       loading = false
+      showInitialSkeleton = false
+      loadInFlight = false
     }
   }
 
   async function save() {
-    if (!config) return
+    if (!config || saving) return
     saving = true
     try {
       const providerOverrides = Object.entries(overrides).map(([providerId, o]) => ({
@@ -90,6 +109,7 @@
   }
 
   async function reset() {
+    if (saving) return
     saving = true
     try {
       const resp = await api.resetChaosConfig()
@@ -104,6 +124,7 @@
   }
 
   async function run() {
+    if (running) return
     if (!runTask.trim()) {
       notifications.error('Enter a task first')
       return
@@ -133,19 +154,23 @@
     return `${(ms / 1000).toFixed(1)}s`
   }
 
-  onMount(load)
+  onMount(() => {
+    void load()
+    return () => clearTimeout(initialLoadTimer)
+  })
 </script>
 
 <div class="space-y-4">
   <Card
     title="Chaos Mode"
-    subtitle="Send one task to many providers and compare the answers — parallel runs or collaborative rounds"
+    subtitle="Send one task to many providers and compare the answers. Parallel runs or collaborative rounds"
   >
     {#snippet action()}
       <div class="flex items-center gap-2">
         <Toggle
           label="Chaos Mode enabled"
           checked={config?.enabled ?? false}
+          disabled={!config}
           onchange={(v) => {
             if (config) config.enabled = v
           }}
@@ -154,15 +179,23 @@
       </div>
     {/snippet}
 
-    {#if loading || !config}
-      <p class="text-sm text-text-muted">Loading…</p>
-    {:else}
+    {#if loading && !settingsLoaded && showInitialSkeleton}
+      <Skeleton variant="lines" rows={5} />
+    {:else if loading && !settingsLoaded}
+      <div class="min-h-72" aria-busy="true"><span class="sr-only">Loading</span></div>
+    {:else if loadError && !settingsLoaded}
+      <div class="flex items-center justify-between gap-3 border border-danger/30 bg-surface p-4 text-sm" role="alert">
+        <p class="text-text-muted">{loadError}</p>
+        <Button variant="secondary" size="sm" disabled={loadInFlight} onclick={load}>Retry</Button>
+      </div>
+    {:else if config}
+      {#if loadError}<p class="text-xs text-danger" role="alert">{loadError}</p>{/if}
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <label class="text-sm">
           <span class="text-text-muted">Default mode</span>
           <select class="mt-1 w-full" bind:value={config.defaultMode}>
-            <option value="parallel">Parallel — independent runs</option>
-            <option value="collaborative">Collaborative — build on each other</option>
+            <option value="parallel">Parallel: independent runs</option>
+            <option value="collaborative">Collaborative: build on each other</option>
           </select>
         </label>
         <label class="text-sm">
@@ -187,7 +220,7 @@
 
       <div class="mt-4">
         <p class="text-sm text-text-muted mb-2">
-          Providers — {participantCount} of {activeConnections.length} active connections participate
+          Providers: {participantCount} of {activeConnections.length} active connections participate
         </p>
         {#if activeConnections.length === 0}
           <p class="text-sm text-text-muted">No active provider connections. Add one on the Providers tab first.</p>
@@ -250,14 +283,14 @@
         <Button variant="primary" size="sm" loading={running} disabled={!config?.enabled} onclick={run}>
           Run
         </Button>
-        {#if !config?.enabled}
+        {#if config && !config.enabled}
           <span class="text-xs text-text-muted">Enable Chaos Mode above to run.</span>
         {/if}
       </div>
 
       {#if runResult}
         <div class="text-xs text-text-muted">
-          {runResult.totalResults} results · {runResult.mode} · started {runResult.startedAt}
+          {runResult.totalResults} results, {runResult.mode}, started {runResult.startedAt}
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-sm">

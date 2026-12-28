@@ -33,41 +33,36 @@
     children?: Snippet
   } = $props()
   const variants: Record<Variant, string> = {
-    primary:
-      'bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted',
-    secondary:
-      'bg-surface-2 hover:bg-surface-3 text-text-main border border-border disabled:opacity-50',
-    outline:
-      'border border-border text-text-main hover:bg-surface-2 hover:border-brand-500/40',
+    primary: 'bg-brand-500 text-white hover:bg-brand-600',
+    secondary: 'bg-surface-2 text-text-main hover:bg-surface-3',
+    outline: 'border border-border text-text-main hover:border-text-subtle hover:bg-surface-2',
     ghost: 'text-text-muted hover:bg-surface-2 hover:text-text-main',
-    danger: 'bg-danger hover:bg-danger/80 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted',
-    success: 'bg-success hover:bg-success/80 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted',
+    danger: 'bg-danger text-white hover:brightness-90',
+    success: 'bg-success text-white hover:brightness-90',
   }
 
   const sizes: Record<Size, string> = {
-    // sm sits at 40px on a phone (thumb minimum is 44 with the visual button
-    // plus its shadow/rounding budget) and keeps the compact desktop register
-    // from sm: up; h-7 read as a chip, not a control, on a 390px viewport.
-    sm: 'h-10 sm:h-7 px-3 text-xs rounded-[8px]',
-    md: 'h-9 px-4 text-sm rounded-[10px]',
-    lg: 'h-11 px-6 text-sm rounded-[10px]',
+    // A phone gets the thumb-sized control, a desktop the compact one.
+    sm: 'h-10 px-3 text-xs sm:h-8',
+    md: 'h-10 px-4 text-sm sm:h-9',
+    lg: 'h-11 px-6 text-sm',
   }
 </script>
 
 <button
   {type}
   {title}
-  class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 {variants[variant]} {sizes[size]} {fullWidth ? 'w-full' : ''} {klass}"
+  class="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-control font-semibold transition-colors duration-150 active:translate-y-px disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 {variants[variant]} {sizes[size]} {fullWidth ? 'w-full' : ''} {klass}"
   disabled={disabled || loading}
   {onclick}
 >
   {#if loading}
-    <span class="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
+    <span class="material-symbols-outlined animate-spin text-[18px]" aria-hidden="true">progress_activity</span>
   {:else if icon}
-    <span class="material-symbols-outlined text-[18px]">{icon}</span>
+    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">{icon}</span>
   {/if}
   {@render children?.()}
   {#if iconRight && !loading}
-    <span class="material-symbols-outlined text-[18px]">{iconRight}</span>
+    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">{iconRight}</span>
   {/if}
 </button>

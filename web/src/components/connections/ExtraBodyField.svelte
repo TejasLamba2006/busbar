@@ -25,7 +25,7 @@
     placeholder={EXTRA_BODY_EXAMPLE}
     aria-describedby={error ? 'add-custom-model-extra-body-error' : undefined}
     aria-invalid={error ? 'true' : undefined}
-    class="w-full px-3 py-2 text-sm font-mono border border-border rounded-lg bg-background focus:outline-none focus:border-primary"
+    class="w-full px-3 py-2 text-sm font-mono rounded-lg bg-background border border-field bg-surface"
   ></textarea>
   {#if error}
     <p id="add-custom-model-extra-body-error" class="text-xs text-red-600 dark:text-red-400 mt-1" role="alert">

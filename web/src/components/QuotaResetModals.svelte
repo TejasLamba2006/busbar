@@ -331,13 +331,13 @@
 {#if resetCreditConn}
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
     <div
-      class="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
+      class="absolute inset-0 bg-black/50"
       onclick={closeResetCredits}
       role="presentation"
     ></div>
-    <div class="relative w-full max-w-md bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] p-6">
+    <div class="relative w-full max-w-md bg-surface border border-border-subtle rounded-panel shadow-[var(--shadow-elev)] p-6">
       <div class="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
-        <h2 class="text-lg font-semibold text-text-main">Redeem a {resetCreditConn?.provider === 'claude' ? 'Claude' : 'Codex'} reset credit</h2>
+        <h2 class="min-w-0 break-words text-lg font-semibold text-text-main">Redeem a {resetCreditConn?.provider === 'claude' ? 'Claude' : 'Codex'} reset credit</h2>
         <button
           type="button"
           onclick={closeResetCredits}
@@ -362,7 +362,7 @@
         <div class="mt-3 rounded-lg border border-border-subtle px-3 py-2.5">
           <p class="text-sm font-medium text-text-main">{getResetCreditWindowTitle(resetCreditPending)}</p>
           {#if getCodexResetCreditExpiryLabel(resetCreditPending.expiresAt).relative}
-            <p class="mt-0.5 text-[11px] text-text-muted">
+            <p class="mt-0.5 text-2xs text-text-muted">
               Expires in {getCodexResetCreditExpiryLabel(resetCreditPending.expiresAt).relative}
             </p>
           {/if}
@@ -399,25 +399,25 @@
                 <span class="block text-sm font-medium text-text-main">
                   {getResetCreditWindowTitle(credit)}
                   {#if index === 0}
-                    <span class="ml-1 text-[10px] font-semibold text-primary">recommended</span>
+                    <span class="ml-1 text-2xs font-semibold text-primary">recommended</span>
                   {/if}
                 </span>
                 {#if getCodexResetCreditExpiryLabel(credit.expiresAt).relative}
-                  <span class="block text-[11px] text-text-muted">
+                  <span class="block text-2xs text-text-muted">
                     Expires in {getCodexResetCreditExpiryLabel(credit.expiresAt).relative} · {getCodexResetCreditExpiryLabel(credit.expiresAt).absolute}
                   </span>
                 {:else}
-                  <span class="block text-[11px] text-text-muted">No expiry date</span>
+                  <span class="block text-2xs text-text-muted">No expiry date</span>
                 {/if}
                 {#if credit.description}
-                  <span class="block text-[11px] text-text-subtle mt-0.5">{credit.description}</span>
+                  <span class="block text-2xs text-text-subtle mt-0.5">{credit.description}</span>
                 {/if}
               </span>
               <button
                 type="button"
                 onclick={() => requestResetCredit(credit)}
                 disabled={resetCreditConsuming}
-                class="shrink-0 px-2.5 py-1.5 rounded-lg bg-primary text-[11px] font-semibold text-white hover:bg-primary-hover transition-colors disabled:opacity-50 cursor-pointer"
+                class="shrink-0 px-2.5 py-1.5 rounded-lg bg-primary text-2xs font-semibold text-white hover:bg-primary-hover transition-colors disabled:opacity-50 cursor-pointer"
               >
                 Redeem
               </button>
@@ -467,13 +467,13 @@
 {#if glmResetCardConn}
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
     <div
-      class="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
+      class="absolute inset-0 bg-black/50"
       onclick={closeGlmResetCards}
       role="presentation"
     ></div>
-    <div class="relative w-full max-w-md bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] p-6">
+    <div class="relative w-full max-w-md bg-surface border border-border-subtle rounded-panel shadow-[var(--shadow-elev)] p-6">
       <div class="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
-        <h2 class="text-lg font-semibold text-text-main">Redeem a GLM reset card</h2>
+        <h2 class="min-w-0 break-words text-lg font-semibold text-text-main">Redeem a GLM reset card</h2>
         <button
           type="button"
           onclick={closeGlmResetCards}
@@ -501,7 +501,7 @@
           <p class="text-sm font-medium text-text-main">
             {glmResetCardPending.type === 'FIVE_HOUR' ? '5-Hour Reset' : 'Weekly Reset'}
           </p>
-          <p class="mt-0.5 text-[11px] text-text-muted">
+          <p class="mt-0.5 text-2xs text-text-muted">
             Expires {new Date(glmResetCardPending.expiresAt).toLocaleString()}
           </p>
         </div>
@@ -537,10 +537,10 @@
                 <span class="block text-sm font-medium text-text-main">
                   {credit.type === 'FIVE_HOUR' ? '5-Hour Reset' : 'Weekly Reset'}
                   {#if index === 0}
-                    <span class="ml-1 text-[10px] font-semibold text-primary">recommended</span>
+                    <span class="ml-1 text-2xs font-semibold text-primary">recommended</span>
                   {/if}
                 </span>
-                <span class="block text-[11px] text-text-muted">
+                <span class="block text-2xs text-text-muted">
                   Expires {new Date(credit.expiresAt).toLocaleString()}
                 </span>
               </span>
@@ -548,7 +548,7 @@
                 type="button"
                 onclick={() => requestGlmResetCard(credit)}
                 disabled={glmResetCardConsuming}
-                class="shrink-0 px-2.5 py-1.5 rounded-lg bg-primary text-[11px] font-semibold text-white hover:bg-primary-hover transition-colors disabled:opacity-50 cursor-pointer"
+                class="shrink-0 px-2.5 py-1.5 rounded-lg bg-primary text-2xs font-semibold text-white hover:bg-primary-hover transition-colors disabled:opacity-50 cursor-pointer"
               >
                 Redeem
               </button>
@@ -598,13 +598,13 @@
 {#if zcodeClaimConn}
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
     <div
-      class="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
+      class="absolute inset-0 bg-black/50"
       onclick={closeZcodeClaims}
       role="presentation"
     ></div>
-    <div class="relative w-full max-w-md bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] p-6">
+    <div class="relative w-full max-w-md bg-surface border border-border-subtle rounded-panel shadow-[var(--shadow-elev)] p-6">
       <div class="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
-        <h2 class="text-lg font-semibold text-text-main">Claim a ZCode plan</h2>
+        <h2 class="min-w-0 break-words text-lg font-semibold text-text-main">Claim a ZCode plan</h2>
         <button
           type="button"
           onclick={closeZcodeClaims}
@@ -630,12 +630,12 @@
         </div>
         <div class="mt-3 rounded-lg border border-border-subtle px-3 py-2.5">
           <p class="text-sm font-medium text-text-main">{zcodeClaimPending.name}</p>
-          <p class="mt-0.5 text-[11px] text-text-muted">
+          <p class="mt-0.5 text-2xs text-text-muted">
             {formatZcodeTokens(zcodeClaimPending.totalTokens)} tokens
             {zcodeClaimPending.allowanceDay ? 'per day' : 'one-time'}
           </p>
           {#if zcodeClaimPending.description}
-            <p class="mt-0.5 text-[11px] text-text-subtle">{zcodeClaimPending.description}</p>
+            <p class="mt-0.5 text-2xs text-text-subtle">{zcodeClaimPending.description}</p>
           {/if}
         </div>
         {#if zcodeClaimError}
@@ -661,22 +661,22 @@
                   <span class="block text-sm font-medium text-text-main">
                     {plan.name}
                     {#if index === 0}
-                      <span class="ml-1 text-[10px] font-semibold text-primary">recommended</span>
+                      <span class="ml-1 text-2xs font-semibold text-primary">recommended</span>
                     {/if}
                   </span>
-                  <span class="block text-[11px] text-text-muted">
+                  <span class="block text-2xs text-text-muted">
                     {formatZcodeTokens(plan.totalTokens)} tokens
                     {plan.allowanceDay ? `· ${formatZcodeTokens(plan.allowanceDay)}/day` : '· one-time'}
                   </span>
                   {#if plan.description}
-                    <span class="block text-[11px] text-text-subtle mt-0.5">{plan.description}</span>
+                    <span class="block text-2xs text-text-subtle mt-0.5">{plan.description}</span>
                   {/if}
                 </span>
                 <button
                   type="button"
                   onclick={() => requestZcodeClaim(plan)}
                   disabled={zcodeClaimConsuming}
-                  class="shrink-0 px-2.5 py-1.5 rounded-lg bg-primary text-[11px] font-semibold text-white hover:bg-primary-hover transition-colors disabled:opacity-50 cursor-pointer"
+                  class="shrink-0 px-2.5 py-1.5 rounded-lg bg-primary text-2xs font-semibold text-white hover:bg-primary-hover transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   Claim
                 </button>

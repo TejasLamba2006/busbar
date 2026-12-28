@@ -1,18 +1,31 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
   import Card from '../lib/ui/Card.svelte'
   import Toggle from '../lib/ui/Toggle.svelte'
   import TokenSaverHeadroom from './token-saver/TokenSaverHeadroom.svelte'
   import TokenSaverCaveman from './token-saver/TokenSaverCaveman.svelte'
   import TokenSaverRtk from './token-saver/TokenSaverRtk.svelte'
   import { api, type Settings } from '../api/client'
+  import Button from '../lib/ui/Button.svelte'
+  import Skeleton from './Skeleton.svelte'
 
   interface Props {
     settings?: Settings
+    settingsLoading?: boolean
+    settingsError?: string
+    retrySettings?: () => void
     onRefresh?: () => void
   }
 
-  let { settings = {}, onRefresh }: Props = $props()
+  let {
+    settings = {},
+    settingsLoading = false,
+    settingsError = '',
+    retrySettings,
+    onRefresh,
+  }: Props = $props()
+  let showSettingsSkeleton = $state(false)
+  let settingsLoadTimer: ReturnType<typeof setTimeout> | undefined
+  let settingsLoaded = $state(false)
 
   // State
   // Cross-turn tool-output dedup: a tool result identical to an earlier one in
@@ -97,6 +110,7 @@
 
   // Sync props from settings
   $effect(() => {
+    if (!settingsLoading && !settingsError) settingsLoaded = true
     if (settings) {
       if (typeof settings.toolDedupEnabled === 'boolean') toolDedupEnabled = settings.toolDedupEnabled
       if (typeof settings.compactEnabled === 'boolean') compactEnabled = settings.compactEnabled
@@ -122,12 +136,28 @@
   })
 
 
+  let patching = $state(false)
+  let retryingSettings = $state(false)
+  async function retrySettingsLoad() {
+    if (!retrySettings || retryingSettings) return
+    retryingSettings = true
+    try {
+      await retrySettings()
+    } finally {
+      retryingSettings = false
+    }
+  }
+
   async function patchSetting(patch: Partial<Settings>) {
+    if (patching) return
+    patching = true
     try {
       await api.updateSettings(patch)
       onRefresh?.()
     } catch (error) {
       console.log('Error updating setting:', error)
+    } finally {
+      patching = false
     }
   }
 
@@ -190,58 +220,52 @@
       systemPromptSuffix,
     })
   }
-
-
-  onMount(async () => {
-
-    try {
-      const data = await api.getSettings()
-      if (data) {
-        headroomEnabled = !!data.headroomEnabled
-        headroomAutostart = data.headroomAutostart === true
-
-
-        ponytailEnabled = !!data.ponytailEnabled
-        ponytailLevel = data.ponytailLevel || 'full'
-        adhdEnabled = !!data.adhdEnabled
-        adhdLevel = data.adhdLevel || 'full'
-      }
-    } catch {}
-
-
+  $effect(() => {
+    clearTimeout(settingsLoadTimer)
+    if (!settingsLoading || settingsLoaded) {
+      showSettingsSkeleton = false
+      return
+    }
+    settingsLoadTimer = setTimeout(() => (showSettingsSkeleton = true), 150)
+    return () => clearTimeout(settingsLoadTimer)
   })
+  $effect(() => () => clearTimeout(settingsLoadTimer))
 </script>
 
-<div class="space-y-6 p-6">
-  <!-- Optimal Configuration & Synergy Guide -->
-  <div class="rounded-xl border border-primary/25 bg-gradient-to-r from-primary/5 via-surface-2 to-surface-2 p-4 text-text-main shadow-sm">
+<div class="space-y-6">
+  {#if settingsLoading && !settingsLoaded && showSettingsSkeleton}
+    <Skeleton variant="lines" rows={4} />
+  {:else if settingsLoading && !settingsLoaded}
+    <div class="min-h-72" aria-busy="true"><span class="sr-only">Loading</span></div>
+  {:else if settingsError && !settingsLoaded}
+    <div class="flex items-center justify-between gap-3 border border-danger/30 bg-surface p-4 text-sm" role="alert">
+      <p class="text-text-muted">{settingsError}</p>
+      {#if retrySettings}<Button variant="secondary" size="sm" loading={retryingSettings} onclick={retrySettingsLoad}>Retry</Button>{/if}
+    </div>
+  {:else}
+    {#if settingsError}<p class="text-xs text-danger" role="alert">{settingsError}</p>{/if}
+  <div class="border border-border-subtle bg-surface p-4 text-text-main">
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
       <div class="flex items-center gap-3 min-w-0">
-        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
-          <span class="material-symbols-outlined text-xl">recommend</span>
-        </span>
         <div class="min-w-0">
           <h3 class="text-sm font-semibold flex flex-wrap items-center gap-x-2 gap-y-1">
-            Optimal Setup: The Developer Stack
-            <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
-              Recommended Synergy
-            </span>
+            Recommended setup for coding
           </h3>
           <p class="text-xs text-text-muted">
-            Combine RTK + Caveman + ADHD for maximum token efficiency and crisp coding responses.
+            Turns on RTK, Caveman and ADHD together: shorter tool output, shorter answers.
           </p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2 shrink-0">
         <button
           type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium rounded-lg bg-primary text-white hover:bg-primary/90 transition-colors cursor-pointer shadow-sm disabled:opacity-50"
+          class="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium rounded-control bg-primary text-white hover:bg-primary-hover transition-colors cursor-pointer disabled:opacity-50"
           onclick={applyRecommendedPreset}
         >
           <span class="material-symbols-outlined text-sm">
             {recommendedApplied ? 'check' : 'auto_fix_high'}
           </span>
-          {recommendedApplied ? 'Applied!' : 'Apply Recommended'}
+          {recommendedApplied ? 'Applied' : 'Apply'}
         </button>
         <button
           type="button"
@@ -268,8 +292,8 @@
               <span class="material-symbols-outlined text-sm text-primary">terminal</span>
               1. RTK (Terminal Output)
             </div>
-            <p class="text-[11px] leading-relaxed">
-              Compresses raw bash logs, git diffs, package manager output, and compiler errors before they enter the prompt (saves 60–90% input tokens).
+            <p class="text-2xs leading-relaxed">
+              Compresses raw bash logs, git diffs, package manager output, and compiler errors before they enter the prompt (saves 60 to 90% input tokens).
             </p>
           </div>
 
@@ -278,7 +302,7 @@
               <span class="material-symbols-outlined text-sm text-secondary">compress</span>
               2. Caveman (Linguistic Economy)
             </div>
-            <p class="text-[11px] leading-relaxed">
+            <p class="text-2xs leading-relaxed">
               Instructs the model to discard polite filler, pleasantries, and redundant framing, reducing output token bloat. Includes Auto-Clarity bypass for safety.
             </p>
           </div>
@@ -288,13 +312,13 @@
               <span class="material-symbols-outlined text-sm text-success">format_list_numbered</span>
               3. ADHD (Action-First Format)
             </div>
-            <p class="text-[11px] leading-relaxed">
+            <p class="text-2xs leading-relaxed">
               Enforces structured action steps, numbered workflows under 2 minutes, and zero conversational fluff. Perfect pair with Caveman for coding.
             </p>
           </div>
         </div>
 
-        <div class="p-2.5 rounded-lg bg-surface-3/50 text-[11px] flex items-start gap-2">
+        <div class="p-2.5 rounded-lg bg-surface-3/50 text-2xs flex items-start gap-2">
           <span class="material-symbols-outlined text-sm text-warning shrink-0 mt-0.5">info</span>
           <div>
             <strong class="text-text-main">Cache-Friendly Tip:</strong> Keep <code class="px-1 py-0.5 rounded bg-surface-2 font-mono">Headroom</code> and dynamic input rewriting disabled when using modern LLMs (Claude 3.5+, Gemini 1.5/2.0) to preserve upstream 90% prompt caching discounts. Keep <code class="px-1 py-0.5 rounded bg-surface-2 font-mono">Ponytail</code> off for serious programming sessions.
@@ -310,7 +334,7 @@
          itself; caching answers without calling a provider at all. -->
     <div class="flex items-center gap-2 pb-1">
       <span class="material-symbols-outlined text-sm text-primary">terminal</span>
-      <span class="text-[11px] font-semibold uppercase tracking-wider text-text-muted"
+      <span class="text-2xs font-semibold text-text-muted"
         >Tool output</span
       >
       <span class="h-px flex-1 bg-border"></span>
@@ -338,7 +362,7 @@
           </span>
         </div>
         <p class="text-sm text-text-muted mt-1">
-          A tool result identical to an earlier one in the same conversation is replaced by a short reference to it — re-sent history stops being billed twice
+          A tool result identical to an earlier one in the same conversation is replaced by a short reference to it. Re-sent history stops being billed twice
         </p>
       </div>
       <Toggle
@@ -368,7 +392,7 @@
           </span>
         </div>
         <p class="text-sm text-text-muted mt-1">
-          Once a conversation outgrows the serving model's context budget, tool outputs behind the protected head and tail fold into short head/tail stubs — long agent histories stop growing without bound. The system prompt, the first request and the most recent turns are never folded
+          Once a conversation outgrows the serving model's context budget, tool outputs behind the protected head and tail fold into short head/tail stubs. Long agent histories stop growing without bound. The system prompt, the first request and the most recent turns are never folded
         </p>
       </div>
       <Toggle
@@ -398,7 +422,7 @@
           </span>
         </div>
         <p class="text-sm text-text-muted mt-1">
-          Merges runs of blank lines and strips trailing line whitespace — fenced code blocks stay byte-identical — and drops a later system message that repeats an earlier one. Lossless formatting cleanup, so provider prompt caches still hit
+          Merges runs of blank lines and strips trailing line whitespace (fenced code blocks stay byte-identical) and drops a later system message that repeats an earlier one. Lossless formatting cleanup, so provider prompt caches still hit
         </p>
       </div>
       <Toggle
@@ -411,7 +435,7 @@
     <!-- Context & prompt -->
     <div class="flex items-center gap-2 pt-4 pb-1">
       <span class="material-symbols-outlined text-sm text-primary">compress</span>
-      <span class="text-[11px] font-semibold uppercase tracking-wider text-text-muted"
+      <span class="text-2xs font-semibold text-text-muted"
         >Context & prompt</span
       >
       <span class="h-px flex-1 bg-border"></span>
@@ -481,7 +505,7 @@
                 type="button"
                 onclick={() => handleSelectPonytailLevel(lvl.id)}
                 class="px-3 py-1.5 rounded text-xs font-medium border transition-colors cursor-pointer {ponytailLevel === lvl.id
-                  ? 'bg-primary text-white border-primary shadow-sm'
+                  ? 'bg-strip text-on-strip border-strip'
                   : 'bg-surface-2 border-border text-text-muted hover:bg-surface-3'}"
                 title={lvl.desc}
               >
@@ -551,7 +575,7 @@
                 type="button"
                 onclick={() => handleSelectADHDLevel(lvl.id)}
                 class="px-3 py-1.5 rounded text-xs font-medium border transition-colors cursor-pointer {adhdLevel === lvl.id
-                  ? 'bg-primary text-white border-primary shadow-sm'
+                  ? 'bg-strip text-on-strip border-strip'
                   : 'bg-surface-2 border-border text-text-muted hover:bg-surface-3'}"
                 title={lvl.desc}
               >
@@ -596,8 +620,8 @@
             id="system-prompt-prefix"
             bind:value={systemPromptPrefix}
             rows="2"
-            placeholder="House style, language, conventions — read before anything else"
-            class="w-full px-3 py-2 rounded-lg bg-surface-1 border border-border text-sm font-mono resize-y focus:outline-none focus:ring-2 focus:ring-primary/40"
+            placeholder="House style, language, conventions. Read before anything else"
+            class="w-full px-3 py-2 rounded-lg bg-surface-1 text-sm font-mono resize-y border border-field bg-surface"
           ></textarea>
         </div>
         <div class="space-y-1">
@@ -606,8 +630,8 @@
             id="system-prompt-suffix"
             bind:value={systemPromptSuffix}
             rows="2"
-            placeholder="Last word the model reads — e.g. always answer in Vietnamese"
-            class="w-full px-3 py-2 rounded-lg bg-surface-1 border border-border text-sm font-mono resize-y focus:outline-none focus:ring-2 focus:ring-primary/40"
+            placeholder="The last thing the model reads, for example: always answer in Vietnamese"
+            class="w-full px-3 py-2 rounded-lg bg-surface-1 text-sm font-mono resize-y border border-field bg-surface"
           ></textarea>
         </div>
         <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -650,7 +674,7 @@
     <!-- Caching -->
     <div class="flex items-center gap-2 pt-4 pb-1">
       <span class="material-symbols-outlined text-sm text-primary">cached</span>
-      <span class="text-[11px] font-semibold uppercase tracking-wider text-text-muted"
+      <span class="text-2xs font-semibold text-text-muted"
         >Caching</span
       >
       <span class="h-px flex-1 bg-border"></span>
@@ -701,7 +725,7 @@
           </span>
         </div>
         <p class="text-xs text-text-muted mt-1">
-          Answers a request that is close enough to an earlier one, not just byte-identical. Stronger savings, and the one layer that can answer a question the client did not literally ask — keep it on only where that is acceptable.
+          Answers a request that is close enough to an earlier one, not just byte-identical. Stronger savings, and the one layer that can answer a question the client did not literally ask. Keep it on only where that is acceptable.
         </p>
       </div>
 
@@ -728,7 +752,7 @@
               bind:value={semanticCacheTTL}
               onchange={() => patchSetting({ semanticCacheTTL: parseInt(semanticCacheTTL, 10) || 1440 })}
               placeholder="1440"
-              class="w-full bg-surface-2 border border-border rounded px-3 py-1.5 text-xs text-text-main focus:outline-none focus:border-primary"
+              class="w-full rounded px-3 py-1.5 text-xs text-text-main border border-field bg-surface"
             />
           </div>
           <div>
@@ -739,12 +763,13 @@
               bind:value={semanticCacheMaxEntries}
               onchange={() => patchSetting({ semanticCacheMaxEntries: parseInt(semanticCacheMaxEntries, 10) || 1000 })}
               placeholder="1000"
-              class="w-full bg-surface-2 border border-border rounded px-3 py-1.5 text-xs text-text-main focus:outline-none focus:border-primary"
+              class="w-full rounded px-3 py-1.5 text-xs text-text-main border border-field bg-surface"
             />
           </div>
         </div>
       </div>
     {/if}
   </Card>
+  {/if}
 </div>
 
