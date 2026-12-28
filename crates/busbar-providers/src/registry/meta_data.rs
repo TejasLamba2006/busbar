@@ -5510,7 +5510,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         website: Some("https://wellflow.dev"),
         notice: Some(Notice {
             text: Some(
-                "Bring your own Wellflow API key (wf_...). Accounts verified by email and Telegram get wellflow's free models (gpt-6.2-sol-free and deepseek-v4.1-flash-1017-free) with 10 million tokens per day.",
+                "Bring your own Wellflow API key (wf_...). Accounts verified by email and Telegram receive 10 million tokens across all models. GPT 6.2 Sol promo runs through 2027-01-01; Deepseek v4.1 Flash 1017 is free for an unknown period.",
             ),
             api_key_url: Some("https://wellflow.dev/dashboard"),
             signup_url: Some("https://wellflow.dev/register/"),
@@ -5518,6 +5518,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "windsurf",
