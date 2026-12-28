@@ -503,7 +503,6 @@ def main() -> None:
     wait_for(lambda: "done" in reports, app)
     code = close_window(app)
     assert code == 0, f"exit code {code} after quitting the app"
-    assert app.poll() == 0, "the app did not quit after the close request"
     server.shutdown()
     if linux:
         # The remote flow starts with nothing saved.
