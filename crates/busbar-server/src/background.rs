@@ -11,6 +11,9 @@ const RETENTION_INITIAL_DELAY: Duration = Duration::from_secs(60);
 const RETENTION_INTERVAL: Duration = Duration::from_secs(6 * 3600);
 /// Go `retentionMaxRows`: the row ceiling when the operator set none.
 const DEFAULT_MAX_REQUEST_RECORDS: usize = 5000;
+const KEY_HOURS_INTERVAL: Duration = Duration::from_secs(60);
+/// Pause between two batches of an old database, so the usage writer gets its turn.
+const KEY_HOURS_PAUSE: Duration = Duration::from_millis(50);
 const UPTIME_DEFAULT_INTERVAL: Duration = Duration::from_secs(60);
 const UPTIME_PUSH_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -39,6 +42,7 @@ pub(crate) fn start(state: &AppState) {
     busbar_chat::lanes::catalog_sync::start_background(state.chat.clone(), stop.clone());
     busbar_chat::model_list::start_prewarm(state.chat.clone(), stop.clone());
     start_retention(state, &stop);
+    start_key_hours(state, &stop);
     start_uptime_heartbeat(state, &stop);
     // Go `executor.StartGeminiWebRotation`: renews the Gemini Web session cookies.
     busbar_executor::gemini_web_rotation::start(state.repo.clone(), stop.clone());
@@ -132,6 +136,33 @@ pub(crate) fn retention_pass(repo: &busbar_db::repo::Repo, db: &busbar_db::Db) -
         tracing::warn!(%error, "[RETENTION] PRAGMA optimize failed");
     }
     pruned
+}
+
+/// Keeps the hourly sums behind the usage-by-key page up to date. The first start on an older
+/// database adds every stored usage row, in small batches.
+fn start_key_hours(state: &AppState, stop: &CancellationToken) {
+    let repo = state.repo.clone();
+    let stop = stop.clone();
+    tokio::spawn(async move {
+        loop {
+            let repo = repo.clone();
+            let pause = match tokio::task::spawn_blocking(move || repo.fold_usage_key_hours()).await {
+                Ok(Ok(true)) => KEY_HOURS_PAUSE,
+                Ok(Ok(false)) => KEY_HOURS_INTERVAL,
+                Ok(Err(error)) => {
+                    tracing::warn!(%error, "hourly key usage not updated");
+                    KEY_HOURS_INTERVAL
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "hourly key usage update panicked");
+                    KEY_HOURS_INTERVAL
+                }
+            };
+            if cancelled_after(&stop, pause).await {
+                return;
+            }
+        }
+    });
 }
 
 /// Go `uptime.Loop`: pushes `up` to the Uptime Kuma URL saved in settings on the saved interval.

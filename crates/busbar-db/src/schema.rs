@@ -50,6 +50,7 @@ fn ensure_core_schema_on(conn: &Connection) -> Result<()> {
     ensure_tables(conn, ASSESSMENT)?;
     ensure_upstream_leases_on(conn)?;
     ensure_additive_columns_on(conn)?;
+    conn.execute_batch(&crate::usage::key_hour_triggers_sql()).db()?;
     let now = now_utc();
     conn.execute(
         "INSERT OR IGNORE INTO plans (id, tenant_id, name, description, limit_micros, limit_tokens, rpm_limit, tpm_limit, concurrency_limit, period, alert_pct, hard_cutoff, allowed_models, created_at, updated_at) VALUES ('default', 'default', 'Default', 'Default plan for existing keys', 0, 0, 0, 0, 0, 'monthly', 80, 0, '', ?1, ?1)",

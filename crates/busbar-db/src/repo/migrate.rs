@@ -121,6 +121,10 @@ pub fn import(db: &crate::Db, dir: impl AsRef<Path>) -> Result<Vec<String>> {
     for table in tables {
         let (columns, rows) = read_jsonl(&dir.join(format!("{table}.jsonl")))?;
         db.with(|conn| import_table(conn, &table, &columns, &rows))?;
+        // Imported usage rows can carry ids the hourly sums count as added already.
+        if table.eq_ignore_ascii_case("usageHistory") || table.eq_ignore_ascii_case("usageKeyHourly") {
+            db.with(|conn| conn.execute_batch("DELETE FROM usageKeyHourly").db())?;
+        }
         imported.push(table);
     }
     Ok(imported)
