@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { buildCurlSnippet } from './curlSnippet'
-import { filterProxy, groupByDay, highlightJson, proxySummary, replyOf, searchActivity } from './filters'
-import { allocateLanes, axisTicks, mergeRows, visibleRows } from './timeline'
+import { filterProxy, groupByDay, highlightJson, proxySummary, replyOf, searchActivity, filterQuery, highlightParts, readFilters, slowness } from './filters'
+import { allocateLanes, axisTicks, mergeRows, visibleRows, withRunning } from './timeline'
 import type { ActivityEvent, ProxyEntry, TimelineRow } from './types'
 
 const bar = (id: string, ts: number, durationMs: number): TimelineRow => ({
@@ -94,5 +94,25 @@ describe('filters', () => {
     expect(html).not.toContain('<script')
     expect(html).not.toContain('<b>')
     expect(html.match(/<span/g)).toHaveLength(2)
+  })
+})
+
+describe('log filters', () => {
+  test('filters survive a URL round trip and junk is dropped', () => {
+    const query = filterQuery({ q: 'a b', apiKey: 'none', minMs: 5000, sort: 'slowest', provider: '', status: '' })
+    expect(query).toBe('?q=a+b&apiKey=none&minMs=5000&sort=slowest')
+    expect(readFilters(query)).toEqual({ q: 'a b', provider: '', status: '', apiKey: 'none', minMs: 5000, sort: 'slowest' })
+    expect(readFilters('?minMs=-3&sort=x')).toMatchObject({ minMs: 0, sort: '' })
+    expect(filterQuery(readFilters(''))).toBe('')
+  })
+  test('search words are marked in any case, regex characters taken literally', () => {
+    expect(highlightParts('100% Road (a)', 'road (a)').filter((p) => p.hit).map((p) => p.text)).toEqual(['Road', '(a)'])
+    expect(highlightParts('abc', '.*')).toEqual([{ text: 'abc', hit: false }])
+  })
+  test('running bars grow with the clock beside the finished ones', () => {
+    const out = withRunning([bar('a', 0, 10)], [bar('r1', 100, 0)], 400)
+    expect(out.map((r) => [r.id, r.durationMs])).toEqual([['a', 10], ['r1', 300]])
+    expect(slowness(9999)).toBeNull()
+    expect(slowness(10_000)).toBe('warning')
   })
 })

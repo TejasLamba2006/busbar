@@ -51,6 +51,9 @@ pub(crate) struct AttemptLog {
     started: Instant,
     /// Go records a served combo hop with status 0 and a served direct attempt with 200.
     served_status: i64,
+    /// Held while the request runs. Released before its row is queued, so a reader that takes
+    /// the ledger first and this set second never sees one request twice.
+    running: Option<crate::tracker::RunningGuard>,
     /// A row was written (or deliberately skipped); a log dropped without one means the request
     /// future was dropped mid-flight, i.e. the client hung up.
     closed: bool,
@@ -102,7 +105,18 @@ impl AttemptLog {
                 0
             };
         }
+        let running = (!crate::probe::is_probe()).then(|| {
+            state.tracker.start_running(crate::tracker::RunningRequest {
+                id: 0,
+                started_ms: chrono::Utc::now().timestamp_millis(),
+                provider: provider.to_owned(),
+                model: model.to_owned(),
+                connection_id: connection.id.clone(),
+                api_key_id: request.log.key_id.clone(),
+            })
+        });
         Self {
+            running,
             state: state.clone(),
             ctx: request.log.clone(),
             info,
@@ -116,6 +130,7 @@ impl AttemptLog {
     /// The attempt ended without a usage row (an admission refusal before anything was sent).
     pub(crate) fn abandon(&mut self) {
         self.closed = true;
+        self.running = None;
     }
 
     fn latency_ms(&self) -> i64 {
@@ -146,6 +161,7 @@ impl AttemptLog {
 
     fn served(&mut self, usage: Usage, content: &str, ttft_ms: i64) {
         self.closed = true;
+        self.running = None;
         if crate::probe::is_probe() {
             return;
         }
@@ -171,6 +187,7 @@ impl AttemptLog {
     /// One failure row for this attempt; the usage the stream had already reported rides along.
     pub(crate) fn failed(&mut self, error: &busbar_core::Error, usage: Usage, content: &str) {
         self.closed = true;
+        self.running = None;
         if crate::probe::is_probe() {
             return;
         }

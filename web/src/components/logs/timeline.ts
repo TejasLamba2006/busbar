@@ -45,3 +45,12 @@ export function formatTick(ts: number, step: number): string {
   const hm = `${pad(date.getHours())}:${pad(date.getMinutes())}`
   return step < 6e4 ? `${hm}:${pad(date.getSeconds())}` : hm
 }
+
+/**
+ * The finished rows plus the running ones as of `now`. A running bar grows with the clock and
+ * is gone once the server stops listing it, so it never shows next to its finished row.
+ */
+export function withRunning(finished: TimelineRow[], running: TimelineRow[], now: number): TimelineRow[] {
+  if (!running.length) return finished
+  return [...finished, ...running.map((row) => ({ ...row, durationMs: Math.max(0, now - row.ts) }))]
+}

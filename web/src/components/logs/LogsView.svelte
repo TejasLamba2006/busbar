@@ -5,6 +5,7 @@
   import ProxyTab from './ProxyTab.svelte'
   import RequestsTab from './RequestsTab.svelte'
   import TimelineTab from './TimelineTab.svelte'
+  import { goTo } from './ui'
 
   const BASE = '/dashboard/console-log'
   const TABS = [
@@ -32,12 +33,6 @@
     }
   })
 
-  function open(event: MouseEvent, next: string) {
-    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return
-    event.preventDefault()
-    window.history.pushState({ tab: 'console-log' }, '', next ? `${BASE}/${next}` : BASE)
-    id = next
-  }
 </script>
 
 <div class="flex flex-col gap-4">
@@ -45,7 +40,7 @@
     {#each TABS as item (item.id)}
       <a
         href={item.id ? `${BASE}/${item.id}` : BASE}
-        onclick={(e) => open(e, item.id)}
+        onclick={(e) => goTo(e, item.id ? `${BASE}/${item.id}` : BASE)}
         aria-current={item === tab ? 'page' : undefined}
         class="inline-flex h-10 shrink-0 items-center rounded-lg px-3 text-sm font-medium sm:h-9 sm:px-4 {item === tab ? 'bg-surface text-text-main shadow-sm' : 'text-text-muted hover:text-text-main'}"
       >{item.label}</a>

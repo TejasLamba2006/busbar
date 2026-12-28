@@ -27,3 +27,11 @@ export function poll(run: (signal: AbortSignal) => Promise<void>, ms: number): (
     document.removeEventListener('visibilitychange', tick)
   }
 }
+
+/** Follows a link inside the Logs page without a reload; modified clicks stay the browser's. */
+export function goTo(event: MouseEvent, href: string) {
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return
+  event.preventDefault()
+  window.history.pushState({ tab: 'console-log' }, '', href)
+  window.dispatchEvent(new Event('app:navigate'))
+}

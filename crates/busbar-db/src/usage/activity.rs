@@ -111,7 +111,13 @@ pub struct TimelineRow {
     pub completion_tokens: i64,
     pub ms: f64,
     pub ttft: f64,
+    pub api_key_id: String,
+    /// The caller key as the ledger stores it, masked.
+    pub client_key: String,
 }
+
+/// A failed stored request: `(id, timestamp, provider, model, ms)`.
+pub type FailedRequest = (String, String, String, String, i64);
 
 /// A usage row as the text log prints it.
 #[derive(Clone, Debug)]
@@ -131,8 +137,22 @@ pub struct RequestLogFilter {
     pub provider: String,
     pub model: String,
     pub status: String,
-    pub query: String,
+    /// A caller key id, or `none` for requests made without a key.
+    pub api_key: String,
+    pub min_ms: i64,
+    pub slowest: bool,
 }
+
+/// A stored request as a text search reads it.
+pub struct LogCandidate<'a> {
+    pub id: &'a str,
+    pub provider: &'a str,
+    pub model: &'a str,
+    pub data: &'a Value,
+}
+
+/// Decides whether a candidate is a hit; `Some` carries the text snippet to show (may be empty).
+pub type LogSearch<'a> = dyn FnMut(&LogCandidate<'_>) -> Option<String> + 'a;
 
 /// One request-log row: the columns plus the few `data` members the list shows.
 #[derive(Clone, Debug)]
@@ -143,8 +163,27 @@ pub struct RequestLogRow {
     pub model: Option<String>,
     pub connection_id: Option<String>,
     pub status: Option<String>,
-    /// `latency`, `tokens`, `cost`, `mediaCost`, `request` of the stored row.
+    /// `latency`, `tokens`, `cost`, `mediaCost`, `apiKeyId`, `request` of the stored row.
     pub detail: Value,
+    /// Text around a search hit; empty without one.
+    pub snippet: String,
+}
+
+/// The list's columns; `detail` holds only the members it shows.
+const LOG_COLUMNS: &str = "id,timestamp,provider,model,connectionId,status,CASE WHEN json_valid(data) THEN json_object('latency',json_extract(data,'$.latency'),'tokens',json_extract(data,'$.tokens'),'cost',json_extract(data,'$.cost'),'mediaCost',COALESCE(json_extract(data,'$.response.usage.search_cost_usd'),json_extract(data,'$.response.usage.fetch_cost_usd')),'apiKeyId',json_extract(data,'$.apiKeyId'),'request',json_extract(data,'$.request')) ELSE '{}' END";
+const LOG_MS: &str = "COALESCE(CASE WHEN json_valid(data) THEN json_extract(data,'$.latency.total') END,0)";
+
+fn log_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RequestLogRow> {
+    Ok(RequestLogRow {
+        id: r.get(0)?,
+        timestamp: r.get(1)?,
+        provider: r.get(2)?,
+        model: r.get(3)?,
+        connection_id: r.get(4)?,
+        status: r.get(5)?,
+        detail: serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_else(|_| json!({})),
+        snippet: String::new(),
+    })
 }
 
 impl Repo {
@@ -223,13 +262,29 @@ impl Repo {
         self.db().with(|c| c.execute("DELETE FROM activityLog", []).db().map(|_| ()))
     }
 
-    pub fn timeline_rows(&self, since: &str, limit: i64) -> Result<Vec<TimelineRow>> {
+    /// Newest rows since `since`; `api_key` as in [`RequestLogFilter::api_key`].
+    pub fn timeline_rows(&self, since: &str, limit: i64, api_key: &str, min_ms: i64) -> Result<Vec<TimelineRow>> {
+        const MS: &str = "CASE WHEN json_valid(meta) THEN COALESCE(json_extract(meta,'$.ms'),0) ELSE 0 END";
+        let mut condition = String::from("timestamp >= ?");
+        let mut args: Vec<SqlValue> = vec![since.to_owned().into()];
+        match api_key {
+            "" => {}
+            "none" => condition.push_str(" AND COALESCE(apiKeyId,'') = '' AND COALESCE(clientKey,'') = ''"),
+            id => {
+                condition.push_str(" AND apiKeyId = ?");
+                args.push(id.to_owned().into());
+            }
+        }
+        if min_ms > 0 {
+            condition.push_str(&format!(" AND {MS} >= ?"));
+            args.push(min_ms.into());
+        }
+        args.push(limit.into());
+        let sql = format!("SELECT id,timestamp,provider,model,connectionId,status,COALESCE(promptTokens,0),COALESCE(completionTokens,0),{MS},CASE WHEN json_valid(meta) THEN COALESCE(json_extract(meta,'$.ttft'),0) ELSE 0 END,COALESCE(apiKeyId,''),COALESCE(clientKey,'') FROM usageHistory WHERE {condition} ORDER BY timestamp DESC LIMIT ?");
         self.db().with(|c| {
-            let mut statement = c
-                .prepare("SELECT id,timestamp,provider,model,connectionId,status,COALESCE(promptTokens,0),COALESCE(completionTokens,0),CASE WHEN json_valid(meta) THEN COALESCE(json_extract(meta,'$.ms'),0) ELSE 0 END,CASE WHEN json_valid(meta) THEN COALESCE(json_extract(meta,'$.ttft'),0) ELSE 0 END FROM usageHistory WHERE timestamp >= ? ORDER BY timestamp DESC LIMIT ?")
-                .db()?;
+            let mut statement = c.prepare(&sql).db()?;
             let rows = statement
-                .query_map(params![since, limit], |r| {
+                .query_map(params_from_iter(args), |r| {
                     Ok(TimelineRow {
                         id: r.get(0)?,
                         timestamp: r.get(1)?,
@@ -241,8 +296,29 @@ impl Repo {
                         completion_tokens: r.get(7)?,
                         ms: r.get(8)?,
                         ttft: r.get(9)?,
+                        api_key_id: r.get(10)?,
+                        client_key: r.get(11)?,
                     })
                 })
+                .db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
+    }
+
+    /// Failed requests with a stored detail since `since`, matching the timeline's filters:
+    /// The activity log has no caller or duration.
+    pub fn timeline_failed(&self, since: &str, api_key: &str, min_ms: i64) -> Result<Vec<FailedRequest>> {
+        let mut condition = format!("timestamp >= ? AND status <> 'success' AND {LOG_MS} >= ?");
+        let mut args: Vec<SqlValue> = vec![since.to_owned().into(), min_ms.into()];
+        if !api_key.is_empty() {
+            condition.push_str(" AND CASE WHEN json_valid(data) THEN json_extract(data,'$.apiKeyId') END = ?");
+            args.push(if api_key == "none" { String::new() } else { api_key.to_owned() }.into());
+        }
+        let sql = format!("SELECT id,timestamp,COALESCE(provider,''),COALESCE(model,''),{LOG_MS} FROM requestDetails WHERE {condition} ORDER BY timestamp DESC LIMIT 300");
+        self.db().with(|c| {
+            let mut statement = c.prepare(&sql).db()?;
+            let rows = statement
+                .query_map(params_from_iter(args), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
                 .db()?;
             rows.collect::<rusqlite::Result<Vec<_>>>().db()
         })
@@ -302,10 +378,23 @@ impl Repo {
         })
     }
 
-    /// A page of request details, newest first, with the total matching the filter.
+    /// Every provider that has a stored request.
+    pub fn request_log_providers(&self) -> Result<Vec<String>> {
+        self.db().with(|c| {
+            let mut statement = c
+                .prepare("SELECT DISTINCT provider FROM requestDetails WHERE provider <> '' ORDER BY provider")
+                .db()?;
+            let rows = statement.query_map([], |r| r.get(0)).db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
+    }
+
+    /// A page of request details, newest or slowest first, with the total matching the filter.
+    /// `search` runs here, row by row, so only the page's rows are kept in memory.
     pub fn request_log_rows(
         &self,
         filter: &RequestLogFilter,
+        mut search: Option<&mut LogSearch<'_>>,
         page: i64,
         page_size: i64,
     ) -> Result<(Vec<RequestLogRow>, i64)> {
@@ -321,42 +410,70 @@ impl Repo {
                 args.push(value.clone().into());
             }
         }
-        if !filter.query.is_empty() {
-            conditions.push("(provider LIKE ? ESCAPE '\\' OR model LIKE ? ESCAPE '\\' OR id LIKE ? ESCAPE '\\')".to_owned());
-            let like = format!("%{}%", escape_like(&filter.query));
-            args.extend(std::iter::repeat_n(SqlValue::from(like), 3));
+        match filter.api_key.as_str() {
+            "" => {}
+            key => {
+                // A row written before the caller was stored has no member at all: it matches
+                // neither a key nor `none`.
+                conditions.push("CASE WHEN json_valid(data) THEN json_extract(data,'$.apiKeyId') END = ?".to_owned());
+                args.push(if key == "none" { String::new() } else { key.to_owned() }.into());
+            }
+        }
+        if filter.min_ms > 0 {
+            conditions.push(format!("{LOG_MS} >= ?"));
+            args.push(filter.min_ms.into());
         }
         let condition = if conditions.is_empty() {
             String::new()
         } else {
             format!(" WHERE {}", conditions.join(" AND "))
         };
+        let order = if filter.slowest {
+            format!("{LOG_MS} DESC, timestamp DESC, id DESC")
+        } else {
+            "timestamp DESC, id DESC".to_owned()
+        };
+        let offset = (page - 1).saturating_mul(page_size);
         self.db().with(|c| {
-            let total = c
-                .query_row(
-                    &format!("SELECT COUNT(*) FROM requestDetails{condition}"),
-                    params_from_iter(args.iter()),
-                    |r| r.get(0),
-                )
-                .db()?;
-            args.push(page_size.into());
-            args.push((page - 1).saturating_mul(page_size).into());
-            let sql = format!("SELECT id,timestamp,provider,model,connectionId,status,CASE WHEN json_valid(data) THEN json_object('latency',json_extract(data,'$.latency'),'tokens',json_extract(data,'$.tokens'),'cost',json_extract(data,'$.cost'),'mediaCost',COALESCE(json_extract(data,'$.response.usage.search_cost_usd'),json_extract(data,'$.response.usage.fetch_cost_usd')),'request',json_extract(data,'$.request')) ELSE '{{}}' END FROM requestDetails{condition} ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?");
+            let Some(search) = search.as_mut() else {
+                let total = c
+                    .query_row(
+                        &format!("SELECT COUNT(*) FROM requestDetails{condition}"),
+                        params_from_iter(args.iter()),
+                        |r| r.get(0),
+                    )
+                    .db()?;
+                args.push(page_size.into());
+                args.push(offset.into());
+                let sql = format!("SELECT {LOG_COLUMNS} FROM requestDetails{condition} ORDER BY {order} LIMIT ? OFFSET ?");
+                let mut statement = c.prepare(&sql).db()?;
+                let rows = statement.query_map(params_from_iter(args.iter()), log_row).db()?;
+                return Ok((rows.collect::<rusqlite::Result<Vec<_>>>().db()?, total));
+            };
+            let sql = format!("SELECT {LOG_COLUMNS},data FROM requestDetails{condition} ORDER BY {order}");
             let mut statement = c.prepare(&sql).db()?;
-            let rows = statement
-                .query_map(params_from_iter(args.iter()), |r| {
-                    Ok(RequestLogRow {
-                        id: r.get(0)?,
-                        timestamp: r.get(1)?,
-                        provider: r.get(2)?,
-                        model: r.get(3)?,
-                        connection_id: r.get(4)?,
-                        status: r.get(5)?,
-                        detail: serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_else(|_| json!({})),
-                    })
-                })
-                .db()?;
-            let rows = rows.collect::<rusqlite::Result<Vec<_>>>().db()?;
+            let mut stored = statement.query(params_from_iter(args.iter())).db()?;
+            let (mut rows, mut total) = (Vec::new(), 0_i64);
+            while let Some(r) = stored.next().db()? {
+                let data = r.get_ref(7).db()?.as_str().ok().and_then(|text| serde_json::from_str(text).ok());
+                let id: String = r.get(0).db()?;
+                let provider: Option<String> = r.get(2).db()?;
+                let model: Option<String> = r.get(3).db()?;
+                let Some(snippet) = search(&LogCandidate {
+                    id: &id,
+                    provider: provider.as_deref().unwrap_or_default(),
+                    model: model.as_deref().unwrap_or_default(),
+                    data: &data.unwrap_or(Value::Null),
+                }) else {
+                    continue;
+                };
+                if total >= offset && (rows.len() as i64) < page_size {
+                    let mut row = log_row(r).db()?;
+                    row.snippet = snippet;
+                    rows.push(row);
+                }
+                total += 1;
+            }
             Ok((rows, total))
         })
     }

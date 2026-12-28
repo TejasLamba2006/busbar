@@ -203,3 +203,123 @@ async fn an_executor_with_its_own_client_is_in_the_proxy_log() {
     assert_eq!(entry["via"], "connection");
     assert!(!entry["host"].as_str().unwrap().is_empty(), "{entry}");
 }
+
+async fn say(env: &Env, key: &str, model: &str, text: &str) -> u16 {
+    let body = json!({"model": model, "messages": [{"role": "user", "content": text}]});
+    let res = env.req(Method::POST, CHAT).api_key(key).json(&body).send().await;
+    env.flush_usage().await;
+    res.status
+}
+
+fn total(log: &Value) -> i64 {
+    log["pagination"]["totalItems"].as_i64().unwrap_or_else(|| panic!("{log}"))
+}
+
+#[tokio::test]
+async fn the_request_log_filters_by_key_duration_and_words() {
+    let env = Env::new();
+    let up = env
+        .upstream(|request| {
+            if String::from_utf8_lossy(&request.body).contains("turtle") {
+                std::thread::sleep(std::time::Duration::from_millis(400));
+            }
+            chat_completion()
+        })
+        .await;
+    env.add_connection("conn-deepseek", "deepseek", "DeepSeek Integration", &up, "sk-upstream").await;
+    open_dashboard(&env);
+    env.keep_request_details();
+    let (id, key) = env.create_key("laptop").await;
+    assert_eq!(say(&env, &key, MODEL, "a turtle crosses 100% of the road").await, 200);
+    for text in ["under_score", "plain", "plain again"] {
+        assert_eq!(say(&env, &env.api_key, MODEL, text).await, 200);
+    }
+    // Stored before the caller was: unknown, so neither a key nor "no key".
+    env.repo
+        .insert_request_detail("old-row", "openai", "gpt-5", "", "success", r#"{"apiKey":"sk-upstr***ream"}"#)
+        .unwrap();
+
+    let all = get(&env, "/api/usage/request-log").await;
+    assert_eq!(total(&all), 5);
+    assert_eq!(all["providers"], json!(["deepseek", "openai"]), "{all}");
+    assert!(all["apiKeys"].as_array().unwrap().iter().any(|k| k["id"] == id.as_str() && k["name"] == "laptop"));
+    let old = all["items"].as_array().unwrap().iter().find(|i| i["id"] == "old-row").unwrap();
+    assert_eq!(old["keyName"], Value::Null);
+    assert!(!all.to_string().contains(&key) && !all.to_string().contains(&env.api_key), "{all}");
+
+    let mine = get(&env, &format!("/api/usage/request-log?apiKey={id}&pageSize=1")).await;
+    assert_eq!((total(&mine), mine["items"][0]["keyName"].as_str()), (1, Some("laptop")), "{mine}");
+    let none = get(&env, "/api/usage/request-log?apiKey=none").await;
+    assert_eq!(total(&none), 0, "every new request had a key: {none}");
+
+    let slow = get(&env, "/api/usage/request-log?minMs=300").await;
+    assert_eq!((total(&slow), slow["items"][0]["keyName"].as_str()), (1, Some("laptop")), "{slow}");
+    let slowest = get(&env, "/api/usage/request-log?sort=slowest").await;
+    assert_eq!(slowest["items"][0]["keyName"], "laptop", "{slowest}");
+
+    let text = get(&env, "/api/usage/request-log?q=ROAD+turtle").await;
+    assert_eq!(total(&text), 1, "{text}");
+    assert!(text["items"][0]["snippet"].as_str().unwrap().contains("turtle"), "{text}");
+    for (query, hits) in [
+        ("deepsek", 4),
+        ("dpsk", 4),
+        ("lapto+turtle", 1),
+        ("turtel", 0),
+        ("deepsek+zebra", 0),
+        ("gpt4", 0),
+        ("%25", 1),
+        ("_", 1),
+    ] {
+        let found = get(&env, &format!("/api/usage/request-log?q={query}")).await;
+        assert_eq!(total(&found), hits, "{query}: {found}");
+    }
+    let second = get(&env, "/api/usage/request-log?q=plain&pageSize=1&page=2").await;
+    assert_eq!((total(&second), second["items"].as_array().unwrap().len()), (2, 1), "{second}");
+
+    let timeline = get(&env, &format!("/api/usage/request-timeline?apiKey={id}")).await;
+    assert_eq!(timeline["rows"].as_array().unwrap().len(), 1, "{timeline}");
+    assert_eq!(timeline["rows"][0]["keyName"], "laptop");
+    let timeline = get(&env, "/api/usage/request-timeline?minMs=300").await;
+    assert_eq!(timeline["rows"].as_array().unwrap().len(), 1, "{timeline}");
+    assert!(!timeline.to_string().contains(&key), "{timeline}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_running_request_becomes_one_finished_row_on_the_timeline() {
+    let env = Env::new();
+    let (release, gate) = std::sync::mpsc::channel::<()>();
+    let gate = std::sync::Mutex::new(gate);
+    let up = env
+        .upstream(move |_| {
+            // `block_in_place`: the tasks queued behind this worker must move on while it waits.
+            tokio::task::block_in_place(|| {
+                let _ = gate.lock().unwrap().recv_timeout(std::time::Duration::from_secs(10));
+            });
+            chat_completion()
+        })
+        .await;
+    env.add_connection("conn-deepseek", "deepseek", "DeepSeek Integration", &up, "sk-upstream").await;
+    open_dashboard(&env);
+
+    let watch = async {
+        let mut seen = Value::Null;
+        for _ in 0..200 {
+            seen = get(&env, "/api/usage/request-timeline").await;
+            if !seen["running"].as_array().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        release.send(()).unwrap();
+        seen
+    };
+    let (status, during) = tokio::join!(chat(&env), watch);
+    assert_eq!(status, 200);
+    assert_eq!(during["running"][0]["status"], "running", "{during}");
+    assert_eq!(during["running"][0]["model"], "deepseek-chat", "{during}");
+    assert_eq!(during["rows"], json!([]), "{during}");
+
+    let after = get(&env, "/api/usage/request-timeline").await;
+    assert_eq!(after["running"], json!([]), "{after}");
+    assert_eq!(after["rows"].as_array().unwrap().len(), 1, "{after}");
+}

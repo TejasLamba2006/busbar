@@ -1,7 +1,7 @@
 //! Busbar's log pages: activity log, request errors, text log, request log, timeline and proxy log
 //! (`src/app/api/usage/*`), in its response shapes. Dashboard only; see `require_dashboard_auth`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use axum::{
     Json, Router,
@@ -13,11 +13,14 @@ use axum::{
     routing::get,
 };
 use chrono::{DateTime, Local, SecondsFormat, Utc};
-use busbar_db::usage::{NewActivity, RequestLogFilter, RequestLogRow, request_errors_since};
+use busbar_chat::usage_log::mask_api_key;
+use busbar_db::repo::ApiKey;
+use busbar_db::usage::{LogCandidate, NewActivity, RequestLogFilter, RequestLogRow, request_errors_since};
 use busbar_executor::proxy_log::{clear_proxy_logs, proxy_logs};
 use busbar_policy::pricing::{TokenCounts, estimate_cost};
 use serde_json::{Map, Value, json};
 
+use super::api_keys::ClientKeyIndex;
 use super::history::PeriodQuery;
 use crate::ApiState;
 use crate::media::error_json::json_error;
@@ -180,6 +183,155 @@ fn millis(timestamp: &str) -> i64 {
     DateTime::parse_from_rfc3339(timestamp).map_or(0, |time| time.timestamp_millis())
 }
 
+/// The caller keys by id, under the name the owner gave each (else its masked form).
+fn key_names(api_keys: &[ApiKey]) -> BTreeMap<String, String> {
+    api_keys
+        .iter()
+        .map(|key| {
+            let name = key.name.as_deref().map(str::trim).filter(|name| !name.is_empty());
+            let name = name.map(str::to_owned).unwrap_or_else(|| {
+                key.key_display.clone().unwrap_or_else(|| mask_api_key(&key.key))
+            });
+            (key.id.clone(), name)
+        })
+        .collect()
+}
+
+fn key_choices(names: &BTreeMap<String, String>) -> Vec<Value> {
+    let mut choices: Vec<(&String, &String)> = names.iter().collect();
+    choices.sort_by_key(|(_, name)| name.to_lowercase());
+    choices.into_iter().map(|(id, name)| json!({"id": id, "name": name})).collect()
+}
+
+fn key_name<'a>(names: &'a BTreeMap<String, String>, id: &str) -> &'a str {
+    match names.get(id) {
+        Some(name) => name,
+        None if id.is_empty() => "",
+        None => "Deleted key",
+    }
+}
+
+/// One char per char, so a position in the folded text is a position in the original.
+fn fold(text: &str) -> String {
+    text.chars().map(|c| c.to_lowercase().next().unwrap_or(c)).collect()
+}
+
+/// Whether `word` is in `name` allowing a small typo or skipped letters. Both are folded.
+/// Digits are never guessed: `gpt4` must not find `gpt-5`.
+fn fuzzy(name: &str, word: &str) -> bool {
+    if name.contains(word) {
+        return true;
+    }
+    let word: Vec<char> = word.chars().collect();
+    let name: Vec<char> = name.chars().collect();
+    let len = word.len();
+    let mut digits = name.iter().filter(|c| c.is_ascii_digit());
+    if len < 3 || !word.iter().filter(|c| c.is_ascii_digit()).all(|d| digits.any(|n| n == d)) {
+        return false;
+    }
+    // Skipped letters: in order from the start of a part of the name, without spreading far.
+    let skipped = (0..name.len())
+        .filter(|&at| name[at] == word[0] && (at == 0 || !name[at - 1].is_alphanumeric()))
+        .any(|at| {
+            let mut rest = name[at..].iter().take(len * 2);
+            word.iter().all(|w| rest.any(|n| n == w))
+        });
+    if skipped || len < 4 {
+        return skipped;
+    }
+    // Typos: edit distance (swaps count once) of `word` to the closest substring of `name`.
+    let budget = if len < 8 { 1 } else { 2 };
+    let mut before: Vec<usize> = vec![0; len + 1];
+    let mut previous: Vec<usize> = (0..=len).collect();
+    let mut current = vec![0; len + 1];
+    for (i, &n) in name.iter().enumerate() {
+        current[0] = 0;
+        for j in 1..=len {
+            let mut cost = (previous[j - 1] + usize::from(word[j - 1] != n))
+                .min(previous[j] + 1)
+                .min(current[j - 1] + 1);
+            if i > 0 && j > 1 && word[j - 1] == name[i - 1] && word[j - 2] == n {
+                cost = cost.min(before[j - 2] + 1);
+            }
+            current[j] = cost;
+        }
+        if current[len] <= budget {
+            return true;
+        }
+        std::mem::swap(&mut before, &mut previous);
+        std::mem::swap(&mut previous, &mut current);
+    }
+    false
+}
+
+/// Every message and reply string of a stored payload.
+fn texts<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
+    match value {
+        Value::String(text) => out.push(text),
+        Value::Array(items) => items.iter().for_each(|item| texts(item, out)),
+        Value::Object(map) => map
+            .iter()
+            .filter(|(name, _)| !matches!(name.as_str(), "role" | "type"))
+            .for_each(|(_, item)| texts(item, out)),
+        _ => {}
+    }
+}
+
+fn snippet(text: &str, at: usize) -> String {
+    let start = at.saturating_sub(30);
+    let cut: String = text.chars().skip(start).take(120).collect();
+    let cut = cut.split_whitespace().collect::<Vec<_>>().join(" ");
+    if start > 0 { format!("...{cut}") } else { cut }
+}
+
+/// Every word must be found: fuzzily in a name, or as written in the id, messages or reply.
+fn search_log(words: &[String], names: &BTreeMap<String, String>, row: &LogCandidate<'_>) -> Option<String> {
+    let member = |name: &str| row.data[name].as_str().unwrap_or_default();
+    let short: Vec<String> = [
+        row.provider,
+        row.model,
+        member("requestedModel"),
+        member("combo"),
+        member("account"),
+        member("connName"),
+        row.data["apiKeyId"].as_str().map_or("", |id| key_name(names, id)),
+    ]
+    .into_iter()
+    .filter(|field| !field.is_empty())
+    .map(fold)
+    .collect();
+    let id = fold(row.id);
+    let mut body = Vec::new();
+    texts(&row.data["request"], &mut body);
+    // A non-stream reply is stored as the upstream's whole JSON body: only its message is text.
+    let response = &row.data["response"];
+    let whole: Option<Value> = response["content"].as_str().filter(|c| c.starts_with('{')).and_then(|c| serde_json::from_str(c).ok());
+    match &whole {
+        Some(reply) if reply["choices"].is_array() => {
+            reply["choices"].as_array().into_iter().flatten().for_each(|c| texts(&c["message"], &mut body));
+            texts(&response["error"], &mut body);
+        }
+        Some(reply) if reply["content"].is_array() => {
+            texts(&reply["content"], &mut body);
+            texts(&response["error"], &mut body);
+        }
+        _ => texts(response, &mut body),
+    }
+    let mut folded = None;
+    let mut found = String::new();
+    for word in words {
+        if id.contains(word.as_str()) || short.iter().any(|field| fuzzy(field, word)) {
+            continue;
+        }
+        let folded = folded.get_or_insert_with(|| body.iter().map(|text| fold(text)).collect::<Vec<_>>());
+        let (index, at) = folded.iter().enumerate().find_map(|(i, text)| Some((i, text.find(word.as_str())?)))?;
+        if found.is_empty() {
+            found = snippet(body[index], folded[index][..at].chars().count());
+        }
+    }
+    Some(found)
+}
+
 /// The last user message's text, else the request's first descriptive member.
 fn preview(request: &Value) -> String {
     let cut = |text: &str| text.chars().take(120).collect::<String>();
@@ -212,8 +364,10 @@ fn preview(request: &Value) -> String {
     String::new()
 }
 
-fn list_item(row: RequestLogRow) -> Value {
+fn list_item(row: RequestLogRow, names: &BTreeMap<String, String>) -> Value {
     let detail = &row.detail;
+    // `null`: stored before the caller was; `""`: made without a key.
+    let key = detail["apiKeyId"].as_str().map(|id| key_name(names, id));
     let number = |value: &Value| value.as_f64().unwrap_or(0.0);
     let total = number(&detail["latency"]["total"]);
     let ttft = number(&detail["latency"]["ttft"]);
@@ -244,27 +398,43 @@ fn list_item(row: RequestLogRow) -> Value {
         "cost": cost,
         "preview": preview,
         "hasPayload": !request.is_null() && !truncated_bare,
+        "keyName": key,
+        "snippet": row.snippet,
     })
 }
 
 async fn request_log(State(state): State<ApiState>, Query(query): Query<HashMap<String, String>>) -> Response {
-    let page = number(&query, "page").unwrap_or(1).max(1);
-    let size = number(&query, "pageSize").unwrap_or(50).clamp(1, 100);
+    super::blocking(move || request_log_response(&state, &query)).await
+}
+
+fn request_log_response(state: &ApiState, query: &HashMap<String, String>) -> Response {
+    let page = number(query, "page").unwrap_or(1).max(1);
+    let size = number(query, "pageSize").unwrap_or(50).clamp(1, 100);
     let filter = RequestLogFilter {
-        provider: text(&query, "provider").into(),
-        model: text(&query, "model").into(),
-        status: text(&query, "status").into(),
-        query: text(&query, "q").into(),
+        provider: text(query, "provider").into(),
+        model: text(query, "model").into(),
+        status: text(query, "status").into(),
+        api_key: text(query, "apiKey").into(),
+        min_ms: number(query, "minMs").unwrap_or(0).max(0),
+        slowest: text(query, "sort") == "slowest",
     };
-    let result = state
-        .repo
-        .request_log_rows(&filter, page, size)
-        .and_then(|(rows, total)| Ok((rows, total, observability(&state)?)));
+    let names = match state.repo.get_api_keys() {
+        Ok(keys) => key_names(&keys),
+        Err(error) => return failed("Failed to fetch request log", error),
+    };
+    let words: Vec<String> = text(query, "q").split_whitespace().map(fold).collect();
+    let mut search = |row: &LogCandidate<'_>| search_log(&words, &names, row);
+    let search = (!words.is_empty()).then_some(&mut search as &mut busbar_db::usage::LogSearch<'_>);
+    let result = state.repo.request_log_rows(&filter, search, page, size).and_then(|(rows, total)| {
+        Ok((rows, total, observability(state)?, state.repo.request_log_providers()?))
+    });
     match result {
-        Ok((rows, total, observability)) => Json(json!({
-            "items": rows.into_iter().map(list_item).collect::<Vec<_>>(),
+        Ok((rows, total, observability, providers)) => Json(json!({
+            "items": rows.into_iter().map(|row| list_item(row, &names)).collect::<Vec<_>>(),
             "pagination": {"page": page, "pageSize": size, "totalItems": total, "totalPages": (total + size - 1) / size},
             "observability": observability,
+            "providers": providers,
+            "apiKeys": key_choices(&names),
         }))
         .into_response(),
         Err(error) => failed("Failed to fetch request log", error),
@@ -381,22 +551,67 @@ fn status_kind(status: &str) -> &str {
 }
 
 async fn timeline(State(state): State<ApiState>, Query(query): Query<HashMap<String, String>>) -> Response {
+    super::blocking(move || timeline_response(&state, &query)).await
+}
+
+fn timeline_response(state: &ApiState, query: &HashMap<String, String>) -> Response {
     let now = Utc::now().timestamp_millis();
-    let since = number(&query, "sinceMs").filter(|since| *since > 0).unwrap_or(now - 3_600_000);
+    let since = number(query, "sinceMs").filter(|since| *since > 0).unwrap_or(now - 3_600_000);
     let limit = query.get("limit").and_then(|v| v.parse::<i64>().ok()).unwrap_or(1000).clamp(1, 2000);
     let iso = |ms: i64| {
         DateTime::<Utc>::from_timestamp_millis(ms)
             .unwrap_or_default()
             .to_rfc3339_opts(SecondsFormat::Millis, true)
     };
-    let rows = state.repo.timeline_rows(&iso(since), limit);
+    let api_key = text(query, "apiKey");
+    let min_ms = number(query, "minMs").unwrap_or(0).max(0);
+    let filtered = !api_key.is_empty() || min_ms > 0;
+    let rows = state.repo.timeline_rows(&iso(since), limit, api_key, min_ms);
+    // The activity log has neither caller nor duration, so filtered failures come from the
+    // stored details instead.
     let result = rows.and_then(|rows| {
-        Ok((rows, state.repo.timeline_errors(since)?, state.repo.timeline_details(&iso(since - 10_000))?))
+        let errors = if filtered { Vec::new() } else { state.repo.timeline_errors(since)? };
+        let failures = if filtered {
+            state.repo.timeline_failed(&iso(since), api_key, min_ms)?
+        } else {
+            Vec::new()
+        };
+        Ok((rows, errors, failures, state.repo.timeline_details(&iso(since - 10_000))?, state.repo.get_api_keys()?))
     });
-    let (rows, errors, details) = match result {
+    let (rows, errors, failures, details, api_keys) = match result {
         Ok(result) => result,
         Err(error) => return failed("Failed to fetch timeline", error),
     };
+    let names = key_names(&api_keys);
+    let index = ClientKeyIndex::new(api_keys);
+    // Read after the ledger: a request leaves this set before its row is written.
+    let running: Vec<Value> = state
+        .chat
+        .tracker
+        .running()
+        .into_iter()
+        .filter(|r| match api_key {
+            "" => true,
+            "none" => r.api_key_id.is_empty(),
+            id => r.api_key_id == id,
+        })
+        .map(|r| {
+            json!({
+                "id": format!("r{}", r.id),
+                "ts": r.started_ms,
+                "durationMs": (now - r.started_ms).max(0),
+                "ttftMs": null,
+                "status": "running",
+                "detailId": null,
+                "provider": r.provider,
+                "model": r.model,
+                "connectionId": r.connection_id,
+                "keyName": key_name(&names, &r.api_key_id),
+                "promptTokens": 0,
+                "completionTokens": 0,
+            })
+        })
+        .collect();
     // `(provider, model)` to the detail records' end times, so each bar finds its own record.
     let mut records: HashMap<(&str, &str), Vec<(i64, &str)>> = HashMap::new();
     for (id, timestamp, provider, model) in &details {
@@ -420,6 +635,11 @@ async fn timeline(State(state): State<ApiState>, Query(query): Query<HashMap<Str
         }
         let duration = row.ms.max(0.0);
         let status = row.status.unwrap_or_default();
+        let key = if row.api_key_id.is_empty() && !row.client_key.is_empty() {
+            index.name_of(&row.client_key).unwrap_or(&row.client_key)
+        } else {
+            key_name(&names, &row.api_key_id)
+        };
         out.push(json!({
             "id": format!("u{}", row.id),
             "ts": end - duration as i64,
@@ -430,6 +650,7 @@ async fn timeline(State(state): State<ApiState>, Query(query): Query<HashMap<Str
             "provider": row.provider.filter(|p| !p.is_empty()),
             "model": row.model.filter(|m| !m.is_empty()),
             "connectionId": row.connection_id.filter(|c| !c.is_empty()),
+            "keyName": key,
             "promptTokens": row.prompt_tokens,
             "completionTokens": row.completion_tokens,
         }));
@@ -450,7 +671,22 @@ async fn timeline(State(state): State<ApiState>, Query(query): Query<HashMap<Str
             "completionTokens": 0,
         }));
     }
-    Json(json!({"rows": out, "now": now})).into_response()
+    for (id, timestamp, provider, model, ms) in failures {
+        out.push(json!({
+            "id": format!("f{id}"),
+            "ts": millis(&timestamp) - ms,
+            "durationMs": ms,
+            "ttftMs": null,
+            "status": "error",
+            "detailId": id,
+            "provider": provider,
+            "model": model,
+            "connectionId": null,
+            "promptTokens": 0,
+            "completionTokens": 0,
+        }));
+    }
+    Json(json!({"rows": out, "running": running, "apiKeys": key_choices(&names), "now": now})).into_response()
 }
 
 fn record(state: &ApiState, kind: &'static str, summary: String, target: Option<String>, meta: Option<Value>) {

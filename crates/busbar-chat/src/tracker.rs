@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 use busbar_db::repo::Repo;
@@ -13,6 +13,41 @@ pub struct LiveTracker {
     tracker: Arc<Mutex<Tracker>>,
     updates: broadcast::Sender<LiveUpdate>,
     breaker_status: Arc<Mutex<Option<BreakerStatusFn>>>,
+    running: Arc<Mutex<RunningSet>>,
+}
+
+#[derive(Default)]
+struct RunningSet {
+    next: u64,
+    requests: BTreeMap<u64, RunningRequest>,
+}
+
+/// One request still being served, as the timeline draws it.
+#[derive(Clone, Debug)]
+pub struct RunningRequest {
+    /// Set by [`LiveTracker::start_running`].
+    pub id: u64,
+    pub started_ms: i64,
+    pub provider: String,
+    pub model: String,
+    pub connection_id: String,
+    pub api_key_id: String,
+}
+
+/// Drops the request from the running set.
+pub struct RunningGuard {
+    running: Arc<Mutex<RunningSet>>,
+    id: u64,
+}
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        self.running
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .requests
+            .remove(&self.id);
+    }
 }
 
 /// Go `usagetracker.SetBreakerStatus`: a closure rather than the controller, because the tracker
@@ -32,6 +67,7 @@ impl Default for LiveTracker {
             tracker: Arc::new(Mutex::new(Tracker::new())),
             updates,
             breaker_status: Arc::default(),
+            running: Arc::default(),
         }
     }
 }
@@ -39,6 +75,22 @@ impl Default for LiveTracker {
 impl LiveTracker {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Lists a request as running until the guard drops.
+    pub fn start_running(&self, mut request: RunningRequest) -> RunningGuard {
+        let mut set = self.running.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        set.next += 1;
+        let id = set.next;
+        request.id = id;
+        set.requests.insert(id, request);
+        RunningGuard { running: self.running.clone(), id }
+    }
+
+    /// The requests being served now, oldest first.
+    pub fn running(&self) -> Vec<RunningRequest> {
+        let set = self.running.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        set.requests.values().cloned().collect()
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<LiveUpdate> {
