@@ -55,7 +55,7 @@ pub fn model_entry(model_id: &str) -> Option<ModelListEntry> {
     Some(ModelListEntry {
         name: format!("models/{model_id}"),
         display_name: Some(model_id.to_owned()),
-        description: Some("Routed by 9router".into()),
+        description: Some("Routed by Busbar".into()),
         version: None,
         input_token_limit: 0,
         output_token_limit: 0,

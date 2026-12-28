@@ -553,8 +553,8 @@ async fn go_forward_cursor_agent_lane_empty_turn_retry() {
     let got = body_text(response.body).await;
     let frames = frames.lock();
     assert_eq!(frames.len(), 2, "want the initial turn plus one retry");
-    assert!(!contains(&frames[0], "[9router]"), "the first frame must carry the full history");
-    assert!(contains(&frames[1], "[9router]"), "the retry frame must carry the tail-only note");
+    assert!(!contains(&frames[0], "[busbar]"), "the first frame must carry the full history");
+    assert!(contains(&frames[1], "[busbar]"), "the retry frame must carry the tail-only note");
     assert!(got.contains("recovered"), "stream = {got}, want the recovered answer");
     assert!(failures.lock().is_empty(), "upstream script failed: {:?}", failures.lock());
 }

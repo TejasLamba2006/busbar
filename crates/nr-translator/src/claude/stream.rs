@@ -20,6 +20,8 @@ pub struct OpenAiToClaudeStream {
     message_started: bool,
     terminal: bool,
     blocks_flushed: bool,
+    /// A `tool_use` block reached the client.
+    tool_used: bool,
     text_index: Option<u64>,
     thinking_index: Option<u64>,
     next_index: u64,
@@ -131,12 +133,14 @@ impl OpenAiToClaudeStream {
             return;
         }
         self.blocks_flushed = true;
-        let (prose, calls) = extract_dsml_tool_calls(&self.dsml_buffer, &[]);
+        let (prose, calls) = extract_dsml_tool_calls(&std::mem::take(&mut self.dsml_buffer), &[]);
+        self.dsml_mode = false;
         if !prose.is_empty() {
             self.text(out, &prose);
             self.stop_blocks(out);
         }
         for call in calls {
+            self.tool_used = true;
             let index = self.next_index;
             self.next_index += 1;
             let id = if call.id.is_empty() {
@@ -159,37 +163,6 @@ impl OpenAiToClaudeStream {
             out.push(event(json!({"type":"content_block_delta","index":block,"delta":{"type":"input_json_delta","partial_json":args}})));
             out.push(event(json!({"type":"content_block_stop","index":block})));
         }
-        if self.dsml_mode && !self.dsml_buffer.is_empty() {
-            let (prose, calls) = extract_dsml_tool_calls(&self.dsml_buffer, &[]);
-            if !prose.is_empty() {
-                self.text(out, &prose);
-                self.stop_blocks(out);
-            }
-            for call in calls {
-                let index = self.next_index;
-                self.next_index += 1;
-                let id = if call.id.is_empty() {
-                    format!("dsml-{index}")
-                } else {
-                    call.id
-                };
-                out.push(event(json!({"type":"content_block_start","index":index,"content_block":{"type":"tool_use","id":id,"name":call.name,"input":{}}})));
-                out.push(event(json!({"type":"content_block_delta","index":index,"delta":{"type":"input_json_delta","partial_json":call.arguments}})));
-                out.push(event(json!({"type":"content_block_stop","index":index})));
-            }
-            self.dsml_buffer.clear();
-            self.dsml_mode = false;
-        }
-        for (idx, (block, _id, name)) in &self.tool_indices {
-            let args = self.tool_args.get(idx).map(String::as_str).unwrap_or("");
-            let args = if args.is_empty() {
-                "{}".to_owned()
-            } else {
-                sanitize_tool_args(name, args)
-            };
-            out.push(event(json!({"type":"content_block_delta","index":block,"delta":{"type":"input_json_delta","partial_json":args}})));
-            out.push(event(json!({"type":"content_block_stop","index":block})));
-        }
     }
 
     fn emit_terminal(&mut self, out: &mut Vec<SseEvent>) {
@@ -202,6 +175,9 @@ impl OpenAiToClaudeStream {
             "length" => "max_tokens",
             "tool_calls" => "tool_use",
             "content_filter" => "refusal",
+            // Many OpenAI-compatible servers end a tool-calling turn with `stop`; a Claude
+            // client trusts the reason and would never run the tool.
+            "stop" if self.tool_used => "tool_use",
             _ => "end_turn",
         };
         let input = self
@@ -241,9 +217,6 @@ impl StreamTranslator for OpenAiToClaudeStream {
         if self.terminal {
             return out;
         }
-        if self.finish_reason.is_empty() {
-            self.finish_reason = "stop".to_owned();
-        }
         if !self.dsml_buffer.is_empty() && !self.dsml_mode {
             let tail = self.dsml_buffer.clone();
             self.text(&mut out, &tail);
@@ -275,7 +248,8 @@ impl OpenAiToClaudeStream {
             self.emit_terminal(&mut out);
             return out;
         };
-        if chunk.pointer("/choices/0").is_none() && chunk.get("usage").is_none() {
+        let raw_usage = chunk.get("usage").filter(|usage| !usage.is_null());
+        if chunk.pointer("/choices/0").is_none() && raw_usage.is_none() {
             return out;
         }
         if !self.message_started && chunk.pointer("/choices/0").is_none() {
@@ -286,7 +260,7 @@ impl OpenAiToClaudeStream {
             chunk.get("id").and_then(Value::as_str).unwrap_or("unknown"),
             chunk.get("model").and_then(Value::as_str).unwrap_or(""),
         );
-        if let Some(raw_usage) = chunk.get("usage") {
+        if let Some(raw_usage) = raw_usage {
             self.usage = Some(openai_usage(raw_usage));
         }
         if !self.finish_reason.is_empty() {
@@ -348,17 +322,23 @@ impl OpenAiToClaudeStream {
             for call in calls {
                 let idx = call.get("index").and_then(Value::as_u64).unwrap_or(0);
                 let function = call.get("function").unwrap_or(&Value::Null);
-                if let Some(id) = call.get("id").and_then(Value::as_str)
-                    && let Some(raw_name) = function.get("name").and_then(Value::as_str)
+                if let Some(raw_name) = function
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .filter(|name| !name.is_empty())
+                    && !self.tool_indices.contains_key(&idx)
                 {
                     let name = crate::gemini::antigravity::uncloak_tool_name(raw_name, None);
-                    if self.tool_indices.contains_key(&idx) {
-                        continue;
-                    }
                     self.stop_blocks(&mut out);
                     let block = self.next_index;
                     self.next_index += 1;
-                    let id = crate::claude::sanitize::sanitize_tool_id(id);
+                    // Older llama.cpp and new-api stream no id at all; unique across turns,
+                    // because the id returns in the conversation history.
+                    let id = match call.get("id").and_then(Value::as_str) {
+                        Some(id) if !id.is_empty() => crate::claude::sanitize::sanitize_tool_id(id),
+                        _ => format!("call_{}", uuid::Uuid::new_v4().simple()),
+                    };
+                    self.tool_used = true;
                     self.tool_indices
                         .insert(idx, (block, id.clone(), name.clone()));
                     out.push(event(json!({"type":"content_block_start","index":block,"content_block":{"type":"tool_use","id":id,"name":name,"input":{}}})));
@@ -648,6 +628,18 @@ mod tests {
         assert!(usage.contains("\"output_tokens\":4"));
         assert_eq!(usage.matches("message_stop").count(), 1);
         assert!(stream.feed(SseEvent::data("[DONE]")).is_empty());
+    }
+
+    #[test]
+    fn a_null_usage_on_every_chunk_does_not_hide_the_real_one() {
+        // OpenAI sends `usage: null` on each chunk when asked for usage, and the counts last.
+        let mut stream = OpenAiToClaudeStream::new().with_prompt_estimate(1234);
+        stream.feed(SseEvent::data(r#"{"id":"x","model":"m","choices":[{"delta":{"content":"answer"},"finish_reason":null}],"usage":null}"#));
+        let finish = stream.feed(SseEvent::data(r#"{"choices":[{"delta":{},"finish_reason":"stop"}],"usage":null}"#));
+        assert!(!payload(finish).contains("message_stop"));
+        let last = payload(stream.feed(SseEvent::data(r#"{"choices":[],"usage":{"prompt_tokens":20,"completion_tokens":4}}"#)));
+        assert!(last.contains("\"input_tokens\":20") && last.contains("\"output_tokens\":4"), "{last}");
+        assert_eq!(last.matches("message_stop").count(), 1);
     }
 
     #[test]

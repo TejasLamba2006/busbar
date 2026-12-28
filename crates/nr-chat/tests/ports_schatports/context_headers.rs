@@ -9,12 +9,12 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 }
 
 const ALL: [&str; 6] = [
-    "x-9router-context-window",
-    "x-9router-max-input-tokens",
-    "x-9router-max-output-tokens",
-    "x-9router-input-tokens",
-    "x-9router-remaining-input-tokens",
-    "x-9router-remaining-output-tokens",
+    "x-busbar-context-window",
+    "x-busbar-max-input-tokens",
+    "x-busbar-max-output-tokens",
+    "x-busbar-input-tokens",
+    "x-busbar-remaining-input-tokens",
+    "x-busbar-remaining-output-tokens",
 ];
 
 // go: internal/handlers/chat/context_headers_test.go::TestInjectContextHeadersWritesTheBudget
@@ -26,12 +26,12 @@ fn the_budget_headers_carry_window_split_usage_and_room_left() {
         &ContextBudget { window: 132096, max_output: 4096, input: 130000 },
     );
     for (name, want) in [
-        ("x-9router-context-window", "132096"),
-        ("x-9router-max-input-tokens", "128000"),
-        ("x-9router-max-output-tokens", "4096"),
-        ("x-9router-input-tokens", "130000"),
-        ("x-9router-remaining-input-tokens", "0"),
-        ("x-9router-remaining-output-tokens", "4096"),
+        ("x-busbar-context-window", "132096"),
+        ("x-busbar-max-input-tokens", "128000"),
+        ("x-busbar-max-output-tokens", "4096"),
+        ("x-busbar-input-tokens", "130000"),
+        ("x-busbar-remaining-input-tokens", "0"),
+        ("x-busbar-remaining-output-tokens", "4096"),
     ] {
         assert_eq!(header(&headers, name), Some(want), "{name}");
     }
@@ -42,7 +42,7 @@ fn the_budget_headers_carry_window_split_usage_and_room_left() {
 fn an_unknown_window_writes_nothing() {
     let mut headers = HeaderMap::new();
     inject_context_headers(&mut headers, &ContextBudget { input: 10, ..ContextBudget::default() });
-    assert_eq!(header(&headers, "x-9router-context-window"), None);
+    assert_eq!(header(&headers, "x-busbar-context-window"), None);
 }
 
 const HI: &[u8] = br#"{"messages":[{"role":"user","content":"hi"}]}"#;
@@ -102,8 +102,8 @@ async fn a_served_chat_reply_carries_the_budget_headers() {
     f.upstream_conn("deepseek", "conn-ctx", 0, &mock.url);
     let (status, headers, text) = call(&f.app(), "/chat/completions", &crate::util::user_turn("deepseek/deepseek-chat", "hello")).await;
     assert_eq!(status, 200, "{text}");
-    let window: usize = header(&headers, "x-9router-context-window").expect("window header").parse().expect("number");
+    let window: usize = header(&headers, "x-busbar-context-window").expect("window header").parse().expect("number");
     assert!(window > 0);
-    assert!(header(&headers, "x-9router-input-tokens").is_some());
-    assert!(header(&headers, "x-9router-remaining-input-tokens").is_some());
+    assert!(header(&headers, "x-busbar-input-tokens").is_some());
+    assert!(header(&headers, "x-busbar-remaining-input-tokens").is_some());
 }

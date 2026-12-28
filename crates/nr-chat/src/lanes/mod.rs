@@ -207,20 +207,20 @@ mod tests {
             "x-portkey-cache-force-refresh",
             HeaderValue::from_static("true"),
         );
-        request.insert("x-9router-cache-ttl", HeaderValue::from_static("-1"));
+        request.insert("x-busbar-cache-ttl", HeaderValue::from_static("-1"));
         let control = cache::parse_cache_control(&request);
         assert!(control.force_refresh);
         assert_eq!(control.ttl, None);
 
         let mut headers = HeaderMap::new();
-        headers.insert("x-9router-cache", HeaderValue::from_static("bypass"));
-        headers.insert("x-9router-cache-ttl", HeaderValue::from_static("30"));
+        headers.insert("x-busbar-cache", HeaderValue::from_static("bypass"));
+        headers.insert("x-busbar-cache-ttl", HeaderValue::from_static("30"));
         headers.insert(
             "x-tfy-cache-config",
             HeaderValue::from_static(r#"{"ttl":60,"namespace":"vendor"}"#),
         );
         headers.insert(
-            "x-9router-cache-namespace",
+            "x-busbar-cache-namespace",
             HeaderValue::from_static("gateway"),
         );
         let controls = cache::parse_cache_control(&headers);
@@ -232,16 +232,16 @@ mod tests {
     #[test]
     fn cache_control_values_match_go_header_contract() {
         for (name, value, expected) in [
-            ("x-9router-cache", "no-cache", (true, false, false)),
-            ("x-9router-cache", "bypass", (true, false, false)),
-            ("x-9router-cache", "force-refresh", (false, true, false)),
-            ("x-9router-cache", "no-store", (false, false, true)),
+            ("x-busbar-cache", "no-cache", (true, false, false)),
+            ("x-busbar-cache", "bypass", (true, false, false)),
+            ("x-busbar-cache", "force-refresh", (false, true, false)),
+            ("x-busbar-cache", "no-store", (false, false, true)),
             (
                 "x-portkey-cache-force-refresh",
                 " TRUE ",
                 (false, true, false),
             ),
-            ("x-9router-cache", "unknown", (false, false, false)),
+            ("x-busbar-cache", "unknown", (false, false, false)),
         ] {
             let mut headers = HeaderMap::new();
             headers.insert(name, HeaderValue::from_str(value).unwrap());
@@ -253,7 +253,7 @@ mod tests {
             );
         }
         let mut invalid = HeaderMap::new();
-        invalid.insert("x-9router-cache-ttl", HeaderValue::from_static("-1"));
+        invalid.insert("x-busbar-cache-ttl", HeaderValue::from_static("-1"));
         invalid.insert("x-tfy-cache-config", HeaderValue::from_static("not json"));
         let control = cache::parse_cache_control(&invalid);
         assert_eq!(control.ttl, None);

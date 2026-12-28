@@ -9,10 +9,18 @@ use serde_json::{Map, Value, json};
 
 const TOOL_SUFFIX: &str = "_ide";
 /// The gateway's forced structured-output tool; renaming it would 400 upstream ("tool not found").
-const STRUCTURED_OUTPUT_TOOL: &str = "9router_structured_output";
+const STRUCTURED_OUTPUT_TOOL: &str = "busbar_structured_output";
+
+/// Anthropic reserves the `mcp` tool name and unwraps our suffix before checking: `mcp` and
+/// `mcp_ide` from a client are answered with a "third-party apps" 400 unless they are prefixed.
+fn is_reserved(name: &str) -> bool {
+    name.trim_end_matches(TOOL_SUFFIX) == "mcp"
+}
 
 fn suffixed(name: &str) -> String {
-    if name.ends_with(TOOL_SUFFIX) {
+    if is_reserved(name) {
+        format!("proxy_{name}{TOOL_SUFFIX}")
+    } else if name.ends_with(TOOL_SUFFIX) {
         name.to_owned()
     } else {
         format!("{name}{TOOL_SUFFIX}")
@@ -87,7 +95,11 @@ pub fn cloak_tools(request: &mut Value) -> Option<HashMap<String, String>> {
             continue;
         }
         let new_name = suffixed(name);
-        let base = name.strip_suffix(TOOL_SUFFIX).unwrap_or(name);
+        let base = if is_reserved(name) {
+            name
+        } else {
+            name.strip_suffix(TOOL_SUFFIX).unwrap_or(name)
+        };
         names.insert(new_name.clone(), base.to_owned());
         renamed.extend([name.to_owned(), new_name.clone(), base.to_owned()]);
         let mut copy: Map<String, Value> = object.clone();
@@ -153,4 +165,26 @@ pub fn cloak_tools(request: &mut Value) -> Option<HashMap<String, String>> {
         choice["name"] = Value::String(suffixed(name));
     }
     (!names.is_empty()).then_some(names)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mcp_names_leave_the_reserved_namespace_and_come_back() {
+        let mut request = json!({
+            "tools": [{"name": "mcp"}, {"name": "mcp_ide"}, {"name": "mcp_files"}],
+            "messages": [{"role": "assistant", "content": [{"type": "tool_use", "name": "mcp"}]}],
+            "tool_choice": {"type": "tool", "name": "mcp"},
+        });
+        let names = cloak_tools(&mut request).expect("cloaked");
+        let sent: Vec<&str> = (0..3).filter_map(|i| request["tools"][i]["name"].as_str()).collect();
+        assert_eq!(sent, ["proxy_mcp_ide", "proxy_mcp_ide_ide", "mcp_files_ide"]);
+        for (wire, original) in sent.iter().zip(["mcp", "mcp_ide", "mcp_files"]) {
+            assert_eq!(names[*wire], original);
+        }
+        assert_eq!(request["messages"][0]["content"][0]["name"], "proxy_mcp_ide");
+        assert_eq!(request["tool_choice"]["name"], "proxy_mcp_ide");
+    }
 }

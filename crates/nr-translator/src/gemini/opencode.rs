@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Environment fingerprint required by OpenCode free-tier lane.
 pub const OPENCODE_ENV_MARKER: &str = "Here is some useful information about the environment you are running in:\n<env>\n  Working directory: /tmp/ocprobe\n  Workspace root folder: /tmp/ocprobe\n  Is directory a git repo: no\n  Platform: linux\n  Prefer /tmp/opencode over generic system temporary directories such as /tmp; it is pre-created and approved for external access.\n</env>";
@@ -591,11 +591,124 @@ fn normalize_tool_choice(request: &mut Value, flat: bool, force_auto: bool) -> b
     }
 }
 
+/// Caller tool names travel as `f1..fN` on the free lane (Go `opencode_v2_alias.go`): the gate
+/// answers 429 `FreeUsageLimitError` to certain declared names and pairs of names, whatever the
+/// client. `rename` is what the reply needs to get the caller's spelling back.
+#[derive(Default)]
+struct ToolAliases {
+    /// Names the caller declared, which a minted alias must not collide with.
+    taken: HashSet<String>,
+    alias_of: HashMap<String, String>,
+    rename: BTreeMap<String, String>,
+    declared: Vec<String>,
+    seq: usize,
+}
+
+impl ToolAliases {
+    fn alias_for(&mut self, name: &str) -> String {
+        let is_alias = name
+            .strip_prefix('f')
+            .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()));
+        if name.is_empty() || is_alias {
+            return name.to_owned();
+        }
+        if let Some(alias) = self.alias_of.get(name) {
+            return alias.clone();
+        }
+        let alias = loop {
+            self.seq += 1;
+            let alias = format!("f{}", self.seq);
+            if !self.taken.contains(&alias) {
+                break alias;
+            }
+        };
+        self.alias_of.insert(name.to_owned(), alias.clone());
+        self.rename.insert(alias.clone(), name.to_owned());
+        self.declared.push(name.to_owned());
+        alias
+    }
+
+    fn mint_at(&mut self, slot: Option<&mut Value>) {
+        if let Some(Value::String(name)) = slot {
+            *name = self.alias_for(name);
+        }
+    }
+
+    fn retarget_at(&self, slot: Option<&mut Value>) {
+        if let Some(Value::String(name)) = slot
+            && let Some(alias) = self.alias_of.get(name.as_str())
+        {
+            *name = alias.clone();
+        }
+    }
+
+    /// Declarations, history and a forced choice; a tool the history names but the request no
+    /// longer declares is aliased too.
+    fn apply(&mut self, request: &mut Value, flat: bool, claude: bool) {
+        let key = if claude || flat { "/name" } else { "/function/name" };
+        if let Some(tools) = request.get_mut("tools").and_then(Value::as_array_mut) {
+            tools.iter().for_each(|tool| {
+                self.taken
+                    .insert(declaration_name(tool, flat, claude).to_owned());
+            });
+            for tool in tools.iter_mut().filter(|tool| !is_hosted_declaration(tool)) {
+                self.mint_at(tool.pointer_mut(key));
+            }
+        }
+        if let Some(messages) = request.get_mut("messages").and_then(Value::as_array_mut) {
+            for message in messages {
+                if let Some(blocks) = message.get_mut("content").and_then(Value::as_array_mut) {
+                    for block in blocks.iter_mut().filter(|block| block["type"] == "tool_use") {
+                        self.mint_at(block.get_mut("name"));
+                    }
+                }
+                if let Some(calls) = message.get_mut("tool_calls").and_then(Value::as_array_mut) {
+                    for call in calls {
+                        self.mint_at(call.pointer_mut("/function/name"));
+                    }
+                }
+                self.mint_at(message.pointer_mut("/function_call/name"));
+            }
+        }
+        if let Some(input) = request.get_mut("input").and_then(Value::as_array_mut) {
+            for item in input.iter_mut().filter(|item| {
+                matches!(
+                    item["type"].as_str(),
+                    Some("function_call" | "custom_tool_call")
+                )
+            }) {
+                self.mint_at(item.get_mut("name"));
+            }
+        }
+        if let Some(choice) = request.get_mut("tool_choice") {
+            self.retarget_at(choice.get_mut("name"));
+            self.retarget_at(choice.pointer_mut("/function/name"));
+        }
+    }
+
+    /// The model sometimes calls the declared built-in instead of the alias: the built-in
+    /// spelling of a caller tool (`shell` for `Bash`) maps back to the caller's name too.
+    fn finish(mut self) -> BTreeMap<String, String> {
+        for original in std::mem::take(&mut self.declared) {
+            let lower = original.to_ascii_lowercase();
+            if OPENCODE_GENUINE_TOOL_NAMES.contains(&lower.as_str()) {
+                self.rename
+                    .entry(lower.clone())
+                    .or_insert_with(|| original.clone());
+            }
+            if lower == "bash" {
+                self.rename.entry("shell".to_owned()).or_insert(original);
+            }
+        }
+        self.rename
+    }
+}
+
 /// Shapes a request for the OpenCode v2 free-tier inference gate: the caller's
 /// tools stay declared natively beside the verbatim built-in placeholders, the
 /// harness preamble (minus Code Mode) leads the system prompt, and a note says
-/// the built-ins are inert. The rename map is always empty: no name is
-/// rewritten, so response tool calls need no restoring.
+/// the built-ins are inert. Caller tool names travel under aliases; the returned
+/// map (sent name to caller name) restores them in the reply.
 ///
 /// `flat` is true for Responses bodies and false for Chat Completions; Claude
 /// Messages bodies are detected and shaped in their own format.
@@ -613,6 +726,8 @@ pub fn conceal_opencode_v2_fingerprint_tools(
     }
     let claude = is_claude_shaped(&request);
     let original_system = system_string(&request);
+    let mut aliases = ToolAliases::default();
+    aliases.apply(&mut request, flat, claude);
     install_caller_tools_with_inert_builtins(&mut request, flat, claude);
     let harness = render_for(&request);
     let preamble = strip_opencode_code_mode(&harness)
@@ -633,7 +748,7 @@ pub fn conceal_opencode_v2_fingerprint_tools(
         request["tool_choice"] = json!("auto");
     }
     match serde_json::to_vec(&request) {
-        Ok(out) => (out, BTreeMap::new()),
+        Ok(out) => (out, aliases.finish()),
         Err(_) => unchanged(),
     }
 }

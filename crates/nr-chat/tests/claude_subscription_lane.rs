@@ -77,6 +77,27 @@ fn recomputed_cch(body: &Value) -> (String, String) {
     (sent, claude::compute_cch(unsigned.as_bytes()))
 }
 
+#[tokio::test]
+async fn only_a_subscription_has_the_opencode_environment_heading_rewritten() {
+    const HEADING: &str = "Here is some useful information about the environment you are running in:";
+    let system = format!("{HEADING}\n<env>\n</env>");
+    for (key, rewritten) in [(OAT, true), ("sk-ant-api03-fake-key", false)] {
+        let mock = spawn_mock(|_, _| text_reply()).await;
+        let f = fixture();
+        let data = json!({"apiKey": key, "baseUrl": mock.url, "allowPrivateNetworking": true});
+        f.insert_conn("claude", "conn-1", 1, &data.to_string());
+        for sent in [json!(system), json!([{"type": "text", "text": system}])] {
+            let body = json!({"model": MODEL, "max_tokens": 16, "system": sent,
+                "messages": [{"role": "user", "content": "hi"}]});
+            let (status, reply) = post(&f.app(), "/messages", &[], &body).await;
+            assert_eq!(status, 200, "{reply}");
+            let received = last_body(&mock)["system"].to_string();
+            assert_eq!(received.contains(HEADING), !rewritten, "{received}");
+            assert_eq!(received.contains("Environment information for this session:"), rewritten, "{received}");
+        }
+    }
+}
+
 // ---- Chat, Messages and Responses clients are cloaked ----------------------------------------
 
 #[tokio::test]

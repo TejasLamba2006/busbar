@@ -19,7 +19,7 @@ use crate::{
         opencode::OpenCodeExecutor, opencode_acp::OpenCodeAcpExecutor,
         opendesign::OpenDesignExecutor, perch::PerchExecutor, perplexity_agent::PerplexityAgentExecutor,
         perplexity_web::PerplexityWebExecutor, qoder::QoderExecutor, trae::TraeExecutor,
-        utim::UtimExecutor, vertex::VertexExecutor, windsurf::WindsurfExecutor, workbuddy::WorkBuddyExecutor,
+        vertex::VertexExecutor, windsurf::WindsurfExecutor, workbuddy::WorkBuddyExecutor,
         zai::ZaiExecutor, zcode::ZcodeExecutor, zed::ZedExecutor,
     },
 };
@@ -218,9 +218,6 @@ pub fn executor_for(provider: &str) -> Arc<dyn Executor> {
     }
     if provider == "perch" {
         return Arc::new(PerchExecutor);
-    }
-    if provider == "utim" {
-        return Arc::new(UtimExecutor);
     }
     if provider == "agentrouter" {
         return Arc::new(AgentRouterExecutor);

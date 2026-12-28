@@ -536,9 +536,9 @@ fn sse_copy_preserves_real_terminal_with_tool_deltas() {
     );
     let (out, result) = copy(whole(&stream));
     result.unwrap();
-    assert_eq!(out.matches(TERMINAL).count(), 1, "{out:?}");
-    assert!(!out.contains(TOOL_CALLS_TERMINAL), "{out:?}");
-    assert_eq!(out.matches(STOP_TERMINAL).count(), 1, "{out:?}");
+    // The upstream's own terminal stays the only one, its `stop` read as `tool_calls`.
+    assert_eq!(out.matches(r#""finish_reason""#).count(), 1, "{out:?}");
+    assert!(out.contains(r#""finish_reason":"tool_calls""#), "{out:?}");
 }
 
 #[test]

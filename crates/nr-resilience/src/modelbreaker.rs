@@ -100,6 +100,7 @@ struct Inner {
     since: u32,
     until: Option<Instant>,
     last_failure: Instant,
+    reason: Option<String>,
 }
 impl Breaker {
     /// Creates a breaker with an injectable clock.
@@ -123,6 +124,7 @@ impl Breaker {
                 since: 0,
                 until: None,
                 last_failure: now,
+                reason: None,
             }),
         }
     }
@@ -145,6 +147,7 @@ impl Breaker {
                 s.failures = 0;
                 s.since = 0;
                 s.until = None;
+                s.reason = None;
                 true
             }
         }
@@ -160,8 +163,17 @@ impl Breaker {
                 since: 0,
                 until: None,
                 last_failure: self.clock.now(),
+                reason: None,
             };
         }
+    }
+    /// Keeps what the latest failure said; the caller has already redacted and shortened it.
+    pub fn set_reason(&self, reason: String) {
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).reason = Some(reason);
+    }
+    /// What the latest failure said.
+    pub fn reason(&self) -> Option<String> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).reason.clone()
     }
     /// Records a model-scoped failure.
     pub fn record_failure(&self) {
@@ -195,6 +207,7 @@ impl Breaker {
             since: 0,
             until: None,
             last_failure: self.clock.now(),
+            reason: None,
         };
     }
     /// Current admission state.

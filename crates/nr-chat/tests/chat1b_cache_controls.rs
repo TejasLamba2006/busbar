@@ -6,7 +6,7 @@ use nr_chat::lanes::cache::parse_cache_control;
 fn cache_bypass_header_forces_cache_miss() {
     for value in ["no-cache", "bypass"] {
         let mut headers = HeaderMap::new();
-        headers.insert("x-9router-cache", HeaderValue::from_static(value));
+        headers.insert("x-busbar-cache", HeaderValue::from_static(value));
         assert!(parse_cache_control(&headers).bypass, "{value}");
     }
 }
@@ -21,6 +21,6 @@ fn force_refresh_headers_skip_lookup_but_allow_store() {
     );
     assert!(parse_cache_control(&headers).force_refresh);
 
-    headers.insert("x-9router-cache", HeaderValue::from_static("force-refresh"));
+    headers.insert("x-busbar-cache", HeaderValue::from_static("force-refresh"));
     assert!(parse_cache_control(&headers).force_refresh);
 }

@@ -636,7 +636,7 @@ async fn forward_gemini_continuation_sends_the_token() {
 
 // ---- gemini_debug_dump_test.go ----
 
-const TMP_DUMP_PATHS: [&str; 2] = ["/tmp/9router-gemini-400.json", "/tmp/9router-ag-debug.json"];
+const TMP_DUMP_PATHS: [&str; 2] = ["/tmp/busbar-gemini-400.json", "/tmp/busbar-ag-debug.json"];
 const INVALID_ARGUMENT_400: &str =
     r#"{"error":{"status":"INVALID_ARGUMENT","message":"items.items: missing field."}}"#;
 

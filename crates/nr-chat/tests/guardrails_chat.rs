@@ -355,23 +355,18 @@ async fn stored_request_detail_masks_a_pasted_credential() {
     let upstream = spawn_mock(|_, _| Reply::ok("fine")).await;
     let f = fixture();
     f.upstream_conn("deepseek", "c1", 0, &upstream.url);
-    f.raw_settings(r#"{"observabilityEnabled": true, "observabilityMode": "all"}"#);
     let (status, _, body) = call(&f.app(), "/chat/completions", &say(&format!("my key {SECRET}"))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    for _ in 0..60 {
-        let stored: Option<String> = f
-            .db
-            .with(|c| {
-                c.query_row("SELECT data FROM requestDetails LIMIT 1", [], |r| r.get(0))
-                    .optional()
-                    .db()
-            })
-            .expect("detail row");
-        if let Some(row) = stored {
-            assert!(!row.contains(SECRET), "{row}");
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("no request detail row was written");
+    // Details are written in batches, every 5 s by default.
+    assert!(f.state.usage_writer.flush(Duration::from_secs(5)));
+    let row: Option<String> = f
+        .db
+        .with(|c| {
+            c.query_row("SELECT data FROM requestDetails LIMIT 1", [], |r| r.get(0))
+                .optional()
+                .db()
+        })
+        .expect("detail row");
+    let row = row.expect("a request detail row");
+    assert!(!row.contains(SECRET), "{row}");
 }

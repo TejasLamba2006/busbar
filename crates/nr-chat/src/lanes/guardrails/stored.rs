@@ -25,6 +25,16 @@ static DATA_IMAGE_URL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?s)^data:(image/[-A-Za-z0-9_.+/]+);base64,(.*)$").expect("static pattern")
 });
 
+/// The same credential masks over one string a client is about to be shown.
+pub(crate) fn redact_secrets(text: &str) -> String {
+    let mut value = Value::String(text.to_owned());
+    SECRET_ENGINE.scan_json(&mut value);
+    match value {
+        Value::String(text) => text,
+        _ => String::new(),
+    }
+}
+
 /// Mask credential-shaped strings and compact oversized inline images in a marshaled detail row.
 /// Unchanged bytes come back as they went in, so a row with nothing to hide is not re-encoded.
 pub(crate) fn redact_detail_row(row: Vec<u8>) -> Vec<u8> {

@@ -89,7 +89,7 @@ fn claude_cache_anchor_marks_last_eligible_tool_and_clears_deferred_marker() {
 fn claude_stream_structured_tool_is_emitted_as_text_not_function_call() {
     let mut stream = ClaudeToOpenAiStream::new();
     stream.feed(SseEvent::data(r#"{"type":"message_start","message":{"id":"msg_1","model":"claude-sonnet-4-5","usage":{"input_tokens":10,"output_tokens":0}}}"#));
-    let start = stream.feed(SseEvent::data(r#"{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"9router_structured_output","input":{}}}"#));
+    let start = stream.feed(SseEvent::data(r#"{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"busbar_structured_output","input":{}}}"#));
     assert!(
         start
             .iter()

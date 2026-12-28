@@ -516,7 +516,7 @@ fn third_party_client_error(strikes: i64, limit: i64) -> FbError {
         }
         message.push_str(" against the account.");
     }
-    message.push_str(" 9router stops here rather than retrying.");
+    message.push_str(" Busbar stops here rather than retrying.");
     FbError::Upstream {
         status: 403,
         body: Bytes::from(

@@ -523,7 +523,7 @@ async fn the_token_saver_header_opts_a_responses_request_out_of_compression() {
             let f = fixture();
             f.upstream_conn("codex", "c09-bypass", 0, &format!("{}/responses", upstream.url));
             f.raw_settings(r#"{"rtkEnabled":true,"rtkDeduplicate":true,"rtkMaxLines":250,"rtkMaxChars":10485760}"#);
-            let headers: Vec<(&str, &str)> = header.map(|value| ("x-9router-token-saver", value)).into_iter().collect();
+            let headers: Vec<(&str, &str)> = header.map(|value| ("x-busbar-token-saver", value)).into_iter().collect();
             let (status, _, out) = post(&f.app(), "/responses", &body, &headers).await;
             assert_eq!(status, 200, "{header:?}: {out}");
             sent(&upstream)[0]["input"][0]["output"] == json!(repeated)
@@ -745,10 +745,10 @@ async fn a_served_combo_reply_names_provider_model_combo_and_attempts() {
     let (status, headers, body) = call(&f.app(), "/chat/completions", &chat("test-combo")).await;
     assert_eq!(status, 200, "{body}");
     let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok()).map(str::to_owned);
-    assert_eq!(header("x-9router-provider").as_deref(), Some("openai"));
-    assert_eq!(header("x-9router-model").as_deref(), Some("gpt-4o"));
-    assert_eq!(header("x-9router-combo").as_deref(), Some("test-combo"));
-    assert_eq!(header("x-9router-attempts").as_deref(), Some("2"));
+    assert_eq!(header("x-busbar-provider").as_deref(), Some("openai"));
+    assert_eq!(header("x-busbar-model").as_deref(), Some("gpt-4o"));
+    assert_eq!(header("x-busbar-combo").as_deref(), Some("test-combo"));
+    assert_eq!(header("x-busbar-attempts").as_deref(), Some("2"));
 }
 
 /// Two deepseek connections, the tagged one at the worse priority, each behind its own upstream.

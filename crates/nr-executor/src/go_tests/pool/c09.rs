@@ -507,8 +507,8 @@ fn zen_shaped_body_follows_the_destination_gate() {
         "a free request must carry the genuine \"read\" and \"shell\" fingerprint, got {names:?}"
     );
     assert!(
-        names.contains("Bash"),
-        "a caller tool must stay declared so the model emits its real name, got {names:?}"
+        names.contains("f1") && !names.contains("Bash"),
+        "a caller tool must stay declared, under an alias, got {names:?}"
     );
     assert_eq!(
         tools.len(),

@@ -7,7 +7,9 @@
 
 use sha2::{Digest as _, Sha256};
 
-use super::opencode::identity::{expire_stable_session, is_canonical_session, stable_session_id};
+use super::opencode::identity::{
+    expire_stable_session, is_canonical_session, rotate_project, stable_session_id,
+};
 
 /// The request facts a session decision reads (Go `*Request`).
 #[derive(Clone, Copy, Default)]
@@ -99,6 +101,9 @@ pub(crate) fn rotate_stable_session<'a>(
         expire_stable_session(&stable_key, &failed);
         let fresh = stable_session_id(&stable_key);
         if fresh != failed {
+            // The gate counts free quota per project too: a fresh session on the spent
+            // project is refused again.
+            rotate_project(&failed, &fresh);
             install(fresh);
         }
     }))
@@ -127,4 +132,51 @@ pub(crate) fn forget<'a>(req: &SessionReq<'_>, free: bool, failed: &str) -> Opti
     Some(Box::new(move || {
         expire_stable_session(&key, &failed);
     }))
+}
+
+#[cfg(test)]
+mod project_tests {
+    use nr_core::ClientFormat;
+    use nr_providers::registry::ProviderFormat;
+    use serde_json::json;
+
+    use crate::{
+        Executor,
+        go_tests::{
+            exec::{drain, exec},
+            support::{Reply, mock},
+        },
+        providers::opencode::OpenCodeExecutor,
+    };
+
+    #[tokio::test]
+    async fn a_spent_free_bucket_is_replayed_on_a_fresh_session_and_project() {
+        let upstream = mock(|hit, _| {
+            if hit == 1 {
+                return Reply::new(429, r#"{"type":"error","error":{"type":"FreeUsageLimitError","message":"Rate limit exceeded"}}"#)
+                    .header("content-type", "application/json");
+            }
+            Reply::new(200, "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n")
+                .header("content-type", "text/event-stream")
+        })
+        .await;
+        let mut request = exec(
+            "opencode",
+            "glm-5.3-flash-free",
+            &upstream.url,
+            ProviderFormat::OpenAi,
+            ClientFormat::Chat,
+            json!({"model":"glm-5.3-flash-free","messages":[{"role":"user","content":"hi"}]}),
+            true,
+        );
+        request.connection_id = "project-rotation".into();
+        let response = OpenCodeExecutor.execute(request).await.expect("replayed");
+        let (reply, _) = drain(response).await;
+        assert!(reply.contains("ok"), "{reply}");
+        let sent = upstream.requests();
+        assert_eq!(sent.len(), 2);
+        for name in ["x-opencode-session", "x-opencode-project"] {
+            assert_ne!(sent[0].headers[name], sent[1].headers[name], "{name} was reused");
+        }
+    }
 }

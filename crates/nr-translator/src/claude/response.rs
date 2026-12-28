@@ -115,7 +115,8 @@ pub fn translate_openai_response_to_claude_priced(body: &Value, seed: &PricingSe
         .and_then(Value::as_str)
         .filter(|model| !model.is_empty())
         .unwrap_or("claude-3-5-sonnet");
-    let mut result = json!({"id":id,"type":"message","role":"assistant","model":model,"content":content,"stop_reason":match choice.get("finish_reason").and_then(Value::as_str).unwrap_or("stop"){"length"=>"max_tokens","tool_calls"=>"tool_use","content_filter"=>"refusal",_=>"end_turn"},"stop_sequence":null,"usage":{"input_tokens":prompt.saturating_sub(cached),"output_tokens":source.get("completion_tokens").and_then(Value::as_u64).unwrap_or(0)}});
+    let tool_used = content.iter().any(|block| block["type"] == "tool_use");
+    let mut result = json!({"id":id,"type":"message","role":"assistant","model":model,"content":content,"stop_reason":match choice.get("finish_reason").and_then(Value::as_str).unwrap_or("stop"){"length"=>"max_tokens","tool_calls"=>"tool_use","content_filter"=>"refusal","stop" if tool_used=>"tool_use",_=>"end_turn"},"stop_sequence":null,"usage":{"input_tokens":prompt.saturating_sub(cached),"output_tokens":source.get("completion_tokens").and_then(Value::as_u64).unwrap_or(0)}});
     if cached > 0 {
         result["usage"]["cache_read_input_tokens"] = json!(cached);
     }
@@ -241,7 +242,7 @@ mod tests {
         assert_eq!(claude["usage"]["cache_creation_input_tokens"], 3);
         assert_eq!(claude["stop_reason"], "refusal");
 
-        let structured = json!({"id":"m","content":[{"type":"tool_use","id":"t","name":"9router_structured_output","input":{"ok":true}}],"stop_reason":"tool_use","usage":{"input_tokens":1}});
+        let structured = json!({"id":"m","content":[{"type":"tool_use","id":"t","name":"busbar_structured_output","input":{"ok":true}}],"stop_reason":"tool_use","usage":{"input_tokens":1}});
         let openai = translate_claude_response_to_openai(&structured);
         assert_eq!(openai["choices"][0]["finish_reason"], "stop");
         assert_eq!(openai["choices"][0]["message"]["content"], "{\"ok\":true}");

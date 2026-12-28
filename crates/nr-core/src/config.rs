@@ -10,27 +10,9 @@ use std::{
 
 use crate::atomicfile;
 
-pub const DEFAULT_PORT: u16 = 20130;
-pub const BUSBAR_DEFAULT_PORT: u16 = 20128;
-/// Set by the npm launcher; a binary renamed `busbar` needs no variable.
-pub const BUSBAR_ENV: &str = "BUSBAR_RUNTIME";
+pub const DEFAULT_PORT: u16 = 20128;
 /// How an npm installation updates: it never replaces its own binary.
 pub const NPM_UPDATE_MESSAGE: &str = "this installation is updated with npm: npm install -g busbar-ai@beta, then 'busbar restart'";
-
-/// Whether this process runs as Busbar, decided once: program name `busbar` or `BUSBAR_RUNTIME`.
-pub fn is_busbar() -> bool {
-    static BUSBAR: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
-        std::env::var_os(BUSBAR_ENV).is_some_and(|v| !v.is_empty())
-            || std::env::args_os()
-                .next()
-                .is_some_and(|a| Path::new(&a).file_stem().is_some_and(|n| n == "busbar"))
-    });
-    *BUSBAR
-}
-
-fn data_dir_name(busbar: bool) -> &'static str {
-    if busbar { ".busbar" } else { ".9router" }
-}
 
 /// `port.json` in the data dir, written when `serverPort` is saved and read at the next start.
 pub fn write_port_file(data_dir: &Path, port: u16) -> std::io::Result<()> {
@@ -123,8 +105,6 @@ pub struct Config {
     pub adhd_enabled: bool,
     pub seat_attempt_budget_ms: i64,
     pub cli: CliParams,
-    /// Runs as Busbar (see [`is_busbar`]).
-    pub busbar: bool,
 }
 
 impl Default for Config {
@@ -132,7 +112,7 @@ impl Default for Config {
         Config {
             host: String::new(),
             port: DEFAULT_PORT,
-            data_dir: default_data_dir(false),
+            data_dir: default_data_dir(),
             jwt_secret: None,
             initial_password: None,
             database: None,
@@ -144,7 +124,6 @@ impl Default for Config {
             adhd_enabled: false,
             seat_attempt_budget_ms: 0,
             cli: CliParams::default(),
-            busbar: false,
         }
     }
 }
@@ -264,10 +243,6 @@ impl Config {
 
     /// Go `LoadConfigFromViper` minus the filesystem writes.
     pub fn from_source(src: &EnvSource<'_>, env_candidates: &[PathBuf]) -> Self {
-        Self::from_source_as(src, env_candidates, is_busbar())
-    }
-
-    pub fn from_source_as(src: &EnvSource<'_>, env_candidates: &[PathBuf], busbar: bool) -> Self {
         let host = {
             let h = src.get("HOST").trim().to_owned();
             if h.is_empty() {
@@ -277,19 +252,13 @@ impl Config {
             }
         };
         let data_dir = match src.get("DATA_DIR") {
-            d if !usable_data_dir(&d) => resolve_data_dir_as(src, env_candidates, busbar),
+            d if !usable_data_dir(&d) => resolve_data_dir_with(src, env_candidates),
             d => PathBuf::from(d),
         };
         let port = u16::try_from(src.get_int("PORT"))
             .ok()
             .filter(|p| *p > 0)
-            .unwrap_or_else(|| {
-                if busbar {
-                    read_port_file(&data_dir).unwrap_or(BUSBAR_DEFAULT_PORT)
-                } else {
-                    DEFAULT_PORT
-                }
-            });
+            .unwrap_or_else(|| read_port_file(&data_dir).unwrap_or(DEFAULT_PORT));
         let mut database = src.get("DATABASE_URL").trim().to_owned();
         if database.is_empty() {
             database = src.get("DB_PATH");
@@ -310,21 +279,26 @@ impl Config {
             adhd_enabled: src.get_bool("ADHD_ENABLED", false),
             seat_attempt_budget_ms: src.get_int("SEAT_ATTEMPT_BUDGET_MS"),
             cli: CliParams::from_env_source(src),
-            busbar,
         }
     }
 
     /// Go `LoadConfig`: resolve, create `DATA_DIR`, and make sure a JWT secret exists
     /// (persisted to `DATA_DIR/jwt-secret`, 0600).
     pub fn load() -> Self {
+        Self::load_after(|_| {})
+    }
+
+    /// [`Config::load`], with a look at the resolved configuration before anything is created.
+    pub fn load_after(first: impl FnOnce(&Config)) -> Self {
         let src = EnvSource::process(Some(Path::new(".env")));
         let mut config = Self::from_source(&src, &env_file_candidates());
+        first(&config);
         config.ensure_runtime_files();
         config
     }
 
     /// [`Config::from_env`] with a data dir of its own under the temp dir. Test fixtures use this:
-    /// the default data dir is the user's real `~/.9router`, and handlers write and prune there.
+    /// the default data dir is the user's real `~/.busbar`, and handlers write and prune there.
     #[doc(hidden)]
     pub fn isolated() -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -412,12 +386,8 @@ pub fn resolve_data_dir() -> PathBuf {
 }
 
 /// `DATA_DIR` from the OS environment, then from the first readable `.env`
-/// candidate that sets it, then `~/.9router` (`~/.busbar` as Busbar).
+/// candidate that sets it, then `~/.busbar`.
 pub fn resolve_data_dir_with(src: &EnvSource<'_>, env_candidates: &[PathBuf]) -> PathBuf {
-    resolve_data_dir_as(src, env_candidates, is_busbar())
-}
-
-fn resolve_data_dir_as(src: &EnvSource<'_>, env_candidates: &[PathBuf], busbar: bool) -> PathBuf {
     if let Some(d) = (src.os)("DATA_DIR")
         .map(|d| d.trim().to_owned())
         .filter(|d| usable_data_dir(d))
@@ -436,19 +406,27 @@ fn resolve_data_dir_as(src: &EnvSource<'_>, env_candidates: &[PathBuf], busbar: 
             return PathBuf::from(dir);
         }
     }
-    default_data_dir(busbar)
+    default_data_dir()
 }
 
-/// `~/.busbar` or `~/.9router`; on Windows `%APPDATA%\busbar` or `%APPDATA%\9router`, as the
-/// Node builds place it.
-pub fn default_data_dir(busbar: bool) -> PathBuf {
+/// `~/.busbar`; on Windows `%APPDATA%\busbar`, as the Node build places it.
+pub fn default_data_dir() -> PathBuf {
+    home_data_dir("busbar")
+}
+
+/// Where a 9Router installation keeps its data.
+pub fn legacy_data_dir() -> PathBuf {
+    home_data_dir("9router")
+}
+
+fn home_data_dir(name: &str) -> PathBuf {
     if cfg!(windows) {
         std::env::var_os("APPDATA")
             .filter(|dir| !dir.is_empty())
             .map_or_else(|| home_dir().join("AppData").join("Roaming"), PathBuf::from)
-            .join(data_dir_name(busbar).trim_start_matches('.'))
+            .join(name)
     } else {
-        home_dir().join(data_dir_name(busbar))
+        home_dir().join(format!(".{name}"))
     }
 }
 

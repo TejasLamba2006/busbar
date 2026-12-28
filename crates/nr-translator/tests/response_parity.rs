@@ -50,7 +50,7 @@ fn response_translation_leaves_native_claude_message_and_structured_tool_correct
     assert_eq!(translate_openai_response_to_claude(&source), source);
 
     let structured = json!({
-        "id":"msg_structured","model":"claude","content":[{"type":"tool_use","id":"t","name":"9router_structured_output","input":{"ok":true}}],
+        "id":"msg_structured","model":"claude","content":[{"type":"tool_use","id":"t","name":"busbar_structured_output","input":{"ok":true}}],
         "stop_reason":"tool_use","usage":{"input_tokens":1}
     });
     let output = translate_claude_response_to_openai(&structured);

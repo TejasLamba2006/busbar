@@ -25,7 +25,6 @@ ring = "0.17"
 flate2 = "1"
 tracing.workspace = true
 parking_lot.workspace = true
-once_cell.workspace = true
 thiserror.workspace = true
 url.workspace = true
 urlencoding.workspace = true

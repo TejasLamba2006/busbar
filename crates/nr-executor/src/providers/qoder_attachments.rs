@@ -92,7 +92,7 @@ pub(crate) fn build_multipart_file(
         .unwrap_or_default()
         .as_nanos();
     let boundary = format!(
-        "----9routerQoder{nanos:x}{}",
+        "----BusbarQoder{nanos:x}{}",
         &uuid::Uuid::new_v4().to_string()[..8]
     );
     let file_name = if file_name.is_empty() {

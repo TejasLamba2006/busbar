@@ -5,7 +5,9 @@ use regex::Regex;
 use serde_json::{Map, Value};
 
 const TEMPLATE_MARKER: &str = "template://";
-const PROMPT_TEMPLATES_ENV: &str = "9ROUTER_PROMPT_TEMPLATES";
+const PROMPT_TEMPLATES_ENV: &str = "BUSBAR_PROMPT_TEMPLATES";
+/// The name the 9Router builds read; the Busbar one wins.
+const PROMPT_TEMPLATES_OLD_ENV: &str = "9ROUTER_PROMPT_TEMPLATES";
 const PROMPT_TEMPLATES_UPSTREAM_ENV: &str = "OMNIROUTE_PROMPT_TEMPLATES";
 
 static TEMPLATE_REF: LazyLock<Regex> = LazyLock::new(|| {
@@ -16,7 +18,7 @@ static TEMPLATE_SLOT: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 pub fn enabled(settings: Option<&SettingsData>) -> bool {
-    for name in [PROMPT_TEMPLATES_ENV, PROMPT_TEMPLATES_UPSTREAM_ENV] {
+    for name in [PROMPT_TEMPLATES_ENV, PROMPT_TEMPLATES_OLD_ENV, PROMPT_TEMPLATES_UPSTREAM_ENV] {
         if let Ok(value) = std::env::var(name)
             && !value.is_empty()
         {

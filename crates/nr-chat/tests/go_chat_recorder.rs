@@ -414,10 +414,10 @@ fn route_headers_single_model() {
         "",
         1,
     );
-    assert_eq!(headers["x-9router-provider"], "anthropic");
-    assert_eq!(headers["x-9router-model"], "claude-3.5-sonnet");
-    assert!(headers.get("x-9router-combo").is_none());
-    assert_eq!(headers["x-9router-attempts"], "1");
+    assert_eq!(headers["x-busbar-provider"], "anthropic");
+    assert_eq!(headers["x-busbar-model"], "claude-3.5-sonnet");
+    assert!(headers.get("x-busbar-combo").is_none());
+    assert_eq!(headers["x-busbar-attempts"], "1");
 }
 
 // go: internal/handlers/chat/route_headers_test.go::TestRouteHeaders_ComboAndAttempts
@@ -432,10 +432,10 @@ fn route_headers_combo_and_attempts() {
         "my-combo",
         3,
     );
-    assert_eq!(headers["x-9router-provider"], "openai");
-    assert_eq!(headers["x-9router-model"], "gpt-4o");
-    assert_eq!(headers["x-9router-combo"], "my-combo");
-    assert_eq!(headers["x-9router-attempts"], "3");
+    assert_eq!(headers["x-busbar-provider"], "openai");
+    assert_eq!(headers["x-busbar-model"], "gpt-4o");
+    assert_eq!(headers["x-busbar-combo"], "my-combo");
+    assert_eq!(headers["x-busbar-attempts"], "3");
 }
 
 // go: internal/handlers/chat/route_headers_test.go::TestRouteHeaders_Disabled
@@ -451,7 +451,7 @@ fn route_headers_disabled() {
             "combo",
             1,
         );
-        assert!(headers.get("x-9router-provider").is_none(), "{value}");
+        assert!(headers.get("x-busbar-provider").is_none(), "{value}");
     }
 }
 

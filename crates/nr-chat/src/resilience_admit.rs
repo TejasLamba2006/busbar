@@ -127,7 +127,7 @@ pub fn resilience_proxy_key(config: &GateConfig) -> String {
     if !config.proxy_pool_id.is_empty() {
         return config.proxy_pool_id.clone();
     }
-    ["x-9router-proxy-pool", "X-9Router-Proxy-Pool"]
+    ["x-busbar-proxy-pool", "X-Busbar-Proxy-Pool", "x-9router-proxy-pool", "X-9Router-Proxy-Pool"]
         .iter()
         .find_map(|name| {
             config

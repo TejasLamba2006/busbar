@@ -83,6 +83,15 @@ fn resolve_model_inner(
     } else {
         model
     };
+    // An alias may itself look like `vendor/model`, so its exact name comes before the prefix. One
+    // already followed is read literally, which ends a circle.
+    if model.contains('/') && !visited.contains(model) {
+        let alias = state.repo.get_model_alias(model)?;
+        if !alias.is_empty() && alias != model {
+            visited.insert(model.to_owned());
+            return resolve_model_inner(state, &alias, visited, request_memo);
+        }
+    }
     if let Some((prefix, name)) = model.split_once('/') {
         if prefix.is_empty() || name.is_empty() {
             return Err(Error::bad_request("model must use provider/model format"));

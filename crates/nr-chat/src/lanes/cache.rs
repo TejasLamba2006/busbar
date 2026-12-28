@@ -22,7 +22,7 @@ struct TrueFoundryConfig {
 /// Parse cache controls; invalid optional values leave global defaults effective.
 pub fn parse_cache_control(headers: &HeaderMap) -> CacheControl {
     let mut control = CacheControl::default();
-    match header_text(headers, "x-9router-cache")
+    match header_text(headers, "x-busbar-cache")
         .unwrap_or_default()
         .trim()
         .to_ascii_lowercase()
@@ -35,7 +35,7 @@ pub fn parse_cache_control(headers: &HeaderMap) -> CacheControl {
     }
     control.force_refresh |= header_text(headers, "x-portkey-cache-force-refresh")
         .is_some_and(|value| value.trim().eq_ignore_ascii_case("true"));
-    if let Some(ttl) = header_text(headers, "x-9router-cache-ttl")
+    if let Some(ttl) = header_text(headers, "x-busbar-cache-ttl")
         .and_then(|value| value.trim().parse::<u64>().ok())
         .filter(|ttl| *ttl > 0)
     {
@@ -52,7 +52,7 @@ pub fn parse_cache_control(headers: &HeaderMap) -> CacheControl {
             .filter(|namespace| !namespace.trim().is_empty());
     }
     if let Some(namespace) =
-        header_text(headers, "x-9router-cache-namespace").filter(|value| !value.trim().is_empty())
+        header_text(headers, "x-busbar-cache-namespace").filter(|value| !value.trim().is_empty())
     {
         control.namespace = Some(namespace.to_owned());
     }

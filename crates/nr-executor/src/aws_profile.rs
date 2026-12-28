@@ -289,7 +289,7 @@ async fn assume_role(props: &Section, role_arn: &str, source: Credentials) -> Lo
     let session_name = props
         .get("role_session_name")
         .cloned()
-        .unwrap_or_else(|| format!("9router-{}", Utc::now().timestamp()));
+        .unwrap_or_else(|| format!("busbar-{}", Utc::now().timestamp()));
     let mut form = format!(
         "Action=AssumeRole&Version=2011-06-15&RoleArn={}&RoleSessionName={}",
         urlencoding::encode(role_arn),

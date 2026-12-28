@@ -20,12 +20,10 @@ use crate::stream_metrics::{RESPONSE_CAPTURE_MAX, ResponseBuf, StreamMetrics};
 use crate::usage_log::{LogContext, UsageLogInfo};
 use crate::{ChatRequest, ChatState};
 
-/// The endpoint Go stores: the client's request path including `/v1`. A single-model Messages
-/// request stores Go's `/v1/v1/messages` spelling; a combo member stores `/v1/messages`.
-fn usage_endpoint(endpoint: &str, combo: bool) -> &'static str {
+/// The client's request path as stored with its usage.
+fn usage_endpoint(endpoint: &str) -> &'static str {
     match endpoint {
-        "/messages" if combo => "/v1/messages",
-        "/messages" => "/v1/v1/messages",
+        "/messages" => "/v1/messages",
         "/responses" | "/responses/compact" => "/v1/responses",
         _ => "/v1/chat/completions",
     }
@@ -77,7 +75,7 @@ impl AttemptLog {
         credential: String,
     ) -> Self {
         let combo = !request.target.combo_models.is_empty();
-        let endpoint = usage_endpoint(&request.endpoint, combo);
+        let endpoint = usage_endpoint(&request.endpoint);
         let mut info = UsageLogInfo {
             provider: provider.to_owned(),
             model: model.to_owned(),

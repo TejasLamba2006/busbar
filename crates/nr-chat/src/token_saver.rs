@@ -12,9 +12,9 @@ use nr_tokensaver::{
 use serde_json::Value;
 
 /// Header that opts one request out of every token saver.
-pub const BYPASS_HEADER: &str = "x-9router-token-saver";
+pub const BYPASS_HEADER: &str = "x-busbar-token-saver";
 
-/// Whether an `X-9Router-Token-Saver` value opts the request out (false, 0, off, bypass).
+/// Whether an `X-Busbar-Token-Saver` value opts the request out (false, 0, off, bypass).
 pub fn is_bypass_value(value: &str) -> bool {
     matches!(
         value.trim().to_ascii_lowercase().as_str(),

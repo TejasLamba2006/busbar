@@ -203,7 +203,7 @@ fn write_config_keeps_the_operators_providers() {
     assert_eq!(merged["provider"], operator["provider"], "the operator's providers were changed: {merged}");
     assert_eq!(merged["model"], "mock/mock-model");
     assert!(merged.get("agents").is_some(), "the gateway's confined agent is missing: {merged}");
-    assert_eq!(merged["default_agent"], "9router-gateway");
+    assert_eq!(merged["default_agent"], "busbar-gateway");
     assert!(merged.get("permissions").is_none(), "gateway wrote top-level permissions: {merged}");
 }
 
@@ -253,10 +253,10 @@ fn write_config_is_idempotent_across_turns() {
         opencode_acp::write_config(utf8(home.path()), "").unwrap();
     }
     let config: Value = serde_json::from_slice(&std::fs::read(opencode_acp::config_path(utf8(home.path()))).unwrap()).unwrap();
-    assert_eq!(config["default_agent"], "9router-gateway");
+    assert_eq!(config["default_agent"], "busbar-gateway");
     assert_eq!(config["agents"].as_object().unwrap().len(), 1, "agents accumulate: {config}");
-    let want = opencode_acp::gateway_config(false)["agents"]["9router-gateway"]["permissions"].as_array().unwrap().len();
-    assert_eq!(config["agents"]["9router-gateway"]["permissions"].as_array().unwrap().len(), want, "rules accumulate: {config}");
+    let want = opencode_acp::gateway_config(false)["agents"]["busbar-gateway"]["permissions"].as_array().unwrap().len();
+    assert_eq!(config["agents"]["busbar-gateway"]["permissions"].as_array().unwrap().len(), want, "rules accumulate: {config}");
 }
 
 // go: internal/acp/opencode/opencode_test.go::TestWriteConfigRefusesToOverwriteUnparseableConfig

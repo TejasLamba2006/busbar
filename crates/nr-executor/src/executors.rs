@@ -756,6 +756,11 @@ pub(crate) async fn respond_prepared(
         .await?;
     let client = crate::relay::EgressClient::direct((*client).clone());
     let idle_timeout = provider_stall_timeout(&req);
+    let mut custom_tools = Vec::new();
+    if req.client_format == ClientFormat::Responses {
+        // Only the names are wanted; a body the converter refuses declares none that could replay.
+        let _ = responses_to_chat_body(&req.body, &mut custom_tools);
+    }
     respond(
         req,
         mode,
@@ -773,7 +778,7 @@ pub(crate) async fn respond_prepared(
             target_url: String::new(),
             body: Value::Null,
             translator: None,
-            custom_tools: Vec::new(),
+            custom_tools,
             tool_names: None,
         },
     )
@@ -1102,8 +1107,9 @@ async fn respond(
                 && req.client_format == ClientFormat::Responses =>
             {
                 let chat = claude::translate_claude_response_to_openai(&value);
-                serde_json::from_slice(&responses::chat_response_to_responses(
+                serde_json::from_slice(&responses::chat_response_to_responses_with_custom(
                     &serde_json::to_vec(&chat)?,
+                    &custom_tools,
                 )?)?
             }
             _ if req.upstream.format == ProviderFormat::Claude => {
@@ -1118,7 +1124,7 @@ async fn respond(
                 claude::translate_openai_response_to_claude(&value)
             }
             _ if req.client_format == ClientFormat::Responses => {
-                serde_json::from_slice(&responses::chat_response_to_responses(&chat_bytes)?)?
+                serde_json::from_slice(&responses::chat_response_to_responses_with_custom(&chat_bytes, &custom_tools)?)?
             }
             _ => value,
         };
@@ -1521,7 +1527,7 @@ async fn respond(
                     if req.upstream.format == ProviderFormat::OpenAiResponses && let Some(usage) = nr_translator::responses::parse_responses_usage(event.data.as_bytes()) {
                         metrics_out.set_usage(usage);
                     }
-                    if !is_claude && let Some(usage) = value.get("usage") { metrics_out.set_usage(claude::parse_openai_usage(usage)); }
+                    if !is_claude && let Some(usage) = value.get("usage").filter(|usage| !usage.is_null()) { metrics_out.set_usage(claude::parse_openai_usage(usage)); }
                     let defers_inband = is_claude && !claude_client;
                     if defers_inband && (event.data.contains("\"message_delta\"") || event.data.contains("\"message_stop\"")) {
                         saw_claude_terminal = true;

@@ -295,6 +295,33 @@ pub(super) fn translate(body: &Value, ctx: &GeminiContext<'_>) -> Result<Value> 
                 generation.insert(target.into(), value.clone());
             }
         }
+        for (source, target) in [
+            ("frequency_penalty", "frequencyPenalty"),
+            ("presence_penalty", "presencePenalty"),
+        ] {
+            // Clients send the zero default on every request and several Gemini models
+            // answer 400 to the field itself, so only a real penalty goes on the wire.
+            if let Some(value) = body.get(source)
+                && value.as_f64().is_some_and(|penalty| penalty != 0.0)
+            {
+                generation.insert(target.into(), value.clone());
+            }
+        }
+    }
+    let stops: Vec<&Value> = match body.get("stop") {
+        Some(Value::Array(stops)) => stops.iter().collect(),
+        Some(stop) => vec![stop],
+        None => Vec::new(),
+    };
+    // Gemini refuses more than five.
+    let stops: Vec<&str> = stops
+        .into_iter()
+        .filter_map(Value::as_str)
+        .filter(|stop| !stop.is_empty())
+        .take(5)
+        .collect();
+    if !stops.is_empty() {
+        generation.insert("stopSequences".into(), json!(stops));
     }
     let mut max_tokens = body
         .get("max_tokens")

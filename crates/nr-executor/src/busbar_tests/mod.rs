@@ -4,7 +4,6 @@
 mod agentrouter;
 mod lanes;
 mod perch;
-mod utim;
 
 use nr_core::ClientFormat;
 use nr_providers::registry::{self, AuthScheme, ProviderFormat};

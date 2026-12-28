@@ -607,14 +607,14 @@ fn structured_output() {
                 .as_array()
                 .unwrap_or_else(|| panic!("{name}: expected one forced tool"));
             assert_eq!(tools.len(), 1, "{name}");
-            assert_eq!(tools[0]["name"], "9router_structured_output", "{name}");
+            assert_eq!(tools[0]["name"], "busbar_structured_output", "{name}");
             assert!(
                 tools[0].get("input_schema").is_some(),
                 "{name}: forced tool missing input_schema"
             );
             assert!(
                 out["tool_choice"]["type"] == "tool"
-                    && out["tool_choice"]["name"] == "9router_structured_output",
+                    && out["tool_choice"]["name"] == "busbar_structured_output",
                 "{name}: tool_choice = {}, want pinned to the forced tool",
                 out["tool_choice"]
             );

@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use chrono::{SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use http::HeaderMap;
 use nr_core::{Error, Result};
 use nr_db::repo::ProviderConnection;
@@ -19,15 +19,48 @@ use crate::connections::{
     credential_fallback, filter_connections_for_model, filter_expired_qoder_connections,
     ignores_rate_limit,
 };
-use crate::retry::{UpstreamFailure, extract_error_text, retryable_cooldown_sec};
+use crate::retry::{UpstreamFailure, extract_error_text, format_retry_after, retryable_cooldown_sec};
 use crate::{ChatRequest, ChatState, attempt_recorder, balancer};
 
+/// Longest upstream message repeated back in a cooldown refusal.
+const MAX_REASON_CHARS: usize = 300;
+
+/// `[402]: message`, as the refusal repeats an upstream failure: one line, secrets masked
+/// before the cut so a truncated secret cannot slip past the masks.
+fn upstream_reason(status: Option<i64>, message: &str) -> String {
+    let message = crate::lanes::guardrails::redact_secrets(message);
+    let mut line = message.split_whitespace().collect::<Vec<_>>().join(" ");
+    if let Some((end, _)) = line.char_indices().nth(MAX_REASON_CHARS) {
+        line.truncate(end);
+        line.push_str("...");
+    }
+    match status {
+        Some(status) => format!("[{status}]: {line}"),
+        None => line,
+    }
+}
+
+/// `[402]: message (reset after 1m 58s)`
+fn with_reset(reason: &str, until: DateTime<Utc>) -> String {
+    let reset = format_retry_after(&until.to_rfc3339_opts(SecondsFormat::Millis, true));
+    format!("{reason} ({reset})")
+}
+
 /// Go `modelBreakerUnavailable`: the refusal while a model sits out its cooldown.
-fn model_cooling_down(retry_after: Duration) -> UpstreamFailure {
+fn model_cooling_down(retry_after: Duration, reason: Option<String>) -> UpstreamFailure {
+    let mut message = "model is cooling down after repeated failures".to_owned();
+    if let Some(reason) = reason {
+        let reason = if retry_after.is_zero() {
+            reason
+        } else {
+            with_reset(&reason, Utc::now() + retry_after)
+        };
+        message = format!("{message}: {reason}");
+    }
     let mut failure = UpstreamFailure::new(
         503,
         json!({"error": {
-            "message": "model is cooling down after repeated failures",
+            "message": message,
             "type": "server_error",
             "code": "model_cooling_down",
         }})
@@ -168,6 +201,25 @@ pub fn looks_like_account_deactivated(text: &str) -> bool {
     ]
     .iter()
     .any(|phrase| lower.contains(phrase))
+}
+
+/// How long an account stays off a Codex model its plan refused: the refusal costs no quota and a
+/// plan can change.
+const UNENTITLED_LOCK_SECONDS: i64 = 300;
+
+/// A 400 saying this ChatGPT account's plan lacks the model; another account may have it. The whole
+/// message must match: upstream errors can echo client input, and a substring would let one client
+/// lock the model on accounts others share.
+fn is_codex_entitlement_refusal(provider: &str, model: &str, failure: &UpstreamFailure) -> bool {
+    if provider != "codex" || failure.local || failure.status != 400 {
+        return false;
+    }
+    let base = nr_translator::thinking::strip_suffix(model);
+    serde_json::from_slice::<Value>(&failure.body).is_ok_and(|body| {
+        body["error"]["code"] == "model_not_found"
+            && body["error"]["message"]
+                == format!("The '{base}' model is not supported when using Codex with a ChatGPT account.")
+    })
 }
 
 /// One attempted request's failure, with the response parts a client or pass loop needs.
@@ -367,6 +419,68 @@ impl ChatState {
         }
     }
 
+    /// Why the accounts this caller may use are cooling down: the last error of the one that
+    /// frees up first (Go Busbar `credentials.lastError`). Only rows in the caller's scope are
+    /// read, so a client key never sees another account's failure.
+    fn cooldown_reason(
+        &self,
+        memo: &nr_db::repo::RequestMemo,
+        provider: &str,
+        model: &str,
+    ) -> Option<String> {
+        let mut connections = self.repo.provider_connections_for_request(memo, provider, true).ok()?;
+        if connections.is_empty()
+            && let Some(fallback) = credential_fallback(provider)
+        {
+            connections = self.repo.provider_connections_for_request(memo, fallback, true).ok()?;
+        }
+        let now = Utc::now();
+        let lock_key = canonical_lock_model(provider, model);
+        let locks = [
+            "rateLimitedUntil".to_owned(),
+            "accountLockedUntil".to_owned(),
+            "oauthLockedUntil".to_owned(),
+            format!("modelLock_{lock_key}"),
+            format!("modelLock_{model}"),
+        ];
+        let (until, reason) = connections
+            .iter()
+            .filter(|conn| !ignores_rate_limit(conn))
+            .filter_map(|conn| {
+                let data: Value = serde_json::from_str(&conn.data).ok()?;
+                let until = locks
+                    .iter()
+                    .filter_map(|key| data.get(key)?.as_str())
+                    .filter_map(|at| DateTime::parse_from_rfc3339(at).ok())
+                    .map(|at| at.with_timezone(&Utc))
+                    .filter(|at| *at > now)
+                    .max()?;
+                let error = data.get("lastError")?;
+                let reason = match error.as_str() {
+                    Some(message) => {
+                        upstream_reason(data.get("errorCode").and_then(Value::as_i64), message)
+                    }
+                    None => {
+                        // A later failure of another model says nothing about this one.
+                        if error
+                            .get("model")
+                            .and_then(Value::as_str)
+                            .is_some_and(|failed| failed != model && failed != lock_key)
+                        {
+                            return None;
+                        }
+                        upstream_reason(
+                            error.get("status").and_then(Value::as_i64),
+                            error.get("message")?.as_str()?,
+                        )
+                    }
+                };
+                Some((until, reason))
+            })
+            .min_by_key(|(until, _)| *until)?;
+        Some(with_reset(&reason, until))
+    }
+
     /// Writes the locks and cooldowns one retryable failure earns the connection it came from.
     pub(crate) fn park_after_failure(
         &self,
@@ -505,10 +619,14 @@ impl ChatState {
             && !select.is_probe
             && !self.repo.provider_available_for_request(&memo, provider, model)
         {
+            let message = match self.cooldown_reason(&memo, provider, model) {
+                Some(reason) => format!("[{provider}/{model}] {reason}"),
+                None => format!("provider {provider}/{model} is unhealthy"),
+            };
             return Err(WalkEnd::Failure(UpstreamFailure::new(
                 503,
                 json!({"error": {
-                    "message": format!("provider {provider}/{model} is unhealthy"),
+                    "message": message,
                     "type": "server_error",
                 }})
                 .to_string(),
@@ -587,7 +705,10 @@ impl ChatState {
             // own failing account must not cool a model down for anyone else.
             let shared_breaker = !select.is_probe && select.client.is_none();
             if shared_breaker && !breaker.allow() {
-                last = Some(WalkEnd::Failure(model_cooling_down(breaker.retry_after())));
+                last = Some(WalkEnd::Failure(model_cooling_down(
+                    breaker.retry_after(),
+                    breaker.reason(),
+                )));
                 break;
             }
             if !select.is_probe
@@ -612,7 +733,12 @@ impl ChatState {
             };
             let selected = match selected {
                 Ok(selected) => selected,
-                Err(error) => {
+                Err(mut error) => {
+                    if error.0.starts_with("no available connections")
+                        && let Some(reason) = self.cooldown_reason(&memo, provider, model)
+                    {
+                        error.0 = format!("{}: {reason}", error.0);
+                    }
                     // Go `handleAccountFallback`: a pin that cannot be resolved ends the request;
                     // it never falls through to another account.
                     if !pinned.is_empty() && candidate == pinned {
@@ -742,6 +868,24 @@ impl ChatState {
                         last = Some(WalkEnd::Failure(failure));
                         continue;
                     }
+                    // A verdict on this account's plan: the pair is locked for it alone, and the
+                    // breaker every account shares is not charged.
+                    if is_codex_entitlement_refusal(provider, model, &failure) {
+                        if !select.is_probe {
+                            let id = &selected.conn.id;
+                            let _ = self.repo.lock_connection_model(id, model, UNENTITLED_LOCK_SECONDS, 0);
+                            let _ = self.repo.record_connection_scoped_error(
+                                id,
+                                model,
+                                "chat",
+                                i64::from(failure.status),
+                                &extract_error_text(&failure.body),
+                                0,
+                            );
+                        }
+                        last = Some(WalkEnd::Failure(failure));
+                        continue;
+                    }
                     let metrics = nr_resilience::observ::default_metrics();
                     metrics.inc_upstream_error(provider, model, i32::from(failure.status));
                     metrics.inc_fallback(
@@ -758,6 +902,10 @@ impl ChatState {
                             &failure.body,
                         ))
                     {
+                        breaker.set_reason(upstream_reason(
+                            Some(i64::from(failure.status)),
+                            &extract_error_text(&failure.body),
+                        ));
                         breaker.record_failure();
                     }
                     if models::is_model_deprecation(failure.status, &failure.body) {

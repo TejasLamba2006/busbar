@@ -22,7 +22,7 @@ const BLOCK_BASE: Duration = Duration::from_secs(2 * 60);
 const BLOCK_MAX: Duration = Duration::from_secs(30 * 60);
 const STRIKE_WINDOW: Duration = Duration::from_secs(60 * 60);
 pub(crate) const MAX_ENTRIES: usize = 500;
-pub(crate) const REPLAY_MARKER: &str = "9router is not resending it to Antigravity";
+pub(crate) const REPLAY_MARKER: &str = "Busbar is not resending it to Antigravity";
 
 /// Upstream 429s one client request may spend on the Antigravity lane.
 pub(crate) struct Budget {

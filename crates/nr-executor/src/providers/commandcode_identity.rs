@@ -18,11 +18,11 @@ pub(super) static WORKING_DIR: LazyLock<String> = LazyLock::new(|| {
         .unwrap_or_else(|| "/".to_owned())
 });
 
-/// Falls back to `9router-go` when the working dir slugifies to nothing (cwd `/` in a container):
+/// Falls back to `busbar` when the working dir slugifies to nothing (cwd `/` in a container):
 /// upstream rejects an empty `x-project-slug` with 400.
 pub(super) static PROJECT_SLUG: LazyLock<String> = LazyLock::new(|| {
     let slug = slugify(&WORKING_DIR);
-    if slug.is_empty() { "9router-go".to_owned() } else { slug }
+    if slug.is_empty() { "busbar".to_owned() } else { slug }
 });
 
 static NON_ALNUM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[^a-z\d]+").unwrap());

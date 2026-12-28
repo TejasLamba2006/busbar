@@ -121,7 +121,12 @@ pub fn codex_account_serves_model(conn: &ProviderConnection, model: &str) -> boo
         return true;
     }
     let enabled = psd_enabled_models(conn);
-    enabled.is_empty() || enabled.iter().any(|m| m == model)
+    if enabled.is_empty() {
+        return true;
+    }
+    // A `(fast)`-style suffix picks a tier or effort, not another model.
+    let base = nr_translator::thinking::strip_suffix(model);
+    enabled.iter().any(|m| m == model || *m == base)
 }
 
 /// Busbar `maxConcurrent`: the connection's cap on requests in flight, when it has one.

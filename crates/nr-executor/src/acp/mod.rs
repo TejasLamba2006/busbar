@@ -398,8 +398,8 @@ pub fn build_prompt(request: &ChatRequest, preamble: &str) -> Vec<Value> {
     vec![json!({"type":"text","text":output})]
 }
 
-pub const DEFAULT_PREAMBLE: &str = "[9router gateway instruction]\nAnswer the request below directly and completely in THIS turn. Do not reply with a status note such as checking model and configuration in the background and do not defer the answer to a later message. Any progress notice must be followed in the same turn by the actual answer, or by a tool call whose result you will use to produce the answer. If you cannot answer, end the turn with a short error explanation.\n";
-pub const AGY_PREAMBLE: &str = "[9router gateway instruction]\nAnswer the request below directly and completely in THIS turn. Do not reply with a status note such as checking model and configuration in the background and do not defer the answer to a later message. Any progress notice must be followed in the same turn by the actual answer, or by a tool call whose result you will use to produce the answer. If you cannot answer, end the turn with a short error explanation.\n";
+pub const DEFAULT_PREAMBLE: &str = "[busbar gateway instruction]\nAnswer the request below directly and completely in THIS turn. Do not reply with a status note such as checking model and configuration in the background and do not defer the answer to a later message. Any progress notice must be followed in the same turn by the actual answer, or by a tool call whose result you will use to produce the answer. If you cannot answer, end the turn with a short error explanation.\n";
+pub const AGY_PREAMBLE: &str = "[busbar gateway instruction]\nAnswer the request below directly and completely in THIS turn. Do not reply with a status note such as checking model and configuration in the background and do not defer the answer to a later message. Any progress notice must be followed in the same turn by the actual answer, or by a tool call whose result you will use to produce the answer. If you cannot answer, end the turn with a short error explanation.\n";
 
 pub fn parse_update(raw: &Value) -> (UpdateKind, String, SessionUpdate) {
     let envelope = raw.get("params").unwrap_or(raw);
@@ -531,7 +531,7 @@ async fn mcp_handler(
     let id = request.get("id").cloned().unwrap_or(Value::Null);
     let result = match request.get("method").and_then(Value::as_str).unwrap_or("") {
         "initialize" => {
-            json!({"protocolVersion":request.pointer("/params/protocolVersion").and_then(Value::as_str).filter(|version| ["2025-11-25","2025-06-18","2025-03-26","2024-11-05"].contains(version)).unwrap_or("2025-06-18"),"capabilities":{"tools":{}},"serverInfo":{"name":"9router-client-tools","version":"1.0"}})
+            json!({"protocolVersion":request.pointer("/params/protocolVersion").and_then(Value::as_str).filter(|version| ["2025-11-25","2025-06-18","2025-03-26","2024-11-05"].contains(version)).unwrap_or("2025-06-18"),"capabilities":{"tools":{}},"serverInfo":{"name":"busbar-client-tools","version":"1.0"}})
         }
         "tools/list" => json!({"tools":state.tools}),
         "tools/call" => {
@@ -1439,7 +1439,7 @@ pub(crate) fn build_command(binary: &str, command_args: &[String], env: &[(Strin
 
 async fn initialize(client: &Client, timeout: Duration) -> Result<(), String> {
     client
-        .call("initialize", json!({"protocolVersion":1,"clientInfo":{"name":"9router","version":"1.0"},"clientCapabilities":{}}), timeout)
+        .call("initialize", json!({"protocolVersion":1,"clientInfo":{"name":"busbar","version":"1.0"},"clientCapabilities":{}}), timeout)
         .await
         .map(|_| ())
 }

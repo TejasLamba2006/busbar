@@ -194,7 +194,7 @@ async fn native_web_tools_run_on_the_gateway_for_upstreams_without_them() {
             .pointer("/tools/0/function/name")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        let arguments = if name == "9router_web_fetch" {
+        let arguments = if name == "busbar_web_fetch" {
             json!({"url":"https://example.com/doc"})
         } else {
             json!({"query":"rust"})
@@ -220,7 +220,7 @@ async fn native_web_tools_run_on_the_gateway_for_upstreams_without_them() {
     assert_eq!(reply["stop_reason"], "end_turn", "{body}");
     assert_eq!(reply["usage"]["server_tool_use"]["web_search_requests"], 1, "{body}");
     assert_eq!(web.calls.lock()[0].1["model"], "tavily/search");
-    assert_eq!(upstream.bodies.lock()[0]["tools"][0]["function"]["name"], "9router_web_search");
+    assert_eq!(upstream.bodies.lock()[0]["tools"][0]["function"]["name"], "busbar_web_search");
 
     let mut streaming = search.clone();
     streaming["stream"] = json!(true);

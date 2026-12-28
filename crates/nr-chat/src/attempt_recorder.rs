@@ -12,7 +12,7 @@ use crate::smart_router::SmartRouteState;
 
 pub const MAX_FALLBACK_ATTEMPTS: usize = 10;
 pub const MAX_PERSISTED_ERROR_LEN: usize = 512;
-pub const ANTI_FLAKY_RETRY_HEADER: &str = "x-9router-antiflaky-retries";
+pub const ANTI_FLAKY_RETRY_HEADER: &str = "x-busbar-antiflaky-retries";
 
 /// One failed or served attempt of a request's fallback walk.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -382,15 +382,15 @@ pub fn inject_route_headers(
         }
     };
     if !provider.is_empty() {
-        set("x-9router-provider", provider);
+        set("x-busbar-provider", provider);
     }
     if !model.is_empty() {
-        set("x-9router-model", model);
+        set("x-busbar-model", model);
     }
     if !combo.is_empty() {
-        set("x-9router-combo", combo);
+        set("x-busbar-combo", combo);
     }
-    set("x-9router-attempts", &attempts.max(1).to_string());
+    set("x-busbar-attempts", &attempts.max(1).to_string());
 }
 
 /// Fallback attempts recorded so far plus one for the attempt about to be dispatched.

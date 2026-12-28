@@ -208,7 +208,7 @@ async fn adc_token(client: &impl crate::relay::Dial, token_url: &str, adc: &Adc)
         .map(|(token, _)| token)
 }
 
-/// Strips 9router's provider prefix and effort suffixes.
+/// Strips the router's provider prefix and effort suffixes.
 fn vertex_model(model: &str) -> &str {
     let mut model = model.split_once('/').map_or(model, |(_, after)| after);
     for suffix in ["-thinking", "-agentic"] {

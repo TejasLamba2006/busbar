@@ -20,7 +20,7 @@ mod tools;
 mod usage;
 
 /// Convert Chat response JSON into one Responses response object.
-pub use json::chat_response_to_responses;
+pub use json::{chat_response_to_responses, chat_response_to_responses_with_custom};
 /// Convert Responses request JSON into Chat Completions request JSON when input exists.
 pub use request::responses_to_chat_request;
 /// Render Responses events as SSE frames.

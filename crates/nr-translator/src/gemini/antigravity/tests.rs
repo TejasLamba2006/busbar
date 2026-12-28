@@ -232,8 +232,8 @@ mod go_prompt_rewrites {
                 "You are a helpful assistant.",
             ),
             (
-                "You are running antigravity through 9router.",
-                "You are running antigravity through 9router.",
+                "You are running antigravity through busbar.",
+                "You are running antigravity through busbar.",
             ),
             ("Created by Nous Research.", "Created by Nous Research."),
         ];

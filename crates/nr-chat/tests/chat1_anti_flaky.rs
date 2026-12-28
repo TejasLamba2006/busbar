@@ -2,7 +2,7 @@ mod common;
 
 use common::{Reply, call, chat, fixture, spawn_mock};
 
-const HEADER: &str = "x-9router-antiflaky-retries";
+const HEADER: &str = "x-busbar-antiflaky-retries";
 
 fn completion(content: &str) -> String {
     serde_json::json!({"choices":[{"message":{"role":"assistant","content":content},"finish_reason":"stop"}]}).to_string()

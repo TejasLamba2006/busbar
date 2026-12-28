@@ -15,10 +15,10 @@ fn test_carry_claude_structured_output() {
         json!({"type":"json_schema","json_schema":{"name":"Answer","schema":{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"]}}}),
     );
     let forced = carry_structured_output(&source);
-    assert_eq!(forced["tools"][0]["name"], "9router_structured_output");
+    assert_eq!(forced["tools"][0]["name"], "busbar_structured_output");
     assert_eq!(
         forced["tool_choice"],
-        json!({"type":"tool","name":"9router_structured_output"})
+        json!({"type":"tool","name":"busbar_structured_output"})
     );
     assert!(forced.get("response_format").is_none());
 
@@ -53,7 +53,7 @@ fn test_carry_claude_structured_output() {
     let mut collision =
         schema_request(json!({"type":"json_schema","json_schema":{"schema":{"type":"object"}}}));
     collision["tools"] =
-        json!([{"name":"9router_structured_output","input_schema":{"type":"object"}}]);
+        json!([{"name":"busbar_structured_output","input_schema":{"type":"object"}}]);
     assert!(
         carry_structured_output(&collision)["system"]
             .as_str()
@@ -92,7 +92,7 @@ fn test_carry_claude_structured_output_existing_system() {
 #[test]
 fn test_translate_claude_response_to_openai_structured_output_unwrap() {
     let source = json!({"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-5",
-        "content":[{"type":"tool_use","id":"toolu_1","name":"9router_structured_output","input":{"answer":"42"}}],
+        "content":[{"type":"tool_use","id":"toolu_1","name":"busbar_structured_output","input":{"answer":"42"}}],
         "stop_reason":"tool_use","usage":{"input_tokens":10,"output_tokens":5}});
     let output = translate_claude_response_to_openai(&source);
     assert_eq!(
@@ -118,7 +118,7 @@ fn test_translate_claude_response_to_openai_structured_output_unwrap() {
 fn test_translate_claude_chunk_to_openai_structured_output_unwrap() {
     let mut stream = ClaudeToOpenAiStream::new();
     stream.feed(SseEvent::data(r#"{"type":"message_start","message":{"id":"msg_1","role":"assistant","model":"claude-sonnet-4-5","usage":{"input_tokens":10,"output_tokens":0}}}"#));
-    let start = stream.feed(SseEvent::data(r#"{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"9router_structured_output","input":{}}}"#));
+    let start = stream.feed(SseEvent::data(r#"{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"busbar_structured_output","input":{}}}"#));
     assert!(!start.iter().any(|event| event.data.contains("tool_calls")));
     assert!(
         start

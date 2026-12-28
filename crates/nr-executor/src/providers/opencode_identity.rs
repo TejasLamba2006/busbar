@@ -6,7 +6,7 @@
 //! re-encoded rather than forwarded, and one downstream conversation keeps mapping to one stable
 //! upstream session (the free tier accounts its quota per session).
 
-use parking_lot::Mutex;
+use parking_lot::{Mutex, MutexGuard};
 use rand::Rng;
 use regex::Regex;
 use sha1::Sha1;
@@ -360,14 +360,74 @@ pub fn build_headers(
             }
             lower @ ("x-opencode-project" | "b3" | "traceparent") => {
                 let trimmed = value.trim();
-                if !trimmed.is_empty() {
+                // A rebuild feeds the previous headers back: our own project is not a pin.
+                if !(trimmed.is_empty()
+                    || lower == "x-opencode-project" && is_own_project(trimmed))
+                {
                     res.insert(lower.to_owned(), trimmed.to_owned());
                 }
             }
             _ => {}
         }
     }
+    // A caller's pinned project wins; otherwise a rotated session keeps its fresh one.
+    if res
+        .get("x-opencode-project")
+        .is_some_and(|project| project == project_id())
+        && let Some(project) = res
+            .get("x-opencode-session")
+            .and_then(|session| rotated().get(session).cloned())
+    {
+        res.insert("x-opencode-project".to_owned(), project);
+    }
     res
+}
+
+// ---- rotated projects ----------------------------------------------------------------------
+
+/// Oldest entries go past this; a session that rotated that long ago has expired.
+const ROTATED_PROJECT_LIMIT: usize = 1024;
+
+/// Session id on the wire to the project minted for it after a spent bucket, oldest first.
+#[derive(Default)]
+struct Rotated {
+    projects: HashMap<String, String>,
+    order: VecDeque<String>,
+}
+
+impl Rotated {
+    fn get(&self, session: &str) -> Option<&String> {
+        self.projects.get(session)
+    }
+}
+
+static ROTATED: LazyLock<Mutex<Rotated>> = LazyLock::new(Mutex::default);
+
+fn rotated() -> MutexGuard<'static, Rotated> {
+    ROTATED.lock()
+}
+
+fn is_own_project(project: &str) -> bool {
+    project == project_id() || rotated().projects.values().any(|own| own == project)
+}
+
+/// Registers a fresh project for `fresh` and drops the one of the `failed` session. A lost
+/// rotation race keeps the project already registered rather than burning a second one.
+pub(crate) fn rotate_project(failed: &str, fresh: &str) {
+    let mut rotated = rotated();
+    rotated.projects.remove(failed);
+    rotated.order.retain(|session| session != failed);
+    if rotated.projects.contains_key(fresh) {
+        return;
+    }
+    let project = sha1_hex(&format!("rotated:{}", uuid::Uuid::new_v4()));
+    rotated.projects.insert(fresh.to_owned(), project);
+    rotated.order.push_back(fresh.to_owned());
+    while rotated.order.len() > ROTATED_PROJECT_LIMIT {
+        if let Some(oldest) = rotated.order.pop_front() {
+            rotated.projects.remove(&oldest);
+        }
+    }
 }
 
 // ---- project id ----------------------------------------------------------------------------

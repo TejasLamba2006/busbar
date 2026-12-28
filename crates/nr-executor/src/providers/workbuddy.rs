@@ -2,7 +2,7 @@ use crate::{ExecBody, ExecRequest, ExecResponse, Executor, OpenAiExecutor};
 use async_trait::async_trait;
 use bytes::Bytes;
 use futures::StreamExt;
-use nr_core::{Error, Result, sse::SseParser};
+use nr_core::{ClientFormat, Error, Result};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -10,7 +10,14 @@ pub struct WorkBuddyExecutor;
 #[async_trait]
 impl Executor for WorkBuddyExecutor {
     async fn execute(&self, mut req: ExecRequest) -> Result<ExecResponse> {
-        let body = repair(&req.body);
+        // The repairs and the aggregation below read the Chat wire; `fit_client_wire` turns the
+        // answer back into the client's format.
+        let mut body = crate::client_wire::chat_body(&req)?;
+        if req.client_format != ClientFormat::Chat {
+            crate::filter_chat_body(&req.provider, &req.model, &mut body)?;
+            req.client_format = ClientFormat::Chat;
+        }
+        let body = repair(&body);
         req.body = body.clone();
         let downstream_stream = req.stream;
         req.stream = true;
@@ -24,11 +31,12 @@ impl Executor for WorkBuddyExecutor {
             while let Some(chunk) = stream.next().await {
                 bytes.extend_from_slice(&chunk?);
             }
-            let (completion, usage) = aggregate(&bytes)?;
-            response.body = ExecBody::Buffered(Bytes::from(serde_json::to_vec(&completion)?));
-            if let Some(usage) = usage {
-                response.metrics.set_usage(usage);
+            let completion = crate::forced_sse::sse_to_chat_json(&bytes)
+                .ok_or_else(|| Error::Transport("WorkBuddy sent an empty stream".into()))?;
+            if let Some(usage) = completion.get("usage") {
+                response.metrics.set_usage(nr_translator::claude::parse_openai_usage(usage));
             }
+            response.body = ExecBody::Buffered(Bytes::from(serde_json::to_vec(&completion)?));
             return Ok(response);
         }
         if let ExecBody::Buffered(bytes) = response.body {
@@ -45,70 +53,6 @@ impl Executor for WorkBuddyExecutor {
         Ok(response)
     }
 }
-fn aggregate(raw: &[u8]) -> Result<(Value, Option<nr_core::Usage>)> {
-    let mut parser = SseParser::new();
-    let mut events = parser.push(raw);
-    events.extend(parser.finish());
-    let mut content = String::new();
-    let mut usage = None;
-    let mut id = String::new();
-    let mut model = String::new();
-    let mut created = 0;
-    let mut finish = String::from("stop");
-    for event in events {
-        if event.is_done() {
-            continue;
-        }
-        let Ok(chunk) = serde_json::from_str::<Value>(&event.data) else {
-            continue;
-        };
-        if id.is_empty() {
-            id = chunk
-                .get("id")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_owned();
-        }
-        if model.is_empty() {
-            model = chunk
-                .get("model")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_owned();
-        }
-        if created == 0 {
-            created = chunk
-                .get("created")
-                .and_then(Value::as_i64)
-                .unwrap_or_default();
-        }
-        if let Some(value) = chunk.get("usage") {
-            usage = Some(nr_translator::claude::parse_openai_usage(value));
-        }
-        if let Some(choice) = chunk
-            .get("choices")
-            .and_then(Value::as_array)
-            .and_then(|choices| choices.first())
-        {
-            if let Some(text) = choice.pointer("/delta/content").and_then(Value::as_str) {
-                content.push_str(text);
-            }
-            if let Some(reason) = choice
-                .get("finish_reason")
-                .and_then(Value::as_str)
-                .filter(|s| !s.trim().is_empty())
-            {
-                finish = reason.to_owned();
-            }
-        }
-    }
-    let mut result = json!({"id":id,"object":"chat.completion","created":created,"model":model,"choices":[{"index":0,"message":{"role":"assistant","content":content},"finish_reason":finish}]});
-    if let Some(value) = &usage {
-        result["usage"] = json!({"prompt_tokens":value.prompt_tokens,"completion_tokens":value.completion_tokens,"total_tokens":value.total()});
-    }
-    Ok((result, usage))
-}
-
 fn fit_schema(value: &mut Value, depth: usize) {
     if depth > 64 {
         return;
@@ -299,7 +243,7 @@ fn repair(body: &Value) -> Value {
             if let Some(parameters) = function.get_mut("parameters") {
                 fit_schema(parameters, 0);
             } else {
-                function["parameters"] = json!({"type":"object","properties":{}});
+                function.insert("parameters".into(), json!({"type":"object","properties":{}}));
             }
         }
     }

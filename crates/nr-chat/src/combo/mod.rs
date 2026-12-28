@@ -14,5 +14,4 @@ pub mod legacy_media;
 pub mod presets;
 pub mod routing;
 pub mod smart;
-pub mod sse_content;
 pub mod strategy;

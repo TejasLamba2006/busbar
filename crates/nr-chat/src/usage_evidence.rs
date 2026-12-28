@@ -119,7 +119,7 @@ pub fn derive_usage_evidence(
             method: "body_estimate",
         };
     }
-    if usage.completion_tokens == 0 && !response_content.is_empty() {
+    if usage.completion_tokens == 0 && usage.reasoning_tokens == 0 && !response_content.is_empty() {
         usage.completion_tokens = ((response_content.len() / 4) as u64).max(1);
         evidence.output = Field {
             source: Source::Estimated,
@@ -173,6 +173,17 @@ mod tests {
         assert_eq!(usage.prompt_tokens, 0);
         derive_usage_evidence(&mut usage, b"abc", "z");
         assert_eq!((usage.prompt_tokens, usage.completion_tokens), (1, 1));
+    }
+
+    #[test]
+    fn an_answer_that_was_all_thinking_is_not_estimated() {
+        let mut usage = Usage {
+            prompt_tokens: 425,
+            reasoning_tokens: 9,
+            ..Usage::default()
+        };
+        derive_usage_evidence(&mut usage, b"{}", &"y".repeat(332));
+        assert_eq!((usage.completion_tokens, usage.reasoning_tokens), (0, 9));
     }
 
     #[test]

@@ -166,9 +166,9 @@ fn claude_structured_output_is_carried_to_system_and_content_blocks_are_classifi
             .as_array()
             .unwrap()
             .iter()
-            .any(|tool| tool["name"] == "9router_structured_output")
+            .any(|tool| tool["name"] == "busbar_structured_output")
     );
-    assert!(converted["tool_choice"]["name"] == "9router_structured_output");
+    assert!(converted["tool_choice"]["name"] == "busbar_structured_output");
     assert!(is_contentful_block(&json!({"type":"unknown","payload":1})));
     assert!(!is_contentful_block(&json!({"type":"text","text":"  "})));
     assert!(is_contentful_block(

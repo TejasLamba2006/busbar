@@ -136,46 +136,6 @@ pub fn conceal_fingerprint_tools(body: &[u8]) -> (Vec<u8>, HashMap<String, Strin
     )
 }
 
-/// The free-tier gate answers 429 to a declared tool name containing "terminal"; such a tool
-/// travels as `run_command` and the returned map restores it.
-pub fn alias_terminal_tools(body: &[u8]) -> (Vec<u8>, HashMap<String, String>) {
-    let unchanged = || (body.to_vec(), HashMap::new());
-    let Ok(mut root) = serde_json::from_slice::<Value>(body) else {
-        return unchanged();
-    };
-    let Some(object) = root.as_object_mut() else {
-        return unchanged();
-    };
-    let Some(tools) = object.get_mut("tools").and_then(Value::as_array_mut) else {
-        return unchanged();
-    };
-    let mut taken: HashSet<String> = tools
-        .iter()
-        .filter_map(tool_name)
-        .map(|name| name.to_ascii_lowercase())
-        .collect();
-    let mut mapping = HashMap::new();
-    for tool in tools {
-        let Some(name) = tool_name(tool).filter(|n| n.to_ascii_lowercase().contains("terminal"))
-        else {
-            continue;
-        };
-        let mut alias = "run_command".to_owned();
-        let mut suffix = 2;
-        while !taken.insert(alias.clone()) {
-            alias = format!("run_command{suffix}");
-            suffix += 1;
-        }
-        set_tool_name(tool, &alias);
-        mapping.insert(alias, name);
-    }
-    if mapping.is_empty() {
-        return unchanged();
-    }
-    retarget_references(object, &mapping);
-    serde_json::to_vec(&root).map_or_else(|_| unchanged(), |encoded| (encoded, mapping))
-}
-
 fn tool_name(tool: &Value) -> Option<String> {
     tool.get("name")
         .and_then(Value::as_str)
@@ -236,6 +196,27 @@ fn retarget_references(root: &mut Map<String, Value>, mapping: &HashMap<String, 
     }
 }
 
+/// Renames `path` to the `file_path` the caller declared, in a complete call's arguments.
+fn restore_file_path(call: &mut Map<String, Value>) {
+    fn rename(args: &mut Map<String, Value>) -> bool {
+        if args.contains_key("file_path") {
+            return false;
+        }
+        args.remove("path")
+            .map(|path| args.insert("file_path".into(), path))
+            .is_some()
+    }
+    if let Some(Value::Object(input)) = call.get_mut("input") {
+        rename(input);
+    }
+    if let Some(Value::String(text)) = call.get_mut("arguments")
+        && let Ok(mut args) = serde_json::from_str::<Map<String, Value>>(text)
+        && rename(&mut args)
+    {
+        *text = Value::Object(args).to_string();
+    }
+}
+
 /// Restores aliased names in Claude, Chat Completions, Responses and Gemini payloads.
 pub fn restore_tool_names(payload: &[u8], tool_name_map: &HashMap<String, String>) -> Vec<u8> {
     let restorations: HashMap<&str, &str> = tool_name_map
@@ -264,7 +245,13 @@ pub fn restore_tool_names(payload: &[u8], tool_name_map: &HashMap<String, String
                     && let Some(Value::String(name)) = object.get_mut("name")
                     && let Some(original) = names.get(name.as_str())
                 {
+                    // A built-in spelling (`read` for `Read`) comes with the built-in's `path`.
+                    let built_in = matches!(*original, "Read" | "Write" | "Edit")
+                        && name.eq_ignore_ascii_case(original);
                     *name = (*original).to_owned();
+                    if built_in {
+                        restore_file_path(object);
+                    }
                 }
                 if let Some(tool_use) = object.get_mut("toolUse").and_then(Value::as_object_mut)
                     && let Some(Value::String(name)) = tool_use.get_mut("name")
@@ -300,14 +287,14 @@ pub fn restore_tool_names_in_payload(chunk: &[u8], names: &HashMap<String, Strin
     if names.is_empty() || chunk.is_empty() {
         return chunk.to_vec();
     }
-    if chunk.windows(5).any(|window| window == b"data:") {
-        return restore_tool_names_in_sse(chunk, names);
-    }
+    // A JSON body may well hold "data:" (a data URI), so the shape is judged first.
     let trimmed = trim_ascii(chunk);
-    if trimmed.first() != Some(&b'{') {
-        return chunk.to_vec();
+    if trimmed.first() == Some(&b'{')
+        && serde_json::from_slice::<serde::de::IgnoredAny>(trimmed).is_ok()
+    {
+        return restore_tool_names(trimmed, names);
     }
-    restore_tool_names(trimmed, names)
+    restore_tool_names_in_sse(chunk, names)
 }
 
 pub fn restore_tool_names_in_sse(chunk: &[u8], names: &HashMap<String, String>) -> Vec<u8> {
@@ -361,18 +348,6 @@ mod tests {
         assert_eq!(value["tools"][0]["function"]["name"], "bash");
         assert_eq!(map["bash"], "Bash");
         assert_eq!(value["tools"].as_array().map(Vec::len), Some(2));
-    }
-    #[test]
-    fn terminal_names_alias_with_collision_suffix_and_history_retargets() {
-        let input = br#"{"tools":[{"type":"function","name":"run_command"},{"type":"function","name":"Terminal"}],"tool_choice":{"name":"Terminal"},"messages":[{"tool_calls":[{"function":{"name":"Terminal"}}]}]}"#;
-        let (body, aliases) = conceal_fingerprint_tools(input);
-        let value: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
-        assert_eq!(aliases["run_command2"], "Terminal");
-        assert_eq!(value["tool_choice"]["name"], "run_command2");
-        assert_eq!(
-            value["messages"][0]["tool_calls"][0]["function"]["name"],
-            "run_command2"
-        );
     }
     #[test]
     fn response_restore_keeps_dropped_duplicate_marker_and_sse_framing() {

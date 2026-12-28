@@ -194,7 +194,7 @@ pub fn normalize_antigravity_model(model: &str) -> String {
 }
 
 /// Resolves a catalog model to the id the Antigravity backend expects. The
-/// parenthesised effort is 9router notation and never reaches the wire; an id
+/// parenthesised effort is router notation and never reaches the wire; an id
 /// with no registry row is returned (normalized) unchanged.
 pub fn antigravity_upstream_model(model: &str) -> String {
     let lowered = model.trim().to_lowercase();
@@ -567,8 +567,6 @@ pub fn wrap_for_antigravity(body: &Value, project: &str, model: &str, session_id
                 config.remove(key);
             }
         }
-        // Google generateContent rejects an unknown root "labels"; they live on the wrapper.
-        stripped.labels.clear();
         if let Ok(value) = serde_json::to_value(&stripped) {
             inner = value;
         }
@@ -578,6 +576,16 @@ pub fn wrap_for_antigravity(body: &Value, project: &str, model: &str, session_id
     let labels = antigravity_identity_for_id(&request_id, &model);
     let mut inner = harden_antigravity_request(&inner, &model);
     canonical_thinking_levels(&mut inner);
+    // Cloud Code answers 400 `Unknown name "labels"` to them on the envelope: they belong
+    // in the request, where the identity wins over a caller's own keys.
+    if let Some(labels) = labels
+        && let Some(request) = inner.as_object_mut()
+    {
+        let target = request.entry("labels").or_insert_with(|| json!({}));
+        for (key, value) in labels {
+            target[key] = json!(value);
+        }
+    }
 
     let mut wrapper = Map::new();
     wrapper.insert("project".into(), json!(project));
@@ -585,9 +593,6 @@ pub fn wrap_for_antigravity(body: &Value, project: &str, model: &str, session_id
     wrapper.insert("userAgent".into(), json!("antigravity"));
     // requestType "agent" lands in a tiny separate quota bucket (false 429s), so it is omitted.
     wrapper.insert("requestId".into(), json!(request_id));
-    if let Some(labels) = labels {
-        wrapper.insert("labels".into(), json!(labels));
-    }
     wrapper.insert("request".into(), inner);
     Value::Object(wrapper)
 }

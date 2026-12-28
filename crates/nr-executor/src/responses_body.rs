@@ -416,7 +416,10 @@ fn chat_dialect(body: &Value) -> Value {
         .filter(|effort| !effort.is_empty());
     let existing = body.get("reasoning").filter(|reasoning| !reasoning.is_null());
     if let Some(effort) = effort {
-        let effort = if effort == "max" { "xhigh" } else { effort };
+        // GPT-5.6 and GPT-6 take `max`; older Responses models stop at `xhigh`.
+        let model = request["model"].as_str().unwrap_or_default();
+        let takes_max = model.starts_with("gpt-5.6") || model.starts_with("gpt-6");
+        let effort = if effort == "max" && !takes_max { "xhigh" } else { effort };
         let mut reasoning = Map::new();
         reasoning.insert("summary".into(), json!("auto"));
         if let Some(Value::Object(existing)) = existing {

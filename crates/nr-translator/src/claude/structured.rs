@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-pub const STRUCTURED_OUTPUT_TOOL: &str = "9router_structured_output";
+pub const STRUCTURED_OUTPUT_TOOL: &str = "busbar_structured_output";
 
 /// Rewrites response_format into a forced schema tool or explicit system instruction.
 pub fn carry_structured_output(body: &Value) -> Value {

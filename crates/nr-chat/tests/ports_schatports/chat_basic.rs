@@ -322,7 +322,7 @@ async fn gateway_fault_500_stops_and_earns_a_model_lock_and_cooldown_badge() {
     f.upstream_conn("deepseek", "conn-500", 0, &mock.url);
     let (status, _, text) = call(&f.app(), "/chat/completions", &user_turn("deepseek/deepseek-chat", "hello")).await;
     assert_eq!(status, 500, "{text}");
-    // Go also locks the connection's model for five minutes here; rs-router files the badge only
+    // Go also locks the connection's model for five minutes here; Busbar files the badge only
     // so a single-account provider is not taken offline by one 500 (docs/PARITY.md).
     assert!(!f.model_locked("conn-500", "deepseek-chat"), "a 500 must not lock the connection's model");
     let dep = f

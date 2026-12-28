@@ -1,28 +1,25 @@
-//! Port and data directory as Busbar, over an explicit environment.
+//! Port and data directory, over an explicit environment.
 
 use std::collections::HashMap;
 
 use nr_core::config::{Config, EnvSource, write_port_file};
 
-fn config(env: &[(&str, &str)], busbar: bool) -> Config {
+fn config(env: &[(&str, &str)]) -> Config {
     let env: HashMap<String, String> = env.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect();
-    Config::from_source_as(&EnvSource::new(move |k| env.get(k).cloned(), HashMap::new()), &[], busbar)
+    Config::from_source(&EnvSource::new(move |k| env.get(k).cloned(), HashMap::new()), &[])
 }
 
 #[test]
-fn busbar_uses_its_own_data_dir_and_the_saved_port_and_an_explicit_value_wins() {
+fn busbar_uses_its_data_dir_and_the_saved_port_and_an_explicit_value_wins() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().to_str().unwrap();
 
-    assert_eq!(config(&[("DATA_DIR", data)], true).port, 20128);
-    assert_eq!(config(&[("DATA_DIR", data)], false).port, 20130);
+    assert_eq!(config(&[("DATA_DIR", data)]).port, 20128);
     write_port_file(dir.path(), 4321).unwrap();
-    assert_eq!(config(&[("DATA_DIR", data)], true).port, 4321);
-    assert_eq!(config(&[("DATA_DIR", data)], false).port, 20130, "rs-router ignores port.json");
-    assert_eq!(config(&[("DATA_DIR", data), ("PORT", "5000")], true).port, 5000);
+    assert_eq!(config(&[("DATA_DIR", data)]).port, 4321);
+    assert_eq!(config(&[("DATA_DIR", data), ("PORT", "5000")]).port, 5000);
 
     // Windows keeps them in %APPDATA% without the leading dot.
     let dot = if cfg!(windows) { "" } else { "." };
-    assert!(config(&[], true).data_dir.ends_with(format!("{dot}busbar")));
-    assert!(config(&[], false).data_dir.ends_with(format!("{dot}9router")));
+    assert!(config(&[]).data_dir.ends_with(format!("{dot}busbar")));
 }

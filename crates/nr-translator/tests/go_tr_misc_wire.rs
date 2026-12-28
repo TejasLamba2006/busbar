@@ -179,7 +179,7 @@ fn json_round_trip() {
         tags: Vec<String>,
     }
     let sample = Sample {
-        name: "9router".into(),
+        name: "busbar".into(),
         count: 42,
         tags: vec!["a".into(), "b".into()],
     };

@@ -96,7 +96,7 @@ pub fn sanitize_request_params(request: &mut Value, provider: &str) {
 }
 
 /// Compact-model override header. Only honored for a Claude Code compaction turn.
-pub const COMPACT_MODEL_HEADER: &str = "x-9router-compact-model";
+pub const COMPACT_MODEL_HEADER: &str = "x-busbar-compact-model";
 /// Claude Code marker identifying compaction requests.
 pub const COMPACTION_MARKER_HEADER: &str = "x-claude-code-compaction";
 /// Request-class header used to reject non-compaction turns.
@@ -613,6 +613,26 @@ fn body_session_id(request: &Value) -> String {
     )
 }
 
+/// Anthropic bills a subscription request carrying OpenCode's environment heading as "extra usage"
+/// (a 400), and OpenCode cannot leave the block out (Go `NeutralizeClaudeOpenCodeEnvBlock`).
+fn neutralize_opencode_env(request: &mut Value) {
+    const HEADING: &str = "Here is some useful information about the environment you are running in:";
+    let rewrite = |value: &mut Value| {
+        if let Value::String(text) = value
+            && text.contains(HEADING)
+        {
+            *text = text.replace(HEADING, "Environment information for this session:");
+        }
+    };
+    match request.get_mut("system") {
+        Some(Value::Array(blocks)) => {
+            blocks.iter_mut().filter_map(|block| block.get_mut("text")).for_each(rewrite);
+        }
+        Some(system) => rewrite(system),
+        None => {}
+    }
+}
+
 /// What one Claude subscription attempt needs to shape and sign its final body (Go
 /// `fallback_forward.go`: cloaking, tool cloaking, cache anchors, per-request betas, session and
 /// fingerprint headers, the `cch` signature). It runs inside the executor, after every conversion,
@@ -640,6 +660,7 @@ pub struct SubscriptionLane {
 
 impl SubscriptionLane {
     pub fn finalize(&self, body: &mut Value) -> nr_executor::ClaudeFinish {
+        neutralize_opencode_env(body);
         cloak_request(
             body,
             &self.credential,

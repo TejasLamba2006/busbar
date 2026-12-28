@@ -64,7 +64,9 @@ pub(super) fn tail_only_messages(messages: &[ChatMessage]) -> Vec<ChatMessage> {
     let mut chat = Vec::new();
     for message in messages {
         if message.role == "system" {
-            if !super::protobuf::content_text(&message.content).contains("[9router]") {
+            let text = super::protobuf::content_text(&message.content);
+            // A history trimmed by a 9Router build carries the note under the old name.
+            if !text.contains("[busbar]") && !text.contains("[9router]") {
                 system.push(message.clone());
             }
         } else {
@@ -81,7 +83,7 @@ pub(super) fn tail_only_messages(messages: &[ChatMessage]) -> Vec<ChatMessage> {
         anchor
     };
     let note = format!(
-        "[9router] Long session: {} messages trimmed to the latest turn. Answer the current request; re-read files if needed.",
+        "[busbar] Long session: {} messages trimmed to the latest turn. Answer the current request; re-read files if needed.",
         messages.len()
     );
     let mut out = vec![ChatMessage {
@@ -363,7 +365,7 @@ mod tests {
         assert!(out.len() < messages.len(), "tail = {} messages, want fewer than {}", out.len(), messages.len());
         let text = |message: &ChatMessage| message.content.as_str().unwrap_or_default().to_owned();
         let found_system = out.iter().any(|m| m.role == "system" && text(m) == "keep me");
-        let found_note = out.iter().any(|m| m.role == "system" && text(m).contains("[9router]"));
+        let found_note = out.iter().any(|m| m.role == "system" && text(m).contains("[busbar]"));
         assert!(found_system && found_note, "kept system = {found_system}, note = {found_note}");
         assert!(out.len() >= 3, "tail too short: {}", out.len());
         // The tail keeps the final turn: the anchor is the last user/tool turn, pulled back one assistant turn.

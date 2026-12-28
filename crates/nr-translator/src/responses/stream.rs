@@ -29,6 +29,10 @@ pub struct ResponsesTranslator {
     reasoning_id: String,
     reasoning_index: usize,
     thinking: bool,
+    /// Next free `output_index`: every output item of the response gets its own.
+    next_output: usize,
+    text_outputs: HashMap<usize, usize>,
+    tool_outputs: HashMap<usize, usize>,
     tool_ids: HashMap<usize, String>,
     tool_names: HashMap<usize, String>,
     tool_args: HashMap<usize, String>,
@@ -83,6 +87,18 @@ impl ResponsesTranslator {
         self.emit(out,"response.created",json!({"response":{"id":rid,"object":"response","created_at":self.created,"status":"in_progress","background":false,"error":null,"output":[]}}));
         self.emit(out,"response.in_progress",json!({"response":{"id":self.response_id,"object":"response","created_at":self.created,"status":"in_progress"}}));
     }
+    fn claim_output(&mut self) -> usize {
+        self.next_output += 1;
+        self.next_output - 1
+    }
+    fn tool_output(&mut self, tool_index: usize) -> usize {
+        if let Some(output) = self.tool_outputs.get(&tool_index) {
+            return *output;
+        }
+        let output = self.claim_output();
+        self.tool_outputs.insert(tool_index, output);
+        output
+    }
     fn text_delta(&mut self, index: usize, text: &str, out: &mut Vec<SseEvent>) {
         let combined = format!(
             "{}{}",
@@ -97,16 +113,22 @@ impl ResponsesTranslator {
         if text.is_empty() {
             return;
         }
-        let id = format!("msg_{}_{}", self.response_id, index);
-        if self.open_text.insert(index) {
-            self.emit(out,"response.output_item.added",json!({"output_index":index,"item":{"id":id,"type":ITEM_MESSAGE,"role":"assistant","content":[]}}));
-            self.emit(out,"response.content_part.added",json!({"item_id":id,"output_index":index,"content_index":0,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":""}}));
+        let opened = self.open_text.insert(index);
+        if opened {
+            let output = self.claim_output();
+            self.text_outputs.insert(index, output);
+        }
+        let output = self.text_outputs[&index];
+        let id = format!("msg_{}_{}", self.response_id, output);
+        if opened {
+            self.emit(out,"response.output_item.added",json!({"output_index":output,"item":{"id":id,"type":ITEM_MESSAGE,"role":"assistant","content":[]}}));
+            self.emit(out,"response.content_part.added",json!({"item_id":id,"output_index":output,"content_index":0,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":""}}));
         }
         self.text.entry(index).or_default().push_str(text);
         self.emit(
             out,
             "response.output_text.delta",
-            json!({"item_id":id,"output_index":index,"content_index":0,"delta":text,"logprobs":[]}),
+            json!({"item_id":id,"output_index":output,"content_index":0,"delta":text,"logprobs":[]}),
         );
     }
     fn close_text(&mut self, index: usize, out: &mut Vec<SseEvent>) {
@@ -117,6 +139,7 @@ impl ResponsesTranslator {
             return;
         }
         let text = self.text.remove(&index).unwrap_or_default();
+        let index = self.text_outputs[&index];
         let id = format!("msg_{}_{}", self.response_id, index);
         let part = json!({"type":"output_text","annotations":[],"logprobs":[],"text":text});
         let item = json!({"id":id,"type":ITEM_MESSAGE,"role":"assistant","content":[part]});
@@ -137,11 +160,12 @@ impl ResponsesTranslator {
         );
         self.output.insert(index, item);
     }
-    fn reasoning_delta(&mut self, index: usize, text: &str, out: &mut Vec<SseEvent>) {
+    fn reasoning_delta(&mut self, text: &str, out: &mut Vec<SseEvent>) {
         if text.is_empty() {
             return;
         }
         if self.reasoning.is_empty() {
+            let index = self.claim_output();
             self.reasoning_index = index;
             self.reasoning_id = format!("rs_{}_{}", self.response_id, index);
             let id = self.reasoning_id.clone();
@@ -182,8 +206,39 @@ impl ResponsesTranslator {
         );
         self.output.insert(index, item);
     }
+    /// Older llama.cpp and new-api stream no id at all. A later delta may still bring one, so a
+    /// named call gets a minted id only once the answer is closing, and is announced then.
+    fn announce_idless_tools(&mut self, out: &mut Vec<SseEvent>) {
+        let mut idless: Vec<usize> = self
+            .tool_names
+            .keys()
+            .filter(|index| !self.tool_ids.contains_key(index))
+            .copied()
+            .collect();
+        idless.sort_unstable();
+        for index in idless {
+            let id = format!("call_{}", uuid::Uuid::new_v4().simple());
+            let name = self.tool_names[&index].clone();
+            let custom = self.custom.contains(&name);
+            let mut item = json!({"id":format!("{}_{}",if custom{"ctc"}else{"fc"},id),"type":if custom{ITEM_CUSTOM_TOOL_CALL}else{ITEM_FUNCTION_CALL},"call_id":id,"name":name});
+            item[if custom { "input" } else { "arguments" }] = json!("");
+            let output = self.tool_output(index);
+            self.emit(
+                out,
+                "response.output_item.added",
+                json!({"output_index":output,"item":item}),
+            );
+            if !custom && let Some(args) = self.tool_args.get(&index).cloned() {
+                self.emit(out,"response.function_call_arguments.delta",json!({"item_id":format!("fc_{id}"),"output_index":output,"delta":args}));
+            }
+            self.tool_added.insert(index);
+            self.tool_ids.insert(index, id);
+        }
+    }
     fn close_tools(&mut self, out: &mut Vec<SseEvent>) {
-        let indexes: Vec<_> = self.tool_ids.keys().copied().collect();
+        self.announce_idless_tools(out);
+        let mut indexes: Vec<_> = self.tool_ids.keys().copied().collect();
+        indexes.sort_unstable();
         for index in indexes {
             if !self.tool_done.insert(index) {
                 continue;
@@ -212,6 +267,7 @@ impl ResponsesTranslator {
                 );
             }
             let id = format!("{}_{}", if custom { "ctc" } else { "fc" }, call_id);
+            let index = self.tool_output(index);
             if custom {
                 args = custom_input(&args);
                 self.emit(
@@ -295,7 +351,7 @@ impl StreamTranslator for ResponsesTranslator {
         let Some(chunk) = crate::shared::lenient_json::parse_chat_chunk(&event.data) else {
             return Vec::new();
         };
-        if let Some(usage) = chunk.get("usage") {
+        if let Some(usage) = chunk.get("usage").filter(|usage| !usage.is_null()) {
             self.usage = Some(to_responses_usage(usage));
         }
         let Some(choice) = chunk.pointer("/choices/0") else {
@@ -310,7 +366,7 @@ impl StreamTranslator for ResponsesTranslator {
         );
         let reasoning = crate::shared::response_content::extract_reasoning_text(delta);
         if !reasoning.is_empty() {
-            self.reasoning_delta(index, &reasoning, &mut out);
+            self.reasoning_delta(&reasoning, &mut out);
         }
         if let Some(content) = delta
             .get("content")
@@ -327,25 +383,25 @@ impl StreamTranslator for ResponsesTranslator {
                 if rest.is_empty()
                     && let Some((reasoning, answer)) = text.split_once("<\u{200b}/think>")
                 {
-                    self.reasoning_delta(index, reasoning, &mut out);
+                    self.reasoning_delta(reasoning, &mut out);
                     self.close_reasoning(&mut out);
                     self.thinking = false;
                     text = answer.to_owned();
                 } else if rest.is_empty() {
-                    self.reasoning_delta(index, &text, &mut out);
+                    self.reasoning_delta(&text, &mut out);
                     return out;
                 } else {
                     text = rest;
                 }
             }
             if let Some((reasoning, answer)) = text.split_once("<\u{200b}/think>") {
-                self.reasoning_delta(index, reasoning, &mut out);
+                self.reasoning_delta(reasoning, &mut out);
                 self.close_reasoning(&mut out);
                 self.thinking = false;
                 text = answer.to_owned();
             }
             if self.thinking {
-                self.reasoning_delta(index, &text, &mut out);
+                self.reasoning_delta(&text, &mut out);
             } else if !text.is_empty() {
                 self.close_reasoning(&mut out);
                 self.text_delta(index, &text, &mut out);
@@ -363,24 +419,30 @@ impl StreamTranslator for ResponsesTranslator {
                 {
                     self.tool_ids.insert(tool_index, id.into());
                 }
-                if let Some(function) = call.get("function") {
-                    if let Some(name) = function
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .filter(|s| !s.is_empty())
-                    {
-                        self.tool_names.insert(tool_index, name.into());
-                    }
-                    if let Some(args) = function.get("arguments").and_then(Value::as_str) {
-                        self.tool_args.entry(tool_index).or_default().push_str(args);
-                    }
+                let arguments = call
+                    .pointer("/function/arguments")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty());
+                if let Some(arguments) = arguments {
+                    self.tool_args
+                        .entry(tool_index)
+                        .or_default()
+                        .push_str(arguments);
+                }
+                if let Some(name) = call
+                    .pointer("/function/name")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                {
+                    self.tool_names.insert(tool_index, name.into());
                 }
                 if let (Some(id), Some(name)) = (
                     self.tool_ids.get(&tool_index).cloned(),
                     self.tool_names.get(&tool_index).cloned(),
                 ) {
                     let custom = self.custom.contains(&name);
-                    if self.tool_added.insert(tool_index) {
+                    let newly_added = self.tool_added.insert(tool_index);
+                    if newly_added {
                         let typ = if custom {
                             ITEM_CUSTOM_TOOL_CALL
                         } else {
@@ -388,19 +450,23 @@ impl StreamTranslator for ResponsesTranslator {
                         };
                         let mut item = json!({"id":format!("{}_{}",if custom{"ctc"}else{"fc"},id),"type":typ,"call_id":id,"name":name});
                         item[if custom { "input" } else { "arguments" }] = json!("");
+                        let output = self.tool_output(tool_index);
                         self.emit(
                             &mut out,
                             "response.output_item.added",
-                            json!({"output_index":tool_index,"item":item}),
+                            json!({"output_index":output,"item":item}),
                         );
                     }
-                    if !custom
-                        && let Some(arguments) = call
-                            .pointer("/function/arguments")
-                            .and_then(Value::as_str)
-                            .filter(|s| !s.is_empty())
-                    {
-                        self.emit(&mut out,"response.function_call_arguments.delta",json!({"item_id":format!("fc_{id}"),"output_index":tool_index,"delta":arguments}));
+                    if !custom {
+                        let pending = if newly_added {
+                            self.tool_args.get(&tool_index).cloned().unwrap_or_default()
+                        } else {
+                            arguments.unwrap_or_default().to_owned()
+                        };
+                        if !pending.is_empty() {
+                            let output = self.tool_output(tool_index);
+                            self.emit(&mut out,"response.function_call_arguments.delta",json!({"item_id":format!("fc_{id}"),"output_index":output,"delta":pending}));
+                        }
                     }
                 }
             }
@@ -571,6 +637,88 @@ mod tests {
                 .any(|event| event.event.as_deref() == Some("response.completed"))
         );
         assert!(stream.finish().is_empty());
+    }
+
+    #[test]
+    fn joined_argument_deltas_match_done_when_id_and_name_arrive_late_in_any_order() {
+        let orders = [
+            ["arguments", "id", "name"],
+            ["arguments", "name", "id"],
+            ["id", "arguments", "name"],
+            ["id", "name", "arguments"],
+            ["name", "arguments", "id"],
+            ["name", "id", "arguments"],
+        ];
+        for order in orders {
+            let mut stream = ResponsesTranslator::new("m", false);
+            let mut events = Vec::new();
+            for part in order {
+                let (id, name, arguments) = match part {
+                    "id" => (Some("call_1"), None, None),
+                    "name" => (None, Some("lookup"), None),
+                    _ => (None, None, Some(r#"{"q":1}"#)),
+                };
+                let call = json!({
+                    "index": 0,
+                    "id": id,
+                    "function": {"name": name, "arguments": arguments}
+                });
+                events.extend(stream.feed(SseEvent::data(json!({"id":"c","choices":[{
+                    "index":0,"delta":{"tool_calls":[call]},"finish_reason":null
+                }]}).to_string())));
+            }
+            events.extend(stream.feed(SseEvent::data(
+                r#"{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}"#,
+            )));
+            let added = events.iter().find(|event| event.event.as_deref() == Some("response.output_item.added")).unwrap();
+            let added_data: Value = serde_json::from_str(&added.data).unwrap();
+            let output_index = added_data["output_index"].as_u64().unwrap();
+            let item_id = added_data["item"]["id"].as_str().unwrap();
+            let mut joined = String::new();
+            for event in &events {
+                if event.event.as_deref() == Some("response.function_call_arguments.delta") {
+                    let data: Value = serde_json::from_str(&event.data).unwrap();
+                    if data["output_index"].as_u64() == Some(output_index) {
+                        joined.push_str(data["delta"].as_str().unwrap());
+                    }
+                }
+                if event.event.as_deref() == Some("response.function_call_arguments.done") {
+                    let data: Value = serde_json::from_str(&event.data).unwrap();
+                    if data["item_id"].as_str() == Some(item_id) {
+                        assert_eq!(joined, data["arguments"].as_str().unwrap(), "order={order:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn idless_late_named_tools_get_deltas_for_all_parallel_calls() {
+        let mut stream = ResponsesTranslator::new("m", false);
+        let mut events = Vec::new();
+        events.extend(stream.feed(SseEvent::data(r#"{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"a\":"}},{"index":1,"function":{"arguments":"{\"b\":"}}]},"finish_reason":null}]}"#)));
+        events.extend(stream.feed(SseEvent::data(r#"{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"name":"first","arguments":"1}"}},{"index":1,"function":{"name":"second","arguments":"2}"}}]},"finish_reason":"tool_calls"}]}"#)));
+        for (index, expected) in [(0, r#"{"a":1}"#), (1, r#"{"b":2}"#)] {
+            let added = events.iter().find(|event| {
+                event.event.as_deref() == Some("response.output_item.added")
+                    && serde_json::from_str::<Value>(&event.data).is_ok_and(|data| data["output_index"] == index)
+            }).unwrap();
+            let added_data: Value = serde_json::from_str(&added.data).unwrap();
+            let item_id = added_data["item"]["id"].as_str().unwrap();
+            let output_index = added_data["output_index"].as_u64().unwrap();
+            let deltas = events.iter().filter_map(|event| {
+                if event.event.as_deref() != Some("response.function_call_arguments.delta") { return None; }
+                let data: Value = serde_json::from_str(&event.data).ok()?;
+                (data["output_index"].as_u64() == Some(output_index)).then(|| data["delta"].as_str().unwrap_or_default().to_owned())
+            }).collect::<String>();
+            let done = events.iter().find_map(|event| {
+                if event.event.as_deref() != Some("response.function_call_arguments.done") { return None; }
+                let data: Value = serde_json::from_str(&event.data).ok()?;
+                (data["item_id"].as_str() == Some(item_id)).then(|| data["arguments"].as_str().unwrap_or_default().to_owned())
+            }).unwrap();
+            assert_eq!(deltas, done, "tool index={index}");
+            assert_eq!(done, expected);
+        }
     }
 
     #[test]

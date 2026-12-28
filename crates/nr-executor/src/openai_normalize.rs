@@ -14,7 +14,6 @@ pub(crate) fn apply_provider_rules(provider: &str, body: &mut Value) {
         "openai" => rename_max_tokens(body),
         "groq" => normalize_groq_gpt_oss(body),
         "volcengine-ark" => clamp_volcengine_ark_output_tokens(provider, body),
-        "utim" => crate::providers::utim::shape_chat_body(body),
         _ => {}
     }
     floor_max_completion_tokens(body);

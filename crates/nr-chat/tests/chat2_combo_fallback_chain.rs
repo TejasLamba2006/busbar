@@ -20,7 +20,7 @@ async fn fallback_chain_uses_configured_next_combo() {
     assert!(body.contains("fallback answered"), "{body}");
     assert_eq!(
         headers
-            .get("x-9router-combo")
+            .get("x-busbar-combo")
             .and_then(|value| value.to_str().ok()),
         Some("fallback-combo")
     );
@@ -88,7 +88,7 @@ async fn fallback_chain_tries_later_sibling_after_intermediate_failure() {
     assert!(body.contains("answered by combo C"), "{body}");
     assert_eq!(
         headers
-            .get("x-9router-combo")
+            .get("x-busbar-combo")
             .and_then(|value| value.to_str().ok()),
         Some("combo-c")
     );

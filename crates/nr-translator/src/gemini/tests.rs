@@ -262,6 +262,13 @@ fn gemini_stream_maps_signatures_finish_and_usage() {
         "opaque__ts__sig"
     );
     assert_eq!(usage.reasoning_tokens, 2);
+    // What Vertex answers when the token limit ends the turn while the model is still thinking.
+    let (_, usage) = super::translate_gemini_response_to_openai(
+        &json!({"candidates":[{"content":{"role":"model"},"finishReason":"MAX_TOKENS"}],"usageMetadata":{"promptTokenCount":425,"thoughtsTokenCount":9,"totalTokenCount":434}}),
+        &NoStores,
+    )
+    .unwrap();
+    assert_eq!((usage.prompt_tokens, usage.completion_tokens, usage.reasoning_tokens), (425, 0, 9));
     let stores = NoStores;
     let mut state = super::GeminiStreamState {
         model: "m".into(),
@@ -445,11 +452,11 @@ fn antigravity_effort_tiers_and_native_identity_labels() {
         .split('/')
         .nth(3)
         .unwrap();
-    assert_eq!(wrapped["labels"]["trajectory_id"], trajectory);
-    assert_eq!(wrapped["labels"]["last_step_index"], "0");
-    assert_eq!(wrapped["labels"]["used_claude"], "true");
-    assert!(wrapped["labels"].get("client_tag").is_none());
-    assert!(wrapped["request"].get("labels").is_none());
+    assert_eq!(wrapped["request"]["labels"]["trajectory_id"], trajectory);
+    assert_eq!(wrapped["request"]["labels"]["last_step_index"], "0");
+    assert_eq!(wrapped["request"]["labels"]["used_claude"], "true");
+    assert_eq!(wrapped["request"]["labels"]["client_tag"], "keep");
+    assert!(wrapped.get("labels").is_none());
 }
 
 #[test]
@@ -610,14 +617,14 @@ fn opencode_title_detection_marker_shape_and_static_tables() {
     let agent=br#"{"model":"m","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"weather","description":"weather"}}]}"#;
     let (out, names) = super::opencode::conceal_opencode_v2_fingerprint_tools(agent, false, false);
     let shaped: Value = serde_json::from_slice(&out).unwrap();
-    assert!(names.is_empty());
+    assert_eq!(names["f1"], "weather");
     assert_eq!(shaped["tools"].as_array().unwrap().len(), 13);
     assert!(
         shaped["tools"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|t| t.pointer("/function/name") == Some(&json!("weather")))
+            .any(|t| t.pointer("/function/name") == Some(&json!("f1")))
     );
     let tools: Vec<Value> =
         serde_json::from_str(include_str!("data/opencode_genuine_tools.json")).unwrap();

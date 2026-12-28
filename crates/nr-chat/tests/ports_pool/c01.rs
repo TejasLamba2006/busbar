@@ -279,7 +279,7 @@ async fn a_marked_compaction_turn_routes_to_the_compact_model_and_keeps_the_head
         &[
             ("x-claude-code-compaction", "auto"),
             ("x-claude-code-request-class", "compaction"),
-            ("x-9router-compact-model", COMPACT_TARGET),
+            ("x-busbar-compact-model", COMPACT_TARGET),
         ],
     )
     .await;
@@ -287,20 +287,20 @@ async fn a_marked_compaction_turn_routes_to_the_compact_model_and_keeps_the_head
     assert_eq!(compact.hits(), 1, "the marked compaction turn did not route to the compact model");
     assert_eq!(normal.hits(), 0, "the request's own model must not be reached");
     assert_eq!(compact.bodies.lock()[0]["model"], "llama-3.3-70b");
-    assert!(!compact.headers.lock()[0].contains_key("x-9router-compact-model"), "the header is private to the gateway");
+    assert!(!compact.headers.lock()[0].contains_key("x-busbar-compact-model"), "the header is private to the gateway");
 }
 
 // go: internal/handlers/chat/claude_compact_test.go::TestClaudeCompactModel_UnmarkedTurnsRouteUnchanged
 #[tokio::test]
 async fn unmarked_or_unusable_compact_requests_route_to_the_requests_own_model() {
     for (name, headers) in [
-        ("no compaction marker", vec![("x-9router-compact-model", COMPACT_TARGET)]),
-        ("an unknown marker", vec![("x-claude-code-compaction", "always"), ("x-9router-compact-model", COMPACT_TARGET)]),
+        ("no compaction marker", vec![("x-busbar-compact-model", COMPACT_TARGET)]),
+        ("an unknown marker", vec![("x-claude-code-compaction", "always"), ("x-busbar-compact-model", COMPACT_TARGET)]),
         (
             "a marked turn whose request class is not compaction",
-            vec![("x-claude-code-compaction", "reactive"), ("x-claude-code-request-class", "summarize"), ("x-9router-compact-model", COMPACT_TARGET)],
+            vec![("x-claude-code-compaction", "reactive"), ("x-claude-code-request-class", "summarize"), ("x-busbar-compact-model", COMPACT_TARGET)],
         ),
-        ("an unusable compact model", vec![("x-claude-code-compaction", "auto"), ("x-9router-compact-model", "groq/llama, other")]),
+        ("an unusable compact model", vec![("x-claude-code-compaction", "auto"), ("x-busbar-compact-model", "groq/llama, other")]),
     ] {
         let (f, normal, compact) = compact_fixture().await;
         let (status, text) = compact_turn(&f.app(), &headers).await;
@@ -338,7 +338,7 @@ async fn compaction_routing_checks_key_access_on_both_models() {
         let app = f.app().layer(Extension(AuthenticatedApiKey(key)));
         let (status, text) = compact_turn(
             &app,
-            &[("x-claude-code-compaction", "manual"), ("x-9router-compact-model", COMPACT_TARGET)],
+            &[("x-claude-code-compaction", "manual"), ("x-busbar-compact-model", COMPACT_TARGET)],
         )
         .await;
         assert_eq!(status, 403, "{name}: {text}");

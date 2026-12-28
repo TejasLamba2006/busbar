@@ -44,7 +44,7 @@ impl Executor for OpenCodeAcpExecutor {
             .map(str::to_owned)
             .unwrap_or_else(|| {
                 std::env::temp_dir()
-                    .join("9router-opencode-acp")
+                    .join("busbar-opencode-acp")
                     .to_string_lossy()
                     .into_owned()
             });
@@ -259,8 +259,8 @@ pub(crate) fn write_config(home: &str, bridge_url: &str) -> Result<PathBuf, Stri
         *agents = json!({});
     }
     let agents = agents.as_object_mut().expect("agents is an object");
-    agents.insert("9router-gateway".into(), gateway["agents"]["9router-gateway"].clone());
-    object.insert("default_agent".into(), json!("9router-gateway"));
+    agents.insert("busbar-gateway".into(), gateway["agents"]["busbar-gateway"].clone());
+    object.insert("default_agent".into(), json!("busbar-gateway"));
     for key in ["update", "automations"] {
         object.insert(key.into(), gateway[key].clone());
     }
@@ -365,8 +365,8 @@ pub(crate) fn seed_turn_home(base: &str) -> Result<(String, impl FnOnce() + Send
     Ok((home, move || { let _ = fs::remove_dir_all(turn); }))
 }
 pub(crate) fn gateway_config(has_tools: bool) -> Value {
-    let mut config = json!({"update":"disable","experimental":{"sqlite_fts":false,"machines":false,"home_memory":false,"project_overlay":false},"automations":false,"agents":{"9router-gateway":{"mode":"primary","permissions":[{"action":"shell","resource":"*","effect":"deny"},{"action":"edit","resource":"*","effect":"deny"},{"action":"glob","resource":"*","effect":"deny"},{"action":"grep","resource":"*","effect":"deny"},{"action":"webfetch","resource":"*","effect":"deny"},{"action":"websearch","resource":"*","effect":"deny"},{"action":"subagent","resource":"*","effect":"deny"},{"action":"browser","resource":"*","effect":"deny"},{"action":"question","resource":"*","effect":"deny"},{"action":"skill","resource":"*","effect":"deny"},{"action":"external_directory","resource":"*","effect":"deny"},{"action":"read","resource":"*","effect":"deny"},{"action":"router_client_tools_*","resource":"*","effect":"allow"}]}},"default_agent":"9router-gateway"});
-    config["default_agent"] = json!("9router-gateway");
+    let mut config = json!({"update":"disable","experimental":{"sqlite_fts":false,"machines":false,"home_memory":false,"project_overlay":false},"automations":false,"agents":{"busbar-gateway":{"mode":"primary","permissions":[{"action":"shell","resource":"*","effect":"deny"},{"action":"edit","resource":"*","effect":"deny"},{"action":"glob","resource":"*","effect":"deny"},{"action":"grep","resource":"*","effect":"deny"},{"action":"webfetch","resource":"*","effect":"deny"},{"action":"websearch","resource":"*","effect":"deny"},{"action":"subagent","resource":"*","effect":"deny"},{"action":"browser","resource":"*","effect":"deny"},{"action":"question","resource":"*","effect":"deny"},{"action":"skill","resource":"*","effect":"deny"},{"action":"external_directory","resource":"*","effect":"deny"},{"action":"read","resource":"*","effect":"deny"},{"action":"router_client_tools_*","resource":"*","effect":"allow"}]}},"default_agent":"busbar-gateway"});
+    config["default_agent"] = json!("busbar-gateway");
 
     if has_tools {
         config["mcp"] = json!({"servers":{"router_client_tools":{"type":"remote","url":"bridge-url","codemode":false}}});
@@ -493,8 +493,8 @@ mod opencode_parity_tests {
     fn gateway_config_confines_tools_to_client_bridge() {
         let config = gateway_config(true);
         assert!(config.get("permissions").is_none(), "confinement is agent-scoped, not top-level");
-        assert_eq!(config["default_agent"], "9router-gateway");
-        let agent = &config["agents"]["9router-gateway"];
+        assert_eq!(config["default_agent"], "busbar-gateway");
+        let agent = &config["agents"]["busbar-gateway"];
         assert_eq!(agent["mode"], "primary");
         let permissions = agent["permissions"].as_array().unwrap();
         assert!(permissions.len() >= 2, "denies and an allow");
@@ -541,7 +541,7 @@ mod opencode_parity_tests {
         let config = gateway_config(false);
         assert!(config.get("provider").is_none());
         assert_eq!(config["agents"].as_object().unwrap().len(), 1);
-        assert!(config["agents"].get("9router-gateway").is_some());
+        assert!(config["agents"].get("busbar-gateway").is_some());
     }
 
     // go: internal/acp/opencode/opencode_test.go::TestBuildCommandDisablesProjectConfig
@@ -558,7 +558,7 @@ mod opencode_parity_tests {
     #[test]
     fn gateway_disables_shared_state_features() {
         let config = gateway_config(false);
-        assert_eq!(config["default_agent"], "9router-gateway");
+        assert_eq!(config["default_agent"], "busbar-gateway");
         assert_eq!(config["automations"], false);
         for key in ["sqlite_fts", "machines", "home_memory", "project_overlay"] {
             assert_eq!(config["experimental"][key], false, "{key}");

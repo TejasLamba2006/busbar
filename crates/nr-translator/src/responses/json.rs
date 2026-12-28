@@ -6,6 +6,11 @@ use serde_json::{Value, json};
 
 /// Convert Chat response JSON bytes to a Responses response object.
 pub fn chat_response_to_responses(body: &[u8]) -> Result<Vec<u8>> {
+    chat_response_to_responses_with_custom(body, &[])
+}
+
+/// As [`chat_response_to_responses`], replaying calls to the named tools as `custom_tool_call`.
+pub fn chat_response_to_responses_with_custom(body: &[u8], custom_tools: &[String]) -> Result<Vec<u8>> {
     let value: Value = serde_json::from_slice(body)?;
     let id = value.get("id").and_then(Value::as_str).unwrap_or("");
     let choice = value.pointer("/choices/0");
@@ -18,13 +23,14 @@ pub fn chat_response_to_responses(body: &[u8]) -> Result<Vec<u8>> {
             .unwrap_or(json!("stop"));
         chunk["choices"] = json!([{"index":choice.get("index").cloned().unwrap_or(json!(0)),"delta":message,"finish_reason":finish}]);
     }
-    if let Some(usage) = value.get("usage") {
+    if let Some(usage) = value.get("usage").filter(|usage| !usage.is_null()) {
         chunk["usage"] = usage.clone();
     }
     let mut translator = ResponsesTranslator::new(
         value.get("model").and_then(Value::as_str).unwrap_or(""),
         false,
     );
+    translator.set_custom_tool_names(custom_tools);
     let mut events = translator.feed(SseEvent::data(chunk.to_string()));
     events.extend(translator.finish());
     let response = events

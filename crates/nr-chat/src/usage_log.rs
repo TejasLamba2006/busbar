@@ -734,7 +734,7 @@ fn failure_tokens(info: &UsageLogInfo, usage: &nr_core::Usage) -> Value {
 }
 
 /// Id of a request's log row. Rows with a known id are skipped on insert, so without the random part
-/// (9router-go has none) the second of two requests that end in one millisecond is lost.
+/// (the Go build has none) the second of two requests that end in one millisecond is lost.
 fn new_request_id(now: chrono::DateTime<Utc>, model: &str) -> String {
     format!("{}-{:08x}-{model}", now.timestamp_millis(), rand::random::<u32>())
 }
@@ -780,7 +780,10 @@ impl ChatState {
         // filled usage, and the evidence says which counters were guessed.
         let mut filled = *usage;
         let repaired = crate::usage_evidence::repair_trailing_input(&mut filled, request_body);
-        let estimated_from = if ctx.media_preview.is_some() { "" } else { response.as_str() };
+        // As in Node, a provider that reported its input is believed when it reports no output.
+        let reported = usage.prompt_tokens > 0;
+        let estimated_from =
+            if reported || ctx.media_preview.is_some() { "" } else { response.as_str() };
         let mut evidence =
             crate::usage_evidence::derive_usage_evidence(&mut filled, request_body, estimated_from);
         if repaired {
@@ -1247,11 +1250,10 @@ impl ChatState {
 
     /// Also hands the writer the policy of this request's settings.
     fn stores_request_details(&self, settings: Option<&SettingsData>) -> bool {
-        let busbar = self.repo.uses_busbar_defaults().unwrap_or(false);
         let Some(settings) = settings else {
-            return !busbar;
+            return false;
         };
-        let policy = settings.request_details(busbar);
+        let policy = settings.request_details();
         self.usage_writer.set_detail_policy(policy);
         policy.enabled
     }

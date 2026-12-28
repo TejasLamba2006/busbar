@@ -50,12 +50,12 @@ async fn sends_templated_request_and_normalizes_reply() {
         *store.lock().unwrap() = Some(request);
         MockResp::json(200, r#"{"data":{"answers":[{"text":"示例回复"}]}}"#)
     }).await;
-    let config = json!({"method":"PATCH","authType":"api-key","authHeader":"X-Service-Key","headers":{"X-App":"9router"},"requestTemplate":{"question":"{{prompt}}","model":"{{model}}"},"responsePath":"data.answers[0].text"});
+    let config = json!({"method":"PATCH","authType":"api-key","authHeader":"X-Service-Key","headers":{"X-App":"busbar"},"requestTemplate":{"question":"{{prompt}}","model":"{{model}}"},"responsePath":"data.answers[0].text"});
     let response = CustomJsonExecutor.execute(request(&base, config, false)).await.unwrap();
     let request = captured.lock().unwrap().take().unwrap();
     assert_eq!(request.method, "PATCH");
     assert_eq!(request.headers.get("x-service-key").unwrap(), "test-secret");
-    assert_eq!(request.headers.get("x-app").unwrap(), "9router");
+    assert_eq!(request.headers.get("x-app").unwrap(), "busbar");
     assert!(!request.headers.contains_key(header::AUTHORIZATION), "an api-key auth type must not also send Authorization");
     let body: Value = serde_json::from_slice(&request.body).unwrap();
     assert_eq!(body, json!({"question":"hello","model":"custom-model"}));

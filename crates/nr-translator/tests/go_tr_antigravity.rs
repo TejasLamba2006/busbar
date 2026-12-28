@@ -214,7 +214,7 @@ fn wrap_injects_antigravity_identity_once() {
 
 // go: internal/translator/antigravity_test.go::TestWrapForAntigravity_WrapperLabelsOnly
 #[test]
-fn wrapper_labels_stay_off_the_inner_request() {
+fn identity_labels_stay_off_the_envelope() {
     let wrapped = wrap(
         json!({"contents": [{"role": "user", "parts": [{"text": "hola"}]}]}),
         "gemini-3.8-flash-high",
@@ -225,10 +225,10 @@ fn wrapper_labels_stay_off_the_inner_request() {
         "used_claude",
         "used_claude_conservative",
     ] {
-        assert!(wrapped["labels"].get(key).is_some(), "missing {key}");
+        assert!(wrapped["request"]["labels"].get(key).is_some(), "missing {key}");
     }
     assert!(!wrapped["requestId"].as_str().unwrap().is_empty());
-    assert!(inner(&wrapped).get("labels").is_none());
+    assert!(wrapped.get("labels").is_none());
 }
 
 fn request_id_re() -> Regex {

@@ -21,7 +21,7 @@ const BUSBAR_IDLE_TIMEOUT: Duration = Duration::from_secs(4);
 
 fn transport_settings() -> nr_policy::constants::TransportSettings {
     let mut settings = nr_policy::constants::HttpTransportConfig::from_env().new_transport();
-    if nr_core::config::is_busbar() && std::env::var_os("FETCH_KEEPALIVE_TIMEOUT_MS").is_none() {
+    if std::env::var_os("FETCH_KEEPALIVE_TIMEOUT_MS").is_none() {
         settings.idle_conn_timeout = BUSBAR_IDLE_TIMEOUT;
     }
     settings

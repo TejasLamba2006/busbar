@@ -18,21 +18,21 @@ fn trajectory(wrapped: &Value) -> String {
 
 // go: internal/translator/antigravity_identity_test.go::TestWrapForAntigravity_NativeIdentityLabels
 #[test]
-fn native_identity_labels_ride_the_wrapper() {
+fn native_identity_labels_ride_the_request() {
     let wrapped = wrap_for_antigravity(
         &json!({"contents": [{"role": "user", "parts": [{"text": "hi"}]}, {"role": "model", "parts": [{"text": "yo"}]}]}),
         "proj-1",
         "gemini-3-flash",
         "sess-identity",
     );
-    let labels = &wrapped["labels"];
+    let labels = &wrapped["request"]["labels"];
     assert_eq!(wrapped["requestId"].as_str().unwrap().split('/').count(), 5);
     assert_eq!(labels["trajectory_id"], trajectory(&wrapped));
     // Two contents: step = 2*2-1 = 3, so the zero-based last_step_index is 2.
     assert_eq!(labels["last_step_index"], "2");
     assert_eq!(labels["used_claude"], "false");
     assert_eq!(labels["used_claude_conservative"], "false");
-    assert!(wrapped["request"].get("labels").is_none());
+    assert!(wrapped.get("labels").is_none());
 }
 
 // go: internal/translator/antigravity_identity_test.go::TestWrapForAntigravity_IdentityLabelsMarkClaudeTurns
@@ -44,12 +44,12 @@ fn identity_labels_mark_claude_turns() {
         "claude-sonnet-5-5",
         "sess-claude",
     );
-    let labels = &wrapped["labels"];
+    let labels = &wrapped["request"]["labels"];
     assert_eq!(labels["last_step_index"], "0");
     assert_eq!(labels["trajectory_id"], trajectory(&wrapped));
     assert_eq!(labels["used_claude"], "true");
     assert_eq!(labels["used_claude_conservative"], "true");
-    assert!(wrapped["request"].get("labels").is_none());
+    assert!(wrapped.get("labels").is_none());
 }
 
 // go: internal/translator/antigravity_identity_test.go::TestWrapForAntigravity_CallerLabelsMergeUnderIdentity
@@ -62,8 +62,8 @@ fn identity_labels_win_over_caller_labels() {
         "gemini-3-flash",
         "sess-merge",
     );
-    assert_eq!(wrapped["labels"]["trajectory_id"], trajectory(&wrapped));
-    assert!(wrapped["request"].get("labels").is_none());
+    assert_eq!(wrapped["request"]["labels"]["trajectory_id"], trajectory(&wrapped));
+    assert!(wrapped.get("labels").is_none());
 }
 
 // go: internal/translator/antigravity_identity_test.go::TestWrapAntigravityImageRequest_NativeIdentityLabels
@@ -127,7 +127,7 @@ fn wrapper_labels_describe_the_ids_own_trajectory() {
             model,
             "111111111",
         );
-        let labels = &wrapped["labels"];
+        let labels = &wrapped["request"]["labels"];
         assert_eq!(labels["used_claude"], used, "{model}");
         assert_eq!(labels["used_claude_conservative"], used, "{model}");
         assert_eq!(labels["trajectory_id"], trajectory(&wrapped));

@@ -140,6 +140,23 @@ async fn stream_timeout_gate_ignores_role_only_frame_until_content() {
 }
 
 #[tokio::test]
+async fn spaced_json_split_across_chunks_counts_as_content() {
+    let stream = futures::stream::iter([
+        Ok::<_, nr_core::Error>(bytes::Bytes::from_static(
+            b"data: {\"choices\": [{\"delta\": {\"cont",
+        )),
+        Ok(bytes::Bytes::from_static(b"ent\": \"ready\"}}]}\n\n")),
+    ]);
+    let response = ExecResponse {
+        status: 200,
+        headers: HeaderMap::new(),
+        body: ExecBody::Stream(Box::pin(stream)),
+        metrics: std::sync::Arc::new(ExecMetrics::default()),
+    };
+    assert!(super::wait_for_first_content(response).await.is_ok());
+}
+
+#[tokio::test]
 async fn retryable_member_failure_advances_and_success_records_actual_model() {
     let attempt = AttemptRecorder::new(vec![Ok(response(503, b"busy")), Ok(response(200, b"ok"))]);
     let state = ComboState::default();

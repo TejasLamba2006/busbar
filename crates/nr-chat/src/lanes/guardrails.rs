@@ -19,6 +19,7 @@ use nr_executor::{ExecBody, ExecMetrics, ExecResponse};
 pub use inbound::{inbound_layer, scan_inbound};
 pub use policies::PolicyCache;
 pub use request::{Refusal, RequestGuardrails};
+pub(crate) use stored::redact_secrets;
 pub(crate) use stored::{
     collapse_oversized_data_url_for_log, redact_detail_row, redact_failure_payload,
 };

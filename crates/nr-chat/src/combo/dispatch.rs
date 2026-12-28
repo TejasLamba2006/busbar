@@ -688,17 +688,30 @@ pub(crate) async fn wait_for_first_content(mut response: ExecResponse) -> Result
     };
     let mut held = Vec::new();
     let mut held_bytes = 0usize;
+    // The unterminated last line of the chunks so far: the content check parses whole lines.
+    let mut partial = Vec::new();
     loop {
         let Some(chunk) = upstream.next().await else {
             return Err(Error::Transport("stream ended before first content".into()));
         };
         let chunk = chunk.map_err(|error| Error::Transport(error.to_string()))?;
+        let lines: std::borrow::Cow<'_, [u8]> = if partial.is_empty() {
+            chunk.as_ref().into()
+        } else {
+            partial.extend_from_slice(&chunk);
+            std::mem::take(&mut partial).into()
+        };
         // Go `StreamContentPeeker.Write`: a provider-injected error frame commits as it is, so the
         // client gets the provider's error instead of the turn failing over to the next member.
-        let content = crate::combo::sse_content::has_sse_content(&chunk)
-            || String::from_utf8_lossy(&chunk).split('\n').any(|line| {
+        let content = nr_executor::sse_terminal::has_sse_content(&lines)
+            || String::from_utf8_lossy(&lines).split('\n').any(|line| {
                 nr_executor::sse_inband::detect_inband_error(line.as_bytes()).is_some()
             });
+        if !content {
+            let start = lines.iter().rposition(|byte| *byte == b'\n').map_or(0, |end| end + 1);
+            partial = lines[start..].to_vec();
+        }
+        drop(lines);
         held_bytes = held_bytes.saturating_add(chunk.len());
         held.push(Ok(chunk));
         if held_bytes >= 64 * 1024 {

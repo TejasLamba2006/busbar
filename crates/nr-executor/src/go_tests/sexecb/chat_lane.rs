@@ -122,7 +122,6 @@ async fn gemini_nonstream(body: &str) -> nr_core::Result<ExecResponse> {
 #[tokio::test]
 async fn gemini_non_stream_fails_over_on_unusable_body() {
     for (name, body) in [
-        ("block_reason", r#"{"promptFeedback":{"blockReason":"SAFETY"},"candidates":[]}"#),
         ("empty_candidates", r#"{"candidates":[]}"#),
         (
             "error_envelope",
@@ -134,6 +133,13 @@ async fn gemini_non_stream_fails_over_on_unusable_body() {
     ] {
         expect_502(gemini_nonstream(body).await, name);
     }
+}
+
+#[tokio::test]
+async fn gemini_non_stream_blocked_prompt_is_a_content_filter_answer() {
+    let body = r#"{"promptFeedback":{"blockReason":"SAFETY"},"candidates":[]}"#;
+    let answer = buffered(gemini_nonstream(body).await.expect("a blocked prompt is not a failed account"));
+    assert_eq!(answer["choices"][0]["finish_reason"], "content_filter");
 }
 
 // go: internal/proxy/executor/gemini_nonstream_test.go::TestGeminiNonStream_FinishReasonRidesTheHouseTable

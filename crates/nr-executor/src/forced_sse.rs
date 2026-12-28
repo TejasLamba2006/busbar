@@ -35,7 +35,7 @@ pub(crate) fn sse_to_chat_json(raw: &[u8]) -> Option<Value> {
     let mut finish = "stop".to_owned();
     let mut usage = Value::Null;
     for chunk in &chunks {
-        if let Some(value) = chunk.get("usage") {
+        if let Some(value) = chunk.get("usage").filter(|usage| !usage.is_null()) {
             usage = value.clone();
         }
         let Some(choice) = chunk

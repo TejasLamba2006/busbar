@@ -4,6 +4,7 @@
 
 
 use bytes::Bytes;
+use serde_json::Value;
 
 use crate::sse_error::{StreamErrorFormat, build_stream_error};
 
@@ -117,77 +118,62 @@ fn has_responses_terminal(bytes: &[u8]) -> bool {
 }
 
 /// Whether an SSE chunk carries client-visible assistant content: visible text, reasoning or
-/// thinking, or tool calls. Role-only deltas, empty reasoning and empty finish frames do not
-/// count. One write can hold several events, so each line is judged on its own (an empty
-/// `content_block_start` must not mask a later non-empty text delta).
-pub(crate) fn has_sse_content(chunk: &[u8]) -> bool {
-    String::from_utf8_lossy(chunk)
-        .split('\n')
-        .any(has_sse_content_line)
+/// thinking, or tool calls, in the Chat, Messages or Responses wire. Role-only deltas, empty
+/// reasoning and empty finish frames do not count. One write can hold several events, so each
+/// line is judged on its own. Takes whole lines: a `data:` payload cut in two is not JSON.
+pub fn has_sse_content(chunk: &[u8]) -> bool {
+    chunk.split(|byte| *byte == b'\n').any(|line| {
+        let line = line.trim_ascii();
+        let payload = line.strip_prefix(b"data:").unwrap_or(line).trim_ascii_start();
+        payload.starts_with(b"{")
+            && serde_json::from_slice::<Value>(payload).is_ok_and(|event| event_has_content(&event))
+    })
 }
 
-fn has_sse_content_line(line: &str) -> bool {
-    let has = |needle: &str| line.contains(needle);
-    let non_empty = |key: &str| {
-        has(&format!("\"{key}\":\""))
-            && !has(&format!("\"{key}\":\"\""))
-            && !has(&format!("\"{key}\":null"))
-    };
-    // OpenAI chat completions
-    if non_empty("content") || non_empty("reasoning_content") || non_empty("reasoning") {
-        return true;
-    }
-    if has("\"tool_calls\":[") && !has("\"tool_calls\":[]") {
-        return true;
-    }
-    // Anthropic Messages
-    if has("\"type\":\"content_block_delta\"") {
-        if has("\"text\":\"") && !has("\"text\":\"\"") {
-            return true;
+fn event_has_content(event: &Value) -> bool {
+    let filled = |value: &Value, key: &str| value.get(key).and_then(Value::as_str).is_some_and(|text| !text.is_empty());
+    match event.get("type").and_then(Value::as_str).unwrap_or_default() {
+        "content_block_delta" => event.get("delta").is_some_and(|delta| {
+            filled(delta, "text") || filled(delta, "thinking") || delta["type"] == "signature_delta"
+        }),
+        "content_block_start" => matches!(
+            event["content_block"]["type"].as_str(),
+            Some("tool_use" | "thinking" | "redacted_thinking")
+        ),
+        "redacted_thinking" | "response.output_text.delta" | "response.output_item.added" => true,
+        "response.reasoning_text.delta" | "response.reasoning_summary_text.delta" => filled(event, "delta"),
+        "response.reasoning_summary_text.done" => filled(event, "text"),
+        _ => {
+            let choices = event.get("choices").and_then(Value::as_array).into_iter().flatten();
+            choices
+                .flat_map(|choice| [choice.get("delta"), choice.get("message")])
+                .chain([event.get("message")])
+                .flatten()
+                .any(|part| {
+                    ["content", "reasoning_content", "reasoning"].iter().any(|key| filled(part, key))
+                        || part.get("tool_calls").and_then(Value::as_array).is_some_and(|calls| !calls.is_empty())
+                })
         }
-        if non_empty("thinking") || has("\"signature_delta\"") {
-            return true;
-        }
     }
-    if has("\"type\":\"content_block_start\"")
-        && (has("\"type\":\"tool_use\"")
-            || has("\"type\":\"thinking\"")
-            || has("\"type\":\"redacted_thinking\""))
-    {
-        return true;
-    }
-    if has("\"redacted_thinking\"") {
-        return true;
-    }
-    // Responses API
-    if has("\"response.output_text.delta\"") || has("\"response.output_item.added\"") {
-        return true;
-    }
-    (has("\"response.reasoning_text.delta\"")
-        || has("\"response.reasoning_summary_text.delta\"")
-        || has("\"response.reasoning_summary_text.done\""))
-        && !has("\"delta\":\"\"")
-        && !has("\"text\":\"\"")
 }
 
-/// A delta with a non-empty `tool_calls` array. The needle spans the key and its bracket so
-/// escaped content quoting the field back cannot match.
-pub(crate) fn carries_tool_call(mut bytes: &[u8]) -> bool {
-    const NEEDLE: &[u8] = b"\"tool_calls\":[";
-    while let Some(at) = find(bytes, NEEDLE) {
-        let mut open = at + NEEDLE.len();
-        while bytes
-            .get(open)
-            .is_some_and(|byte| matches!(byte, b' ' | b'\t'))
-        {
-            open += 1;
-        }
-        if bytes.get(open).is_some_and(|byte| *byte != b']') {
-            return true;
-        }
-        bytes = &bytes[at + NEEDLE.len()..];
-    }
-    false
+/// Whether a complete JSON data payload contains a nonempty tool-call array.
+pub(crate) fn carries_tool_call(payload: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(payload)
+        .ok()
+        .and_then(|event| event.get("choices").cloned())
+        .and_then(|choices| choices.as_array().cloned())
+        .is_some_and(|choices| {
+            choices.iter().any(|choice| {
+                ["delta", "message"].iter().any(|key| {
+                    choice
+                        .get(*key)
+                        .and_then(|part| part.get("tool_calls"))
+                        .and_then(Value::as_array)
+                        .is_some_and(|calls| !calls.is_empty())
+                })
+            })
+        })
 }
 
 #[cfg(test)]
@@ -203,6 +189,19 @@ mod tests {
                 .windows(20)
                 .any(|window| window == b"stream stall timeout")
         );
+    }
+
+    #[test]
+    fn content_is_found_in_spaced_json_and_not_in_a_role_only_turn() {
+        for spaced in [
+            r#"data: {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c"}]}}]}"#,
+            r#"data: {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "hi"}}"#,
+            r#"data: {"choices": [{"delta": {"content": "hi"}}]}"#,
+        ] {
+            assert!(has_sse_content(spaced.as_bytes()), "{spaced}");
+        }
+        let role_only = br#"data: {"choices": [{"delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}"#;
+        assert!(!has_sse_content(role_only));
     }
 
     #[test]

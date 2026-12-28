@@ -756,6 +756,43 @@ fn finish(mut response: ExecResponse, post: &Post, client: ClientFormat) -> Exec
     response
 }
 
+/// A Responses or Claude client's translator repairs arguments by tool name, so it must read
+/// the caller's. A Chat client is restored after its bridge, which
+/// reads the wire names.
+fn names_before_translation(req: &ExecRequest, post: &Post) -> Option<HashMap<String, String>> {
+    (req.client_format != ClientFormat::Chat && !post.names.is_empty()).then(|| {
+        post.names
+            .iter()
+            .map(|(sent, caller)| (sent.clone(), caller.clone()))
+            .collect()
+    })
+}
+
+fn restore_upstream(body: RawStream, names: HashMap<String, String>) -> RawStream {
+    Box::pin(async_stream::stream! {
+        let mut body = body;
+        let mut carry: Vec<u8> = Vec::new();
+        while let Some(chunk) = body.next().await {
+            match chunk {
+                Ok(bytes) => {
+                    carry.extend_from_slice(&bytes);
+                    if let Some(end) = carry.iter().rposition(|byte| *byte == b'\n') {
+                        let ready: Vec<u8> = carry.drain(..=end).collect();
+                        yield Ok(Bytes::from(fingerprint::restore_tool_names_in_sse(&ready, &names)));
+                    }
+                }
+                Err(error) => {
+                    yield Err(error);
+                    return;
+                }
+            }
+        }
+        if !carry.is_empty() {
+            yield Ok(Bytes::from(fingerprint::restore_tool_names_in_sse(&carry, &names)));
+        }
+    })
+}
+
 /// Serves an upstream Chat Completions answer: the SSE stream for a streaming client, or the
 /// stream folded into one completion (the free gate forces `stream:true`).
 async fn serve_chat(
@@ -771,6 +808,9 @@ async fn serve_chat(
     } = response;
     if post.lift {
         body = lift_stream(body);
+    }
+    if let Some(names) = names_before_translation(req, post) {
+        body = restore_upstream(body, names);
     }
     if req.stream {
         let tailed = tail(
@@ -796,6 +836,10 @@ async fn serve_chat_bytes(
     post: &Post,
     free: bool,
 ) -> Result<ExecResponse> {
+    let raw = match names_before_translation(req, post) {
+        Some(names) => fingerprint::restore_tool_names_in_payload(&raw, &names),
+        None => raw,
+    };
     if req.stream {
         let tailed = tail(
             req,
@@ -833,11 +877,15 @@ async fn serve_hosted(
     match served {
         Served::Sse(bytes) => serve_chat_bytes(req, bytes, post, free).await,
         Served::Json(bytes) => {
+            let mut data = bridge::bridge_json(&bytes);
+            if let Some(names) = names_before_translation(req, post) {
+                data = fingerprint::restore_tool_names_in_payload(&data, &names);
+            }
             let tailed = tail(
                 req,
                 ProviderFormat::OpenAi,
                 false,
-                bytes_response("application/json", bridge::bridge_json(&bytes)),
+                bytes_response("application/json", data),
             )
             .await?;
             Ok(finish(tailed, post, req.client_format))
@@ -1005,7 +1053,10 @@ async fn run_keyless_chat(
     via: Via,
     chat_body: Vec<u8>,
 ) -> Result<ExecResponse> {
-    let base_headers = cfg.headers.clone();
+    // The headers are already built for the spent session, which a rebuild would read back as a
+    // hint and keep. Only a router-owned session ever rotates.
+    let mut base_headers = cfg.headers.clone();
+    base_headers.remove("x-opencode-session");
     let shared = SharedCfg::new(cfg);
     let stream = true;
     let post_ctx = Post {
@@ -1107,7 +1158,12 @@ fn responses_lane_body(
     clean: &str,
     hint: &str,
 ) -> Result<ResponsesBody> {
-    let built = build_responses_body(&body_bytes(req)?)?;
+    let source = if req.client_format == ClientFormat::Responses {
+        body_bytes(req)?
+    } else {
+        chat_body_of(req)?
+    };
+    let built = build_responses_body(&source)?;
     let normalized = normalize_muse_spark_responses_body(&built, requested);
     let pre = with_json_fields(&normalized, &[("model", json!(clean))]);
     let (shaped, names) = gate::shape_free_body(&pre, true, clean);

@@ -195,6 +195,22 @@ fn resolves_model_alias() {
     );
 }
 
+/// Busbar `getModelInfo`: an exact alias wins although its name looks like `provider/model`.
+#[test]
+fn an_alias_written_like_provider_and_model_is_followed() {
+    let (_file, state, repo) = fixture();
+    alias(&repo, "anthropic/claude-x", "deepseek/deepseek-chat");
+    alias(&repo, "vendor/", "deepseek/deepseek-chat");
+    alias(&repo, "a/one", "b/two");
+    alias(&repo, "b/two", "a/one");
+    for name in ["anthropic/claude-x", "vendor/"] {
+        let target = resolve_model(&state, name).expect("resolve alias");
+        assert_eq!((target.provider.as_str(), target.model.as_str()), ("deepseek", "deepseek-chat"), "{name}");
+    }
+    // Two aliases naming each other end at a literal name instead of failing.
+    assert!(resolve_model(&state, "a/one").is_ok());
+}
+
 // go: internal/handlers/chat/chat_test.go::TestResolveModel_ComboResolution
 #[test]
 fn resolves_combo_to_first_leaf() {

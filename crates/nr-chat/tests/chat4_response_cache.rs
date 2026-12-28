@@ -102,11 +102,11 @@ async fn cache_control_headers_narrow_both_layers() {
         let app = f.app();
         post(&app, &body("hi"), &[]).await;
         // Bypass skips the lookup; the fresh answer still stores.
-        let (_, cache, _) = post(&app, &body("hi"), &[("x-9router-cache", "bypass")]).await;
+        let (_, cache, _) = post(&app, &body("hi"), &[("x-busbar-cache", "bypass")]).await;
         assert_ne!(cache, "HIT", "{settings}");
         assert_eq!(upstream.hits(), 2, "{settings}");
         // no-store answers are not kept.
-        post(&app, &body("fresh"), &[("x-9router-cache", "no-store")]).await;
+        post(&app, &body("fresh"), &[("x-busbar-cache", "no-store")]).await;
         let (_, cache, _) = post(&app, &body("fresh"), &[]).await;
         assert_ne!(cache, "HIT", "{settings}");
         assert_eq!(upstream.hits(), 4, "{settings}");
@@ -128,5 +128,32 @@ async fn provider_preferences_are_part_of_both_cache_keys() {
     assert_eq!(upstream.hits(), 2);
     let (_, cache, _) = post(&app, &steered("groq"), &[]).await;
     assert_eq!(cache, "HIT");
+    assert_eq!(upstream.hits(), 2);
+}
+
+#[tokio::test]
+async fn a_stream_request_never_reads_a_stored_json_answer() {
+    const SSE: &str = "data: {\"id\":\"c\",\"object\":\"chat.completion.chunk\",\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"live\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+    let upstream = spawn_mock(|_, body| {
+        if body["stream"] == true {
+            Reply::json(200, SSE).header("content-type", "text/event-stream")
+        } else {
+            Reply::ok("fresh")
+        }
+    })
+    .await;
+    let f = fixture();
+    f.upstream_conn("deepseek", "conn-cache", 1, &format!("{}/v1/chat/completions", upstream.url));
+    f.raw_settings(r#"{"semanticCacheEnabled":true,"promptCacheEnabled":true}"#);
+    let app = f.app();
+    post(&app, &body("hi"), &[]).await;
+    let mut streamed = body("hi");
+    streamed["stream"] = json!(true);
+    let (status, cache, reply) = post(&app, &streamed, &[]).await;
+    assert_eq!((status, cache.as_str()), (200, ""), "{reply}");
+    assert!(reply.starts_with("data:") && reply.contains("live"), "{reply}");
+    let (_, cache, reply) = post(&app, &body("hi"), &[]).await;
+    assert_eq!(cache, "HIT");
+    assert!(reply.starts_with('{') && reply.contains("fresh"), "{reply}");
     assert_eq!(upstream.hits(), 2);
 }

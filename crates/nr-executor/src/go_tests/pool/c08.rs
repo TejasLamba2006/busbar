@@ -153,7 +153,7 @@ async fn forwarding_canonicalizes_harness_body_for_gate() {
         names.insert(name);
         assert_eq!(function["parameters"]["type"], "object", "tool {name}: {tool}");
     }
-    for name in ["edit", "glob", "grep", "question", "read", "shell", "skill", "subagent", "webfetch", "websearch", "write", "execute", "Read", "Task"] {
+    for name in ["edit", "glob", "grep", "question", "read", "shell", "skill", "subagent", "webfetch", "websearch", "write", "execute", "f1", "f2"] {
         assert!(names.contains(name), "missing tool {name}: {sent}");
     }
     let system = sent["messages"][0]["content"].as_str().unwrap();

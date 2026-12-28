@@ -66,7 +66,6 @@ pub(crate) mod test_support;
 pub(crate) mod acp_turn;
 pub(crate) mod chat_client;
 pub mod trae;
-pub mod utim;
 pub mod vertex;
 pub(crate) mod web_output;
 pub mod windsurf;

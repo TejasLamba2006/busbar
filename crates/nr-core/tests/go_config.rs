@@ -52,7 +52,7 @@ fn go_load_config_defaults() {
         ],
         "",
     );
-    assert_eq!(cfg.port, 20130);
+    assert_eq!(cfg.port, 20128);
     assert_eq!(cfg.initial_password, None);
     assert_eq!(cfg.api_key_secret, "endpoint-proxy-api-key-secret");
     assert_eq!(cfg.machine_id_salt, "endpoint-proxy-salt");
@@ -135,7 +135,7 @@ fn go_provide_viper() {
 // go: internal/config/config_test.go::TestProvideConfig
 #[test]
 fn go_provide_config() {
-    assert_eq!(load(&[], "").port, 20130);
+    assert_eq!(load(&[], "").port, 20128);
 }
 
 // go: internal/config/config_test.go::TestLoadConfig_HostAndBindAddr
@@ -183,7 +183,7 @@ fn go_resolve_data_dir_dot_env_without_data_dir_uses_default() {
     let dir = tempfile::tempdir().expect("tempdir");
     fs::write(dir.path().join(".env"), "PORT=20140\n").expect("write");
     let got = data_dir_with(&[("DATA_DIR", "")], dir.path());
-    assert!(got.ends_with(if cfg!(windows) { "9router" } else { ".9router" }), "{got:?}");
+    assert!(got.ends_with(if cfg!(windows) { "busbar" } else { ".busbar" }), "{got:?}");
 }
 
 // go: internal/config/config_test.go::TestLoadConfig_DBPathDirResolution

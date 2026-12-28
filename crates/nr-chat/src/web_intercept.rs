@@ -16,8 +16,8 @@ use serde_json::{Map, Value, json};
 
 use crate::ChatState;
 
-const SEARCH_TOOL: &str = "9router_web_search";
-const FETCH_TOOL: &str = "9router_web_fetch";
+const SEARCH_TOOL: &str = "busbar_web_search";
+const FETCH_TOOL: &str = "busbar_web_fetch";
 const MAX_URL_LENGTH: usize = 250;
 const CHARS_PER_TOKEN: u64 = 4;
 const DEFAULT_MAX_CHARACTERS: u64 = 100_000;
@@ -286,8 +286,7 @@ struct Call {
     args: Value,
 }
 
-/// The kind of a converted tool's call: Gemini names cannot start with a digit, so the model may
-/// echo `_9router_...`.
+/// The kind of a converted tool's call. A model may echo the name with a leading underscore.
 fn call_kind(plan: &Plan, name: &str) -> Option<bool> {
     match name.strip_prefix('_').unwrap_or(name) {
         SEARCH_TOOL if plan.search => Some(false),
@@ -500,7 +499,7 @@ fn server_blocks(plan: &Plan, call: &Call, outcome: &Value) -> [Value; 3] {
                 .map(|result| json!({"type":"web_search_result","title":result["title"],"url":result["url"]}))
                 .collect()
         } else {
-            json!({"error_code":"9router_search_error","error_message":outcome["error"]})
+            json!({"error_code":"busbar_search_error","error_message":outcome["error"]})
         };
         ("web_search", SEARCH_TOOL, "web_search_tool_result", content)
     };

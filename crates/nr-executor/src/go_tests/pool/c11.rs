@@ -330,3 +330,63 @@ async fn windsurf_preserves_upstream_error_status_and_body() {
     };
     assert!(matches!(error, nr_core::Error::Upstream { status: 400, body } if body.contains("bad model")));
 }
+
+async fn workbuddy_turn(client: ClientFormat, body: Value, sse: &'static str) -> (Value, Value) {
+    let upstream = mock_fixed(200, sse).await;
+    let req = exec("workbuddy", "m", &upstream.url, ProviderFormat::OpenAi, client, body, false);
+    let response = WorkBuddyExecutor.execute(req).await.expect("workbuddy turn");
+    let ExecBody::Buffered(bytes) = response.body else { panic!("expected a buffered answer") };
+    let sent = serde_json::from_slice(&upstream.requests()[0].body).unwrap();
+    (sent, serde_json::from_slice(&bytes).unwrap())
+}
+
+const WORKBUDDY_TEXT: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n";
+
+#[tokio::test]
+async fn workbuddy_gives_a_tool_without_parameters_an_empty_schema() {
+    let body = json!({"model":"m","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"now"}}]});
+    let (sent, _) = workbuddy_turn(ClientFormat::Chat, body, WORKBUDDY_TEXT).await;
+    assert_eq!(sent["tools"][0]["function"]["parameters"]["type"], "object");
+}
+
+#[tokio::test]
+async fn workbuddy_sends_a_messages_client_upstream_as_chat() {
+    let body = json!({"model":"m","max_tokens":20,"messages":[{"role":"user","content":"hi"}],
+        "tools":[{"name":"get_time","description":"time","input_schema":{"type":"object","properties":{}}}]});
+    let (sent, _) = workbuddy_turn(ClientFormat::Claude, body, WORKBUDDY_TEXT).await;
+    assert_eq!(sent["tools"][0]["function"]["name"], "get_time");
+}
+
+#[tokio::test]
+async fn workbuddy_keeps_tool_calls_when_it_folds_the_stream() {
+    let sse = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"now\",\"arguments\":\"{}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n";
+    let body = json!({"model":"m","messages":[{"role":"user","content":"hi"}]});
+    let (_, answer) = workbuddy_turn(ClientFormat::Chat, body, sse).await;
+    assert_eq!(answer["choices"][0]["message"]["tool_calls"][0]["function"]["name"], "now");
+}
+
+#[test]
+fn a_tool_turn_closed_with_stop_is_relayed_as_tool_calls() {
+    let stream = "data: {\"choices\": [{\"delta\": {\"tool_calls\": [{\"index\": 0, \"id\": \"c\", \"function\": {\"name\": \"now\"}}]}}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: [DONE]\n\n";
+    let (out, result) = crate::go_tests::support::copy(vec![Ok(stream.as_bytes().to_vec())]);
+    assert!(result.is_ok());
+    assert!(out.contains(r#""finish_reason":"tool_calls""#) && !out.contains(r#""stop""#), "{out}");
+}
+
+#[test]
+fn responses_keeps_max_effort_only_for_models_that_take_it() {
+    let effort = |model: &str| {
+        let body = json!({"model":model,"messages":[{"role":"user","content":"hi"}],"reasoning_effort":"max"});
+        crate::chat_request_to_responses(&body)["reasoning"]["effort"].clone()
+    };
+    assert_eq!(effort("gpt-6-astra"), "max");
+    assert_eq!(effort("gpt-5.6"), "max");
+    assert_eq!(effort("gpt-5.5"), "xhigh");
+}
+
+#[test]
+fn claude_bound_max_tokens_is_held_to_the_model_ceiling() {
+    let body = br#"{"messages":[{"role":"user","content":"hi"}],"max_tokens":500000}"#;
+    let shaped = crate::claude_messages::ensure_claude_messages_for(body, "claude", "claude-sonnet-5-5");
+    assert_eq!(serde_json::from_slice::<Value>(&shaped).unwrap()["max_tokens"], 128_000);
+}

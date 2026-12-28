@@ -37,6 +37,11 @@ pub fn ensure_claude_messages_for(body: &[u8], provider: &str, model: &str) -> V
     if max_tokens <= 0 {
         max_tokens = 4096;
     }
+    // Anthropic answers 400 above the model's ceiling; an unknown model has none here.
+    let ceiling = i64::from(nr_providers::caps::get_capabilities_for_model(provider, model).max_output);
+    if ceiling > 0 {
+        max_tokens = max_tokens.min(ceiling);
+    }
     req.insert("max_tokens".into(), json!(max_tokens));
     req.remove("max_completion_tokens");
 

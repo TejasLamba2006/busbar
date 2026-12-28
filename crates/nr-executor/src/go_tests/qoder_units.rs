@@ -1712,7 +1712,7 @@ fn qoder_build_multipart_file() {
     // go: internal/proxy/executor/qoder_attachments_test.go::TestQoderBuildMultipartFile
     let (boundary, body) = build_multipart_file(b"fake-png-bytes", "photo.png", "image/png");
     assert!(
-        boundary.starts_with("----9routerQoder"),
+        boundary.starts_with("----BusbarQoder"),
         "unexpected boundary: {boundary}"
     );
     let text = String::from_utf8_lossy(&body);

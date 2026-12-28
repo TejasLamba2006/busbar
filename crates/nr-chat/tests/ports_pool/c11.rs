@@ -159,7 +159,7 @@ fn usage_log_row_persists_usage_evidence_and_estimated_counts() {
         ("reported usage with absent cache", Usage { prompt_tokens: 30, completion_tokens: 10, ..Usage::default() }, "", "reported", "reported", "unknown", "unknown", 30, 10),
         ("positive cache is reported", Usage { prompt_tokens: 30, completion_tokens: 10, cached_tokens: 8, cache_creation_tokens: 5, ..Usage::default() }, "", "reported", "reported", "reported", "reported", 30, 10),
         ("empty receipt keeps legacy estimates", Usage::default(), response, "estimated", "estimated", "unknown", "unknown", 24, 14),
-        ("partial receipt fills only the missing counter", Usage { prompt_tokens: 20, ..Usage::default() }, response, "reported", "estimated", "unknown", "unknown", 20, 14),
+        ("reported input keeps a zero output", Usage { prompt_tokens: 20, ..Usage::default() }, response, "reported", "unknown", "unknown", "unknown", 20, 0),
     ];
     for (index, (name, usage, text, input, output, cache_read, cache_creation, prompt, completion)) in cases.into_iter().enumerate() {
         let f = common::fixture();

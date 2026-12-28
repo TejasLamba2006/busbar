@@ -199,7 +199,7 @@ fn resilience_proxy_key_separates_gates() {
 fn resilience_proxy_key_ignores_header_overrides() {
     let mut cfg = config();
     cfg.header_overrides
-        .insert("x-9router-proxy-pool".into(), "legacy-pool".into());
+        .insert("x-busbar-proxy-pool".into(), "legacy-pool".into());
     assert_eq!(resilience_proxy_key(&cfg), "legacy-pool");
     cfg.proxy_pool_id = "field-pool".into();
     assert_eq!(
@@ -221,7 +221,7 @@ fn provider_config_stamps_proxy_pool() {
     );
     assert_eq!(pooled.proxy_pool_id, "pool-abc");
     assert!(
-        !pooled.header_overrides.contains_key("x-9router-proxy-pool"),
+        !pooled.header_overrides.contains_key("x-busbar-proxy-pool"),
         "the pool id must not be forwarded upstream"
     );
     let direct = provider_gate_config("deepseek", &ConnectionData::default());

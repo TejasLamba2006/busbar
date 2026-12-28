@@ -77,7 +77,7 @@ fn fallback_recursive<'a>(
             match crate::combo::dispatch::fallback(attempt, state, repo, request.clone()).await {
                 Ok(mut served) => {
                     // The route headers name the combo that answered, not the one asked for.
-                    if let Some(name) = served.response.headers.get_mut("x-9router-combo")
+                    if let Some(name) = served.response.headers.get_mut("x-busbar-combo")
                         && let Ok(own) = http::HeaderValue::from_str(&request.name)
                     {
                         *name = own;

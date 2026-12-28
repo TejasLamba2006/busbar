@@ -293,3 +293,41 @@ async fn messages_and_responses_store_their_client_endpoints() {
     assert_eq!(status.as_u16(), 200, "{body}");
     assert_eq!(f.history()["endpoint"], "/v1/responses");
 }
+
+#[tokio::test]
+async fn a_reported_zero_output_is_stored_as_zero() {
+    let mock = spawn_mock(|_, _| answer(425, 0)).await;
+    let f = fixture();
+    f.upstream_conn("openai", "conn-a", 0, &mock.url);
+    let (status, _, body) = call(
+        &f.app(),
+        "/chat/completions",
+        &json!({"model":"openai/gpt-4o","max_tokens":1,"messages":[{"role":"user","content":"hi"}]}),
+    )
+    .await;
+    assert_eq!(status.as_u16(), 200, "{body}");
+    let row = f.history();
+    assert_eq!((row["promptTokens"].as_i64(), row["completionTokens"].as_i64()), (Some(425), Some(0)));
+}
+
+#[tokio::test]
+async fn a_stream_that_reports_zero_output_is_stored_as_zero() {
+    let mock = spawn_mock(|_, _| {
+        sse(&[
+            r#"{"id":"c1","object":"chat.completion.chunk","model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":"ok"},"finish_reason":"length"}],"usage":{"prompt_tokens":466,"completion_tokens":0}}"#,
+            "[DONE]",
+        ])
+    })
+    .await;
+    let f = fixture();
+    f.upstream_conn("openai", "conn-a", 0, &mock.url);
+    let (status, _, body) = call(
+        &f.app(),
+        "/chat/completions",
+        &json!({"model":"openai/gpt-4o","stream":true,"max_tokens":1,"messages":[{"role":"user","content":"hi"}]}),
+    )
+    .await;
+    assert_eq!(status.as_u16(), 200, "{body}");
+    let row = f.history();
+    assert_eq!((row["promptTokens"].as_i64(), row["completionTokens"].as_i64()), (Some(466), Some(0)));
+}

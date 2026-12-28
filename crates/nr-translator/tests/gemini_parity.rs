@@ -267,8 +267,8 @@ fn antigravity_model_effort_wrapping_and_session_ids_match_tables() {
     );
     assert_eq!(wrapped["project"], "project");
     assert_eq!(wrapped["userAgent"], "antigravity");
-    assert!(wrapped["labels"].get("caller").is_none());
-    assert_eq!(wrapped["labels"]["used_claude"], "true");
+    assert_eq!(wrapped["request"]["labels"]["caller"], "x");
+    assert_eq!(wrapped["request"]["labels"]["used_claude"], "true");
     assert!(wrapped["request"]["systemInstruction"].is_object());
 }
 

@@ -1,4 +1,4 @@
-//! HTTP chat routing, fallback, combo, and usage pipeline for 9Router.
+//! HTTP chat routing, fallback, combo, and usage pipeline for Busbar.
 
 pub mod access_policy;
 pub mod key_access;
@@ -6,6 +6,7 @@ pub mod attempt;
 pub mod attempt_recorder;
 pub mod balancer;
 pub(crate) mod budget_gate;
+pub mod claude_windows;
 pub mod codex_quota_block;
 pub mod codexquota;
 pub mod combo;

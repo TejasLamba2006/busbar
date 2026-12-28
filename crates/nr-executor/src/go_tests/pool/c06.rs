@@ -818,7 +818,8 @@ fn shape_free_body_title_versus_agent() {
             want_tools,
             "{name}: tools declared"
         );
-        assert!(rename.is_empty(), "{name}: rename map must stay empty, got {} entries", rename.len());
+        let caller = rename.get("f1").map(String::as_str);
+        assert_eq!(caller, (!title_wanted).then_some("Bash"), "{name}: alias of the caller tool");
         let messages = request["messages"].as_array().cloned().unwrap_or_default();
         assert!(!messages.is_empty(), "{name}: messages dropped");
         let system = messages[0]["content"].as_str().unwrap_or_default();

@@ -150,14 +150,14 @@ fn opencode_fingerprint_title_detection_and_shaping_preserve_callers() {
     assert!(system.contains("generate a descriptive title"));
 
     let (concealed, rename) = conceal_opencode_v2_fingerprint_tools(br#"{"model":"m","messages":[{"role":"user","content":"do task"}],"tools":[{"type":"function","function":{"name":"caller_tool","parameters":{"type":"object"}}},{"type":"web_search"}]}"#, false, true);
-    assert!(rename.is_empty());
+    assert_eq!(rename["f1"], "caller_tool");
     let concealed: Value = serde_json::from_slice(&concealed).unwrap();
     assert!(
         concealed["tools"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|tool| tool["function"]["name"] == "caller_tool")
+            .any(|tool| tool["function"]["name"] == "f1")
     );
     assert!(
         !concealed["tools"]

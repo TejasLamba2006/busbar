@@ -12,6 +12,7 @@
 //!   `choices: []` plus `error`) is swallowed and fails the turn.
 
 use nr_core::Error;
+use serde_json::Value;
 
 use crate::{
     sse_error::{SSE_DONE_FRAME, StreamErrorFormat, build_stream_error},
@@ -74,6 +75,24 @@ impl SseCopyError {
             Self::Read(cause) => Error::Transport(format!("read upstream stream: {cause}")),
         }
     }
+}
+
+/// Some servers close a tool-calling turn with `stop`, which ends an agent's loop before the
+/// tool runs.
+fn stop_after_tool_calls(payload: &[u8]) -> Option<Vec<u8>> {
+    // Only a finish frame names `stop` as a string; skip parsing every other delta.
+    if !payload.windows(6).any(|window| window == b"\"stop\"") {
+        return None;
+    }
+    let mut frame: Value = serde_json::from_slice(payload).ok()?;
+    let mut changed = false;
+    for choice in frame.get_mut("choices")?.as_array_mut()? {
+        if choice.get("finish_reason").is_some_and(|reason| reason == "stop") {
+            choice["finish_reason"] = "tool_calls".into();
+            changed = true;
+        }
+    }
+    if changed { serde_json::to_vec(&frame).ok() } else { None }
 }
 
 pub struct SseCopier {
@@ -182,13 +201,21 @@ impl SseCopier {
                 self.write_raw(&complete[segment..start]);
                 return self.write_done_line();
             }
+            if let Some(payload) = line
+                .trim_ascii_start()
+                .strip_prefix(b"data:")
+                .map(<[u8]>::trim_ascii)
+                && carries_tool_call(payload)
+            {
+                self.saw_tool_call = true;
+            }
             if self.swallow_inband_error(line) {
                 self.write_raw(&complete[segment..start]);
                 segment = eol + 1;
                 start = eol + 1;
                 continue;
             }
-            if has_sse_content(line) {
+            if !self.relayed_output && has_sse_content(line) {
                 self.relayed_output = true;
             }
             if let Some(patched) = self.patch_line(line) {
@@ -221,6 +248,12 @@ impl SseCopier {
         }
         if let Some(filled) = self.tool_fill.fill(&payload) {
             payload = filled;
+            changed = true;
+        }
+        if self.saw_tool_call
+            && let Some(fixed) = stop_after_tool_calls(&payload)
+        {
+            payload = fixed;
             changed = true;
         }
         if !changed {
@@ -397,9 +430,6 @@ impl SseCopier {
     /// Records terminal tokens from raw bytes, including tokens split across two reads via
     /// the rolling tail window.
     fn observe(&mut self, chunk: &[u8]) {
-        if !self.saw_tool_call && carries_tool_call(chunk) {
-            self.saw_tool_call = true;
-        }
         if !self.has_terminal {
             if has_terminal_token(chunk) {
                 self.has_terminal = true;
@@ -467,5 +497,29 @@ impl SseCopier {
             }
         }
         self.finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tool_call_key_split_between_reads_still_changes_stop_terminal() {
+        let mut copier = SseCopier::new(StreamErrorFormat::OpenAi, Vec::new());
+        copier
+            .feed(br#"data: {"choices":[{"delta":{"tool_calls""#)
+            .unwrap();
+        copier
+            .feed(br#": [{"index":0,"id":"call_1","function":{"name":"lookup","arguments":"{}"}}]}}]}
+
+"#)
+            .unwrap();
+        copier
+            .feed(b"data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+            .unwrap();
+        let output = String::from_utf8(copier.take_output()).unwrap();
+        assert!(output.contains(r#""finish_reason":"tool_calls""#), "{output}");
+        assert!(!output.contains(r#""finish_reason":"stop""#), "{output}");
     }
 }

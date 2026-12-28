@@ -114,7 +114,7 @@ fn conceal_opencode_v2_drops_hosted_tool_declarations() {
         ),
     ];
     for (body, flat) in cases {
-        let (m, _) = conceal(&body, flat, false);
+        let (m, rename) = conceal(&body, flat, false);
         for tool in m["tools"].as_array().unwrap() {
             assert_ne!(
                 tool["type"], "web_search",
@@ -122,7 +122,7 @@ fn conceal_opencode_v2_drops_hosted_tool_declarations() {
             );
         }
         assert!(
-            shaped_tools(&m).contains_key("probe"),
+            shaped_tools(&m).contains_key("f1") && rename["f1"] == "probe",
             "caller function declaration must survive"
         );
         assert_eq!(m["tool_choice"], "auto", "hosted pin must relax to auto");
@@ -134,14 +134,9 @@ fn conceal_opencode_v2_drops_hosted_tool_declarations() {
 fn conceal_opencode_v2_keeps_caller_tools_declared() {
     let body = r#"{"model":"glm-5.3-flash-free","stream":true,"tool_choice":{"type":"function","function":{"name":"weather"}},"messages":[{"role":"system","content":"Be terse."},{"role":"user","content":"weather in jakarta"},{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"weather","arguments":"{\"city\":\"jakarta\"}"}}]},{"role":"tool","tool_call_id":"c1","content":"31C"}],"tools":[{"type":"function","function":{"name":"weather","description":"Get weather","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}}]}"#;
     let (m, rename) = conceal(body, false, false);
-    assert!(
-        rename.is_empty(),
-        "history names must not be rewritten, got {rename:?}"
-    );
+    assert_eq!(rename, BTreeMap::from([("f1".to_owned(), "weather".to_owned())]));
     let tools = shaped_tools(&m);
-    let weather = tools
-        .get("weather")
-        .expect("caller tool no longer declared");
+    let weather = tools.get("f1").expect("caller tool no longer declared");
     assert_eq!(weather["function"]["description"], "Get weather");
     assert_eq!(tools.len(), OPENCODE_GENUINE_TOOL_NAMES.len() + 1);
     let system = m["messages"][0]["content"].as_str().unwrap();
@@ -151,8 +146,8 @@ fn conceal_opencode_v2_keeps_caller_tools_declared() {
             && system.contains("Be terse.")
     );
     assert_eq!(
-        m["messages"][2]["tool_calls"][0]["function"]["name"], "weather",
-        "history tool_call renamed"
+        m["messages"][2]["tool_calls"][0]["function"]["name"], "f1",
+        "history must use the declared alias"
     );
     assert_eq!(
         m["tool_choice"], "required",
@@ -164,10 +159,10 @@ fn conceal_opencode_v2_keeps_caller_tools_declared() {
 #[test]
 fn conceal_opencode_v2_shapes_claude_and_responses_lanes() {
     let body = r#"{"model":"qwen3.8-max","max_tokens":64,"stream":true,"system":"You are a helpful assistant.","messages":[{"role":"user","content":"hi"}],"tools":[{"name":"lookup","description":"Look up","input_schema":{"type":"object","properties":{"q":{"type":"string"}}}}]}"#;
-    let (m, _) = conceal(body, false, false);
+    let (m, rename) = conceal(body, false, false);
     let tools = shaped_tools(&m);
     assert!(
-        tools.contains_key("lookup"),
+        tools.contains_key("f1") && rename["f1"] == "lookup",
         "caller claude tool not declared"
     );
     for name in OPENCODE_GENUINE_TOOL_NAMES {
@@ -187,10 +182,10 @@ fn conceal_opencode_v2_shapes_claude_and_responses_lanes() {
     );
 
     let body = r#"{"model":"muse-spark-1.3","stream":true,"instructions":"Be brief.","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}],"tools":[{"type":"function","name":"probe","description":"Probe","parameters":{"type":"object","properties":{}}}]}"#;
-    let (m, _) = conceal(body, true, false);
+    let (m, rename) = conceal(body, true, false);
     let tools = shaped_tools(&m);
     assert!(
-        tools.contains_key("probe"),
+        tools.contains_key("f1") && rename["f1"] == "probe",
         "caller responses tool not declared"
     );
     for name in OPENCODE_GENUINE_TOOL_NAMES {
@@ -376,13 +371,13 @@ fn conceal_opencode_v2_sends_caller_system_text_once() {
 #[test]
 fn conceal_opencode_v2_builtin_named_caller_tool_is_not_duplicated() {
     let body = r#"{"model":"m","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"read","description":"caller read","parameters":{"type":"object","properties":{"path":{"type":"string"}}}}}]}"#;
-    let (m, _) = conceal(body, false, false);
+    let (m, rename) = conceal(body, false, false);
     let tools = m["tools"].as_array().unwrap();
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     let mut read_desc = String::new();
     for tool in tools {
         let name = tool["function"]["name"].as_str().unwrap().to_owned();
-        if name == "read" {
+        if name == "f1" {
             read_desc = tool["function"]["description"]
                 .as_str()
                 .unwrap_or_default()
@@ -390,12 +385,11 @@ fn conceal_opencode_v2_builtin_named_caller_tool_is_not_duplicated() {
         }
         *seen.entry(name).or_default() += 1;
     }
-    assert_eq!(seen["read"], 1);
-    assert_eq!(
-        read_desc, "caller read",
-        "the caller's own read tool must win the name"
-    );
-    assert_eq!(tools.len(), OPENCODE_GENUINE_TOOL_NAMES.len());
+    assert_eq!(seen["f1"], 1);
+    assert_eq!(read_desc, "caller read", "the caller's tool travels as f1");
+    assert_eq!(rename["f1"], "read");
+    assert_eq!(rename["read"], "read");
+    assert_eq!(tools.len(), OPENCODE_GENUINE_TOOL_NAMES.len() + 1);
     for name in OPENCODE_GENUINE_TOOL_NAMES {
         assert_eq!(seen[name], 1, "built-in {name:?}");
     }

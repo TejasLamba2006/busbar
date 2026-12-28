@@ -119,12 +119,12 @@ pub fn resolve_context_budget(
 }
 
 const CONTEXT_HEADERS: [&str; 6] = [
-    "x-9router-context-window",
-    "x-9router-max-input-tokens",
-    "x-9router-max-output-tokens",
-    "x-9router-input-tokens",
-    "x-9router-remaining-input-tokens",
-    "x-9router-remaining-output-tokens",
+    "x-busbar-context-window",
+    "x-busbar-max-input-tokens",
+    "x-busbar-max-output-tokens",
+    "x-busbar-input-tokens",
+    "x-busbar-remaining-input-tokens",
+    "x-busbar-remaining-output-tokens",
 ];
 
 /// Go `injectContextHeaders`: writes the budget of the request being served. The output allowance

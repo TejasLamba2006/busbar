@@ -32,8 +32,11 @@ pub fn translate_gemini_response_to_openai(
     body: &Value,
     stores: &dyn GeminiStores,
 ) -> nr_core::Result<(Value, Usage)> {
+    // A blocked prompt is answered with no candidate at all, only the reason.
+    let blocked = json!({"finishReason":"SAFETY"});
     let candidate = body
         .pointer("/candidates/0")
+        .or_else(|| prompt_blocked(body).then_some(&blocked))
         .ok_or_else(|| nr_core::Error::bad_request("no candidates in Gemini response"))?;
     let parts = candidate
         .pointer("/content/parts")
@@ -122,12 +125,12 @@ pub fn translate_gemini_chunk_to_openai(
     state: &mut GeminiStreamState,
     stores: &dyn GeminiStores,
 ) -> Vec<SseEvent> {
-    if chunk
+    let no_candidates = chunk
         .get("candidates")
         .and_then(Value::as_array)
-        .is_none_or(Vec::is_empty)
-        && chunk.get("usageMetadata").is_none()
-    {
+        .is_none_or(Vec::is_empty);
+    let blocked = no_candidates && prompt_blocked(chunk);
+    if no_candidates && !blocked && chunk.get("usageMetadata").is_none() {
         return Vec::new();
     }
     if state.message_id.is_empty() {
@@ -238,18 +241,25 @@ pub fn translate_gemini_chunk_to_openai(
             events.push(openai_event(state, json!({"choices":[{"index":0,"delta":delta,"finish_reason":finish}],"usage":{"prompt_tokens":usage.prompt_tokens,"completion_tokens":usage.completion_tokens,"cached_tokens":usage.cached_tokens,"total_tokens":usage.total()}})));
         }
     }
-    if chunk.get("usageMetadata").is_some() {
+    if blocked {
         let usage = parse_usage(chunk.get("usageMetadata"));
         state.usage = Some(usage);
-        if chunk
-            .get("candidates")
-            .and_then(Value::as_array)
-            .is_none_or(Vec::is_empty)
-        {
+        state.role_sent = true;
+        events.push(openai_event(state, json!({"choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":"content_filter"}],"usage":{"prompt_tokens":usage.prompt_tokens,"completion_tokens":usage.completion_tokens,"cached_tokens":usage.cached_tokens,"total_tokens":usage.total()}})));
+    } else if chunk.get("usageMetadata").is_some() {
+        let usage = parse_usage(chunk.get("usageMetadata"));
+        state.usage = Some(usage);
+        if no_candidates {
             events.push(openai_event(state, json!({"choices":[],"usage":{"prompt_tokens":usage.prompt_tokens,"completion_tokens":usage.completion_tokens,"cached_tokens":usage.cached_tokens,"total_tokens":usage.total()}})));
         }
     }
     events
+}
+
+fn prompt_blocked(body: &Value) -> bool {
+    body.pointer("/promptFeedback/blockReason")
+        .and_then(Value::as_str)
+        .is_some_and(|reason| !reason.is_empty())
 }
 
 /// Stream adapter configured with the signature and tool-name store.
@@ -309,7 +319,8 @@ fn parse_usage(value: Option<&Value>) -> Usage {
             .or_else(|| value.get("cachedContentToken").and_then(Value::as_u64))
             .unwrap_or(0),
         reasoning_tokens: value
-            .pointer("/candidatesTokenDetails/reasoningTokens")
+            .get("thoughtsTokenCount")
+            .or_else(|| value.pointer("/candidatesTokenDetails/reasoningTokens"))
             .and_then(Value::as_u64)
             .unwrap_or(0),
         ..Usage::default()

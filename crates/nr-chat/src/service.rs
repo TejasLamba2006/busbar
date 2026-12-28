@@ -2259,6 +2259,9 @@ pub(crate) async fn dial_connection_inner(
             }
         }
     }
+    if provider == "claude" {
+        crate::claude_windows::note(&connection.id, &response.headers);
+    }
     if !(200..300).contains(&response.status) {
         usage_log.failed_response(&response);
         return Ok(response);
@@ -2901,7 +2904,7 @@ fn client_header(name: &str) -> bool {
             | "anthropic-usage-limit"
             | "x-budget-status"
     ) || name.starts_with("anthropic-ratelimit-")
-        || name.starts_with("x-9router-")
+        || name.starts_with("x-busbar-")
 }
 
 fn response_to_http(response: ExecResponse) -> Response {

@@ -33,9 +33,11 @@ impl Fixture {
     }
 
     fn settings(&self, value: Value) {
-        let Value::Object(map) = value else {
+        let Value::Object(mut map) = value else {
             panic!("settings object")
         };
+        // Request details are off until an operator enables them.
+        map.insert("enableObservability".into(), true.into());
         nr_db::settings::update_settings_raw(&self.state.db, &map).expect("update settings");
     }
 

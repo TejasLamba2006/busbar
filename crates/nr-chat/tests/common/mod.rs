@@ -41,7 +41,11 @@ pub struct Fixture {
 pub fn fixture() -> Fixture {
     // Listings must not depend on the public internet: a feed is only read from a mocked baseUrl.
     static OFFLINE: std::sync::Once = std::sync::Once::new();
-    OFFLINE.call_once(|| unsafe { std::env::set_var("NINEROUTER_NO_PUBLIC_MODEL_FEEDS", "1") });
+    // Request details are off until an operator enables them; most route tests read them.
+    OFFLINE.call_once(|| unsafe {
+        std::env::set_var("NINEROUTER_NO_PUBLIC_MODEL_FEEDS", "1");
+        std::env::set_var("ENABLE_REQUEST_LOGS", "true");
+    });
     let file = NamedTempFile::new().expect("temp db");
     let db = Db::open(file.path()).expect("open db");
     ensure_core_schema(&db).expect("schema");
