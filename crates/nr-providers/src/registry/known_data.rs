@@ -320,7 +320,7 @@ pub(super) static KNOWN_PROVIDERS: &[(&str, ProviderConfig)] = &[
             auth_scheme: Some(AuthScheme::Bearer),
             format: Some(ProviderFormat::OpenAiResponses),
             executor_kind: ExecutorKind::Responses,
-            static_headers: &[("User-Agent", "9Router")],
+            static_headers: &[("User-Agent", "Busbar")],
             ..ProviderConfig::EMPTY
         },
     ),
@@ -1300,7 +1300,7 @@ pub(super) static KNOWN_PROVIDERS: &[(&str, ProviderConfig)] = &[
             base_url: Some("https://amr-link.open-design.ai/v1/chat/completions"),
             auth_header: Some("Authorization"),
             auth_scheme: Some(AuthScheme::Bearer),
-            static_headers: &[("User-Agent", "9router-go")],
+            static_headers: &[("User-Agent", "Busbar")],
             ..ProviderConfig::EMPTY
         },
     ),

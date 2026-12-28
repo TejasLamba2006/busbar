@@ -194,6 +194,8 @@ pub fn classify_error_for_provider(
         "antigravity" if text.contains("disabled in this account for violation") => {
             Some((86_400_000, false, false))
         }
+        // A spent extra-usage balance is the account's, so the next Claude account is tried.
+        "claude" if text.contains("out of extra usage") => return backoff_verdict(backoff_level),
         "nvidia" if text.contains("degraded") => Some((900_000, false, true)),
         "free-pi" if text.contains(crate::free_pi::CODE_RATE_LIMIT_EXCEEDED) => {
             Some((5_000, false, false))

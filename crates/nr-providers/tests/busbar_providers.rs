@@ -132,12 +132,11 @@ fn generated_models_reach_the_catalog() {
 
 #[test]
 fn providers_with_their_own_executor_keep_a_registry_row() {
-    for id in ["agentrouter", "opendesign-go", "perch", "utim"] {
+    for id in ["agentrouter", "opendesign-go", "perch"] {
         assert!(registry::get(id).is_some(), "{id}");
     }
-    assert!(registry::get("utim").is_some_and(|config| config.no_auth));
+    assert!(registry::get("utim").is_none(), "removed: it does not work");
     assert_eq!(registry::resolve_alias("pc"), "perch");
-    assert_eq!(registry::resolve_alias("ut"), "utim");
     // Busbar serves these from a real browser page, which Rust cannot drive.
     for id in ["qwen-web", "muse-web", "chatgpt-web"] {
         assert!(registry::get(id).is_none(), "{id} would be registered without an executor");

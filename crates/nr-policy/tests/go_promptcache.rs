@@ -345,3 +345,29 @@ fn hash_separates_steer() {
     assert_ne!(plain, groq);
     assert_ne!(deepseek, groq);
 }
+
+#[test]
+fn every_field_that_changes_the_answer_changes_the_key() {
+    let base = br#"{"messages":[{"role":"user","content":"hi"}]}"#;
+    let key = hash_request("m", base, &[]).expect("base request");
+    for field in [
+        r#""response_format":{"type":"json_object"}"#,
+        r#""stop":["x"]"#,
+        r#""seed":7"#,
+        r#""tool_choice":"none""#,
+        r#""frequency_penalty":1.5"#,
+        r#""reasoning_effort":"high""#,
+    ] {
+        let body = format!(r#"{{"messages":[{{"role":"user","content":"hi"}}],{field}}}"#);
+        assert_ne!(
+            hash_request("m", body.as_bytes(), &[]).as_deref(),
+            Some(key.as_str()),
+            "{field}"
+        );
+    }
+    // Key order, whitespace and caller bookkeeping do not split the cache.
+    let same = br#"{ "metadata": {"user_id": "u1"}, "stream": true,
+        "messages": [{"content": "hi", "role": "user"}] }"#;
+    assert_eq!(hash_request("m", same, &[]), Some(key));
+}
+

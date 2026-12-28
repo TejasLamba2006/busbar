@@ -242,3 +242,14 @@ fn index_fold(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod claude_5_6_tests {
+    #[test]
+    fn claude_5_6_has_a_price() {
+        for (model, input, output) in [("claude-opus-5-6", 4.0, 20.0), ("claude-sonnet-5-6", 2.0, 10.0)] {
+            let price = super::get_pricing_for_model("claude", model).expect(model);
+            assert_eq!((price.input_per_1m, price.output_per_1m), (input, output), "{model}");
+        }
+    }
+}

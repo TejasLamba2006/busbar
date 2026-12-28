@@ -252,7 +252,7 @@ fn chatgpt_provider_matches_upstream_contract() {
     assert_eq!(config.base_url, Some("https://api.openai.com/v1/responses"));
     assert_eq!(config.auth_header, Some("Authorization"));
     assert_eq!(config.auth_scheme, Some(nr_providers::registry::AuthScheme::Bearer));
-    assert!(config.static_headers.contains(&("User-Agent", "9Router")));
+    assert!(config.static_headers.contains(&("User-Agent", "Busbar")));
     assert_eq!(registry::get_metadata("chatgpt").unwrap().category, nr_providers::registry::Category::OAuth);
 }
 

@@ -937,7 +937,7 @@ pub fn codex_model_levels(provider: &str, model: &str) -> Option<&'static [&'sta
         .map_or(model, |(before, _)| before.trim());
     match model {
         "gpt-6-sol" | "gpt-6-sol[1m]" | "gpt-6-luna" | "gpt-6-luna[1m]" | "gpt-6.2-sol"
-        | "gpt-6.2-sol[1m]" | "gpt-6.3-astra" | "gpt-6.3-astra[1m]" | "gpt-6.1-sol" => {
+        | "gpt-6.2-sol[1m]" | "gpt-6.3-astra" | "gpt-6.3-astra[1m]" | "gpt-6.1-sol" | "gpt-6.1-terra" => {
             Some(LEVEL_LMHXM)
         }
         _ => None,

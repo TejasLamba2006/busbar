@@ -76,6 +76,8 @@ pub(super) static MODEL_PRICING: &[(&str, ModelPricing)] = &[
     ("claude-opus-4.1", p(5.0, 25.0, 0.5, 37.5, 5.0)),
     ("claude-opus-4.5", p(5.0, 25.0, 0.5, 37.5, 5.0)),
     ("claude-opus-4.6", p(5.0, 25.0, 0.5, 37.5, 5.0)),
+    ("claude-opus-5-6", p(4.0, 20.0, 0.2, 20.0, 5.0)),
+    ("claude-sonnet-5-6", p(2.0, 10.0, 0.1, 10.0, 2.5)),
     ("claude-opus-5-5", p(4.0, 20.0, 0.2, 20.0, 5.0)),
     ("claude-opus-5-5-thinking", p(4.0, 20.0, 0.2, 20.0, 5.0)),
     ("claude-opus-5-5-high", p(4.0, 20.0, 0.2, 20.0, 5.0)),

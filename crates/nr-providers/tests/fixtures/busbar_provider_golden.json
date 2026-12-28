@@ -1569,17 +1569,6 @@
       "systemone": null
     },
     {
-      "id": "utim",
-      "url": "https://api.utim.dev/api/playground/chat",
-      "authHeader": "Authorization",
-      "authValue": "Bearer sk-probe-0000",
-      "headers": [],
-      "dedicated": true,
-      "claude": null,
-      "responses": null,
-      "systemone": null
-    },
-    {
       "id": "v0-vercel",
       "url": "https://api.v0.dev/v1/chat/completions",
       "authHeader": "Authorization",

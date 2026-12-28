@@ -431,7 +431,7 @@ fn otlp_exporter_sends_spec_shaped_json() {
     let lr = &sl["logRecords"][0];
     assert_eq!(lr["timeUnixNano"], "1700000000000123000", "decimal string");
     assert_eq!(lr["severityNumber"], 9);
-    assert_eq!(lr["eventName"], "keirouter.audit.keys.delete");
+    assert_eq!(lr["eventName"], "busbar.audit.keys.delete");
     assert_eq!(lr["traceId"], "4bf92f3577b34da6a3ce929d0e0e4736");
     assert_eq!(lr["spanId"], "00f067aa0ba902b7");
     assert_eq!(
@@ -449,8 +449,8 @@ fn otlp_exporter_sends_spec_shaped_json() {
         ("client.address", "10.0.0.1"),
         ("http.route", "/api/keys/{id}"),
         ("http.response.status_code", "200"),
-        ("keirouter.audit.chain.seq", "7"),
-        ("keirouter.audit.detail.fields", "name"),
+        ("busbar.audit.chain.seq", "7"),
+        ("busbar.audit.detail.fields", "name"),
     ] {
         let v = attrs
             .get(k)

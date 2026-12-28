@@ -39,7 +39,7 @@ pub async fn run_deepseek() -> std::result::Result<DeepSeekResult, String> {
     let environ = resolve_display_env(std::env::vars().collect(), Path::new("/tmp/.X11-unix"));
     display_gate(&environ, "the userToken from chat.deepseek.com localStorage")?;
     let profile = tempfile::Builder::new()
-        .prefix("9router-deepseek-login-")
+        .prefix("busbar-deepseek-login-")
         .tempdir_in(browser_profile_root(&binary))
         .map_err(|error| format!("create the temporary browser profile: {error}"))?;
     let (mut guard, port) = launch(&binary, profile.path(), DEEPSEEK_APP_URL, environ)?;

@@ -1,4 +1,7 @@
+use chrono::NaiveDate;
 use serde::Serialize;
+
+use super::promo::{Promo, Tier};
 
 /// Dashboard category assigned to a provider.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
@@ -182,6 +185,9 @@ pub struct ProviderMeta {
     pub regions: &'static [Region],
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_region: Option<&'static str>,
+    /// Filled from the hand-written table in `promo.rs`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub promo: Option<Promo>,
 }
 
 const fn is_false(value: &bool) -> bool {
@@ -221,7 +227,21 @@ impl ProviderMeta {
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     };
+
+    /// Free categories and free plans stay free; otherwise a promo counts while it runs.
+    pub fn tier(&self, today: NaiveDate) -> Tier {
+        if matches!(self.category, Category::Free | Category::FreeTier)
+            || super::promo::FREE_TIER.contains(&self.id)
+        {
+            Tier::Free
+        } else if self.promo.is_some_and(|promo| promo.running(today)) {
+            Tier::Promo
+        } else {
+            Tier::Standard
+        }
+    }
 }
 
 /// UI-facing category section order.

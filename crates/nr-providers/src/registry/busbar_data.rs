@@ -1328,17 +1328,6 @@ pub(super) static PROVIDERS: &[(&str, ProviderConfig)] = &[
         },
     ),
     (
-        "utim",
-        ProviderConfig {
-            base_url: Some("https://api.utim.dev/api/playground/chat"),
-            validate_url: Some("https://api.utim.dev/v1/models"),
-            auth_header: Some("Authorization"),
-            auth_scheme: Some(AuthScheme::Bearer),
-            no_auth: true,
-            ..ProviderConfig::EMPTY
-        },
-    ),
-    (
         "v0-vercel",
         ProviderConfig {
             base_url: Some("https://api.v0.dev/v1/chat/completions"),
@@ -3505,21 +3494,6 @@ pub(super) static META: &[ProviderMeta] = &[
         ..ProviderMeta::EMPTY
     },
     ProviderMeta {
-        id: "utim",
-        name: "UTIM Playground",
-        alias: "ut",
-        category: Category::Free,
-        color: Some("#7C5CFF"),
-        icon: Some("terminal"),
-        priority: 41,
-        no_auth: true,
-        passthrough_models: true,
-        service_kinds: &[ServiceKind::Llm],
-        website: Some("https://utim.dev"),
-        models_fetcher: Some(Fetcher { url: "https://api.utim.dev/v1/models", kind: FetcherKind::Openai }),
-        ..ProviderMeta::EMPTY
-    },
-    ProviderMeta {
         id: "v0-vercel",
         name: "v0 (Vercel)",
         alias: "v0-vercel",
@@ -3833,7 +3807,6 @@ pub(super) static ALIASES: &[(&str, &str)] = &[
     ("tk", "token-kiosk"),
     ("ts", "typesafe"),
     ("ucd", "uc-direct"),
-    ("ut", "utim"),
     ("v0", "v0-vercel"),
     ("veap", "volcengine-agent-plan"),
     ("vecp", "volcengine-coding-plan"),
@@ -3846,7 +3819,6 @@ pub(super) static REGISTRY_ALIASES: &[(&str, &str)] = &[
     ("opendesign-go", "odg"),
     ("perch", "pc"),
     ("typesafe", "ts"),
-    ("utim", "ut"),
 ];
 
 // provider id -> static model ids
@@ -3943,7 +3915,6 @@ pub(crate) static MODELS: &[(&str, &[&str])] = &[
     ("uc-direct", &["claude-opus-5", "claude-opus-5-fast", "claude-fable-5", "claude-opus-4.8", "claude-opus-4.5", "claude-sonnet-4.5", "claude-haiku-4.5", "claude-opus-4.7", "claude-opus-4.6", "claude-sonnet-4.6", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-4o", "gpt-4o-mini", "gpt-5.2", "gpt-5.2-codex", "gpt-5.3-codex", "gpt-5.4", "gpt-5.4-mini", "gpt-5.4-pro", "gpt-5.4-nano", "gpt-5.5", "gpt-5.5-pro", "gpt-5-mini", "gpt-5-nano", "openai-gpt-oss-120b", "gemini-3-6-flash", "gemini-3-flash-preview", "gemini-3.1-pro-preview", "gemini-3.1-flash-lite", "gemini-2.5-pro", "gemini-2.5-flash", "gemma-3-27b-it", "grok-4-6", "grok-4.5", "grok-4.20-beta", "grok-4.3", "deepseek-v4-flash-0731", "deepseek-v3.2", "deepseek-v4-pro", "deepseek-v4-flash", "deepseek-r1", "qwen-3-8-2-4t-a95b", "qwen-3-8-max", "qwen-3-6-35b-a3b", "qwen3-235b-a22b-2507", "qwen3-235b-a22b-thinking-2507", "qwen3.5-397b-a17b", "qwen3.6-27b", "qwen3-30b-a3b", "qwen3-5-35b-a3b", "qwen3-5-9b", "qwen3-coder", "qwen3-next-80b-a3b-instruct", "qwen3-vl-235b-a22b-thinking", "qwen3-vl-30b-a3b-thinking", "qwen3.5-flash", "qwen3.5-plus", "kimi-k3", "kimi-k2", "kimi-k2.5", "kimi-k2.6", "kimi-k2-thinking", "glm-5.2", "glm-4.7-flash", "glm-5", "glm-5.1", "glm-4.7", "glm-4.6", "minimax-m2.1", "minimax-m2.5", "minimax-m2.7", "mistral-large", "mistral-small-3.2-24b-instruct", "llama-3.2-3b-instruct", "llama-3.3-70b-instruct", "nvidia-nemotron-3-5-lightning-30b-a3b", "nvidia-nemotron-3-nano-30b-a3b", "hermes-3-llama-3.1-405b", "aion-labs.aion-2-0", "inkling"]),
     ("unorouter", &["agnes-2.5-flash:free", "agnes-3.0-flash:free", "allam-2-7b:free", "beam:free", "bielik-11b-v3.0-instruct:free", "big-pickle:free", "claude-fable-5", "claude-fable-5.1", "claude-fable-5.1[1m]", "claude-fable-5[1m]", "claude-haiku-4-5-20251001", "claude-haiku-4-5-20251001[1m]", "claude-haiku-5-5", "claude-haiku-5-5[1m]", "claude-opus-4-5", "claude-opus-4-5-thinking", "claude-opus-4-5-thinking[1m]", "claude-opus-4-5[1m]", "claude-opus-4-6-thinking", "claude-opus-4-6-thinking[1m]", "claude-opus-4-7-thinking", "claude-opus-4-7-thinking[1m]", "claude-opus-4-8-thinking", "claude-opus-4-8-thinking[1m]", "claude-opus-4.6", "claude-opus-4.6[1m]", "claude-opus-4.7", "claude-opus-4.7[1m]", "claude-opus-4.8", "claude-opus-4.8[1m]", "claude-opus-5", "claude-opus-5-thinking", "claude-opus-5-thinking[1m]", "claude-opus-5.5", "claude-opus-5.5[1m]", "claude-opus-5[1m]", "claude-sonnet-4-5-thinking", "claude-sonnet-4-5-thinking[1m]", "claude-sonnet-4-5[1m]", "claude-sonnet-4-6-thinking", "claude-sonnet-4-6-thinking[1m]", "claude-sonnet-4.5", "claude-sonnet-4.6", "claude-sonnet-4.6[1m]", "claude-sonnet-5", "claude-sonnet-5-5", "claude-sonnet-5-5[1m]", "claude-sonnet-5-thinking", "claude-sonnet-5-thinking[1m]", "claude-sonnet-5[1m]", "codestral-latest:free", "cohere-command-a:free", "deepseek-r1-distill-llama-70b:free", "deepseek-r1-distill-qwen-32b:free", "deepseek-v3-0324", "deepseek-v3.1", "deepseek-v3.1-terminus", "deepseek-v4-flash", "deepseek-v4-flash-0731", "deepseek-v4-pro", "deepseek-v4-pro-0813", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "dots-3-note-preview:free", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-pro-thinking", "gemini-3-flash", "gemini-3-pro", "gemini-3-pro-preview", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite:free", "gemini-3.1-pro", "gemini-3.1-pro-preview", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash-lite:free", "gemini-3.6-flash:free", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-flash-lite-latest:free", "gemini-nano-banana-2.1", "gemini-robotics-er-2-preview:free", "gemma-4-12b:free", "gemma-4-26b-a4b-it-chimerax:free", "gemma-4-26b-a4b-it-darksoul:free", "gemma-4-26b-a4b-it-luminous:free", "gemma-4-26b-a4b-it-meromero:free", "gemma-4-26b-a4b-it-moonlight:free", "gemma-4-26b:free", "gemma-4-31b-it:free", "glm-4.5", "glm-4.5-flash:free", "glm-4.6", "glm-4.6v-flash:free", "glm-4.7", "glm-4.7-flash:free", "glm-4.7-thinking", "glm-4:free", "glm-5.1", "glm-5.2", "glm-5.3", "glm-5.3-flash", "glm-5.3-flash-search:free", "glm-5.3-flash-think-search:free", "glm-5.3-flash-thinking:free", "glm-5.3-flash:free", "gpt-4o:free", "gpt-5.5", "gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-6-astra", "gpt-6-luna", "gpt-6-sol", "gpt-6.1-sol", "gpt-oss-120b:free", "gpt-oss-20b:free", "gpt-oss-safeguard-20b:free", "granite-4.0-micro:free", "grok-4.1-fast", "grok-4.20-non-reasoning", "grok-4.20-reasoning", "grok-4.5", "grok-4.6", "grok-4.7", "grok-beta:free", "intern-s1-mini:free", "intern-s1-pro:free", "intern-s1:free", "intern-s2-preview-35b:free", "intern-s2-preview-397b:free", "intern-s2-preview:free", "intern-s2:free", "ising-calibration-1.5-31b:free", "k2-horizon:free", "kimi-k2.5", "kimi-k2.6", "kimi-k2.7-code", "kimi-k3", "kimi-k3.1-pro", "laguna-xs-2.1:free", "lfm-2.5-2.6b", "lfm-2.5-2.6b:free", "llama-3.1-8b:free", "llama-3.2-11b-vision:free", "llama-3.3-70b:free", "llama-4-scout:free", "longcat-2.0", "lucid-origin:free", "manta-mini-1.0:free", "mercury-2.5:free", "mercury-2:free", "mimo-v2.5", "mimo-v2.5-pro", "mimo-v2.6-flash", "mimo-v2.6-pro", "minicpm5-2b:free", "minimax-m2-her", "minimax-m2.5:free", "minimax-m2.7", "minimax-m3", "mistral-7b-instruct:free", "mistral-large-3", "mistral-large-4", "mistral-nemo:free", "mistral-small", "mistral-small-3.2:free", "mistral-small-4-119b-2603:free", "mistral-small:free", "mn-violet-lotus-12b:free", "muse-glimmer-30b:free", "muse-spark-1.2-contributor", "muse-spark-1.3-contributor", "muse-wonder", "nemotron-3-nano-omni-30b-a3b-reasoning:free", "nemotron-3-super-120b-a12b:free", "nemotron-3-ultra-550b-a55b:free", "nemotron-3.5-bolt-e4b:free", "nemotron-3.5-lightning-30b-a3b:free", "nemotron-3.5-super-vl:free", "nemotron-sea-lion-v4.8-120b-a12b:free", "north-mini-code:free", "or-claude-haiku-5-5", "or-claude-haiku-5-5[1m]", "or-glm-5.3", "or-kimi-k3", "or-kimi-k3.1-pro", "phoenix-1.0:free", "pllum-12b-instruct:free", "qwen-sea-lion-v4-32b-it:free", "qwen-sea-lion-v4.5-27b-it:free", "qwen2.5-coder-32b:free", "qwen2.5-vl-72b-instruct:free", "qwen2.5-vl-7b-instruct-awq:free", "qwen3-coder-plus:free", "qwen3.5-27b-derestricted:free", "qwen3.5-397b-a17b:free", "qwen3.5-4b:free", "qwen3.5-9b:free", "qwen3.6-27b:free", "qwen3.6-35b-a3b:free", "qwen3.7-max", "qwen3.8-27b:free", "qwen3.8-flash", "qwen3.8-max", "qwen3.8-omni-flash", "qwen3:free", "qwq-32b:free", "riva-translate-4b-instruct-v2:free", "sensenova-6.8-flash-lite:free", "step-5-preview", "swe-1-6-slow:free", "typhoon-v2.5-30b-a3b-instruct:free", "villanova-2b-2512-preview-apnea-ft:free", "voyage-4-large:free", "voyage-4-lite:free", "voyage-4:free", "voyage-code-2:free", "voyage-code-4:free", "voyage-finance-2:free", "voyage-law-2:free", "voyage-multilingual-2:free", "xing4.0-29b-a4b:free"]),
     ("upstage", &["solar-pro3", "solar-mini"]),
-    ("utim", &["utim/deepseek-v4.1-flash", "utim/kimi-k3", "utim/glm-5.3-flash", "utim/deepseek-v4.1-flash-1017", "utim/minimax-m3", "utim/glm-5.3", "deepseek-v4.1-flash", "kimi-k3", "glm-5.3-flash", "deepseek-v4.1-flash-1017", "minimax-m3", "glm-5.3"]),
     ("v0-vercel", &["v0-1.0-md", "v0-1.5-lg", "v0-1.5-md"]),
     ("volcengine", &["deepseek-v3-2-251201", "doubao-seed-2-0-pro-260215", "doubao-seed-2-0-code-preview-260215", "kimi-k2-5-260127", "glm-4-7-251222", "DeepSeek-V4-Flash", "DeepSeek-V4-Pro"]),
     ("volcengine-agent-plan", &["doubao-seed-evolving", "doubao-seed-2-1-turbo-260628", "doubao-seed-2-0-lite-260215", "doubao-seed-2-0-mini-260215", "deepseek-v4-flash-ga-260731", "kimi-k3", "glm-5-2-260617", "kimi-k2.7-code", "minimax-m3", "deepseek-v4-pro-260425", "minimax-m2.7", "kimi-k2.6"]),

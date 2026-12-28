@@ -1,8 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant, SystemTime};
 
-use serde::Deserialize;
-use serde_json::value::RawValue;
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 pub const DEFAULT_MAX_BYTES: i64 = 16 << 20;
@@ -52,47 +51,60 @@ pub struct Cache {
     misses: u64,
 }
 
-#[derive(Deserialize)]
-struct HashableRequest<'a> {
-    #[serde(borrow)]
-    messages: Option<&'a RawValue>,
-    #[serde(borrow)]
-    system: Option<&'a RawValue>,
-    #[serde(borrow)]
-    tools: Option<&'a RawValue>,
-    #[serde(borrow)]
-    temperature: Option<&'a RawValue>,
-    #[serde(borrow)]
-    top_p: Option<&'a RawValue>,
-    #[serde(borrow)]
-    max_tokens: Option<&'a RawValue>,
+/// Request members that cannot change the answer.
+const IGNORED_FIELDS: [&str; 4] = ["stream", "user", "metadata", "client_metadata"];
+
+/// Length-prefixed, so adjacent strings cannot run together.
+fn hash_text(h: &mut Sha256, text: &str) {
+    h.update(b"s");
+    h.update(text.len().to_le_bytes());
+    h.update(text.as_bytes());
 }
 
-/// Hash model and answer-affecting raw JSON fields, rejecting invalid/empty prompts.
+/// Feeds `value` to the hash with object members in key order, so two spellings of one request
+/// share a key.
+fn hash_value(h: &mut Sha256, value: &Value) {
+    match value {
+        Value::Object(object) => {
+            let mut keys: Vec<&String> = object.keys().collect();
+            keys.sort_unstable();
+            h.update(b"{");
+            for key in keys {
+                hash_text(h, key);
+                hash_value(h, &object[key]);
+            }
+            h.update(b"}");
+        }
+        Value::Array(items) => {
+            h.update(b"[");
+            items.iter().for_each(|item| hash_value(h, item));
+            h.update(b"]");
+        }
+        Value::String(text) => hash_text(h, text),
+        other => {
+            h.update(other.to_string().as_bytes());
+            h.update(b";");
+        }
+    }
+}
+
+/// Hash the model and every request member that can change the answer, rejecting invalid/empty
+/// prompts.
 pub fn hash_request(model: &str, body: &[u8], steer: &[u8]) -> Option<String> {
-    let parsed: HashableRequest<'_> = serde_json::from_slice(body).ok()?;
-    let messages = parsed.messages?;
-    if matches!(messages.get(), "[]" | "null") {
-        return None;
+    let mut parsed: Value = serde_json::from_slice(body).ok()?;
+    let object = parsed.as_object_mut()?;
+    match object.get("messages") {
+        None | Some(Value::Null) => return None,
+        Some(Value::Array(messages)) if messages.is_empty() => return None,
+        Some(_) => {}
+    }
+    for field in IGNORED_FIELDS {
+        object.remove(field);
     }
     let mut h = Sha256::new();
     h.update(model.as_bytes());
     h.update([0]);
-    for (name, value) in [
-        ("messages", Some(messages)),
-        ("system", parsed.system),
-        ("tools", parsed.tools),
-        ("temperature", parsed.temperature),
-        ("top_p", parsed.top_p),
-        ("max_tokens", parsed.max_tokens),
-    ] {
-        if let Some(value) = value {
-            h.update(name.as_bytes());
-            h.update([0]);
-            h.update(value.get().as_bytes());
-            h.update([0]);
-        }
-    }
+    hash_value(&mut h, &parsed);
     if !steer.is_empty() {
         h.update(b"steer\0");
         h.update(steer);

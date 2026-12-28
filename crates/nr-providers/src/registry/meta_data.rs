@@ -72,6 +72,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "agy-acp",
@@ -105,6 +106,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "alicode",
@@ -136,6 +138,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "alicode-intl",
@@ -167,6 +170,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "alims-intl",
@@ -198,6 +202,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "alitp-intl",
@@ -229,6 +234,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "anthropic",
@@ -263,6 +269,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "antigravity",
@@ -296,6 +303,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "api-airforce",
@@ -330,6 +338,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "assemblyai",
@@ -361,6 +370,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "atlara",
@@ -397,6 +407,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "atmorouter",
@@ -428,6 +439,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "atria",
@@ -461,6 +473,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "autoclaw",
@@ -494,6 +507,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "aws-polly",
@@ -527,6 +541,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "azure",
@@ -560,6 +575,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "bai",
@@ -596,6 +612,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "baidu",
@@ -629,6 +646,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "bazaarlink",
@@ -660,6 +678,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "bedrock",
@@ -693,6 +712,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "bedrock-xai",
@@ -726,6 +746,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "black-forest-labs",
@@ -757,6 +778,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "blackbox",
@@ -788,6 +810,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "bluesminds",
@@ -819,6 +842,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "brave-search",
@@ -850,6 +874,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "byteplus",
@@ -883,6 +908,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "cartesia",
@@ -914,6 +940,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "cerebras",
@@ -945,6 +972,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "chatgpt",
@@ -978,6 +1006,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "chutes",
@@ -1009,6 +1038,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "claude",
@@ -1040,6 +1070,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "cline",
@@ -1071,6 +1102,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "clinepass",
@@ -1102,6 +1134,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "cloudflare-ai",
@@ -1133,6 +1166,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "codebuddy-cn",
@@ -1164,6 +1198,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "codebuddy-intl",
@@ -1195,6 +1230,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "codex",
@@ -1226,6 +1262,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "cohere",
@@ -1257,6 +1294,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "comfyui",
@@ -1284,6 +1322,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "commandcode",
@@ -1320,6 +1359,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "commandcode-go",
@@ -1354,6 +1394,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "commandcode-goat",
@@ -1390,6 +1431,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "coqui",
@@ -1417,6 +1459,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "cursor",
@@ -1448,6 +1491,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "dahl",
@@ -1484,6 +1528,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "daoxe",
@@ -1515,6 +1560,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "deepgram",
@@ -1548,6 +1594,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "deeprelay",
@@ -1579,6 +1626,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "deepseek",
@@ -1610,6 +1658,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "deepseek-web",
@@ -1639,6 +1688,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "desearch",
@@ -1670,6 +1720,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "devin-cli",
@@ -1703,6 +1754,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "edge-tts",
@@ -1730,6 +1782,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "elevenlabs",
@@ -1761,6 +1814,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "exa",
@@ -1796,6 +1850,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "fal-ai",
@@ -1827,6 +1882,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "featherless",
@@ -1858,6 +1914,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "firecrawl",
@@ -1889,6 +1946,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "fireworks",
@@ -1920,6 +1978,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "fish-audio",
@@ -1951,6 +2010,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "free-pi",
@@ -1981,6 +2041,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "freebuff",
@@ -2008,6 +2069,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "gemini",
@@ -2046,6 +2108,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "gemini-cli",
@@ -2079,6 +2142,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "gemini-web",
@@ -2108,6 +2172,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "github",
@@ -2139,6 +2204,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "gitlab",
@@ -2170,6 +2236,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "glm",
@@ -2201,6 +2268,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "glm-cn",
@@ -2232,6 +2300,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "google-ai-plan",
@@ -2265,6 +2334,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "google-pse",
@@ -2296,6 +2366,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "google-tts",
@@ -2323,6 +2394,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "grok-cli",
@@ -2356,6 +2428,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "grok-web",
@@ -2383,6 +2456,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "groq",
@@ -2414,6 +2488,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "hcnsec",
@@ -2455,6 +2530,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "helbi",
@@ -2491,6 +2567,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "huggingface",
@@ -2522,6 +2599,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "hyperbolic",
@@ -2553,6 +2631,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "iflow",
@@ -2584,6 +2663,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "inworld",
@@ -2617,6 +2697,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "jina-ai",
@@ -2648,6 +2729,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "jina-reader",
@@ -2679,6 +2761,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "keenable",
@@ -2710,6 +2793,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "kenari",
@@ -2741,6 +2825,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "kilo-gateway",
@@ -2772,6 +2857,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "kilocode",
@@ -2806,6 +2892,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "kimchi",
@@ -2837,6 +2924,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "kimi",
@@ -2868,6 +2956,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "kimi-coding",
@@ -2895,6 +2984,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "kiro",
@@ -2928,6 +3018,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "linkup",
@@ -2959,6 +3050,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "llm7",
@@ -2990,6 +3082,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "local-device",
@@ -3017,6 +3110,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "mimo-free",
@@ -3047,6 +3141,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "minimax",
@@ -3085,6 +3180,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "minimax-cn",
@@ -3118,6 +3214,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "minimax-code",
@@ -3154,6 +3251,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "minimax-code-global",
@@ -3190,6 +3288,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "mistral",
@@ -3224,6 +3323,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "mmf",
@@ -3251,6 +3351,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "morph",
@@ -3282,6 +3383,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "muse",
@@ -3315,6 +3417,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "nan",
@@ -3346,6 +3449,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "nanobanana",
@@ -3379,6 +3483,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "nebius",
@@ -3410,6 +3515,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "nodecode",
@@ -3446,6 +3552,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "nous",
@@ -3482,6 +3589,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "nvidia",
@@ -3513,6 +3621,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "ollama",
@@ -3546,6 +3655,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "ollama-local",
@@ -3573,6 +3683,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "ollama-search",
@@ -3606,6 +3717,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "openadapter",
@@ -3637,6 +3749,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "openai",
@@ -3675,6 +3788,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "opencode",
@@ -3705,6 +3819,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "opencode-acp",
@@ -3738,6 +3853,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "opencode-go",
@@ -3779,6 +3895,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "opencode-zen",
@@ -3815,6 +3932,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "opendesign",
@@ -3851,6 +3969,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "openrouter",
@@ -3893,6 +4012,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "orcarouter",
@@ -3929,6 +4049,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "perplexity",
@@ -3960,6 +4081,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "perplexity-agent",
@@ -3993,6 +4115,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "perplexity-web",
@@ -4022,6 +4145,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "playht",
@@ -4053,6 +4177,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "poolside",
@@ -4084,6 +4209,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "qoder",
@@ -4115,6 +4241,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "qoder-cn",
@@ -4148,6 +4275,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "qoder-team",
@@ -4181,6 +4309,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "qwencloud",
@@ -4212,6 +4341,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "recraft",
@@ -4243,6 +4373,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "runcrate",
@@ -4274,6 +4405,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "runwayml",
@@ -4305,6 +4437,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "sambanova",
@@ -4336,6 +4469,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "sdwebui",
@@ -4363,6 +4497,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "searchapi",
@@ -4394,6 +4529,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "searxng",
@@ -4421,6 +4557,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "selfhosted-embedding",
@@ -4448,6 +4585,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "selfhosted-stt",
@@ -4475,6 +4613,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "selfhosted-tts",
@@ -4502,6 +4641,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "sensenova",
@@ -4537,6 +4677,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "sensenova-intl",
@@ -4572,6 +4713,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "serper",
@@ -4603,6 +4745,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "siliconflow",
@@ -4634,6 +4777,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "specstream",
@@ -4665,6 +4809,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "stability-ai",
@@ -4696,6 +4841,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "sumopod",
@@ -4732,6 +4878,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "synthetic",
@@ -4763,6 +4910,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "tavily",
@@ -4798,6 +4946,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "tencent",
@@ -4829,6 +4978,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "tinyfish",
@@ -4860,6 +5010,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "together",
@@ -4891,6 +5042,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "tokenharbor",
@@ -4927,6 +5079,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "tokenrouter",
@@ -4960,6 +5113,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "topaz",
@@ -4991,6 +5145,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "tortoise",
@@ -5018,6 +5173,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "totu-ai",
@@ -5054,6 +5210,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "trae",
@@ -5085,6 +5242,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "v1m",
@@ -5118,6 +5276,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "venice",
@@ -5151,6 +5310,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "vercel-ai-gateway",
@@ -5192,6 +5352,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         }),
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "vertex",
@@ -5225,6 +5386,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "vertex-partner",
@@ -5258,6 +5420,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "volcengine-ark",
@@ -5289,6 +5452,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "voyage-ai",
@@ -5320,6 +5484,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "windsurf",
@@ -5351,6 +5516,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "workbuddy",
@@ -5384,6 +5550,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "xai",
@@ -5422,6 +5589,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "xiaomi-mimo",
@@ -5453,6 +5621,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "xiaomi-tokenplan",
@@ -5499,6 +5668,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
             },
         ],
         default_region: Some("sgp"),
+        promo: None,
     },
     ProviderMeta {
         id: "xquik",
@@ -5530,6 +5700,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "youcom",
@@ -5561,6 +5732,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "zai-search",
@@ -5594,6 +5766,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "zcode",
@@ -5627,6 +5800,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
     ProviderMeta {
         id: "zed",
@@ -5658,5 +5832,6 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         models_fetcher: None,
         regions: &[],
         default_region: None,
+        promo: None,
     },
 ];

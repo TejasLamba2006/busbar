@@ -236,7 +236,7 @@ pub async fn run() -> std::result::Result<Result, String> {
     let environ = resolve_display_env(std::env::vars().collect(), Path::new(X11_SOCKET_DIR));
     display_gate(&environ, "the cookie header")?;
     let profile = tempfile::Builder::new()
-        .prefix("9router-gemini-login-")
+        .prefix("busbar-gemini-login-")
         .tempdir()
         .map_err(|error| format!("create the temporary browser profile: {error}"))?;
     let (mut guard, port) = launch(&binary, profile.path(), GEMINI_APP_URL, environ)?;

@@ -17,10 +17,10 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-pub const SCOPE_NAME: &str = "9router/proxy/internal/audit";
+pub const SCOPE_NAME: &str = "busbar/proxy/internal/audit";
 /// Prefix of every exported `event.name`.
-pub const EVENT_NAME_PREFIX: &str = "keirouter.audit.";
-const DEFAULT_SERVICE_NAME: &str = "9router-go";
+pub const EVENT_NAME_PREFIX: &str = "busbar.audit.";
+const DEFAULT_SERVICE_NAME: &str = "busbar";
 
 /// Called to wait out a retry backoff; `false` aborts the retry (shutdown).
 pub type SleepFn = Arc<dyn Fn(Duration) -> bool + Send + Sync>;
@@ -191,7 +191,7 @@ struct Inner {
     scope: Value,
     queue: Mutex<Queue>,
     wake: Condvar,
-    agent: ureq::Agent,
+    client: reqwest::Client,
     exported: AtomicI64,
     failed: AtomicI64,
     dropped: AtomicI64,
@@ -227,11 +227,10 @@ impl OtlpExporter {
         if cfg.scope.is_empty() {
             cfg.scope = SCOPE_NAME.into();
         }
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .timeout_global(Some(cfg.timeout))
+        let client = reqwest::Client::builder()
+            .timeout(cfg.timeout)
             .build()
-            .into();
+            .expect("the HTTP client has no fallible settings");
         let mut scope = json!({"name": cfg.scope});
         if !cfg.scope_version.is_empty() {
             scope["version"] = Value::String(cfg.scope_version.clone());
@@ -245,7 +244,7 @@ impl OtlpExporter {
                 stop: false,
             }),
             wake: Condvar::new(),
-            agent,
+            client,
             exported: AtomicI64::new(0),
             failed: AtomicI64::new(0),
             dropped: AtomicI64::new(0),
@@ -321,6 +320,11 @@ impl Inner {
     }
 
     fn run(&self) {
+        // The exporter owns a plain thread, so its requests need a runtime of their own.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("start the audit export runtime");
         let mut next_tick = Instant::now() + self.cfg.flush_interval;
         loop {
             let (batch, stopping) = {
@@ -340,7 +344,7 @@ impl Inner {
                 (q.entries.drain(..n).collect::<Vec<_>>(), q.stop)
             };
             for chunk in batch.chunks(self.cfg.batch_size) {
-                self.export(chunk, stopping);
+                self.export(&runtime, chunk, stopping);
             }
             if stopping {
                 return;
@@ -350,12 +354,12 @@ impl Inner {
 
     /// Ship one batch, retrying transient failures. `cancelled` is set while
     /// shutting down: one attempt, no waiting.
-    fn export(&self, batch: &[Entry], cancelled: bool) {
+    fn export(&self, runtime: &tokio::runtime::Runtime, batch: &[Entry], cancelled: bool) {
         let body = self.encode(batch);
         let mut backoff = Duration::from_millis(500);
         let mut attempt = 0;
         loop {
-            match self.post(&body) {
+            match runtime.block_on(self.post(&body)) {
                 Ok(()) => {
                     self.exported
                         .fetch_add(batch.len() as i64, Ordering::Relaxed);
@@ -402,7 +406,7 @@ impl Inner {
         tracing::warn!(scope = %self.cfg.scope, records = n, err = msg, "OTLP export failed");
     }
 
-    fn post(&self, body: &[u8]) -> Result<(), PostError> {
+    async fn post(&self, body: &[u8]) -> Result<(), PostError> {
         let payload = if self.cfg.gzip {
             let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
             let _ = z.write_all(body);
@@ -411,7 +415,7 @@ impl Inner {
             body.to_vec()
         };
         let mut req = self
-            .agent
+            .client
             .post(&self.cfg.url)
             .header("Content-Type", "application/json");
         if self.cfg.gzip {
@@ -421,8 +425,11 @@ impl Inner {
             req = req.header(k.as_str(), v.as_str());
         }
         let resp = req
-            .send(&payload[..])
-            .map_err(|e| PostError::transient(e.to_string(), Duration::ZERO))?;
+            .body(payload)
+            .send()
+            .await
+            // The dashboard shows this text, and the address may carry credentials.
+            .map_err(|e| PostError::transient(e.without_url().to_string(), Duration::ZERO))?;
         let status = resp.status();
         match status.as_u16() {
             200..=299 => Ok(()),
@@ -476,7 +483,7 @@ impl PostError {
     }
 }
 
-fn status_line(s: ureq::http::StatusCode) -> String {
+fn status_line(s: reqwest::StatusCode) -> String {
     format!("{} {}", s.as_u16(), s.canonical_reason().unwrap_or(""))
         .trim_end()
         .to_owned()
@@ -534,13 +541,13 @@ fn log_record(en: &Entry, observed: &str) -> Value {
     };
     add("event.name", &event_name);
     add("log.record.uid", &en.id);
-    add("keirouter.audit.action", &ev.action);
-    add("keirouter.audit.outcome", &ev.outcome);
-    add("keirouter.tenant.id", &en.tenant_id);
+    add("busbar.audit.action", &ev.action);
+    add("busbar.audit.outcome", &ev.outcome);
+    add("busbar.tenant.id", &en.tenant_id);
     add("user.id", &ev.actor);
-    add("keirouter.audit.actor.type", &ev.actor_type);
-    add("keirouter.audit.resource.type", &ev.resource_type);
-    add("keirouter.audit.resource.id", &ev.target);
+    add("busbar.audit.actor.type", &ev.actor_type);
+    add("busbar.audit.resource.type", &ev.resource_type);
+    add("busbar.audit.resource.id", &ev.target);
     add("client.address", &ev.client_ip);
     add("user_agent.original", &ev.user_agent);
     add("http.request.method", &ev.http_method);
@@ -553,24 +560,24 @@ fn log_record(en: &Entry, observed: &str) -> Value {
             attrs.push(json!({"key": k, "value": str_val(v)}));
         }
     };
-    add("keirouter.request.id", &ev.request_id);
-    add("keirouter.audit.chain.id", &en.chain_id);
+    add("busbar.request.id", &ev.request_id);
+    add("busbar.audit.chain.id", &en.chain_id);
     if en.chain_seq > 0 {
-        attrs.push(json!({"key": "keirouter.audit.chain.seq", "value": int_val(en.chain_seq)}));
+        attrs.push(json!({"key": "busbar.audit.chain.seq", "value": int_val(en.chain_seq)}));
     }
     let mut add = |k: &str, v: &str| {
         if !v.is_empty() {
             attrs.push(json!({"key": k, "value": str_val(v)}));
         }
     };
-    add("keirouter.audit.hash", &en.hash);
+    add("busbar.audit.hash", &en.hash);
     // Details are a string map; anything else is not exported.
     if let Value::Object(details) = &ev.detail
         && details.values().all(Value::is_string)
     {
         for (k, v) in details {
             attrs.push(json!({
-                "key": format!("keirouter.audit.detail.{k}"),
+                "key": format!("busbar.audit.detail.{k}"),
                 "value": str_val(v.as_str().unwrap_or_default()),
             }));
         }

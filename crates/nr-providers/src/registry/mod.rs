@@ -4,8 +4,10 @@ mod alias_data;
 mod busbar_data;
 mod config;
 mod known_data;
+mod limits;
 mod meta;
 mod meta_data;
+mod promo;
 
 pub use config::{
     AuthScheme, ComputedHeaders, ExecutorKind, HeaderQuotaNames, HttpMethod, ProviderConfig,
@@ -15,6 +17,8 @@ pub use meta::{
     AuthMode, AuthType, CATEGORY_ORDER, Category, CredentialForm, Fetcher, FetcherKind, Notice,
     ProviderMeta, Region, ServiceKind,
 };
+pub use limits::{FreeLimit, FreeLimits, free_limits};
+pub use promo::{Promo, Tier};
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -39,8 +43,15 @@ static PROVIDER_ALIASES: LazyLock<Vec<(&'static str, &'static str)>> =
 static REGISTRY_ALIASES: LazyLock<Vec<(&'static str, &'static str)>> = LazyLock::new(|| {
     merged(alias_data::REGISTRY_ALIASES, busbar_data::REGISTRY_ALIASES, |row| row.0)
 });
-static PROVIDER_META: LazyLock<Vec<ProviderMeta>> =
-    LazyLock::new(|| merged(meta_data::PROVIDER_META, busbar_data::META, |row| row.id));
+static PROVIDER_META: LazyLock<Vec<ProviderMeta>> = LazyLock::new(|| {
+    let mut all = merged(meta_data::PROVIDER_META, busbar_data::META, |row| row.id);
+    for (id, offer) in promo::PROMOS {
+        if let Ok(index) = all.binary_search_by_key(id, |meta| meta.id) {
+            all[index].promo = Some(*offer);
+        }
+    }
+    all
+});
 
 pub use known_data::{
     CODEX_CLI_USER_AGENT, CODEX_CLI_VERSION, CODEX_CLI_VERSION_HEADER, GROK_CLI_MINIMUM_VERSION,
