@@ -13,11 +13,11 @@ unverified provider counts.
 
 | Area | Status | Evidence |
 |---|---|---|
-| Restricted keys, client accounts, and key limits | Implemented; some semantics differ | `nr-server/tests/busbar_keys.rs`, `nr-server/tests/busbar_client_session.rs`; details in parity document |
-| Providers and special executors | Ported for supported providers; browser-only providers remain unsupported | generated registry golden and explicit exclusion tests in `nr-providers/tests/busbar_providers.rs` |
-| Speech and media accounting | Sarvam STT, ElevenLabs residency/output-format handling and media usage logging are implemented | `nr-api/src/media/busbar_audio_test.rs`, `nr-api/src/media/meter.rs` |
-| Routing and logs | Bare-model failover, `maxConcurrent`, client isolation, activity/request/proxy logs and cURL copy are implemented; parity differences remain | `nr-chat/src/resolution.rs`, `nr-chat/src/connections.rs`, `nr-api/src/usage/logs.rs`, `nr-executor/src/proxy_log.rs`, `web/src/components/logs/` |
-| Models and dashboard | Capability/model tools, client pages, playground, provider filters and native app are implemented | `nr-api/src/providers/model_tools.rs`, `web/src/components/`, commits `0df1de17` and `16673478` |
+| Restricted keys, client accounts, and key limits | Implemented; some semantics differ | `busbar-server/tests/busbar_keys.rs`, `busbar-server/tests/busbar_client_session.rs`; details in parity document |
+| Providers and special executors | Ported for supported providers; browser-only providers remain unsupported | generated registry golden and explicit exclusion tests in `busbar-providers/tests/busbar_providers.rs` |
+| Speech and media accounting | Sarvam STT, ElevenLabs residency/output-format handling and media usage logging are implemented | `busbar-api/src/media/busbar_audio_test.rs`, `busbar-api/src/media/meter.rs` |
+| Routing and logs | Bare-model failover, `maxConcurrent`, client isolation, activity/request/proxy logs and cURL copy are implemented; parity differences remain | `busbar-chat/src/resolution.rs`, `busbar-chat/src/connections.rs`, `busbar-api/src/usage/logs.rs`, `busbar-executor/src/proxy_log.rs`, `web/src/components/logs/` |
+| Models and dashboard | Capability/model tools, client pages, playground, provider filters and native app are implemented | `busbar-api/src/providers/model_tools.rs`, `web/src/components/`, commits `0df1de17` and `16673478` |
 | npm packaging | Five platform packages, native launcher, platform smoke steps and publishing workflow are checked in | `.github/workflows/npm.yml`, `npm/launcher/cli.js` |
 
 ## Phase 0: access rules — implemented
@@ -25,8 +25,8 @@ unverified provider counts.
 Busbar 2 enforces imported Busbar key restrictions, client ownership and limits. Differences such as budget-zero
 rejection, local-time budget boundaries and error codes remain documented in [BUSBAR_PARITY.md](BUSBAR_PARITY.md).
 
-Implementation and route-level regression tests are in `nr-api/src/admin/keys.rs` and
-`crates/nr-server/tests/busbar_keys.rs`.
+Implementation and route-level regression tests are in `busbar-api/src/admin/keys.rs` and
+`crates/busbar-server/tests/busbar_keys.rs`.
 
 ## Phase 1: data — implemented
 

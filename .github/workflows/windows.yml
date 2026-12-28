@@ -67,9 +67,9 @@ jobs:
           key: windows
           save-if: ${{ github.ref == 'refs/heads/rust-rewrite' }}
       - name: Clippy
-        run: cargo clippy --locked -p nr-server -- -D warnings
+        run: cargo clippy --locked -p busbar-server -- -D warnings
       - name: Build
-        run: cargo build --locked --release -p nr-server
+        run: cargo build --locked --release -p busbar-server
       - name: Smoke test (start, health, status, chat, restart, stop)
         timeout-minutes: 10
         run: |
@@ -81,8 +81,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: >
           cargo test --locked --no-fail-fast --lib
-          -p nr-core -p nr-db -p nr-auth -p nr-api -p nr-chat -p nr-executor -p nr-oauth
-          -p nr-policy -p nr-providers -p nr-resilience -p nr-server -p nr-tokensaver -p nr-translator
+          -p busbar-core -p busbar-db -p busbar-auth -p busbar-api -p busbar-chat -p busbar-executor -p busbar-oauth
+          -p busbar-policy -p busbar-providers -p busbar-resilience -p busbar-server -p busbar-tokensaver -p busbar-translator
       - name: Config, file and database tests
         if: ${{ !cancelled() }}
-        run: cargo test --locked --no-fail-fast --tests -p nr-core -p nr-db -p nr-auth
+        run: cargo test --locked --no-fail-fast --tests -p busbar-core -p busbar-db -p busbar-auth

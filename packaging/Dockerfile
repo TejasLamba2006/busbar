@@ -3,7 +3,7 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock CHANGELOG.md ./
 COPY crates ./crates
 COPY web/dist ./web/dist
-RUN cargo build --release --locked -p nr-server
+RUN cargo build --release --locked -p busbar-server
 
 FROM debian:bookworm-slim
 RUN useradd --system --uid 10001 --create-home busbar \

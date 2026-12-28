@@ -16,10 +16,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
 SHORT = {
-    "nr-api": "Api", "nr-chat": "Chat", "nr-executor": "Exec", "nr-server": "Server",
-    "nr-providers": "Prov", "nr-db": "Db", "nr-oauth": "Oauth", "nr-core": "Core",
-    "nr-tokensaver": "Tok", "nr-translator": "Tr", "nr-policy": "Pol",
-    "nr-resilience": "Res", "nr-auth": "Auth",
+    "busbar-api": "Api", "busbar-chat": "Chat", "busbar-executor": "Exec", "busbar-server": "Server",
+    "busbar-providers": "Prov", "busbar-db": "Db", "busbar-oauth": "Oauth", "busbar-core": "Core",
+    "busbar-tokensaver": "Tok", "busbar-translator": "Tr", "busbar-policy": "Pol",
+    "busbar-resilience": "Res", "busbar-auth": "Auth",
 }
 
 

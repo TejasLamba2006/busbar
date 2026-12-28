@@ -17,7 +17,7 @@ jobs:
       - run: bun run build
         working-directory: web
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release --locked -p nr-server
+      - run: cargo build --release --locked -p busbar-server
       - uses: softprops/action-gh-release@v2
         with:
           files: target/release/busbar

@@ -1,4 +1,4 @@
-# slice Prov1 crate=nr-providers pending=215 files=91
+# slice Prov1 crate=busbar-providers pending=215 files=91
 internal/providers/capabilities_commandcode_test.go (1 pending): TestMergeCapabilities_ThinkingIsDeclarative
 internal/providers/capabilities_jailbreak_test.go (3 pending): TestJailbreakFlagSurvivesPlainName TestJailbreakNameHeuristicAlone TestJailbreakAliasNames
 internal/providers/capabilities_upstream_test.go (3 pending): TestTokenHarborFreeTierSeeds TestTokenHarborFreeSuffixKeepsCapabilities TestTokenHarborFreeDeepseekIsNotUnknown

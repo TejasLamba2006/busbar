@@ -11,7 +11,7 @@ A Go test counts as ported when either:
     (`TestFooBar` -> `foo_bar`) as a substring (legacy ports, fuzzy).
 A Go test (or file) listed in docs/waivers/*.json is excluded with its stated reason.
 
-usage: go_test_inventory.py [--crate nr-db] [--files] [--json out.json] [--pending N]
+usage: go_test_inventory.py [--crate busbar-db] [--files] [--json out.json] [--pending N]
 """
 import argparse, collections, json, os, re, sys
 
@@ -21,48 +21,48 @@ REF = os.path.abspath(os.path.join(ROOT, "..", "9router-go-ref"))
 
 # longest prefix wins
 CRATE_MAP = [
-    ("internal/db", "nr-db"), ("internal/dbmigrate", "nr-db"), ("internal/dbtest", "nr-db"),
-    ("internal/providers", "nr-providers"), ("internal/models", "nr-providers"),
-    ("internal/translator", "nr-translator"), ("internal/thinking", "nr-translator"),
-    ("internal/jsonfence", "nr-translator"), ("internal/fastjson", "nr-translator"),
-    ("internal/tokensaver", "nr-tokensaver"), ("internal/headroom", "nr-tokensaver"),
-    ("internal/errclass", "nr-resilience"), ("internal/resilience", "nr-resilience"),
-    ("internal/modelbreaker", "nr-resilience"), ("internal/modelhealth", "nr-resilience"),
-    ("internal/connlimit", "nr-resilience"), ("internal/healthz", "nr-resilience"),
-    ("internal/headerquota", "nr-resilience"), ("internal/netguard", "nr-resilience"),
-    ("internal/fetchgate", "nr-resilience"), ("internal/uptime", "nr-resilience"),
-    ("internal/guardrails", "nr-policy"), ("internal/budget", "nr-policy"),
-    ("internal/pricing", "nr-policy"), ("internal/promptcache", "nr-policy"),
-    ("internal/semanticcache", "nr-policy"), ("internal/policy", "nr-policy"),
-    ("internal/audit", "nr-policy"), ("internal/schedule", "nr-policy"),
-    ("internal/proxy", "nr-executor"), ("internal/acp", "nr-executor"),
-    ("internal/handlers/chat", "nr-chat"), ("internal/handlers/shared", "nr-chat"),
-    ("internal/combos", "nr-chat"), ("internal/combopresets", "nr-chat"),
-    ("internal/quota", "nr-chat"), ("internal/usagetracker", "nr-chat"),
-    ("internal/codexquota", "nr-chat"), ("internal/codexplan", "nr-chat"),
-    ("internal/detection", "nr-chat"),
-    ("internal/auth", "nr-auth"), ("internal/middleware", "nr-auth"),
-    ("internal/vault", "nr-auth"), ("internal/handlers/sso", "nr-auth"),
-    ("internal/handlers/oauth", "nr-oauth"), ("internal/browserlogin", "nr-oauth"),
-    ("internal/browsercookies", "nr-oauth"),
-    ("internal/handlers/dashboard", "nr-api"), ("internal/handlers/media", "nr-api"),
-    ("internal/handlers/batches", "nr-api"), ("internal/handlers/dto", "nr-api"),
-    ("internal/handlerutil", "nr-api"), ("internal/clientconfig", "nr-api"),
-    ("internal/assessment", "nr-api"), ("internal/analyticsrange", "nr-api"),
-    ("internal/autoclawcheckin", "nr-api"), ("internal/minimaxcheckin", "nr-api"),
-    ("internal/qodercheckin", "nr-api"), ("internal/customjson", "nr-api"),
-    ("internal/webhook", "nr-api"), ("internal/keikey", "nr-api"),
-    ("internal/handlers", "nr-server"), ("internal/integration", "nr-server"),
-    ("internal/app", "nr-server"), ("internal/daemon", "nr-server"),
-    ("internal/service", "nr-server"), ("internal/updater", "nr-server"),
-    ("internal/shutdown", "nr-server"), ("internal/tray", "nr-server"),
-    ("internal/tunnel", "nr-server"), ("internal/mitm", "nr-server"),
-    ("internal/proc", "nr-server"), ("internal/log", "nr-core"),
-    ("internal/config", "nr-core"), ("internal/constants", "nr-core"),
-    ("internal/atomicfile", "nr-core"), ("internal/observ", "nr-core"),
-    ("internal/tracing", "nr-core"), ("internal/changelogfrag", "nr-core"),
-    ("internal/testnet", "nr-core"), ("internal/bench", "nr-core"),
-    ("cmd", "nr-server"),
+    ("internal/db", "busbar-db"), ("internal/dbmigrate", "busbar-db"), ("internal/dbtest", "busbar-db"),
+    ("internal/providers", "busbar-providers"), ("internal/models", "busbar-providers"),
+    ("internal/translator", "busbar-translator"), ("internal/thinking", "busbar-translator"),
+    ("internal/jsonfence", "busbar-translator"), ("internal/fastjson", "busbar-translator"),
+    ("internal/tokensaver", "busbar-tokensaver"), ("internal/headroom", "busbar-tokensaver"),
+    ("internal/errclass", "busbar-resilience"), ("internal/resilience", "busbar-resilience"),
+    ("internal/modelbreaker", "busbar-resilience"), ("internal/modelhealth", "busbar-resilience"),
+    ("internal/connlimit", "busbar-resilience"), ("internal/healthz", "busbar-resilience"),
+    ("internal/headerquota", "busbar-resilience"), ("internal/netguard", "busbar-resilience"),
+    ("internal/fetchgate", "busbar-resilience"), ("internal/uptime", "busbar-resilience"),
+    ("internal/guardrails", "busbar-policy"), ("internal/budget", "busbar-policy"),
+    ("internal/pricing", "busbar-policy"), ("internal/promptcache", "busbar-policy"),
+    ("internal/semanticcache", "busbar-policy"), ("internal/policy", "busbar-policy"),
+    ("internal/audit", "busbar-policy"), ("internal/schedule", "busbar-policy"),
+    ("internal/proxy", "busbar-executor"), ("internal/acp", "busbar-executor"),
+    ("internal/handlers/chat", "busbar-chat"), ("internal/handlers/shared", "busbar-chat"),
+    ("internal/combos", "busbar-chat"), ("internal/combopresets", "busbar-chat"),
+    ("internal/quota", "busbar-chat"), ("internal/usagetracker", "busbar-chat"),
+    ("internal/codexquota", "busbar-chat"), ("internal/codexplan", "busbar-chat"),
+    ("internal/detection", "busbar-chat"),
+    ("internal/auth", "busbar-auth"), ("internal/middleware", "busbar-auth"),
+    ("internal/vault", "busbar-auth"), ("internal/handlers/sso", "busbar-auth"),
+    ("internal/handlers/oauth", "busbar-oauth"), ("internal/browserlogin", "busbar-oauth"),
+    ("internal/browsercookies", "busbar-oauth"),
+    ("internal/handlers/dashboard", "busbar-api"), ("internal/handlers/media", "busbar-api"),
+    ("internal/handlers/batches", "busbar-api"), ("internal/handlers/dto", "busbar-api"),
+    ("internal/handlerutil", "busbar-api"), ("internal/clientconfig", "busbar-api"),
+    ("internal/assessment", "busbar-api"), ("internal/analyticsrange", "busbar-api"),
+    ("internal/autoclawcheckin", "busbar-api"), ("internal/minimaxcheckin", "busbar-api"),
+    ("internal/qodercheckin", "busbar-api"), ("internal/customjson", "busbar-api"),
+    ("internal/webhook", "busbar-api"), ("internal/keikey", "busbar-api"),
+    ("internal/handlers", "busbar-server"), ("internal/integration", "busbar-server"),
+    ("internal/app", "busbar-server"), ("internal/daemon", "busbar-server"),
+    ("internal/service", "busbar-server"), ("internal/updater", "busbar-server"),
+    ("internal/shutdown", "busbar-server"), ("internal/tray", "busbar-server"),
+    ("internal/tunnel", "busbar-server"), ("internal/mitm", "busbar-server"),
+    ("internal/proc", "busbar-server"), ("internal/log", "busbar-core"),
+    ("internal/config", "busbar-core"), ("internal/constants", "busbar-core"),
+    ("internal/atomicfile", "busbar-core"), ("internal/observ", "busbar-core"),
+    ("internal/tracing", "busbar-core"), ("internal/changelogfrag", "busbar-core"),
+    ("internal/testnet", "busbar-core"), ("internal/bench", "busbar-core"),
+    ("cmd", "busbar-server"),
 ]
 
 
@@ -71,7 +71,7 @@ def crate_of(rel):
     for pre, crate in CRATE_MAP:
         if rel.startswith(pre + "/") and (best is None or len(pre) > len(best[0])):
             best = (pre, crate)
-    return best[1] if best else "nr-core"
+    return best[1] if best else "busbar-core"
 
 
 def snake(name):

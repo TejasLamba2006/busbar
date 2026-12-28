@@ -133,7 +133,7 @@ Build the dashboard (needs Bun), then the server, from the repository root:
 
 ```sh
 (cd web && bun install && bun run build)
-cargo build --release -p nr-server
+cargo build --release -p busbar-server
 ./target/release/busbar serve
 ```
 

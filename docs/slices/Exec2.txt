@@ -1,4 +1,4 @@
-# slice Exec2 crate=nr-executor pending=234 files=55
+# slice Exec2 crate=busbar-executor pending=234 files=55
 internal/proxy/executor/grok_web_media_test.go (4 pending): TestGrokFindVideoURL TestGenerateGrokMediaImage TestGenerateGrokMediaVideo TestGenerateGrokMediaGuards
 internal/proxy/executor/grok_web_test.go (9 pending): TestGrokBuildCookieHeader TestGrokStatsigID TestGrokResolveModel TestGrokParseMessages TestForwardGrokWebStream TestForwardGrokWebNonStream TestForwardGrokWebRefusals TestForwardGrokWebToolMarkup TestForwardGrokWebNativeCard
 internal/proxy/executor/grok_web_tools_test.go (7 pending): TestGrokBuildToolRegistry TestGrokBuildClientToolManifest TestGrokBuildMessageFoldsToolResults TestGrokMapNativeToolCard TestGrokParseClientToolCallMarkup TestGrokHasOpenToolCallMarkup TestGrokStripToolCallMarkup

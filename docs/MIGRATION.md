@@ -68,7 +68,7 @@ To build from source instead (requires a current stable Rust, and Bun for the da
 
 ```sh
 (cd web && bun install && bun run build)
-cargo build --release -p nr-server        # produces target/release/busbar
+cargo build --release -p busbar-server        # produces target/release/busbar
 ./target/release/busbar --version
 ```
 

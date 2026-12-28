@@ -78,7 +78,7 @@ jobs:
         if: contains(matrix.target, 'musl')
         run: sudo apt-get update && sudo apt-get install -y musl-tools lld
       - name: Build
-        run: cargo build --release --locked -p nr-server --target ${{ matrix.target }}
+        run: cargo build --release --locked -p busbar-server --target ${{ matrix.target }}
         env:
           # musl-tools only ships musl-gcc; the C dependencies (sqlite, aws-lc, ring) need it as their compiler.
           CC_x86_64_unknown_linux_musl: musl-gcc

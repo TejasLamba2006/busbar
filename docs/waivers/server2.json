@@ -7,5 +7,5 @@
   "internal/integration/opencode_go_live_feed_test.go": "requires live OpenCode provider account and external network",
   "internal/integration/opencode_live_keyless_test.go": "requires live OpenCode provider account and external network",
   "internal/integration/opencode_tool_cloaking_probe_test.go": "requires live OpenCode provider account and external network",
-  "internal/tray/quit_test.go::TestTray_QuitDecoupling": "The Rust workspace has no tray GUI binary or quit handler to execute or inspect; crates/nr-server only launches an external tray companion when present, so this C4 wiring test has no Rust implementation to port against."
+  "internal/tray/quit_test.go::TestTray_QuitDecoupling": "The Rust workspace has no tray GUI binary or quit handler to execute or inspect; crates/busbar-server only launches an external tray companion when present, so this C4 wiring test has no Rust implementation to port against."
 }

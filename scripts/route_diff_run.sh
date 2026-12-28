@@ -14,7 +14,7 @@ SEED="$HOME/nr-bench/seed/data.sqlite"
 GO_BIN="$HOME/nr-bench/go/9router-go-linux-amd64"
 [ -f "$SEED" ] || { echo "missing $SEED" >&2; exit 2; }
 
-cargo build -q -p nr-server --manifest-path "$ROOT/Cargo.toml"
+cargo build -q -p busbar-server --manifest-path "$ROOT/Cargo.toml"
 RS_BIN="$(cargo metadata --format-version 1 --no-deps --manifest-path "$ROOT/Cargo.toml" | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/debug/busbar"
 
 free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }

@@ -11,7 +11,7 @@
   import Toggle from '../../lib/ui/Toggle.svelte'
   import { shortName } from './shortName'
 
-  // The server refuses these whatever the form offers (crates/nr-api providers/client_rules.rs).
+  // The server refuses these whatever the form offers (crates/busbar-api providers/client_rules.rs).
   const LOCAL = ['comfyui', 'coqui', 'ollama-local', 'sdwebui', 'searxng', 'tortoise']
   const KEYED = ['apikey', 'freeTier', 'webCookie']
 

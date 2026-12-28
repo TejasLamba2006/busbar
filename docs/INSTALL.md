@@ -36,7 +36,7 @@ Use a current stable Rust, and Bun for the dashboard. From the repository root:
 
 ```sh
 (cd web && bun install && bun run build)
-cargo build --release -p nr-server
+cargo build --release -p busbar-server
 ./target/release/busbar serve
 ```
 
@@ -50,7 +50,7 @@ Run the installer from a clone of this repository:
 bash packaging/install.sh
 ```
 
-It builds `nr-server` in release mode and installs `busbar` to `~/.local/bin/busbar`. Ensure `~/.local/bin` is in `PATH`.
+It builds `busbar-server` in release mode and installs `busbar` to `~/.local/bin/busbar`. Ensure `~/.local/bin` is in `PATH`.
 Build the dashboard first (see above), or the installed server has none.
 
 ## systemd user service

@@ -64,7 +64,7 @@ def parse_args(argv):
     p.add_argument('providers', nargs='*', metavar='provider-id')
     p.add_argument('--model', action='append', default=[], help='check this model id instead of the picked ones; repeatable')
     p.add_argument('--all', action='store_true', help='check every provider the server lists')
-    p.add_argument('--bin', help='server binary to check (default: cargo build -p nr-server)')
+    p.add_argument('--bin', help='server binary to check (default: cargo build -p busbar-server)')
     p.add_argument('--node', help='also run the Node app in this folder (the one holding custom-server.js) and compare')
     p.add_argument('--expect-url', action='append', default=[], help='fail unless the upstream URL contains this; repeat for more lanes')
     p.add_argument('--expect-key-header', action='append', default=[], help='fail unless the key is sent in this header; repeat for more lanes')
@@ -90,8 +90,8 @@ def outer(argv):
         if not binary.is_file():
             sys.exit(f'--bin: no such file: {binary}')
     else:
-        if subprocess.run(['cargo', 'build', '-p', 'nr-server'], cwd=REPO).returncode:
-            sys.exit('cargo build -p nr-server failed')
+        if subprocess.run(['cargo', 'build', '-p', 'busbar-server'], cwd=REPO).returncode:
+            sys.exit('cargo build -p busbar-server failed')
         binary = (REPO / os.environ.get('CARGO_TARGET_DIR', 'target')).resolve() / 'debug' / 'busbar'
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     with tempfile.TemporaryDirectory(prefix='provider-check-') as tmp:
@@ -226,7 +226,7 @@ def seed_connections(path, providers):
 
 
 def table(name):
-    return json.loads((REPO / 'crates/nr-providers/src' / name).read_text())
+    return json.loads((REPO / 'crates/busbar-providers/src' / name).read_text())
 
 
 def pick_models(provider, served, kinds, renamed):
@@ -308,9 +308,9 @@ def judge(result, requests, args):
         if 'mock: unknown protocol' in last['r'] or 'mock: body is not json' in last['r']:
             return 'unknown', f'{url}: {json.loads(last["r"])["error"]["message"]}'
         if CASES[result['case']][1] and not re.search(r'"tools"|functionDeclarations', last['b']):
-            # Mirrors filter_chat_body in crates/nr-executor/src/outbound_filter.rs.
+            # Mirrors filter_chat_body in crates/busbar-executor/src/outbound_filter.rs.
             if result['id'] == 'cloudflare-ai':
-                return 'no-tools', (f'{result["model"]} is not declared tool capable (explicit_tool_support in crates/nr-providers/src/caps.rs),'
+                return 'no-tools', (f'{result["model"]} is not declared tool capable (explicit_tool_support in crates/busbar-providers/src/caps.rs),'
                                     f' so the server removed the tools before {url}')
             return 'FAIL', f'the server dropped the tools before {url}; {why}'
         refused = next((r['r'] for r in reversed(requests) if r['r']), '')

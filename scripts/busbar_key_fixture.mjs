@@ -1,4 +1,4 @@
-// Writes crates/nr-server/tests/fixtures/busbar_keys.sql: the key, usage, connection, combo and
+// Writes crates/busbar-server/tests/fixtures/busbar_keys.sql: the key, usage, connection, combo and
 // settings tables as Busbar itself writes them.
 //   node scripts/busbar_key_fixture.mjs [busbar checkout]
 // Busbar's committed sources are copied out first, so the checkout and ~/.busbar stay untouched.
@@ -103,7 +103,7 @@ for (const table of ["apiKeys", "usageHistory", "providerConnections", "combos",
     lines.push(`INSERT INTO ${table}(${Object.keys(row).join(",")}) VALUES(${Object.values(row).map(literal).join(",")});`);
   }
 }
-const out = join(root, "crates/nr-server/tests/fixtures/busbar_keys.sql");
+const out = join(root, "crates/busbar-server/tests/fixtures/busbar_keys.sql");
 mkdirSync(join(out, ".."), { recursive: true });
 writeFileSync(out, `${lines.join("\n")}\n`);
 console.log(out);

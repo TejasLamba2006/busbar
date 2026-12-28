@@ -355,7 +355,7 @@ def main():
               and all(view_after["disabledModels"][k] == v for k, v in view_before["disabledModels"].items() if k != "global"))
         check("busbar view: request details and usage history readable", "error" not in view_after["requestDetails"] and len(view_after["usageHistory"]) >= 3)
 
-        # Backup export and import (nr-api/src/system/database_export.rs) on a pristine copy.
+        # Backup export and import (busbar-api/src/system/database_export.rs) on a pristine copy.
         pristine = data + ".busbar-copy"
         running = start(pristine, home, log)
         browser = Client()

@@ -4,7 +4,7 @@
 rustc's dead_code lint cannot see these, because a `pub fn` in a library crate counts as used.
 Matching is by name, so a function sharing its name with a used one is missed (never the reverse).
 
-usage: scripts/unwired_functions.py [--crate nr-chat]
+usage: scripts/unwired_functions.py [--crate busbar-chat]
 """
 import argparse
 import collections

@@ -2,19 +2,19 @@
 resolver = "3"
 members = [
     "crates/busbar-app",
-    "crates/nr-api",
-    "crates/nr-auth",
-    "crates/nr-chat",
-    "crates/nr-core",
-    "crates/nr-db",
-    "crates/nr-executor",
-    "crates/nr-oauth",
-    "crates/nr-policy",
-    "crates/nr-providers",
-    "crates/nr-resilience",
-    "crates/nr-server",
-    "crates/nr-tokensaver",
-    "crates/nr-translator",
+    "crates/busbar-api",
+    "crates/busbar-auth",
+    "crates/busbar-chat",
+    "crates/busbar-core",
+    "crates/busbar-db",
+    "crates/busbar-executor",
+    "crates/busbar-oauth",
+    "crates/busbar-policy",
+    "crates/busbar-providers",
+    "crates/busbar-resilience",
+    "crates/busbar-server",
+    "crates/busbar-tokensaver",
+    "crates/busbar-translator",
 ]
 
 [workspace.package]
@@ -24,7 +24,7 @@ license = "MIT"
 
 [workspace.dependencies]
 # internal
-nr-core = { path = "crates/nr-core" }
+busbar-core = { path = "crates/busbar-core" }
 
 # async / http
 tokio = { version = "1", features = ["full"] }

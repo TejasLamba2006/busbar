@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests a compiling copy of the tree, apart from edits other people or agents are making.
 # usage: scripts/snapshot_test.sh OUTFILE CRATE... [-- CARGO_TEST_ARGS...]
-#   e.g. scripts/snapshot_test.sh .tmp/out.txt nr-api -- --test unwired_probe
+#   e.g. scripts/snapshot_test.sh .tmp/out.txt busbar-api -- --test unwired_probe
 # One run at a time; build retries are logged to OUTFILE.log.
 cd "$(dirname "$0")/.." || exit 1
 root=$PWD

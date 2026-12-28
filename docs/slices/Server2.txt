@@ -1,4 +1,4 @@
-# slice Server2 crate=nr-server pending=210 files=70
+# slice Server2 crate=busbar-server pending=210 files=70
 internal/integration/anthropic_tool_policy_test.go (3 pending): TestToolChoicePolicyReachesAnthropicUpstream TestNamedToolChoiceSurvivesTheParallelPolicy TestToolChoiceNoneReachesAnthropicUpstream
 internal/integration/autoclaw_live_test.go (1 pending): TestAutoclawEndToEnd
 internal/integration/batch_52_56_test.go (3 pending): TestGeminiToolSchemaDropsTupleKeywords TestGeminiKeepsToolResultImage TestComboExhaustedPublishesResetTiming
