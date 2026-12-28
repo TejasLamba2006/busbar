@@ -576,7 +576,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "busbar-api"
-version = "2.0.0-beta.4"
+version = "2.0.0-beta.5"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -626,7 +626,7 @@ dependencies = [
 
 [[package]]
 name = "busbar-app"
-version = "2.0.0-beta.4"
+version = "2.0.0-beta.5"
 dependencies = [
  "block2",
  "libc",
@@ -641,7 +641,7 @@ dependencies = [
 
 [[package]]
 name = "busbar-auth"
-version = "2.0.0-beta.4"
+version = "2.0.0-beta.5"
 dependencies = [
  "aes-gcm 0.10.3",
  "async-trait",
@@ -679,7 +679,7 @@ dependencies = [
 
 [[package]]
 name = "busbar-chat"
-version = "2.0.0-beta.4"
+version = "2.0.0-beta.5"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -720,7 +720,7 @@ dependencies = [
 
 [[package]]
 name = "busbar-core"
-version = "2.0.0-beta.4"
+version = "2.0.0-beta.5"
 dependencies = [
  "bytes",
  "chrono",
@@ -735,7 +735,7 @@ dependencies = [
 
 [[package]]
 name = "busbar-db"
-version = "2.0.0-beta.4"
+version = "2.0.0-beta.5"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -759,7 +759,7 @@ dependencies = [
 
 [[package]]
 name = "busbar-executor"
-version = "2.0.0-beta.4"
+version = "2.0.0-beta.5"
 dependencies = [
  "aes 0.8.4",
  "async-stream",
@@ -809,7 +809,7 @@ dependencies = [
 
 [[package]]
 name = "busbar-oauth"
-version = "2.0.0-beta.4"
+version = "2.0.0-beta.5"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
@@ -853,7 +853,7 @@ dependencies = [
 
 [[package]]
 name = "busbar-policy"
-version = "2.0.0-beta.4"
+version = "2.0.0-beta.5"
 dependencies = [
  "busbar-core",
  "busbar-translator",
@@ -877,7 +877,7 @@ dependencies = [
 
 [[package]]
 name = "busbar-providers"
-version = "2.0.0-beta.4"
+version = "2.0.0-beta.5"
 dependencies = [
  "base64 0.22.1",
  "busbar-policy",
@@ -893,7 +893,7 @@ dependencies = [
 
 [[package]]
 name = "busbar-resilience"
-version = "2.0.0-beta.4"
+version = "2.0.0-beta.5"
 dependencies = [
  "async-trait",
  "axum",
@@ -918,7 +918,7 @@ dependencies = [
 
 [[package]]
 name = "busbar-server"
-version = "2.0.0-beta.4"
+version = "2.0.0-beta.5"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -978,7 +978,7 @@ dependencies = [
 
 [[package]]
 name = "busbar-tokensaver"
-version = "2.0.0-beta.4"
+version = "2.0.0-beta.5"
 dependencies = [
  "axum",
  "busbar-core",
@@ -998,7 +998,7 @@ dependencies = [
 
 [[package]]
 name = "busbar-translator"
-version = "2.0.0-beta.4"
+version = "2.0.0-beta.5"
 dependencies = [
  "base64 0.22.1",
  "busbar-core",
