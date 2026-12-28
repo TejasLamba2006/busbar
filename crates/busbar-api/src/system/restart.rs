@@ -97,6 +97,27 @@ async fn restart_gateway(
             );
         }
     };
+    stop_for_restart(state, plan, delay, request_self_restart);
+    (
+        StatusCode::OK,
+        Json(json!({"success": true, "restarting": true})),
+    )
+        .into_response()
+}
+
+/// Restarts into the binary now on disk, after an update.
+pub(super) async fn restart_now(state: &ApiState) -> Result<(), String> {
+    let plan = plan_restart(updater::registered_restart_hook()).await?;
+    stop_for_restart(state, plan, RESTART_DELAY, updater::request_restart_after_drain);
+    Ok(())
+}
+
+fn stop_for_restart(
+    state: &ApiState,
+    plan: Plan,
+    delay: Duration,
+    request_self_restart: impl FnOnce() + Send + 'static,
+) {
     let draining = state.draining.clone();
     let shutdown = state.shutdown.clone();
     tokio::spawn(async move {
@@ -107,11 +128,6 @@ async fn restart_gateway(
         draining.store(true, std::sync::atomic::Ordering::SeqCst);
         let _ = shutdown.send(());
     });
-    (
-        StatusCode::OK,
-        Json(json!({"success": true, "restarting": true})),
-    )
-        .into_response()
 }
 
 /// Decides who restarts the gateway before anything answers 200. The supervisor branch needs a

@@ -465,6 +465,7 @@ pub fn is_always_protected_path(path: &str) -> bool {
             | "/api/settings/database/vacuum"
             | "/api/version/shutdown"
             | "/api/version/update"
+            | "/api/version/auto-update"
             | "/api/system/restart"
             | "/admin/health/reset"
             | "/api/oauth/commandcode/auto-import"

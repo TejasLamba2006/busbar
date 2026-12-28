@@ -37,6 +37,17 @@ pub fn program(name: &str) -> Cow<'_, OsStr> {
     Cow::Borrowed(OsStr::new(name))
 }
 
+/// This binary's path with symlinks resolved. Remembered from the first call: once an update has
+/// replaced the file, the system names the old one, which is gone.
+pub fn self_executable() -> std::io::Result<PathBuf> {
+    static PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    if let Some(path) = PATH.get() {
+        return Ok(path.clone());
+    }
+    let path = canonicalize(&std::env::current_exe()?)?;
+    Ok(PATH.get_or_init(|| path).clone())
+}
+
 /// `canonicalize` without the `\\?\` prefix Windows adds: the result is written into pid files,
 /// scheduled tasks and command lines that do not all accept it.
 pub fn canonicalize(path: &Path) -> std::io::Result<PathBuf> {

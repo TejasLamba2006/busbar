@@ -1,4 +1,4 @@
-//! What `version` and `update` print: an npm installation never replaces its own binary.
+//! What `version` and `update` print. The server updates itself in `busbar_api::system`.
 
 use std::io::Write;
 

@@ -214,9 +214,9 @@ export interface SystemVersionInfo {
   currentVersion: string
   latestVersion?: string
   hasUpdate?: boolean
-  downloadUrl?: string
-  releaseNotes?: string
-  goVersion?: string
+  /** Whether this installation can update itself; `updateHint` says why not. */
+  canUpdate?: boolean
+  updateHint?: string
   os?: string
   arch?: string
   checkedAt?: string

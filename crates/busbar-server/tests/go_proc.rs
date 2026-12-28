@@ -150,6 +150,18 @@ fn go_same_executable() {
     ));
 }
 
+/// `busbar restart` after `npm install -g` must still find the server that runs the old files.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_server_whose_files_npm_replaced_is_still_ours() {
+    let native = "node_modules/busbar-ai-native-linux-x64/native/busbar";
+    let installed = format!("/p/lib/node_modules/busbar-ai/{native}");
+    let running = format!("/p/lib/node_modules/.busbar-ai-uZgc95dz/{native} (deleted)");
+    assert!(proc::same_executable(Path::new(&running), Path::new(&installed)));
+    let other = format!("/p/lib/node_modules/.other-ai-uZgc95dz/{native} (deleted)");
+    assert!(!proc::same_executable(Path::new(&other), Path::new(&installed)));
+}
+
 // go: internal/proc/executable_test.go::TestExecutable_DeadProcessHasNoPath
 #[test]
 fn go_executable_dead_process_has_no_path() {

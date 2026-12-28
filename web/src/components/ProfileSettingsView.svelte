@@ -34,6 +34,8 @@
   import RoutingStrategyCard from './profile/RoutingStrategyCard.svelte'
   import SsoCard from './profile/SsoCard.svelte'
   import BrandingCard from './profile/BrandingCard.svelte'
+  import AutoUpdateRow from './profile/AutoUpdateRow.svelte'
+  import { reloadAfterRestart } from '../lib/gatewayRestart'
   import { setDisplayCurrency } from '../lib/currency.svelte'
 
   interface Props {
@@ -682,21 +684,12 @@
       alert(`Failed to restart: ${err instanceof Error ? err.message : String(err)}`)
       return
     }
-    // The listener closes, then a replacement process takes the port. Give the
-    // drain a moment, then poll an authenticated endpoint: a 200 means the new
-    // process is serving, so reload instead of leaving a dead page.
-    await new Promise((resolve) => setTimeout(resolve, 2000))
-    for (let attempt = 0; attempt < 30; attempt++) {
-      try {
-        await api.getDatabaseStats()
-        window.location.reload()
-        return
-      } catch {
-        await new Promise((resolve) => setTimeout(resolve, 1000))
-      }
+    try {
+      await reloadAfterRestart()
+    } catch (err) {
+      isRestarting = false
+      alert(err instanceof Error ? err.message : String(err))
     }
-    isRestarting = false
-    alert('The gateway did not answer after a restart. Check the process log.')
   }
 
   function formatBytes(bytes?: number): string {
@@ -1058,6 +1051,7 @@
             {isRestarting ? 'Restarting...' : 'Restart Gateway'}
           </Button>
         </SettingRow>
+        <AutoUpdateRow />
       </SettingsSection>
 
       <SettingsSection

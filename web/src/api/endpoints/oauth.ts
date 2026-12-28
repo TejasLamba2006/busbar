@@ -350,9 +350,15 @@ const oauthEndpoints = {
   },
   checkUpdate: () => request<SystemVersionInfo>('/api/version/check'),
   triggerUpdate: () =>
-    request<{ status: string; message?: string; version?: string }>('/api/version/update', {
+    request<{ success: boolean; version: string; restarting: boolean }>('/api/version/update', {
       method: 'POST',
       body: JSON.stringify({}),
+    }),
+  getUpdateStatus: () => request<SystemVersionInfo & { autoUpdateEnabled: boolean }>('/api/version/status'),
+  setAutoUpdate: (enabled: boolean) =>
+    request<{ autoUpdateEnabled: boolean }>('/api/version/auto-update', {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
     }),
   shutdownServer: () =>
     request<{ success?: boolean; status?: string; message?: string }>('/api/version/shutdown', {

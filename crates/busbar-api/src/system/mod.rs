@@ -34,8 +34,8 @@ pub use console_log::{
     ConsoleEntry, ConsoleLog, ConsoleLogLayer, install_console_log, level_filter,
 };
 pub use updater::{
-    RestartHook, Supervisor, auto_apply_allowed, register_restart_hook,
-    request_restart_after_drain, run_after_drain,
+    RestartHook, Supervisor, register_restart_hook, request_restart_after_drain, run_after_drain,
+    start_auto_update,
 };
 
 pub fn public_routes() -> Router<ApiState> {

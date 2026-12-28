@@ -14,7 +14,9 @@ busbar --app      # dashboard in its own window, starts the server when needed
 ```
 
 Busbar 2 uses the Busbar 1.x data directory (`~/.busbar`, or `%APPDATA%\busbar` on Windows). Back it up and read the
-[migration guide](MIGRATION.md) before the first start. Update with `npm install -g busbar-ai@beta` after `busbar stop`.
+[migration guide](MIGRATION.md) before the first start. Update with the "Update now"
+button in the dashboard, or with `npm install -g busbar-ai@beta` and `busbar restart`. On Windows run `busbar stop`
+first. "Automatic updates" in the settings installs new versions by itself on Linux and macOS.
 
 `--port`, `--host` and `--save-port` are global options; put them before the command. `busbar --port 3000 start` works; `busbar start --port 3000` does not. `--save-port` persists selected port in `port.json`.
 

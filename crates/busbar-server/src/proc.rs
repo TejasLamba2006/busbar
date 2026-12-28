@@ -58,7 +58,7 @@ pub fn wait_exit(pid: i64, wait_ms: u64) -> bool {
 
 /// This binary's path with symlinks resolved, the file a respawn must exec.
 pub fn self_executable() -> std::io::Result<PathBuf> {
-    busbar_core::platform::canonicalize(&std::env::current_exe()?)
+    busbar_core::platform::self_executable()
 }
 
 /// Image path of the process owning `pid`, symlinks resolved so it compares equal
@@ -79,9 +79,28 @@ pub fn resolve_image_path(path: &Path) -> PathBuf {
     if trimmed.is_empty() {
         return PathBuf::new();
     }
-    // Linux appends " (deleted)" to the image of a replaced binary.
-    busbar_core::platform::canonicalize(Path::new(trimmed))
-        .unwrap_or_else(|_| PathBuf::from(trimmed))
+    let resolved = busbar_core::platform::canonicalize(Path::new(trimmed));
+    resolved.unwrap_or_else(|_| {
+        let installed = before_npm_update(trimmed);
+        busbar_core::platform::canonicalize(&installed).unwrap_or(installed)
+    })
+}
+
+/// Where a binary was installed before an update removed it. Linux appends " (deleted)" to the image
+/// of a running process, and npm renames `node_modules/<name>` to `node_modules/.<name>-<hash>` first.
+fn before_npm_update(image: &str) -> PathBuf {
+    let Some(image) = image.strip_suffix(" (deleted)") else {
+        return PathBuf::from(image);
+    };
+    let mut path = PathBuf::new();
+    for part in Path::new(image).components() {
+        let retired = part.as_os_str().to_str().filter(|_| path.ends_with("node_modules"));
+        match retired.and_then(|name| name.strip_prefix('.')?.rsplit_once('-')) {
+            Some((name, _hash)) => path.push(name),
+            None => path.push(part),
+        }
+    }
+    path
 }
 
 /// Whether two image paths name the same binary.

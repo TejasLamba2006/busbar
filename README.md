@@ -98,7 +98,7 @@ Busbar reads non-empty process environment variables before values from `.env` i
 | `CAVEMAN_ENABLED` | Enable Caveman response style. | `false` |
 | `PONYTAIL_ENABLED` | Enable Ponytail response style. | `false` |
 | `ADHD_ENABLED` | Enable action-first response style. | `false` |
-| `AUTO_UPDATE` | Busbar does not update itself; when set, it logs how to update with npm. | `false` |
+| `AUTO_UPDATE` | Install new versions by itself, on Linux and macOS with `npm install -g`. Same as the switch in the dashboard settings. | `false` |
 | `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` | Outbound proxy settings. Lowercase names are also read. | Unset |
 | `STRICT_SSL`, `FORCE_FALLBACK_ON_ALL_UNAVAILABLE`, `MAX_JSON_BODY_SIZE_MB` | HTTP stack settings used by outbound requests. | Unset |
 | `FETCH_CONNECT_TIMEOUT_MS`, `MINIMAX_CODE_RESPONSE_HEADERS_TIMEOUT_MS` | Outbound fetch timeout settings. | Unset |

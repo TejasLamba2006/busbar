@@ -642,6 +642,7 @@ async fn password_header_scope_keeps_other_credentials_working() {
     for path in [
         "/api/version/shutdown",
         "/api/version/update",
+        "/api/version/auto-update",
         "/api/settings/database",
         "/api/settings/database/prune",
         "/api/settings/database/prune-usage",

@@ -38,7 +38,6 @@ pub(crate) fn start(state: &AppState) {
     }));
     busbar_chat::lanes::catalog_sync::start_background(state.chat.clone(), stop.clone());
     busbar_chat::model_list::start_prewarm(state.chat.clone(), stop.clone());
-    warn_about_auto_update(state);
     start_retention(state, &stop);
     start_uptime_heartbeat(state, &stop);
     // Go `executor.StartGeminiWebRotation`: renews the Gemini Web session cookies.
@@ -50,14 +49,6 @@ fn push_boot_pricing(state: &AppState) {
     match busbar_db::settings::get_settings(&state.db) {
         Ok(settings) => busbar_api::admin::push_user_pricing(&settings),
         Err(error) => tracing::warn!(%error, "user pricing overlay not loaded"),
-    }
-}
-
-/// An npm installation never updates itself; asking it to gets told how to update.
-fn warn_about_auto_update(state: &AppState) {
-    let saved = busbar_db::settings::get_settings(&state.db).is_ok_and(|settings| settings.auto_update);
-    if state.config.cli.auto_update || saved {
-        tracing::warn!("{}", busbar_core::config::NPM_UPDATE_MESSAGE);
     }
 }
 

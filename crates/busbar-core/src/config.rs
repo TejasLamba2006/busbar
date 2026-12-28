@@ -11,7 +11,7 @@ use std::{
 use crate::atomicfile;
 
 pub const DEFAULT_PORT: u16 = 20128;
-/// How an npm installation updates: it never replaces its own binary.
+/// How to update by hand.
 pub const NPM_UPDATE_MESSAGE: &str = "this installation is updated with npm: npm install -g busbar-ai@beta, then 'busbar restart'";
 
 /// `port.json` in the data dir, written when `serverPort` is saved and read at the next start.

@@ -1,3 +1,6 @@
+//! Updates of a global npm installation: what the registry offers, the install itself, and the
+//! optional loop that does it unattended.
+
 use axum::{
     Json, Router,
     extract::State,
@@ -8,16 +11,27 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
     sync::{
         Arc, LazyLock, RwLock,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
+use tokio::process::Command;
 
 use crate::ApiState;
 
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+const PACKAGE: &str = "busbar-ai";
+/// `/api/version/check` needs no login, so callers share one registry answer for this long.
+const CHECK_REUSE: Duration = Duration::from_secs(300);
+const AUTO_FIRST_DELAY: Duration = Duration::from_secs(60);
+const AUTO_INTERVAL: Duration = Duration::from_secs(6 * 3600);
+/// How long an unattended restart waits for a moment without chat requests.
+const QUIET_WAIT: Duration = Duration::from_secs(600);
+const NPM_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,57 +39,221 @@ struct UpdateInfo {
     current_version: String,
     latest_version: String,
     has_update: bool,
-    download_url: String,
-    release_notes: String,
-    /// Go reports its toolchain here; the field stays so the dashboard keeps its key.
-    go_version: String,
+    /// Whether this process can install the update itself; `update_hint` says why not.
+    can_update: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    update_hint: String,
     os: String,
     arch: String,
     checked_at: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    sha256: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    source: String,
 }
 
-/// Last successful `/api/version/check` (Go `updater.cachedInfo` plus `lastCheckTime`).
-static LAST_CHECK: LazyLock<RwLock<Option<(UpdateInfo, String)>>> =
+static LAST_CHECK: LazyLock<RwLock<Option<(UpdateInfo, Instant)>>> =
     LazyLock::new(|| RwLock::new(None));
+/// Held while npm replaces the files.
+static UPDATING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-fn default_info() -> UpdateInfo {
+fn update_info(latest: &str) -> UpdateInfo {
+    let update_hint = NpmInstall::of_this_process().err().unwrap_or_default();
     UpdateInfo {
         current_version: CURRENT_VERSION.to_owned(),
-        latest_version: CURRENT_VERSION.to_owned(),
-        has_update: false,
-        download_url: String::new(),
-        release_notes: String::new(),
-        go_version: "rustc".into(),
+        latest_version: latest.to_owned(),
+        has_update: compare_versions(latest, CURRENT_VERSION).is_gt(),
+        can_update: update_hint.is_empty(),
+        update_hint,
         os: std::env::consts::OS.to_owned(),
         arch: std::env::consts::ARCH.to_owned(),
         checked_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-        sha256: String::new(),
-        source: String::new(),
     }
 }
 
-fn cached_info() -> Option<(UpdateInfo, String)> {
+fn cached_info() -> Option<(UpdateInfo, Instant)> {
     LAST_CHECK
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone()
 }
-#[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-    #[serde(default)]
-    body: String,
-    #[serde(default)]
-    assets: Vec<ReleaseAsset>,
+
+/// Asks the registry npm itself would use and remembers the answer.
+async fn check_npm(http: &reqwest::Client) -> Result<UpdateInfo, String> {
+    let registry = std::env::var("npm_config_registry")
+        .ok()
+        .filter(|url| !url.is_empty())
+        .unwrap_or_else(|| "https://registry.npmjs.org".into());
+    let info = update_info(&newest_version(http, &registry, CURRENT_VERSION).await?);
+    *LAST_CHECK
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((info.clone(), Instant::now()));
+    Ok(info)
 }
-#[derive(Deserialize)]
-struct ReleaseAsset {
-    name: String,
-    browser_download_url: String,
+
+/// The version to run after `current`: a stable build follows `latest`, a beta also takes betas.
+async fn newest_version(http: &reqwest::Client, registry: &str, current: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Tags {
+        latest: Option<String>,
+        beta: Option<String>,
+    }
+    let url = format!("{}/-/package/{PACKAGE}/dist-tags", registry.trim_end_matches('/'));
+    let response = http
+        .get(url)
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("npm registry HTTP {}", response.status().as_u16()));
+    }
+    let tags: Tags = response.json().await.map_err(|error| error.to_string())?;
+    let beta = tags.beta.filter(|_| !parse_version(current).1.is_empty());
+    tags.latest
+        .into_iter()
+        .chain(beta)
+        // The version becomes part of an npm package spec, where "file:" or a URL means another source.
+        .filter(|version| {
+            version.starts_with(|c: char| c.is_ascii_digit())
+                && version.bytes().all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b))
+        })
+        .max_by(|a, b| compare_versions(a, b))
+        .ok_or_else(|| "the npm registry named no version".into())
+}
+
+/// A global npm installation (`<prefix>/lib/node_modules/busbar-ai`) this process may replace.
+struct NpmInstall {
+    prefix: PathBuf,
+    exe: PathBuf,
+}
+
+impl NpmInstall {
+    fn of(exe: &Path) -> Option<Self> {
+        let package = exe
+            .ancestors()
+            .find(|dir| dir.ends_with(format!("lib/node_modules/{PACKAGE}")))?;
+        Some(Self {
+            prefix: package.ancestors().nth(3)?.to_owned(),
+            exe: exe.to_owned(),
+        })
+    }
+
+    fn of_this_process() -> Result<Self, String> {
+        if cfg!(windows) {
+            return Err("Windows cannot replace a running Busbar. Run busbar stop, then npm install -g busbar-ai@beta.".into());
+        }
+        let exe = busbar_core::platform::self_executable().map_err(|error| error.to_string())?;
+        let install = Self::of(&exe).ok_or(
+            "Only a Busbar installed with npm install -g can update itself. Update this one the way it was installed.",
+        )?;
+        let writable = |dir: PathBuf| tempfile::tempfile_in(dir).is_ok();
+        if !writable(install.prefix.join("lib/node_modules")) || !writable(install.prefix.join("bin")) {
+            return Err("Busbar may not write to the npm folder. Run sudo npm install -g busbar-ai@beta, then restart Busbar.".into());
+        }
+        Ok(install)
+    }
+
+    /// The version npm has on disk, which a manual update moves ahead of the running one.
+    fn version_on_disk(&self) -> Option<String> {
+        let manifest = self.prefix.join("lib/node_modules").join(PACKAGE).join("package.json");
+        let manifest: Value = serde_json::from_slice(&std::fs::read(manifest).ok()?).ok()?;
+        manifest["version"].as_str().map(str::to_owned)
+    }
+
+    /// npm downloads, checks the registry's digest and swaps the files.
+    async fn npm_install(&self, version: &str) -> Result<(), String> {
+        // A service has a short PATH; node and npm usually sit beside the busbar command.
+        let inherited = std::env::var_os("PATH").unwrap_or_default();
+        let path = std::iter::once(self.prefix.join("bin")).chain(std::env::split_paths(&inherited));
+        let mut command = Command::new("npm");
+        command
+            .args(["install", "-g", "--ignore-scripts", "--include=optional", "--no-audit", "--no-fund", "--loglevel=error"])
+            .arg("--prefix")
+            .arg(&self.prefix)
+            .arg(format!("{PACKAGE}@{version}"))
+            .env("PATH", std::env::join_paths(path).map_err(|error| error.to_string())?)
+            .current_dir(&self.prefix);
+        run(command, NPM_TIMEOUT).await.map(drop).map_err(|error| format!("npm install failed: {error}"))
+    }
+
+    /// Installs `version`. One that does not start is swapped back for the running version.
+    async fn update_to(&self, version: &str) -> Result<(), String> {
+        self.npm_install(version).await?;
+        let mut probe = Command::new(&self.exe);
+        probe.arg("--version");
+        let problem = match run(probe, Duration::from_secs(30)).await {
+            Ok(answer) if answer.split_whitespace().last() == Some(version) => return Ok(()),
+            Ok(answer) => format!("version {version} calls itself {:?}", answer.trim()),
+            Err(error) => format!("version {version} does not start: {error}"),
+        };
+        Err(match self.npm_install(CURRENT_VERSION).await {
+            Ok(()) => format!("{problem}. Version {CURRENT_VERSION} was put back"),
+            Err(error) => format!("{problem}. Putting version {CURRENT_VERSION} back failed too: {error}"),
+        })
+    }
+}
+
+/// Runs to the end or the time limit; returns stdout, or the end of stderr as the error.
+async fn run(mut command: Command, limit: Duration) -> Result<String, String> {
+    let output = command.stdin(Stdio::null()).kill_on_drop(true).output();
+    let output = tokio::time::timeout(limit, output)
+        .await
+        .map_err(|_| format!("no answer after {} seconds", limit.as_secs()))?
+        .map_err(|error| error.to_string())?;
+    if output.status.success() {
+        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let lines: Vec<&str> = stderr.lines().filter(|line| !line.trim().is_empty()).collect();
+    Err(format!("{} {}", output.status, lines[lines.len().saturating_sub(6)..].join(" ")))
+}
+
+fn auto_update_enabled(state: &ApiState) -> bool {
+    state.config.cli.auto_update
+        || busbar_db::settings::get_settings(&state.db).is_ok_and(|settings| settings.auto_update)
+}
+
+/// Installs new versions by itself while the setting, `--auto-update` or `AUTO_UPDATE` asks for it.
+pub fn start_auto_update(state: ApiState) {
+    // An update moves the file away, after which the system no longer names this process's path.
+    let _ = busbar_core::platform::self_executable();
+    let mut shutdown = state.shutdown.subscribe();
+    tokio::spawn(async move {
+        tokio::select! {
+            _ = shutdown.recv() => {}
+            () = auto_update_loop(&state) => {}
+        }
+    });
+}
+
+async fn auto_update_loop(state: &ApiState) {
+    tokio::time::sleep(AUTO_FIRST_DELAY).await;
+    loop {
+        if auto_update_enabled(state)
+            && let Err(error) = auto_update_pass(state).await
+        {
+            tracing::warn!("[UPDATE] {error}");
+        }
+        tokio::time::sleep(AUTO_INTERVAL).await;
+    }
+}
+
+async fn auto_update_pass(state: &ApiState) -> Result<(), String> {
+    let install = NpmInstall::of_this_process()?;
+    let info = check_npm(&state.http).await?;
+    let version = info.latest_version;
+    // Already on disk: someone updated by hand and restarts when it suits them.
+    if !info.has_update || install.version_on_disk().as_deref() == Some(version.as_str()) {
+        return Ok(());
+    }
+    {
+        let Ok(_turn) = UPDATING.try_lock() else { return Ok(()) };
+        tracing::info!("[UPDATE] installing {version}");
+        install.update_to(&version).await?;
+    }
+    tracing::info!("[UPDATE] {version} installed, restarting when no chat request is running");
+    let give_up = Instant::now() + QUIET_WAIT;
+    while !state.chat.tracker.running().is_empty() && Instant::now() < give_up {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    super::restart::restart_now(state).await
 }
 
 /// What the init system reports about the autostart entry (Go `service.Info`).
@@ -130,254 +308,6 @@ pub async fn run_after_drain() -> Result<(), String> {
     } else {
         Ok(())
     }
-}
-
-#[derive(Clone)]
-struct ReleaseFeed {
-    http: reqwest::Client,
-    api_base: String,
-    repository: String,
-    /// Version manifest consulted before the Releases API; `None` skips that channel.
-    manifest_url: Option<String>,
-}
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
-struct Manifest {
-    version: String,
-    latest_version: String,
-    download_url: String,
-    download_urls: std::collections::HashMap<String, String>,
-    release_notes: String,
-    sha256: String,
-}
-impl ReleaseFeed {
-    pub fn with_manifest(mut self, url: impl Into<String>) -> Self {
-        let url = url.into();
-        self.manifest_url = (!url.is_empty()).then_some(url);
-        self
-    }
-
-    pub fn new(
-        http: reqwest::Client,
-        api_base: impl Into<String>,
-        repository: impl Into<String>,
-    ) -> Self {
-        Self {
-            http,
-            api_base: api_base.into().trim_end_matches('/').to_owned(),
-            repository: repository.into(),
-            manifest_url: None,
-        }
-    }
-    /// Manifest first, Releases API second (Go `updater.CheckUpdate`). A manifest that advertises
-    /// an update without a digest is only a lead; the version it names stays pinned.
-    async fn check(&self) -> Result<UpdateInfo, String> {
-        if self.manifest_url.is_none() && self.repository.is_empty() {
-            return Err("no update source configured".into());
-        }
-        let manifest = match &self.manifest_url {
-            Some(url) => self.check_manifest(url).await,
-            None => Err("no manifest channel configured".to_owned()),
-        };
-        if let Ok(info) = &manifest
-            && (!info.sha256.is_empty() || !info.has_update)
-        {
-            return Ok(info.clone());
-        }
-        let github = if self.repository.is_empty() {
-            Err("no repo channel configured".to_owned())
-        } else {
-            self.check_github().await
-        };
-        match (github, manifest) {
-            (Ok(feed), Ok(mut pinned)) if pinned.has_update => {
-                if feed.latest_version == pinned.latest_version {
-                    pinned.sha256 = feed.sha256;
-                    if pinned.download_url.is_empty() {
-                        pinned.download_url = feed.download_url;
-                    }
-                }
-                Ok(pinned)
-            }
-            (Ok(feed), _) => Ok(feed),
-            (Err(_), Ok(info)) => Ok(info),
-            (Err(github), Err(manifest)) => Err(format!(
-                "check update failed: manifest error ({manifest}), github releases error ({github})"
-            )),
-        }
-    }
-    async fn check_manifest(&self, url: &str) -> Result<UpdateInfo, String> {
-        let response = self
-            .http
-            .get(url)
-            .timeout(Duration::from_secs(10))
-            .send()
-            .await
-            .map_err(|error| error.to_string())?;
-        if response.status().as_u16() != 200 {
-            return Err(format!("manifest HTTP {}", response.status().as_u16()));
-        }
-        let body = response.bytes().await.map_err(|error| error.to_string())?;
-        let remote: Manifest = serde_json::from_slice(&body[..body.len().min(1 << 20)])
-            .map_err(|error| error.to_string())?;
-        let version = if remote.latest_version.is_empty() {
-            &remote.version
-        } else {
-            &remote.latest_version
-        };
-        if version.is_empty() {
-            return Err("manifest missing version field".into());
-        }
-        let latest = version.trim_start_matches('v').to_owned();
-        let platform = format!("{}_{}", std::env::consts::OS, std::env::consts::ARCH);
-        let download_url = remote
-            .download_urls
-            .get(&platform)
-            .filter(|url| !url.is_empty())
-            .or_else(|| {
-                remote
-                    .download_urls
-                    .get("default")
-                    .filter(|url| !url.is_empty())
-            })
-            .cloned()
-            .unwrap_or(remote.download_url);
-        Ok(UpdateInfo {
-            current_version: CURRENT_VERSION.into(),
-            has_update: compare_versions(&latest, CURRENT_VERSION).is_gt(),
-            latest_version: latest,
-            download_url,
-            release_notes: remote.release_notes,
-            os: std::env::consts::OS.into(),
-            arch: std::env::consts::ARCH.into(),
-            checked_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-            sha256: remote.sha256,
-            go_version: "rustc".into(),
-            source: "manifest".into(),
-        })
-    }
-    async fn check_github(&self) -> Result<UpdateInfo, String> {
-        let url = format!(
-            "{}/repos/{}/releases/latest",
-            self.api_base, self.repository
-        );
-        let response = self
-            .http
-            .get(url)
-            .timeout(Duration::from_secs(10))
-            .header("accept", "application/vnd.github.v3+json")
-            .header("user-agent", format!("busbar/{CURRENT_VERSION}"))
-            .send()
-            .await
-            .map_err(|error| error.to_string())?;
-        if !response.status().is_success() {
-            return Err(format!(
-                "GitHub releases HTTP {}",
-                response.status().as_u16()
-            ));
-        }
-        let release = response
-            .json::<Release>()
-            .await
-            .map_err(|error| error.to_string())?;
-        let latest = release.tag_name.trim_start_matches('v').to_owned();
-        let asset = release.assets.iter().find(|asset| {
-            asset_matches(&asset.name, std::env::consts::OS, std::env::consts::ARCH)
-                && !asset.name.to_ascii_lowercase().contains("sha256")
-        });
-        let download_url = asset
-            .map(|asset| asset.browser_download_url.clone())
-            .unwrap_or_default();
-        let checksum_url = release
-            .assets
-            .iter()
-            .find(|asset| asset.name.eq_ignore_ascii_case("SHA256SUMS.txt"))
-            .map(|asset| asset.browser_download_url.clone());
-        let sha256 = if let Some(url) = checksum_url {
-            match self
-                .http
-                .get(url)
-                .timeout(Duration::from_secs(10))
-                .send()
-                .await
-            {
-                Ok(response) if response.status().is_success() => response
-                    .text()
-                    .await
-                    .ok()
-                    .and_then(|text| checksum_for(&text, &download_url))
-                    .unwrap_or_default(),
-                _ => String::new(),
-            }
-        } else {
-            String::new()
-        };
-        Ok(UpdateInfo {
-            current_version: CURRENT_VERSION.into(),
-            has_update: compare_versions(&latest, CURRENT_VERSION).is_gt(),
-            latest_version: latest,
-            download_url,
-            release_notes: release.body,
-            os: std::env::consts::OS.into(),
-            arch: std::env::consts::ARCH.into(),
-            checked_at: chrono::Utc::now().to_rfc3339(),
-            sha256,
-            go_version: "rustc".into(),
-            source: "github_releases".into(),
-        })
-    }
-}
-
-fn checksum_for(contents: &str, asset_url: &str) -> Option<String> {
-    let name = asset_file_name(asset_url)?;
-    contents.lines().find_map(|line| {
-        let (digest, file) = parse_checksum_line(line)?;
-        (file == name).then(|| digest.to_ascii_lowercase())
-    })
-}
-
-fn asset_file_name(download_url: &str) -> Option<&str> {
-    let path = download_url.split(['?', '#']).next()?;
-    let path = path.strip_suffix('/').unwrap_or(path);
-    path.rsplit('/').next()
-}
-
-fn parse_checksum_line(line: &str) -> Option<(&str, &str)> {
-    let mut fields = line.split_whitespace();
-    let digest = fields.next()?;
-    let file = fields.next()?;
-    (fields.next().is_none()
-        && digest.len() == 64
-        && digest.bytes().all(|byte| byte.is_ascii_hexdigit()))
-    .then(|| (digest, file.trim_start_matches('*')))
-}
-fn asset_matches(name: &str, os: &str, arch: &str) -> bool {
-    let name = name.to_ascii_lowercase();
-    if name.contains("tray") {
-        return false;
-    }
-    let os = os.to_ascii_lowercase();
-    let os = match os.as_str() {
-        "macos" => "darwin",
-        value => value,
-    };
-    let arch = arch.to_ascii_lowercase();
-    let arch_match = match arch.as_str() {
-        "amd64" | "x86_64" | "x64" => {
-            name.contains("amd64") || name.contains("x86_64") || name.contains("x64")
-        }
-        "arm64" | "aarch64" => name.contains("arm64") || name.contains("aarch64"),
-        "386" | "x86" | "i386" => {
-            name.contains("386") || name.contains("x86") || name.contains("i386")
-        }
-        value => name.contains(value),
-    };
-    name.contains(os) && arch_match
-}
-pub fn auto_apply_allowed(current: &str, latest: &str) -> bool {
-    let (_, current_prerelease) = parse_version(current);
-    let (_, latest_prerelease) = parse_version(latest);
-    !current_prerelease.is_empty() || latest_prerelease.is_empty()
 }
 
 fn compare_versions(left: &str, right: &str) -> std::cmp::Ordering {
@@ -444,56 +374,26 @@ pub(super) fn admin_routes() -> Router<ApiState> {
         .route("/api/version/auto-update", post(auto_update))
 }
 async fn status(State(state): State<ApiState>) -> Response {
-    let updater = updater(&state);
-    let has_source = updater.manifest_url.is_some() || !updater.repository.is_empty();
-    let cached = cached_info();
-    let (latest, has_update) = if has_source {
-        cached
-            .as_ref()
-            .map_or((CURRENT_VERSION.to_owned(), false), |(info, _)| {
-                (info.latest_version.clone(), info.has_update)
-            })
-    } else {
-        (CURRENT_VERSION.to_owned(), false)
-    };
-    let mut body = json!({"currentVersion":CURRENT_VERSION,"latestVersion":latest,"hasUpdate":has_update,"autoUpdateEnabled":false,"updateInProgress":false,"checkInterval":"6h0m0s"});
-    if has_source
-        && let Some((info, at)) = cached
-    {
-        body["lastCheckTime"] = json!(at);
-        body["cachedInfo"] = serde_json::to_value(info).unwrap_or_default();
-    }
-    (StatusCode::OK, Json(body)).into_response()
+    let mut body = json!(version_info());
+    body["autoUpdateEnabled"] = json!(auto_update_enabled(&state));
+    body["updateInProgress"] = json!(UPDATING.try_lock().is_err());
+    Json(body).into_response()
 }
-/// `GET /version`, `/api/version`: the cached update info, or the running version (Go `HandleVersion`).
-async fn version(State(state): State<ApiState>) -> Response {
-    let updater = updater(&state);
-    let info = if updater.manifest_url.is_some() || !updater.repository.is_empty() {
-        cached_info().map_or_else(default_info, |(info, _)| info)
-    } else {
-        default_info()
-    };
-    (StatusCode::OK, Json(info)).into_response()
+fn version_info() -> UpdateInfo {
+    cached_info().map_or_else(|| update_info(CURRENT_VERSION), |(info, _)| info)
+}
+/// `GET /version`, `/api/version`: the last update check, or the running version.
+async fn version() -> Response {
+    Json(version_info()).into_response()
 }
 async fn check(State(state): State<ApiState>) -> Response {
-    let updater = updater(&state);
-    if updater.manifest_url.is_none() && updater.repository.is_empty() {
-        return (StatusCode::OK, Json(default_info())).into_response();
+    if let Some((info, at)) = cached_info()
+        && at.elapsed() < CHECK_REUSE
+    {
+        return Json(info).into_response();
     }
-    match updater.check().await {
-        Ok(info) => {
-            *LAST_CHECK
-                .write()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((
-                info.clone(),
-                chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-            ));
-            (
-                StatusCode::OK,
-                Json(serde_json::to_value(info).unwrap_or_default()),
-            )
-                .into_response()
-        }
+    match check_npm(&state.http).await {
+        Ok(info) => Json(info).into_response(),
         Err(error) => (
             StatusCode::BAD_GATEWAY,
             Json(json!({"error":format!("check update failed: {error}")})),
@@ -501,30 +401,32 @@ async fn check(State(state): State<ApiState>) -> Response {
             .into_response(),
     }
 }
-/// An npm installation never replaces its own binary.
-async fn update() -> Response {
-    npm_update_only()
-}
-fn npm_update_only() -> Response {
-    (
-        StatusCode::BAD_REQUEST,
-        Json(json!({"error": busbar_core::config::NPM_UPDATE_MESSAGE})),
-    )
-        .into_response()
-}
-fn updater(state: &ApiState) -> ReleaseFeed {
-    let env_value = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
-    let repository = env_value("UPDATE_REPO").unwrap_or_default();
-    let manifest = env_value("UPDATE_URL");
-    let mut updater = ReleaseFeed::new(
-        state.http.clone(),
-        std::env::var("UPSTREAM_API_BASE").unwrap_or_else(|_| "https://api.github.com".into()),
-        repository,
-    );
-    if let Some(manifest) = manifest {
-        updater = updater.with_manifest(manifest);
+/// Installs the newest version and restarts into it. The answer comes once the files are in place.
+async fn update(State(state): State<ApiState>) -> Response {
+    let refuse = |status: StatusCode, error: String| (status, Json(json!({"error": error}))).into_response();
+    let install = match NpmInstall::of_this_process() {
+        Ok(install) => install,
+        Err(hint) => return refuse(StatusCode::BAD_REQUEST, hint),
+    };
+    let Ok(turn) = UPDATING.try_lock() else {
+        return refuse(StatusCode::CONFLICT, "An update is already running.".into());
+    };
+    // Its own task: a browser that goes away must not stop npm half way.
+    let work = tokio::spawn(async move {
+        let _turn = turn;
+        let info = check_npm(&state.http).await?;
+        if info.has_update {
+            install.update_to(&info.latest_version).await?;
+            super::restart::restart_now(&state).await?;
+        }
+        Ok::<_, String>((info.latest_version, info.has_update))
+    });
+    match work.await.unwrap_or_else(|error| Err(error.to_string())) {
+        Ok((version, restarting)) => {
+            Json(json!({"success": true, "version": version, "restarting": restarting})).into_response()
+        }
+        Err(error) => refuse(StatusCode::INTERNAL_SERVER_ERROR, error),
     }
-    updater
 }
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -539,13 +441,15 @@ async fn auto_update(State(state): State<ApiState>, body: axum::body::Bytes) -> 
         )
             .into_response();
     };
-    if request.enabled {
-        return npm_update_only();
+    if request.enabled
+        && let Err(hint) = NpmInstall::of_this_process()
+    {
+        return (StatusCode::BAD_REQUEST, Json(json!({"error": hint}))).into_response();
     }
     let repo = state.repo.clone();
     let saved = tokio::task::spawn_blocking(move || {
         let mut settings = repo.get_settings_raw()?;
-        settings.insert("autoUpdate".into(), Value::Bool(false));
+        settings.insert("autoUpdate".into(), Value::Bool(request.enabled));
         repo.update_settings_raw(&settings)
     })
     .await;
@@ -556,18 +460,13 @@ async fn auto_update(State(state): State<ApiState>, body: axum::body::Bytes) -> 
         )
             .into_response();
     }
-    (
-        StatusCode::OK,
-        Json(json!({"success":true,"autoUpdateEnabled":false})),
-    )
-        .into_response()
+    Json(json!({"success":true,"autoUpdateEnabled":auto_update_enabled(&state)})).into_response()
 }
 
 #[cfg(test)]
 #[path = "updater_go_tests.rs"]
 mod go_tests;
 
-/// The version and auto-update handlers of Go `handlers/chat/version_test.go`.
 #[cfg(test)]
 mod handler_tests {
     use super::*;
@@ -575,31 +474,6 @@ mod handler_tests {
     use axum::body::{Body, to_bytes};
     use axum::http::Request;
     use tower::ServiceExt;
-
-    /// `UPDATE_URL` is process-wide, so the tests that read or set it take turns.
-    static ENV_TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-    /// Holds the env turn and leaves `UPDATE_URL` unset again, whatever the test does.
-    struct UpdateUrl(#[allow(dead_code)] tokio::sync::MutexGuard<'static, ()>);
-
-    impl UpdateUrl {
-        async fn set(url: Option<&str>) -> Self {
-            let turn = ENV_TURN.lock().await;
-            unsafe {
-                match url {
-                    Some(url) => std::env::set_var("UPDATE_URL", url),
-                    None => std::env::remove_var("UPDATE_URL"),
-                }
-            }
-            Self(turn)
-        }
-    }
-
-    impl Drop for UpdateUrl {
-        fn drop(&mut self) {
-            unsafe { std::env::remove_var("UPDATE_URL") };
-        }
-    }
 
     async fn send(state: &ApiState, method: &str, uri: &str, body: &str) -> (StatusCode, Value) {
         let routes = crate::routes();
@@ -620,12 +494,11 @@ mod handler_tests {
         (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
     }
 
-    /// Serves `manifest` as JSON for any path on a loopback port; returns the base URL.
-    async fn manifest_server(manifest: Value) -> String {
-        let body = Arc::new(manifest.to_string());
+    /// Serves `answer` as JSON for any path on a loopback port; returns the base URL.
+    async fn registry(answer: Value) -> String {
         let app = axum::Router::new().fallback(move || {
-            let body = body.clone();
-            async move { ([("content-type", "application/json")], body.as_str().to_owned()) }
+            let answer = answer.clone();
+            async move { Json(answer) }
         });
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -635,9 +508,9 @@ mod handler_tests {
         url
     }
 
-    // go: internal/handlers/chat/version_test.go::TestHandleVersion
+    /// The test binary is no npm installation, so nothing may start an install or save the switch.
     #[tokio::test]
-    async fn an_npm_installation_answers_updates_with_the_npm_command() {
+    async fn a_binary_npm_did_not_install_refuses_to_update_itself() {
         let (_file, state) = test_state();
         for (uri, body) in [
             ("/api/version/update", "{}"),
@@ -645,45 +518,38 @@ mod handler_tests {
         ] {
             let (status, answer) = send(&state, "POST", uri, body).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
-            assert!(answer["error"].as_str().unwrap().contains("npm install -g busbar-ai"), "{answer}");
+            assert!(answer["error"].as_str().unwrap().contains("npm install -g"), "{answer}");
         }
+        let (_, status) = send(&state, "GET", "/api/version/status", "").await;
+        assert_eq!(status["autoUpdateEnabled"], false, "{status}");
+        assert_eq!(status["canUpdate"], false, "{status}");
+        assert_eq!(status["currentVersion"], CURRENT_VERSION, "{status}");
     }
 
     #[tokio::test]
-    async fn version_names_the_running_version() {
-        let _env = UpdateUrl::set(None).await;
-        let (_file, state) = test_state();
-        let (status, info) = send(&state, "GET", "/api/version", "").await;
-        assert_eq!(status, StatusCode::OK);
-        assert!(info["currentVersion"].as_str().is_some_and(|version| !version.is_empty()), "{info}");
+    async fn a_stable_build_never_moves_to_a_beta() {
+        let http = reqwest::Client::new();
+        for (tags, current, expected) in [
+            (json!({"latest":"1.0.80","beta":"2.0.0-beta.6"}), "2.0.0-beta.5", "2.0.0-beta.6"),
+            (json!({"latest":"2.0.0","beta":"2.0.0-beta.6"}), "2.0.0-beta.5", "2.0.0"),
+            (json!({"latest":"2.0.0","beta":"2.1.0-beta.1"}), "2.0.0", "2.0.0"),
+            (json!({"latest":"2.0.0","beta":"file:/tmp/x"}), "2.0.0-beta.5", "2.0.0"),
+        ] {
+            let url = registry(tags.clone()).await;
+            assert_eq!(newest_version(&http, &url, current).await.as_deref(), Ok(expected), "{current} with {tags}");
+        }
+        let url = registry(json!({})).await;
+        assert!(newest_version(&http, &url, "2.0.0").await.is_err());
     }
 
-    // go: internal/handlers/chat/version_test.go::TestHandleVersionStatus
-    #[tokio::test]
-    async fn version_status_names_the_running_version() {
-        let _env = UpdateUrl::set(None).await;
-        let (_file, state) = test_state();
-        let (status, body) = send(&state, "GET", "/api/version/status", "").await;
-        assert_eq!(status, StatusCode::OK);
-        assert!(body["currentVersion"].as_str().is_some_and(|version| !version.is_empty()), "{body}");
-    }
-
-    // go: internal/handlers/chat/version_test.go::TestHandleCheckUpdate_Mock
-    #[tokio::test]
-    async fn check_update_reads_the_manifest_that_carries_a_digest() {
-        // A digest-less manifest is only a lead; this one carries it, so it answers on its own.
-        let url = manifest_server(json!({
-            "latestVersion": "9.9.9",
-            "downloadUrl": "https://example.com/download",
-            "releaseNotes": "Test release notes",
-            "sha256": "ab".repeat(32),
-        }))
-        .await;
-        let _env = UpdateUrl::set(Some(&url)).await;
-        let (_file, state) = test_state();
-        let (status, info) = send(&state, "GET", "/api/version/check", "").await;
-        assert_eq!(status, StatusCode::OK, "{info}");
-        assert_eq!(info["latestVersion"], "9.9.9", "{info}");
-        assert_eq!(info["hasUpdate"], true, "{info}");
+    #[test]
+    fn only_a_global_npm_installation_has_a_prefix() {
+        let native = "node_modules/busbar-ai/node_modules/busbar-ai-native-linux-x64/native/busbar";
+        let prefix = |path: &str| NpmInstall::of(Path::new(path)).map(|install| install.prefix);
+        assert_eq!(prefix(&format!("/home/a/.nvm/v22/lib/{native}")), Some("/home/a/.nvm/v22".into()));
+        // A project dependency, an npx cache and a copied binary belong to someone else.
+        for other in [format!("/srv/app/{native}"), format!("/home/a/.npm/_npx/1f/{native}"), "/opt/busbar/native/busbar".into()] {
+            assert_eq!(prefix(&other), None, "{other}");
+        }
     }
 }

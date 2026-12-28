@@ -392,7 +392,7 @@ fn parse(args: Vec<String>) -> Result<(Cli, OldFlags), anyhow::Error> {
     Ok((cli, old))
 }
 
-/// Port and host flags typed at launch, repeated by the in-place restart.
+/// Root flags typed at launch, repeated by the in-place restart.
 static LAUNCH_ARGS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
 
 /// The parsed root flags as Go's `CLIParams` plus which switches were typed.
@@ -458,7 +458,7 @@ pub async fn execute(args: Vec<String>, out: &mut dyn Write) -> anyhow::Result<(
     let url = cmd::daemon_url(&config);
     let mut forward = cmd::forward_args(&flags.params, flags.auto_update_set, flags.guard_set);
     forward.extend_from_slice(&launch);
-    let _ = LAUNCH_ARGS.set(launch);
+    let _ = LAUNCH_ARGS.set(forward.clone());
     let start = |p: &daemon::Paths, u: &str, a: &[String]| daemon::start(p, u, a);
     match cli.command {
         None => {
@@ -657,6 +657,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     busbar_oauth::start_background_refresh(api_state.clone());
     // Go `dashboard.StartJailbreakSync`: the preset library follows the operator's sources.
     busbar_api::admin::jailbreak_sync::start(api_state.repo.clone(), state.shutdown.subscribe());
+    busbar_api::system::start_auto_update(api_state.clone());
     tokio::spawn(busbar_api::system::spawn_health(api_state));
     crate::background::start(&state);
     crate::jobs::start_all(&state);
@@ -741,21 +742,28 @@ impl busbar_api::system::RestartHook for RestartAfterDrain {
     }
 
     async fn restart_after_drain(&self) -> Result<(), String> {
-        let paths = daemon::Paths::new(&busbar_core::config::resolve_data_dir());
-        let log = daemon::open_run_log(&paths).map_err(|e| e.to_string())?;
         let executable = crate::proc::self_executable().map_err(|e| e.to_string())?;
         let mut command = std::process::Command::new(executable);
         command
             .args(LAUNCH_ARGS.get().into_iter().flatten())
-            .env(daemon::ENV_BACKGROUND, "1")
-            .env_remove(BACKEND_OVERRIDE_ENV)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::from(
-                log.try_clone().map_err(|e| e.to_string())?,
-            ))
-            .stderr(std::process::Stdio::from(log));
-        daemon::spawn_detached(&mut command).map_err(|e| e.to_string())?;
-        Ok(())
+            .arg("serve")
+            .env_remove(BACKEND_OVERRIDE_ENV);
+        // The same process goes on with the new binary, so whatever started it (a systemd unit of
+        // any restart policy, a container, a terminal) sees no exit.
+        #[cfg(unix)]
+        return Err(std::os::unix::process::CommandExt::exec(&mut command).to_string());
+        #[cfg(not(unix))]
+        {
+            let paths = daemon::Paths::new(&busbar_core::config::resolve_data_dir());
+            let log = daemon::open_run_log(&paths).map_err(|e| e.to_string())?;
+            command
+                .env(daemon::ENV_BACKGROUND, "1")
+                .stdin(std::process::Stdio::null())
+                .stdout(log.try_clone().map_err(|e| e.to_string())?)
+                .stderr(log);
+            daemon::spawn_detached(&mut command).map_err(|e| e.to_string())?;
+            Ok(())
+        }
     }
 }
 

@@ -5,6 +5,7 @@
   import { copyToClipboard } from '../lib/clipboard'
   import Skeleton from './Skeleton.svelte'
   import { pushEscapeHandler } from '../lib/ui/escapeStack'
+  import { reloadAfterRestart } from '../lib/gatewayRestart'
 
   let {
     isOpen = $bindable(false),
@@ -48,10 +49,6 @@
     releaseNotesHtml = ''
     changelogError = ''
     isLoadingChangelog = false
-    if (updateInfo?.releaseNotes) {
-      releaseNotesHtml = toHtml(updateInfo.releaseNotes)
-      return
-    }
     isLoadingChangelog = true
     const timer = setTimeout(() => (showChangelogSkeleton = true), 150)
     api
@@ -118,6 +115,26 @@
       copied = false
     }, 2000)
     return true
+  }
+
+  async function updateNow() {
+    isUpdating = true
+    updateStatus = 'updating'
+    updateMsg = 'Installing the new version. This can take a few minutes.'
+    try {
+      const { version, restarting } = await api.triggerUpdate()
+      if (restarting) {
+        updateMsg = `Version ${version} is installed. Restarting...`
+        await reloadAfterRestart()
+        return
+      }
+      updateStatus = 'success'
+      updateMsg = `Version ${version} is already running.`
+    } catch (err) {
+      updateStatus = 'error'
+      updateMsg = err instanceof Error ? err.message : String(err)
+    }
+    isUpdating = false
   }
 
   async function shutdownServer() {
@@ -193,7 +210,7 @@
         </button>
       </div>
 
-      {#if releaseNotesHtml || updateInfo?.releaseNotes || isLoadingChangelog || changelogError}
+      {#if releaseNotesHtml || isLoadingChangelog || changelogError}
         <div class="flex flex-col gap-1.5">
           <span class="text-xs font-medium text-text-muted">Changes & Release Notes</span>
           <div class="p-4 rounded-xl bg-surface-2 border border-border-subtle text-xs text-text-main leading-relaxed max-h-60 overflow-y-auto custom-scrollbar changelog-body">
@@ -206,11 +223,13 @@
             {:else if releaseNotesHtml}
               <!-- eslint-disable-next-line svelte/no-at-html-tags -->
               {@html releaseNotesHtml}
-            {:else if updateInfo?.releaseNotes}
-              <p class="whitespace-pre-line">{updateInfo.releaseNotes}</p>
             {/if}
           </div>
         </div>
+      {/if}
+
+      {#if updateInfo?.updateHint}
+        <p class="text-xs text-text-muted">{updateInfo.updateHint}</p>
       {/if}
 
       <!-- Terminal Command Box -->
@@ -266,6 +285,16 @@
         >
           {shutdownCountdown > 0 ? `Stopping in ${shutdownCountdown}s...` : 'Copy & Shutdown'}
         </button>
+        {#if updateInfo?.canUpdate}
+          <button
+            type="button"
+            onclick={updateNow}
+            disabled={isUpdating || shutdownCountdown > 0}
+            class="px-3.5 py-2 text-xs font-medium rounded-lg bg-brand-500 text-white hover:bg-brand-600 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isUpdating ? 'Updating...' : 'Update now'}
+          </button>
+        {/if}
       </div>
     </div>
   </div>
