@@ -179,3 +179,29 @@ async fn a_fast_suffix_on_the_model_reaches_the_wire() {
         assert_eq!(sent[0].get("service_tier").and_then(Value::as_str), want_tier, "{model}");
     }
 }
+
+/// Codex runs a persistent turn itself and tells the backend `disabled`.
+#[tokio::test]
+async fn persistent_effort_reaches_the_wire_for_the_model_that_has_it() {
+    let user = json!([{"role": "user", "content": "hi"}]);
+    for (path, body, want) in [
+        ("/chat/completions", json!({"model": "codex/gpt-6.3-astra(persistent)", "messages": user}), Some("disabled")),
+        ("/chat/completions", json!({"model": "codex/gpt-6.3-astra[1m]", "messages": user, "reasoning_effort": "persistent"}), Some("disabled")),
+        ("/responses", json!({"model": "codex/gpt-6.3-astra", "input": "hi", "reasoning": {"effort": "persistent"}}), Some("disabled")),
+        ("/responses", json!({"model": "codex/gpt-6.3-astra(persistent)", "input": "hi"}), Some("disabled")),
+        ("/messages", json!({"model": "codex/gpt-6.3-astra(persistent)", "max_tokens": 64, "messages": user}), Some("disabled")),
+        ("/chat/completions", json!({"model": "codex/gpt-6.3-astra(max)", "messages": user}), Some("max")),
+        // Other models have no such effort: the suffix is dropped and the request's own effort counts.
+        ("/chat/completions", json!({"model": "codex/gpt-6.2-sol(persistent)", "messages": user, "reasoning_effort": "high"}), Some("high")),
+        ("/responses", json!({"model": "codex/gpt-6.2-sol(persistent)", "input": "hi", "reasoning": {"effort": "low"}}), Some("low")),
+    ] {
+        let upstream = codex_upstream().await;
+        let f = fixture();
+        account(&f, "codex", "conn-a", 1, &upstream.url, "sk-a", json!({}));
+        let (status, _, reply) = call(&f.app(), path, &body).await;
+        assert_eq!(status, StatusCode::OK, "{body} {reply}");
+        let sent = upstream.bodies.lock();
+        assert_eq!(sent[0].pointer("/reasoning/effort").and_then(Value::as_str), want, "{path} {body} sent {}", sent[0]);
+        assert!(!sent[0]["model"].as_str().unwrap().contains('('), "{body}");
+    }
+}

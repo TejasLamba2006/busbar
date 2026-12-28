@@ -486,7 +486,7 @@ async fn codex_astra_catalog_limits_and_thinking_levels() {
         assert_eq!(entry["context_length"], window);
         assert_eq!(
             entry["thinking_levels"],
-            json!(["low", "medium", "high", "xhigh", "max"])
+            json!(["low", "medium", "high", "xhigh", "max", "persistent"])
         );
     }
     assert!(!ids(&entries).iter().any(|id| id == "cx/gpt-daybreak-blue-latest"));

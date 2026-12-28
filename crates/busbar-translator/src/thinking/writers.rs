@@ -1,5 +1,6 @@
 //! Effort-level clamping helpers shared by provider-family writers.
 use super::levels::{EFFORT_LEVELS, known_effort, normalize_openai_level};
+use busbar_providers::caps::CODEX_PERSISTENT;
 
 /// Clamp requested level to target advertised levels.
 pub fn level_for(level: &str, supported: &[String]) -> String {
@@ -8,6 +9,9 @@ pub fn level_for(level: &str, supported: &[String]) -> String {
     }
     if level == "auto" {
         return "auto".into();
+    }
+    if level == CODEX_PERSISTENT && supported.iter().any(|item| item == level) {
+        return level.to_owned();
     }
     let wanted = if known_effort(level) {
         level.trim().to_ascii_lowercase()

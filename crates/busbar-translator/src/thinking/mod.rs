@@ -13,7 +13,7 @@ pub use format::{
     Captured, Suffix, apply_for_model, apply_for_model_with, apply_json, apply_request,
     body_mentions_thinking, carries_thinking,
     body_model_has_suffix, capture_thinking, clamp_disable_to_minimal, model_suffix_intent,
-    normalize_thinking_config, openai_thinking_display, parse_suffix, resolve_family,
+    normalize_thinking_config, openai_thinking_display, parse_suffix, resolve_family, suffix_intent_for,
     resolve_format, strip, strip_suffix,
 };
 pub use gemini::{

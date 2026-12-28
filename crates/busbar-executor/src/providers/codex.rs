@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use busbar_core::{Error, Result};
+use busbar_providers::caps::{CODEX_PERSISTENT, codex_model_levels};
 use busbar_providers::registry::ProviderFormat;
 use serde_json::{Value, json};
 
@@ -457,6 +458,20 @@ pub(crate) fn shape_codex_body(body: &mut Value, lite: bool) -> Result<()> {
         }
     }
     strip_codex_unsupported_token_params_from_value(object, lite);
+    let persistent = object
+        .get("model")
+        .and_then(Value::as_str)
+        .and_then(|model| codex_model_levels("codex", model))
+        .is_some_and(|levels| levels.contains(&CODEX_PERSISTENT));
+    if let Some(reasoning) = object.get_mut("reasoning").and_then(Value::as_object_mut)
+        && reasoning.get("effort").and_then(Value::as_str) == Some(CODEX_PERSISTENT)
+    {
+        if persistent {
+            reasoning.insert("effort".into(), json!("disabled"));
+        } else {
+            reasoning.remove("effort");
+        }
+    }
     let include_exists = object.get("include").is_some_and(|value| !value.is_null());
     if !include_exists
         && object

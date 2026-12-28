@@ -2,7 +2,7 @@
 use std::borrow::Cow;
 
 use super::{Intent, ProviderFamily, apply, extract, levels::effort_to_budget};
-use busbar_providers::caps::{Capabilities, get_capabilities_for_model, get_thinking_levels};
+use busbar_providers::caps::{CODEX_PERSISTENT, Capabilities, get_capabilities_for_model, get_thinking_levels};
 use serde_json::{Map, Value, json};
 
 /// Capability formats that never ride an OpenAI wire: an openai/openai-responses target falls
@@ -107,7 +107,7 @@ pub fn parse_suffix(model: &str) -> (String, Option<Suffix>) {
         suffix.intent = Some(match raw.as_str() {
             "none" | "off" => Intent::None,
             "auto" => Intent::Auto,
-            "ultra" => Intent::Level("ultra".into()),
+            "ultra" | CODEX_PERSISTENT => Intent::Level(raw),
             digits if digits.bytes().all(|b| b.is_ascii_digit()) => match digits.parse() {
                 Ok(budget) => Intent::Budget(budget),
                 Err(_) => return (clean, None),
@@ -117,6 +117,15 @@ pub fn parse_suffix(model: &str) -> (String, Option<Suffix>) {
         });
     }
     (clean, Some(suffix))
+}
+
+/// The intent of a suffix, unless it asks for a persistent turn and the model has none: the
+/// request's own reasoning fields count then.
+pub fn suffix_intent_for(intent: Option<Intent>, provider: &str, model: &str) -> Option<Intent> {
+    intent.filter(|intent| {
+        !matches!(intent, Intent::Level(level) if level == CODEX_PERSISTENT)
+            || get_thinking_levels(provider, model).contains(&CODEX_PERSISTENT)
+    })
 }
 
 /// The model id without any `(value)` suffix.
@@ -252,7 +261,7 @@ pub fn apply_for_model_with(
     // A tier-only suffix names no reasoning intent, so it falls through to the body's own.
     let Some(intent) = override_intent
         .cloned()
-        .or_else(|| suffix.and_then(|s| s.intent))
+        .or_else(|| suffix_intent_for(suffix.and_then(|s| s.intent), provider, &clean))
         .or_else(|| extract(body))
     else {
         return changed;

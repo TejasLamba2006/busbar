@@ -833,6 +833,9 @@ const CODEX_GPT56_ULTRA: &[&str] = &[
     "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra",
 ];
 const LEVEL_LMHXM: &[&str] = &["low", "medium", "high", "xhigh", "max"];
+/// The effort Codex offers for turns that run for long. The backend knows it as `disabled`.
+pub const CODEX_PERSISTENT: &str = "persistent";
+const CODEX_ASTRA: &[&str] = &["low", "medium", "high", "xhigh", "max", CODEX_PERSISTENT];
 fn format_levels(fmt: &str) -> Option<&'static [&'static str]> {
     Some(match fmt {
         "openai" => LEVEL_OPENAI,
@@ -937,9 +940,8 @@ pub fn codex_model_levels(provider: &str, model: &str) -> Option<&'static [&'sta
         .map_or(model, |(before, _)| before.trim());
     match model {
         "gpt-6-sol" | "gpt-6-sol[1m]" | "gpt-6-luna" | "gpt-6-luna[1m]" | "gpt-6.2-sol"
-        | "gpt-6.2-sol[1m]" | "gpt-6.3-astra" | "gpt-6.3-astra[1m]" | "gpt-6.1-sol" | "gpt-6.1-terra" => {
-            Some(LEVEL_LMHXM)
-        }
+        | "gpt-6.2-sol[1m]" | "gpt-6.1-sol" | "gpt-6.1-terra" => Some(LEVEL_LMHXM),
+        "gpt-6.3-astra" | "gpt-6.3-astra[1m]" => Some(CODEX_ASTRA),
         _ => None,
     }
 }

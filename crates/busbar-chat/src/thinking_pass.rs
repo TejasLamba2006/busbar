@@ -18,6 +18,7 @@ use busbar_translator::thinking::{
     ProviderFamily, Suffix, apply_for_model_with, capture_thinking, carries_thinking,
     clamp_disable_to_minimal, inject_provider_mode, normalize_provider_mode,
     normalize_thinking_config, parse_suffix, strip, strip_suffix,
+    suffix_intent_for,
 };
 use serde_json::{Value, json};
 
@@ -70,11 +71,8 @@ impl ThinkingPass {
             .get("model")
             .and_then(Value::as_str)
             .is_some_and(|m| strip_suffix(m) != m);
-        let own_intent = self
-            .request_suffix
-            .intent
-            .clone()
-            .or_else(|| suffix.and_then(|s| s.intent));
+        let own_intent = suffix_intent_for(self.request_suffix.intent.clone(), provider, &wire)
+            .or_else(|| suffix_intent_for(suffix.and_then(|s| s.intent), provider, &wire));
         if own_intent.is_none()
             && !override_mode
             && wire == model

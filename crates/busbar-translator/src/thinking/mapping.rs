@@ -5,6 +5,7 @@ use super::{
     levels::{self, to_budget, to_level},
     writers::{level_for, normalize_display, openai_level_for},
 };
+use busbar_providers::caps::CODEX_PERSISTENT;
 use serde_json::{Map, Value, json};
 
 /// Provider wire dialect used for reasoning controls.
@@ -477,6 +478,11 @@ fn write_claude_adaptive(object: &mut Map<String, Value>, ctx: &Ctx, off: bool, 
 fn write_claude_budget(object: &mut Map<String, Value>, ctx: &Ctx, off: bool, eff: &Intent) {
     if off {
         object.insert("thinking".into(), json!({"type":"disabled"}));
+        return;
+    }
+    // No budget stands for a persistent turn; the request translators read the effort instead.
+    if matches!(eff, Intent::Level(level) if level == CODEX_PERSISTENT) {
+        object.insert("output_config".into(), json!({"effort": CODEX_PERSISTENT}));
         return;
     }
     let budget = to_budget(Some(eff), ctx.range);
