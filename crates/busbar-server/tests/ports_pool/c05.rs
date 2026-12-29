@@ -65,15 +65,13 @@ async fn usage_stats_daily_by_provider_has_no_last_used() {
 #[tokio::test]
 async fn usage_stats_calculates_the_success_rate() {
     let env = open_env();
-    // 3 successful requests in usageHistory and 1 error request in requestDetails.
+    // 3 successful requests in usageHistory and 1 failed call, which has no row there.
     for _ in 0..3 {
         let mut row = history("openai", "gpt-4o", "sk-1", 10, 10, 0.01);
         row.connection_id = "c1".into();
         env.repo.insert_usage_history(&row).expect("insert success");
     }
-    env.repo
-        .insert_request_detail("req-err-1", "openai", "gpt-4o", "c1", "error", "{}")
-        .expect("insert error");
+    busbar_db::usage::upsert_daily_usage_error(&env.repo, "openai", "gpt-4o", "error", false);
 
     let resp = stats(&env, "24h").await;
     assert_eq!(resp["totalRequests"], 4, "expected 4 total requests, got {}", resp["totalRequests"]);
