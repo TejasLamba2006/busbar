@@ -8,6 +8,32 @@ impl Repo {
         self.key_spend(raw_key, "", Vec::new(), since)
     }
 
+    /// What `raw_key` used at no cost since `since`, per provider and model: provider, model,
+    /// requests, tokens. The caller knows which of them are free and which have no price.
+    pub fn free_usage_for_key_since(&self, raw_key: &str, since: &str) -> Result<Vec<(String, String, i64, i64)>> {
+        if raw_key.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.db().with(|conn| {
+            let rows = KeyRows::of(conn, raw_key)?;
+            let sql = format!(
+                "SELECT COALESCE(provider,''),COALESCE(model,''),COUNT(*),SUM(COALESCE(promptTokens,0)+COALESCE(completionTokens,0)) AS used FROM usageHistory WHERE {} AND COALESCE(cost,0.0)<=0 AND +timestamp>=? GROUP BY 1,2 HAVING used>0 ORDER BY used DESC",
+                rows.filter
+            );
+            let mut values = rows.params().to_vec();
+            values.push(Value::Text(since.into()));
+            let mut statement = conn.prepare(&sql).db()?;
+            let found = statement
+                .query_map(rusqlite::params_from_iter(values), |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                })
+                .db()?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .db()?;
+            Ok(found)
+        })
+    }
+
     /// Spend over the rows of `raw_key` matching `terms`, whose `?`s bind `values` in order.
     fn key_spend(&self, raw_key: &str, terms: &str, values: Vec<Value>, since: &str) -> Result<Spend> {
         if raw_key.is_empty() {

@@ -738,6 +738,20 @@
                 {#if budget!.note}
                   <p class="text-text-subtle">{budget!.note}</p>
                 {/if}
+                {#if budget!.unpriced?.length}
+                  <div role="alert" class="text-warning">
+                    <p>
+                      {budget!.unpriced.reduce((sum, row) => sum + row.requests, 0).toLocaleString()} requests have no price, so
+                      the cost budget does not count them. Set a price on the provider's page, or add a token budget.
+                    </p>
+                    <ul>
+                      {#each budget!.unpriced.slice(0, 5) as row (`${row.provider}/${row.model}`)}
+                        <li>{row.provider}/{row.model}: {fmtTokens(row.tokens)} tokens</li>
+                      {/each}
+                      {#if budget!.unpriced.length > 5}<li>and {budget!.unpriced.length - 5} more models</li>{/if}
+                    </ul>
+                  </div>
+                {/if}
               </div>
             {/if}
           {/if}

@@ -768,6 +768,46 @@ async fn budget(state: &crate::ApiState, id: &str) -> (StatusCode, Value) {
     call(state, "GET", &format!("/api/keys/{id}/budget"), None).await
 }
 
+#[tokio::test]
+async fn a_usd_budget_names_the_usage_that_has_no_price() {
+    let (_f, state) = open_state().await;
+    let (id, full) = create_key(&state, "Unpriced Key").await;
+    assert_eq!(put_key(&state, &id, json!({"limitMicros": 2_000_000, "budgetPeriod": "daily"})).await.0, 200);
+    let seed = |age_days: i64, provider: &str, model: &str, cost: f64| {
+        let at = (chrono::Utc::now() - chrono::Duration::days(age_days)).to_rfc3339();
+        let key = busbar_chat::usage_log::mask_api_key(&full);
+        state
+            .repo
+            .db()
+            .with(|conn| {
+                conn.execute(
+                    "INSERT INTO usageHistory(timestamp,apiKey,provider,model,promptTokens,completionTokens,cost,status) VALUES(?1,?2,?3,?4,30,10,?5,'success')",
+                    rusqlite::params![at, key, provider, model, cost],
+                )
+                .map_err(|e| busbar_db::Error::Db(e.to_string()))
+            })
+            .unwrap();
+    };
+    seed(0, "openai", "gpt-4o", 0.25);
+    // Really free, so nothing to warn about.
+    seed(0, "openrouter", "some/model-xyz:free", 0.0);
+    seed(0, "opencode", "big-pickle", 0.0);
+    assert!(budget(&state, &id).await.1.get("unpriced").is_none());
+
+    seed(0, "my-node", "house-model-xyz", 0.0);
+    seed(0, "my-node", "house-model-xyz", 0.0);
+    seed(3, "my-node", "last-week-model-xyz", 0.0);
+    let (status, got) = budget(&state, &id).await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        got["unpriced"],
+        json!([{"provider": "my-node", "model": "house-model-xyz", "requests": 2, "tokens": 80}])
+    );
+    assert_eq!((got["spentMicros"].as_i64(), &got["status"]), (Some(250_000), &json!("ok")));
+    assert_eq!(put_key(&state, &id, json!({"limitMicros": 0, "limitTokens": 1000})).await.0, 200);
+    assert!(budget(&state, &id).await.1.get("unpriced").is_none(), "no USD limit, no warning");
+}
+
 // go: internal/handlers/dashboard/apikeys_budget_read_test.go::TestGetApiKeyBudgetUnknownID
 #[tokio::test]
 async fn get_api_key_budget_unknown_id() {

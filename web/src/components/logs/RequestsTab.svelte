@@ -230,7 +230,7 @@
                 {item.promptTokens.toLocaleString()} / {item.completionTokens.toLocaleString()}
                 {#if item.cachedTokens > 0}<div class="text-2xs text-text-muted">{item.cachedTokens.toLocaleString()} cached</div>{/if}
               </td>
-              <td class="whitespace-nowrap px-3 py-1.5 font-mono text-text-main">{costIn(item.cost, 6)}</td>
+              <td class="whitespace-nowrap px-3 py-1.5 font-mono text-text-main">{item.unpriced ? 'No price' : costIn(item.cost, 6)}</td>
               <td class="min-w-[110px] px-3 py-1.5">
                 <div class="whitespace-nowrap font-mono text-text-main">
                   <span class={TONE[slowness(item.durationMs) as keyof typeof TONE] ?? ''}>{formatMs(item.durationMs)}</span>

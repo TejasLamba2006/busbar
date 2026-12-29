@@ -53,6 +53,9 @@ pub struct ModelUsageItem {
     pub completion_tokens: i64,
     pub cached_tokens: i64,
     pub cost: f64,
+    /// Tokens at no cost because nothing prices the model, not because it is free.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unpriced: bool,
     pub raw_model: String,
     pub provider: String,
     pub last_used: String,
@@ -420,6 +423,10 @@ fn add_failed_calls(
 /// Rolls the per-provider buckets up into the response totals. A bucket's requests include its own
 /// errors.
 pub fn apply_usage_stats_totals(resp: &mut UsageStatsResponse) {
+    for item in resp.by_model.values_mut() {
+        let tokens = item.prompt_tokens + item.completion_tokens;
+        item.unpriced = busbar_policy::pricing::is_unpriced(&item.provider, &item.raw_model, item.cost, tokens);
+    }
     let (mut successful, mut errors) = (0, 0);
     for item in resp.by_provider.values() {
         successful += item.requests - item.errors;

@@ -20,6 +20,8 @@ export interface RequestLogItem {
   completionTokens: number
   cachedTokens: number
   cost: number
+  /** The tokens cost something, but no price is known: `cost` is 0 and says nothing. */
+  unpriced?: boolean
   preview: string
   hasPayload: boolean
   /** `null`: stored before the caller was recorded. '': made without a key. */
@@ -91,6 +93,8 @@ export interface Payload {
 
 /** A stored detail row; payload members are whatever the writer captured. */
 export interface RequestDetail {
+  /** The tokens cost something, but no price is known: `cost` is 0 and says nothing. */
+  unpriced?: boolean
   id?: string
   provider?: string
   model?: string

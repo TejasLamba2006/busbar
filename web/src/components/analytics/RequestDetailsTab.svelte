@@ -267,7 +267,7 @@
                 {fmt(cachedTokensFor(item))}
               </td>
               <td class="py-3 px-4 text-right font-mono text-emerald-500 text-2xs">
-                {item.cost ? costIn(item.cost, 4) : '—'}
+                {item.unpriced ? 'No price' : item.cost ? costIn(item.cost, 4) : '—'}
               </td>
               {#if isPanelVisible('details.payload')}
               <td class="py-3 px-4 text-right">
@@ -606,7 +606,7 @@
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
             <div class="text-text-muted text-2xs font-bold">Est. Cost</div>
             <div class="font-code text-xs text-emerald-500 font-bold">
-              {costIn(selectedDetail.cost ?? 0, 4)}
+              {selectedDetail.unpriced ? 'No price for this model' : costIn(selectedDetail.cost ?? 0, 4)}
             </div>
           </div>
           {#if selectedDetail.id}

@@ -1,0 +1,1 @@
+A request to a model without a price shows "No price" in the logs and on the Usage page. It looked free. A key with a USD limit warns which usage the limit does not count. Such requests are not blocked.

@@ -100,7 +100,7 @@
         ['in', (detail.tokens?.prompt_tokens ?? 0).toLocaleString()],
         ['out', (detail.tokens?.completion_tokens ?? 0).toLocaleString()],
         ['cached', (detail.tokens?.cached_tokens ?? 0).toLocaleString()],
-        ['cost', costIn(detail.cost ?? 0, 6)],
+        ['cost', detail.unpriced ? 'no price' : costIn(detail.cost ?? 0, 6)],
       ] as [label, value] (label)}
         <div class="inline-flex gap-1 rounded border border-border-subtle bg-surface-2 px-2 py-0.5">
           <dt class="text-text-muted">{label}</dt>

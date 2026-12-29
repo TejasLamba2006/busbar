@@ -1058,16 +1058,35 @@ async fn get_budget(State(state): State<ApiState>, Path(id): Path<String>) -> Re
     let measured = tokio::task::spawn_blocking({
         let limits = limits.clone();
         move || {
-            busbar_policy::budget::assess(Some(&Ledger(&repo)), &key.key, limits, chrono::Utc::now())
+            let now = chrono::Utc::now();
+            let since = busbar_policy::budget::resolve_window(&limits.period, now).since;
+            // A USD limit cannot see what has no price, so the answer names it.
+            let unpriced = if limits.limit_micros > 0 {
+                let rows = repo.free_usage_for_key_since(&key.key, &since).map_err(|e| e.to_string())?;
+                rows.into_iter()
+                    .filter(|(provider, model, _, tokens)| {
+                        busbar_policy::pricing::is_unpriced(provider, model, 0.0, *tokens)
+                    })
+                    .map(|(provider, model, requests, tokens)| {
+                        json!({"provider": provider, "model": model, "requests": requests, "tokens": tokens})
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            busbar_policy::budget::assess(Some(&Ledger(&repo)), &key.key, limits, now)
+                .map(|assessment| (assessment, unpriced))
         }
     })
     .await;
     match measured {
-        Ok(Ok(assessment)) => (
-            StatusCode::OK,
-            Json(budget_payload(&id, &limits, &assessment, "")),
-        )
-            .into_response(),
+        Ok(Ok((assessment, unpriced))) => {
+            let mut body = budget_payload(&id, &limits, &assessment, "");
+            if !unpriced.is_empty() {
+                body["unpriced"] = Value::Array(unpriced);
+            }
+            (StatusCode::OK, Json(body)).into_response()
+        }
         _ => error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "failed to measure period spend",

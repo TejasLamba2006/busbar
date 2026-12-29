@@ -119,6 +119,12 @@ pub fn get_pricing_for_model(provider: &str, model: &str) -> Option<ModelPricing
     get_pricing_with_source(provider, model).map(|(price, _)| price)
 }
 
+/// Whether usage recorded at no cost only looks free, because nothing prices its model.
+pub fn is_unpriced(provider: &str, model: &str, cost: f64, tokens: i64) -> bool {
+    let free = [":free", "-free"].iter().any(|suffix| model.to_lowercase().ends_with(suffix));
+    cost <= 0.0 && tokens > 0 && !free && get_pricing_for_model(provider, model).is_none()
+}
+
 /// [`get_pricing_for_model`] with the layer that decided the price.
 pub fn get_pricing_with_source(provider: &str, model: &str) -> Option<(ModelPricing, PriceSource)> {
     if model.is_empty() {

@@ -245,7 +245,7 @@
               <td class="hidden px-3 py-2.5 text-right tabular-nums text-text-main md:table-cell" title={fmt(node.completionTokens)}>{fmtTokens(node.completionTokens)}</td>
               <td class="hidden px-3 py-2.5 text-right tabular-nums text-text-muted lg:table-cell" title={fmt(node.cachedTokens)}>{fmtTokens(node.cachedTokens)}</td>
               <td class="px-3 py-2.5 text-right tabular-nums">
-                <div class="font-semibold text-text-main">{costIn(node.cost)}</div>
+                <div class="font-semibold text-text-main">{node.unpriced && node.cost === 0 ? 'No price' : costIn(node.cost)}</div>
                 <div class="ml-auto mt-1 flex items-center justify-end gap-1.5 sm:w-20">
                   <div class="hidden h-1 flex-1 rounded-full bg-surface-3 sm:block"><div class="h-1 rounded-full bg-brand-500" style:width="{part}%"></div></div>
                   <span class="w-8 text-2xs text-text-muted">{part > 0 && part < 1 ? '<1' : Math.round(part)}%</span>

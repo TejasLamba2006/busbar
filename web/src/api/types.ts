@@ -332,6 +332,8 @@ export interface ApiKeyBudget {
   status: 'ok' | 'approaching' | 'exhausted'
   /** Present when spend cannot be measured — e.g. a key whose secret was hashed away. */
   note?: string
+  /** What the key used in the open window that no price covers, so the USD limit does not count it. */
+  unpriced?: { provider: string; model: string; requests: number; tokens: number }[]
 }
 /** A reusable policy template (F-3). Keys inherit its limits as defaults. */
 export interface Plan {

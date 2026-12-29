@@ -21,6 +21,8 @@ export interface UsageItem {
   completionTokens?: number
   cachedTokens?: number
   cost?: number
+  /** Nothing prices the model, so the cost of 0 is not a real one. */
+  unpriced?: boolean
   lastUsed?: string
   rawModel?: string
   accountName?: string
@@ -94,6 +96,8 @@ export interface RequestDetailItem {
   protocol?: string
   cacheSource?: string
   cost?: number
+  /** Nothing prices the model, so the cost of 0 is not a real one. */
+  unpriced?: boolean
   error?: string
   loopWarning?: string
   anomalies?: LoopFindingItem[]

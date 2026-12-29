@@ -125,6 +125,53 @@ async fn usage_stats_and_request_details_match_wire_shapes() {
     assert!(payload["details"][0].get("request").is_none());
 }
 
+async fn get(state: &ApiState, uri: &str) -> Value {
+    let app = Router::new()
+        .merge(usage::dashboard_routes())
+        .with_state(state.clone());
+    let response = app
+        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK, "{uri}");
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    serde_json::from_slice(&body).unwrap()
+}
+
+/// Zero cost means two things: a free model, or a model nobody has priced.
+#[tokio::test]
+async fn a_request_without_a_price_is_marked() {
+    let (_dir, state) = state();
+    let now = chrono::Utc::now().to_rfc3339();
+    state.repo.db().with(|conn| {
+        for (id, model, cost) in [("priced", "gpt-4o", 0.0042), ("unknown", "nobody-priced-this", 0.0), ("free", "some-model:free", 0.0)] {
+            conn.execute("INSERT INTO usageHistory(timestamp,provider,model,connectionId,apiKey,endpoint,promptTokens,completionTokens,cost,status,tokens,meta) VALUES(?,'openai',?,'','','/v1/chat/completions',100,50,?,'success','{}','{}')", (&now, model, cost)).map_err(|error| busbar_core::Error::Db(error.to_string()))?;
+            conn.execute("INSERT INTO requestDetails(id,timestamp,provider,model,connectionId,status,data) VALUES(?,?,'openai',?,'','success',?)", (id, &now, model, json!({"cost":cost,"provider":"openai","model":model,"tokens":{"prompt_tokens":100,"completion_tokens":50}}).to_string())).map_err(|error| busbar_core::Error::Db(error.to_string()))?;
+        }
+        Ok(())
+    }).expect("seed history");
+    let marked = |rows: &Value| {
+        let mut names: Vec<_> = rows.as_array().unwrap().iter()
+            .filter(|row| row["unpriced"] == true)
+            .map(|row| row["model"].as_str().unwrap().to_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let list = get(&state, "/api/usage/request-details?period=all").await;
+    assert_eq!(marked(&list["details"]), ["nobody-priced-this"]);
+    for (id, unpriced) in [("priced", false), ("unknown", true), ("free", false)] {
+        let detail = get(&state, &format!("/api/usage/request-details/{id}")).await;
+        assert_eq!(detail["detail"]["unpriced"], unpriced, "{id}");
+    }
+    let stats = get(&state, "/api/usage/stats?period=24h").await;
+    let by_model = stats["byModel"].as_object().unwrap();
+    for (name, row) in by_model {
+        assert_eq!(row["unpriced"] == true, name.contains("nobody-priced-this"), "{name}: {row}");
+    }
+    assert_eq!(by_model.len(), 3);
+}
+
 #[tokio::test]
 async fn subday_stats_counts_failures_without_a_usage_row() {
     let (_dir, state) = state();

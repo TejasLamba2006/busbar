@@ -22,6 +22,8 @@ export interface UsageNode {
   completionTokens: number
   cachedTokens: number
   cost: number
+  /** Some of the usage has no price, so `cost` is too low. */
+  unpriced: boolean
   lastUsed: string
   /** Output tokens per second, weighted by output tokens. */
   avgTps: number | null
@@ -69,6 +71,7 @@ function build(rows: Row[], levels: Level[], path = ''): UsageNode[] {
       completionTokens: 0,
       cachedTokens: 0,
       cost: 0,
+      unpriced: false,
       lastUsed: '',
       avgTps: null,
       children: rest.length ? build(rows, rest, id) : [],
@@ -83,6 +86,7 @@ function build(rows: Row[], levels: Level[], path = ''): UsageNode[] {
       node.completionTokens += output
       node.cachedTokens += row.cachedTokens ?? 0
       node.cost += row.cost ?? 0
+      node.unpriced ||= row.unpriced === true
       if ((row.lastUsed ?? '') > node.lastUsed) node.lastUsed = row.lastUsed ?? ''
       const tps = row.avgTps ?? row.avgSpeed ?? 0
       if (tps > 0 && output > 0) {

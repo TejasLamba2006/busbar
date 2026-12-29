@@ -150,9 +150,14 @@ async fn request_details(
         let mut tokens = serde_json::from_str::<Map<String, Value>>(&row.tokens_json).unwrap_or_default();
         tokens.insert("cached_tokens".into(), json!(cached_tokens(&row.tokens_json)));
         let account = if row.account.is_empty() { if row.connection_id.is_empty() { "Default".to_owned() } else { row.connection_id.clone() } } else { row.account.clone() };
-        json!({"id":row.id,"timestamp":row.timestamp,"provider":row.provider,"model":row.model,"connectionId":row.connection_id,"status":row.status,"latency":{"ttft":row.latency_ttft,"total":row.latency_total},"tokens":tokens,"account":account,"cost":row.cost,"combo":row.combo,"protocol":if row.protocol.is_empty(){"OpenAI-Chat"}else{&row.protocol},"loopWarning":row.loop_warning})
+        json!({"id":row.id,"timestamp":row.timestamp,"provider":row.provider,"model":row.model,"connectionId":row.connection_id,"status":row.status,"latency":{"ttft":row.latency_ttft,"total":row.latency_total},"tokens":tokens,"account":account,"cost":row.cost,"unpriced":unpriced(&tokens,row.provider.as_str(),row.model.as_str(),row.cost),"combo":row.combo,"protocol":if row.protocol.is_empty(){"OpenAI-Chat"}else{&row.protocol},"loopWarning":row.loop_warning})
     }).collect::<Vec<_>>();
     Json(json!({"details":details,"total":total,"limit":limit,"offset":offset})).into_response()
+}
+
+fn unpriced(tokens: &Map<String, Value>, provider: &str, model: &str, cost: f64) -> bool {
+    let count = |name: &str| tokens.get(name).and_then(Value::as_i64).unwrap_or_default();
+    busbar_policy::pricing::is_unpriced(provider, model, cost, count("prompt_tokens") + count("completion_tokens"))
 }
 
 async fn request_detail(State(state): State<ApiState>, Path(id): Path<String>) -> Response {
@@ -162,6 +167,10 @@ async fn request_detail(State(state): State<ApiState>, Path(id): Path<String>) -
                 if let Some(tokens) = detail.get_mut("tokens").and_then(Value::as_object_mut) {
                     let cached = cached_tokens(&serde_json::to_string(tokens).unwrap_or_default());
                     tokens.insert("cached_tokens".into(), json!(cached));
+                    let tokens = tokens.clone();
+                    let text = |name: &str| detail[name].as_str().unwrap_or_default().to_owned();
+                    let flag = unpriced(&tokens, &text("provider"), &text("model"), detail["cost"].as_f64().unwrap_or_default());
+                    detail["unpriced"] = json!(flag);
                 }
                 Json(json!({"detail":detail})).into_response()
             }

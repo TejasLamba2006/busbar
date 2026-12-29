@@ -17,7 +17,7 @@ use busbar_chat::usage_log::mask_api_key;
 use busbar_db::repo::ApiKey;
 use busbar_db::usage::{LogCandidate, NewActivity, RequestLogFilter, RequestLogRow, request_errors_since};
 use busbar_executor::proxy_log::{clear_proxy_logs, proxy_logs};
-use busbar_policy::pricing::{TokenCounts, estimate_cost};
+use busbar_policy::pricing::{TokenCounts, estimate_cost, is_unpriced};
 use serde_json::{Map, Value, json};
 
 use super::api_keys::ClientKeyIndex;
@@ -396,6 +396,7 @@ fn list_item(row: RequestLogRow, names: &BTreeMap<String, String>) -> Value {
         "completionTokens": counts.completion_tokens,
         "cachedTokens": counts.cached_tokens,
         "cost": cost,
+        "unpriced": is_unpriced(provider, model, cost, counts.prompt_tokens + counts.completion_tokens),
         "preview": preview,
         "hasPayload": !request.is_null() && !truncated_bare,
         "keyName": key,
@@ -535,6 +536,13 @@ async fn request_log_detail(State(state): State<ApiState>, Path(id): Path<String
         });
         detail["cost"] = json!(cost);
     }
+    let used = counts(&tokens);
+    detail["unpriced"] = json!(is_unpriced(
+        detail["provider"].as_str().unwrap_or_default(),
+        detail["model"].as_str().unwrap_or_default(),
+        detail["cost"].as_f64().unwrap_or_default(),
+        used.prompt_tokens + used.completion_tokens,
+    ));
     detail["tokens"] = if tokens.is_null() { json!({}) } else { tokens };
     cap_detail(&mut detail);
     Json(json!({"detail": detail})).into_response()
