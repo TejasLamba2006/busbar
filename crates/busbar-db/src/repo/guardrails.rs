@@ -56,6 +56,14 @@ pub struct GuardrailStats {
     pub totals: std::collections::BTreeMap<String, i64>,
 }
 
+/// The dashboard sends the rules as text that already is JSON; encoding it again hides them from the resolver.
+fn config_text(config: &Value) -> Result<String> {
+    match config {
+        Value::String(raw) => Ok(raw.clone()),
+        config => Ok(serde_json::to_string(config)?),
+    }
+}
+
 impl Repo {
     /// List enabled policies for exact scope tuple in ID order.
     pub fn list_guardrail_policies(
@@ -72,14 +80,14 @@ impl Repo {
     /// Insert guardrail policy and timestamps.
     pub fn create_guardrail_policy(&self, p: &GuardrailPolicy) -> Result<()> {
         let now = now_utc();
-        let config = serde_json::to_string(&p.config)?;
+        let config = config_text(&p.config)?;
         let written = self.db().with(|c|{c.execute("INSERT INTO guardrail_policies(id,tenant_id,scope,scope_id,name,enabled,config,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",params![p.id,if p.tenant_id.is_empty(){"default"}else{&p.tenant_id},p.scope,p.scope_id,p.name,p.enabled,config,now,now]).db()?;Ok(())});
         self.bump_guardrail_epoch();
         written
     }
     /// Update policy mutable columns.
     pub fn update_guardrail_policy(&self, p: &GuardrailPolicy) -> Result<()> {
-        let config = serde_json::to_string(&p.config)?;
+        let config = config_text(&p.config)?;
         let written = self.db().with(|c|{c.execute("UPDATE guardrail_policies SET scope=?,scope_id=?,name=?,enabled=?,config=?,updated_at=? WHERE id=?",params![p.scope,p.scope_id,p.name,p.enabled,config,now_utc(),p.id]).db()?;Ok(())});
         self.bump_guardrail_epoch();
         written

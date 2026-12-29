@@ -78,6 +78,37 @@ fn sql_policy_store_filters_on_the_bound_bool() {
     );
 }
 
+/// The dashboard sends the rules as text. Betas up to 8 stored that text encoded twice, which no
+/// check could read, so a saved policy did nothing.
+#[test]
+fn a_policy_saved_as_text_is_enforced() {
+    use busbar_policy::guardrails::{Target, resolve};
+    let (_dir, db) = db();
+    let repo = Arc::new(Repo::new(db.clone()));
+    let rules = r#"{"detectors":["secrets"],"action":"block"}"#;
+    repo.create_guardrail_policy(&GuardrailPolicy {
+        id: "p".into(),
+        tenant_id: String::new(),
+        scope: "global".into(),
+        scope_id: String::new(),
+        name: "policy".into(),
+        enabled: 1,
+        config: rules.into(),
+        created_at: String::new(),
+        updated_at: String::new(),
+        extra: Default::default(),
+    })
+    .expect("save policy");
+    let stored: String = raw(&db, |c| c.query_row("SELECT config FROM guardrail_policies", [], |r| r.get(0)));
+    assert_eq!(stored, rules);
+    let store = GuardrailPolicyStore(repo);
+    assert!(resolve(Some(&store), &Target::default()).unwrap().is_some());
+
+    let twice = serde_json::to_string(rules).unwrap();
+    raw(&db, |c| c.execute("UPDATE guardrail_policies SET config=?", [&twice]));
+    assert!(resolve(Some(&store), &Target::default()).unwrap().is_some(), "a policy saved by an older beta");
+}
+
 // go: internal/semanticcache/persistent_store_test.go::TestPersistentLRUStore_WriteThroughAndHydrate
 #[test]
 fn write_through_and_hydrate() {

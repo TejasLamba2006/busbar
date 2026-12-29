@@ -93,7 +93,9 @@ fn parse_policy_config(raw: &str) -> Option<PolicyConfig> {
     if raw.trim().is_empty() {
         return None;
     }
-    serde_json::from_str(raw).ok()
+    // Betas up to 8 stored a policy from the dashboard as a JSON string holding the JSON.
+    let inner = serde_json::from_str::<String>(raw);
+    serde_json::from_str(inner.as_deref().unwrap_or(raw)).ok()
 }
 
 /// The engine that applies to this target, or `None` when no policy enables
