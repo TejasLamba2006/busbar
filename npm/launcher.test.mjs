@@ -181,6 +181,15 @@ describe("busbar-ai launcher", { skip: !RUNNABLE.includes(key) && `the stub bina
     assert.match(stderr, /--skip-update was ignored/);
   });
 
+  test("a server started by the updater of busbar-ai 1.x goes to the background", async () => {
+    const cli = join(full, "node_modules/busbar-ai/cli.js");
+    const args = ["--no-browser", "--skip-update", "--port", "3000", "flags"];
+    const { stdout } = await run("node", ["--dns-result-order=ipv4first", cli, ...args]);
+    assert.deepEqual(JSON.parse(stdout).argv, ["--no-browser", "--port", "3000", "flags", "--tray"]);
+    const { stdout: byHand } = await run("node", [cli, ...args]);
+    assert.deepEqual(JSON.parse(byHand).argv, ["--no-browser", "--port", "3000", "flags"]);
+  });
+
   test("SIGTERM reaches the child, which exits with its own code", async () => {
     const pidFile = join(work, "handled.pid");
     const child = launch(busbar(full), ["wait", pidFile, "handle"]);

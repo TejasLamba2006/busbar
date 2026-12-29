@@ -50,7 +50,11 @@ function applyRetired(args) {
   return kept.concat(args.slice(i));
 }
 
-const args = applyRetired(process.argv.slice(2));
+const argv = process.argv.slice(2);
+// How the updater of busbar-ai 1.x starts the version it installed: detached, with no terminal. As a
+// foreground server nothing could stop it, so it goes to the background, where 'busbar stop' finds it.
+const updated = process.execArgv.includes("--dns-result-order=ipv4first") && argv.slice(0, 2).join() === "--no-browser,--skip-update";
+const args = applyRetired(updated ? [...argv, "--tray"] : argv);
 
 const key = `${process.platform}-${process.arch}`;
 const name = `busbar-ai-native-${key}`;
