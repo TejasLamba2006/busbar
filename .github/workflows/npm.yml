@@ -1,7 +1,8 @@
 name: npm
 
 # Builds the five platform binaries, smoke tests each on its own runner and packs the npm packages.
-# Publishing happens only on a manually started run with `publish` ticked.
+# Publishing happens only on a manually started run with `publish` ticked. It also puts the same binaries
+# on a GitHub release: public for a stable version, a draft for a beta.
 on:
   workflow_dispatch:
     inputs:
@@ -153,6 +154,21 @@ jobs:
           mkdir tarballs
           for dir in dist/*; do (cd "$dir" && npm pack --ignore-scripts --pack-destination ../../tarballs); done
       - run: node --test npm/launcher.test.mjs
+      # Checked before anything is published: a stable version needs its section in CHANGELOG.md.
+      - name: Release notes
+        run: |
+          version=$(node -p "require('./npm/launcher/package.json').version")
+          awk -v head="## [v$version]" 'index($0, "## [") == 1 { on = index($0, head) == 1; next } on' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            case ${version%%+*} in
+              *-*) echo "Beta $version" > notes.md ;;
+              *) [ "${{ inputs.publish }}" != true ] || { echo "CHANGELOG.md has no section [v$version]"; exit 1; } ;;
+            esac
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: notes.md
       - uses: actions/upload-artifact@v4
         with:
           name: tarballs
@@ -189,3 +205,36 @@ jobs:
             case ${version%%+*} in *-*) tag=beta ;; *) tag=latest ;; esac
             npm publish "$tarball" --provenance --access public --tag "$tag"
           done
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: native
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./npm/launcher/package.json').version")
+          mkdir files
+          for dir in native/native-*; do
+            name=busbar-$version-${dir#native/native-}
+            mv "$dir" "$name"
+            chmod 755 "$name"/*
+            cp LICENSE "$name/"
+            case $name in
+              *win32*) zip -qr "files/$name.zip" "$name" ;;
+              *) tar -czf "files/$name.tar.gz" "$name" ;;
+            esac
+          done
+          case ${version%%+*} in *-*) kind="--draft --prerelease" ;; *) kind=--latest ;; esac
+          gh release create "v$version" files/* --target "$GITHUB_SHA" --title "v$version" --notes-file notes.md $kind

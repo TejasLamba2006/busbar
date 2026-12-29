@@ -177,7 +177,7 @@ pub fn merge(root: &Path, tag: &str, now: DateTime<Utc>) -> Result<String> {
     if tag.trim().is_empty() {
         return Err(Error::bad_request("changelogfrag: tag is required"));
     }
-    // release.yml extracts the notes with awk on `## \[<tag>\]`; a bracket would break that match.
+    // npm.yml extracts the notes with awk on `## [<tag>]`; a bracket would break that match.
     if tag.contains(['[', ']']) {
         return Err(Error::bad_request(format!(
             "changelogfrag: tag {tag:?} contains a bracket"

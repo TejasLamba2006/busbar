@@ -246,7 +246,7 @@ fn repo_fragments_are_not_duplicated() {
 // go: internal/changelogfrag/merge_test.go::TestMergeRejectsUnusableTag
 #[test]
 fn merge_rejects_unusable_tag() {
-    // release.yml extracts the notes with awk on `## \[<tag>\]`, so a bracket in the tag would
+    // npm.yml extracts the notes with awk on `## [<tag>]`, so a bracket in the tag would
     // silently fall back to raw commit subjects.
     for tag in ["   ", "v1.9.11[1]", "v1.9.11]"] {
         let root = new_repo(&[
