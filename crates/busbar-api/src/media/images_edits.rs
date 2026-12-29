@@ -381,7 +381,7 @@ async fn forward_edit(state: &ApiState, body: &[u8], sent: &[u8], headers: &Head
 
 /// The form as sent, with a `model` part in front when it names none: the forwarder routes by it.
 fn form_with_model(sent: &[u8], content_type: &str, model: &str) -> Vec<u8> {
-    let named = super::forward::multipart_model(sent, content_type).is_some_and(|model| !model.is_empty());
+    let named = crate::media::forward::multipart_model(sent, content_type).is_some_and(|model| !model.is_empty());
     let boundary = content_type.split(';').find_map(|part| {
         let (key, value) = part.trim().split_once('=')?;
         key.trim().eq_ignore_ascii_case("boundary").then(|| value.trim().trim_matches('"'))
