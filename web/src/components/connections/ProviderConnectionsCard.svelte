@@ -825,7 +825,7 @@ let supportsReconnect = $derived(
 
     <!-- Connections List -->
       {#if tabConnections.length === 0}
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex items-center gap-3">
           <span class="material-symbols-outlined text-text-muted text-[18px]">{isOAuth ? 'lock' : 'key'}</span>
           <div class="min-w-0">
