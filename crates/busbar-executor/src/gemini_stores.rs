@@ -10,6 +10,9 @@ use busbar_translator::{
     shared::signature_store::{SignaturePersister, SignatureStore},
 };
 use parking_lot::Mutex;
+use serde_json::{Value, json};
+
+use crate::ExecRequest;
 
 const MAX_ENTRIES: usize = 2000;
 
@@ -55,6 +58,60 @@ impl MemoryStores {
     pub(crate) fn clear(&self) {
         self.signatures.clear();
         self.with(|state| *state = State::default());
+    }
+}
+
+/// Google accepts this in place of a signature the history no longer has.
+pub(crate) const SKIP_THOUGHT_SIGNATURE: &str = "skip_thought_signature_validator";
+
+/// Where the OpenAI-compatible Gemini wire carries the signature of a tool call.
+const CHAT_SIGNATURE: &str = "/extra_content/google/thought_signature";
+
+impl MemoryStores {
+    /// Remembers the tool call signatures of a Chat answer or stream chunk; most clients drop them.
+    pub(crate) fn remember_chat_signatures(&self, answer: &Value, req: &ExecRequest) {
+        for choice in answer.get("choices").and_then(Value::as_array).into_iter().flatten() {
+            let calls = choice
+                .get("message")
+                .or_else(|| choice.get("delta"))
+                .and_then(|message| message.get("tool_calls"))
+                .and_then(Value::as_array);
+            for call in calls.into_iter().flatten() {
+                let id = call.get("id").and_then(Value::as_str).unwrap_or_default();
+                if let Some(signature) = call.pointer(CHAT_SIGNATURE).and_then(Value::as_str)
+                    && !id.is_empty()
+                {
+                    self.store_thought_signature(id, signature, &req.session_id, &req.model, &req.api_key_id);
+                }
+            }
+        }
+    }
+
+    /// Puts the signatures back into the history. Gemini refuses a turn whose first call has none.
+    pub(crate) fn restore_chat_signatures(&self, body: &mut Value, req: &ExecRequest) {
+        let placeholder = req.model.to_ascii_lowercase().contains("gemini");
+        for message in body.get_mut("messages").and_then(Value::as_array_mut).into_iter().flatten() {
+            let calls = message.get_mut("tool_calls").and_then(Value::as_array_mut);
+            for (index, call) in calls.into_iter().flatten().enumerate() {
+                if call.pointer(CHAT_SIGNATURE).is_some() {
+                    continue;
+                }
+                let id = call.get("id").and_then(Value::as_str).unwrap_or_default();
+                let mut signature =
+                    self.thought_signature(id, &req.session_id, &req.model, &req.api_key_id);
+                if signature.is_empty() && index == 0 && placeholder {
+                    signature = SKIP_THOUGHT_SIGNATURE.into();
+                }
+                if !signature.is_empty()
+                    && let Some(call) = call.as_object_mut()
+                {
+                    call.insert(
+                        "extra_content".into(),
+                        json!({"google":{"thought_signature":signature}}),
+                    );
+                }
+            }
+        }
     }
 }
 

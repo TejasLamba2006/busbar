@@ -760,6 +760,35 @@ async fn codex_stream_survives_events_split_across_tiny_reads() {
     assert!(body.contains("[DONE]"), "expected [DONE], got body: {body}");
 }
 
+#[tokio::test]
+async fn gemini_gets_the_signature_of_a_tool_call_back_from_a_messages_client() {
+    let call = json!({"index":0,"id":"call_1","type":"function","function":{"name":"Write","arguments":"{}"},"extra_content":{"google":{"thought_signature":"SIG"}}});
+    let complete = json!({"id":"c","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[call]}}]}).to_string();
+    let chunk = json!({"id":"c","choices":[{"index":0,"finish_reason":"tool_calls","delta":{"role":"assistant","tool_calls":[call]}}]});
+    let streamed = format!("data: {chunk}\n\ndata: [DONE]\n\n");
+    for (stream, answer) in [(false, complete), (true, streamed)] {
+        let upstream = mock(move |_, _| Reply::new(200, answer.clone())).await;
+        let send = |messages: Value| {
+            let mut request = exec("gemini", "gemini-3.8-flash", &upstream.url, ProviderFormat::GeminiOpenAi, ClientFormat::Claude, json!({"model":"gemini-3.8-flash","max_tokens":100,"messages":messages}), stream);
+            request.session_id = format!("signature-round-trip-{stream}");
+            async move { super::super::exec::drain(crate::GeminiExecutor.execute(request).await.unwrap()).await }
+        };
+        send(json!([{"role":"user","content":"go"}])).await;
+        send(json!([
+            {"role":"user","content":"go"},
+            {"role":"assistant","content":[{"type":"tool_use","id":"call_1","name":"Write","input":{}}]},
+            {"role":"user","content":[{"type":"tool_result","tool_use_id":"call_1","content":"ok"}]},
+            {"role":"assistant","content":[{"type":"tool_use","id":"call_forgotten","name":"Write","input":{}}]},
+            {"role":"user","content":[{"type":"tool_result","tool_use_id":"call_forgotten","content":"ok"}]}
+        ])).await;
+        let body = upstream.requests()[1].json();
+        let signatures: Vec<_> = body["messages"].as_array().unwrap().iter()
+            .filter_map(|message| message["tool_calls"][0].pointer("/extra_content/google/thought_signature").cloned())
+            .collect();
+        assert_eq!(signatures, ["SIG", "skip_thought_signature_validator"], "stream {stream}: {body}");
+    }
+}
+
 // go: internal/proxy/executor/stream_test.go::TestHandleCodexStream_UpstreamErrorFailsLoud
 #[tokio::test]
 async fn codex_free_tier_error_surfaces_as_a_403_instead_of_an_empty_success() {

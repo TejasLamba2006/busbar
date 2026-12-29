@@ -151,7 +151,7 @@ impl Executor for GoogleAiPlanExecutor {
 mod response;
 use response::{InteractionFold, classify_status_error, fold_nonstream, permission_propagation};
 
-const SKIP_THOUGHT_SIGNATURE: &str = "skip_thought_signature_validator";
+use crate::gemini_stores::SKIP_THOUGHT_SIGNATURE;
 pub(super) const PACKED_SIGNATURE_PREFIX: &str = "gaip1:";
 
 fn gemini_to_interactions(model: &str, body: &Value) -> Result<Value> {

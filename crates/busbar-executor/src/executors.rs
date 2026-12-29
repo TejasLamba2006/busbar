@@ -356,6 +356,9 @@ async fn execute_inner(
             {
                 body = serde_json::from_slice(&floored)?;
             }
+            if req.upstream.format == ProviderFormat::GeminiOpenAi {
+                crate::gemini_stores::GEMINI_STORES.restore_chat_signatures(&mut body, &req);
+            }
             if project_lane.is_some() {
                 // The envelope lane translates the OpenAI body itself.
             } else if matches!(
@@ -1063,6 +1066,9 @@ async fn respond(
         } else {
             (value, bytes)
         };
+        if req.upstream.format == ProviderFormat::GeminiOpenAi {
+            crate::gemini_stores::GEMINI_STORES.remember_chat_signatures(&value, &req);
+        }
         // Go checks the Chat-shaped completion, before it is converted for the client.
         if mode == ExecutorMode::Gemini
             && !value
@@ -1530,6 +1536,9 @@ async fn respond(
                     if let Some(usage) = claude_usage { metrics_out.set_usage(usage); }
                 }
                 if let Ok(value) = serde_json::from_str::<Value>(&event.data) {
+                    if req.upstream.format == ProviderFormat::GeminiOpenAi {
+                        crate::gemini_stores::GEMINI_STORES.remember_chat_signatures(&value, &req);
+                    }
                     // A Responses upstream ends on its terminal event, never on `[DONE]`.
                     if req.upstream.format == ProviderFormat::OpenAiResponses
                         && matches!(value.get("type").and_then(Value::as_str), Some("response.completed" | "response.incomplete" | "response.failed" | "response.done"))
