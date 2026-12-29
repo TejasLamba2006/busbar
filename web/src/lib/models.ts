@@ -9339,11 +9339,13 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   },
   {
     "id": "gpt-image-2",
-    "name": "Gpt Image 2"
+    "name": "Gpt Image 2",
+    "kind": "image"
   },
   {
     "id": "gpt-image-2-5",
-    "name": "Gpt Image 2 5"
+    "name": "Gpt Image 2 5",
+    "kind": "image"
   },
   {
     "id": "claude-opus-4-8",
@@ -9427,15 +9429,18 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   },
   {
     "id": "nano-banana",
-    "name": "Nano Banana"
+    "name": "Nano Banana",
+    "kind": "image"
   },
   {
     "id": "nano-banana-2",
-    "name": "Nano Banana 2"
+    "name": "Nano Banana 2",
+    "kind": "image"
   },
   {
     "id": "nano-banana-pro",
-    "name": "Nano Banana Pro"
+    "name": "Nano Banana Pro",
+    "kind": "image"
   },
   {
     "id": "grok-4.7",
@@ -9451,51 +9456,63 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   },
   {
     "id": "veo-3.1",
-    "name": "Veo 3.1"
+    "name": "Veo 3.1",
+    "kind": "video"
   },
   {
     "id": "kling-v2.6",
-    "name": "Kling V2.6"
+    "name": "Kling V2.6",
+    "kind": "video"
   },
   {
     "id": "kling-v3.0",
-    "name": "Kling V3.0"
+    "name": "Kling V3.0",
+    "kind": "video"
   },
   {
     "id": "seedance-1",
-    "name": "Seedance 1"
+    "name": "Seedance 1",
+    "kind": "video"
   },
   {
     "id": "seedance-2.0",
-    "name": "Seedance 2.0"
+    "name": "Seedance 2.0",
+    "kind": "video"
   },
   {
     "id": "seedance-2.5",
-    "name": "Seedance 2.5"
+    "name": "Seedance 2.5",
+    "kind": "video"
   },
   {
     "id": "minimax-hailuo-02",
-    "name": "Minimax Hailuo 02"
+    "name": "Minimax Hailuo 02",
+    "kind": "video"
   },
   {
     "id": "wan-3-0",
-    "name": "Wan 3 0"
+    "name": "Wan 3 0",
+    "kind": "video"
   },
   {
     "id": "runway-gen4",
-    "name": "Runway Gen4"
+    "name": "Runway Gen4",
+    "kind": "video"
   },
   {
     "id": "runway-gen-4-5",
-    "name": "Runway Gen 4 5"
+    "name": "Runway Gen 4 5",
+    "kind": "video"
   },
   {
     "id": "pixverse-v6",
-    "name": "Pixverse V6"
+    "name": "Pixverse V6",
+    "kind": "video"
   },
   {
     "id": "grok-imagine-video",
-    "name": "Grok Imagine Video"
+    "name": "Grok Imagine Video",
+    "kind": "video"
   },
   {
     "id": "claude-sonnet-5-5",
@@ -9527,23 +9544,28 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   },
   {
     "id": "qwen3-embedding-0.6b",
-    "name": "Qwen3 Embedding 0.6B"
+    "name": "Qwen3 Embedding 0.6B",
+    "kind": "embedding"
   },
   {
     "id": "qwen3-embedding-8b",
-    "name": "Qwen3 Embedding 8B"
+    "name": "Qwen3 Embedding 8B",
+    "kind": "embedding"
   },
   {
     "id": "bge-m3",
-    "name": "Bge M3"
+    "name": "Bge M3",
+    "kind": "embedding"
   },
   {
     "id": "text-embedding-3-small",
-    "name": "Text Embedding 3 Small"
+    "name": "Text Embedding 3 Small",
+    "kind": "embedding"
   },
   {
     "id": "text-embedding-3-large",
-    "name": "Text Embedding 3 Large"
+    "name": "Text Embedding 3 Large",
+    "kind": "embedding"
   },
   {
     "id": "qwen4-max",
@@ -9623,7 +9645,8 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   },
   {
     "id": "gpt-image-2-6",
-    "name": "Gpt Image 2 6"
+    "name": "Gpt Image 2 6",
+    "kind": "image"
   },
   {
     "id": "deepseek-v4.1-flash-1017-uncensored",

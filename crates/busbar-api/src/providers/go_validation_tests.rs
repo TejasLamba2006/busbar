@@ -50,6 +50,20 @@ pub(super) fn error_message(out: &Value) -> String {
     }
 }
 
+// Wellflow lists its models to anyone, so a wrong key must not pass because the list answered.
+#[tokio::test]
+async fn wellflow_key_is_checked_with_a_chat_request() {
+    let guard = with_probe_stub(|_, call| {
+        let wrong = call.url.ends_with("/chat/completions") && call.header("authorization") != "Bearer wf_good";
+        Ok((if wrong { 401 } else { 200 }, Vec::new()))
+    });
+    let (_, wrong) = validate(r#"{"provider":"wellflow","apiKey":"wf_bad"}"#).await;
+    assert_eq!(wrong["valid"], false, "{wrong}");
+    let (_, right) = validate(r#"{"provider":"wellflow","apiKey":"wf_good"}"#).await;
+    assert_eq!(right["valid"], true, "{right}");
+    assert!(find(&guard.calls(), 0).body.contains("gpt-6.2-sol-free"));
+}
+
 fn find(calls: &[Captured], index: usize) -> &Captured {
     calls
         .get(index)

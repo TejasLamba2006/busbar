@@ -1,14 +1,13 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    sync::{LazyLock, Mutex},
-    time::{Duration, Instant},
+    sync::LazyLock,
 };
 
 use regex::Regex;
 
 use axum::{
     extract::State,
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
     response::{IntoResponse, Response},
 };
 use busbar_auth::AuthenticatedApiKey;
@@ -18,114 +17,6 @@ use serde_json::{Value, json};
 /// Go `liveCatalogPrewarmInterval`: the feed cache lives 5 minutes, so a 4-minute pass keeps the
 /// first `/v1/models` after boot and every later one off a cold upstream.
 const PREWARM_INTERVAL: std::time::Duration = std::time::Duration::from_secs(4 * 60);
-const MODEL_LIST_CACHE_TTL: Duration = Duration::from_secs(15);
-const MODEL_LIST_CACHE_CAPACITY: usize = 8;
-const MODEL_LIST_CACHE_MAX_BODY: usize = 2 * 1024 * 1024;
-
-#[derive(Clone)]
-struct CachedModelList {
-    status: StatusCode,
-    headers: HeaderMap,
-    body: Vec<u8>,
-    inserted: Instant,
-}
-
-struct ModelListCache {
-    entries: HashMap<String, CachedModelList>,
-    capacity: usize,
-    ttl: Duration,
-}
-
-impl ModelListCache {
-    fn new(capacity: usize, ttl: Duration) -> Self {
-        Self {
-            entries: HashMap::new(),
-            capacity,
-            ttl,
-        }
-    }
-
-    fn get(&mut self, key: &str, now: Instant) -> Option<CachedModelList> {
-        let entry = self.entries.get(key)?;
-        if now.duration_since(entry.inserted) >= self.ttl {
-            self.entries.remove(key);
-            return None;
-        }
-        Some(entry.clone())
-    }
-
-    fn insert(
-        &mut self,
-        key: &str,
-        status: StatusCode,
-        headers: HeaderMap,
-        body: Vec<u8>,
-        now: Instant,
-    ) {
-        if body.len() > MODEL_LIST_CACHE_MAX_BODY || self.capacity == 0 {
-            return;
-        }
-        self.entries
-            .retain(|_, entry| now.duration_since(entry.inserted) < self.ttl);
-        if !self.entries.contains_key(key)
-            && self.entries.len() >= self.capacity
-            && let Some(oldest) = self
-                .entries
-                .iter()
-                .min_by_key(|(_, entry)| entry.inserted)
-                .map(|(key, _)| key.clone())
-        {
-            self.entries.remove(&oldest);
-        }
-        self.entries.insert(
-            key.to_owned(),
-            CachedModelList {
-                status,
-                headers,
-                body,
-                inserted: now,
-            },
-        );
-    }
-}
-
-static MODEL_LIST_CACHE: LazyLock<Mutex<ModelListCache>> = LazyLock::new(|| {
-    Mutex::new(ModelListCache::new(
-        MODEL_LIST_CACHE_CAPACITY,
-        MODEL_LIST_CACHE_TTL,
-    ))
-});
-
-fn model_list_cache_key(key: Option<&busbar_db::repo::ApiKey>, mode: ModelListMode) -> String {
-    let mode = match mode {
-        ModelListMode::All => "all",
-        ModelListMode::Connected => "connected",
-        ModelListMode::Catalog => "catalog",
-    };
-    format!("{}\0{mode}", key.map_or("operator", |key| key.id.as_str()))
-}
-
-fn cached_model_list_response(entry: CachedModelList) -> Response {
-    let mut response = Response::new(axum::body::Body::from(entry.body));
-    *response.status_mut() = entry.status;
-    *response.headers_mut() = entry.headers;
-    response
-}
-
-async fn cache_model_list_response(key: &str, response: Response) -> Response {
-    if response.status() != StatusCode::OK {
-        return response;
-    }
-    let (parts, body) = response.into_parts();
-    let Ok(body) = axum::body::to_bytes(body, usize::MAX).await else {
-        return Response::from_parts(parts, axum::body::Body::empty());
-    };
-    let body = body.to_vec();
-    if let Ok(mut cache) = MODEL_LIST_CACHE.lock() {
-        cache.insert(key, parts.status, parts.headers.clone(), body.clone(), Instant::now());
-    }
-    Response::from_parts(parts, axum::body::Body::from(body))
-}
 
 /// Go `startLiveCatalogPrewarm`: warms every active connection's live feed now and then every 4
 /// minutes, until `stop` fires.
@@ -1232,12 +1123,6 @@ pub async fn models_handler(
         .get::<AuthenticatedApiKey>()
         .map(|key| key.0.clone());
     drop(request);
-    let cache_key = model_list_cache_key(key.as_ref(), mode);
-    if let Ok(mut cache) = MODEL_LIST_CACHE.lock()
-        && let Some(entry) = cache.get(&cache_key, Instant::now())
-    {
-        return cached_model_list_response(entry);
-    }
     // The count is of the operator's accounts, which a key with a model list does not see.
     let show_connections = key.as_ref().is_none_or(|key| key.model_access().is_none());
     warm_live_catalogs(&state, key.as_ref()).await;
@@ -1251,12 +1136,11 @@ pub async fn models_handler(
                 ModelListMode::Connected => "connected",
                 ModelListMode::Catalog => "catalog",
             };
-            let response = models_response(
+            models_response(
                 show_connections.then_some(connections),
                 mode,
                 entries.into_iter().map(wire_model).collect(),
-            );
-            cache_model_list_response(&cache_key, response).await
+            )
         }
         Ok(Err(ListError::Build(error))) => (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -1278,6 +1162,7 @@ fn wire_model(entry: ModelEntry) -> Value {
     }
     if let Some(context) = entry.context_length {
         result["context_length"] = json!(context);
+        // OpenChamber reads these names.
         result["context_window"] = json!(context);
         result["limit"]["context"] = json!(context);
     }
@@ -1675,8 +1560,8 @@ mod wire_model_tests {
     use super::{ModelEntry, wire_model};
 
     #[test]
-    fn publishes_context_window_for_model_discovery_clients() {
-        let model = ModelEntry {
+    fn publishes_the_limits_under_every_name_clients_read() {
+        let json = wire_model(ModelEntry {
             id: "fp/deepseek-v4-pro".into(),
             object: "model".into(),
             owned_by: "fp".into(),
@@ -1685,63 +1570,11 @@ mod wire_model_tests {
             max_completion_tokens: Some(32_768),
             thinking_levels: Vec::new(),
             pricing: None,
-        };
-
-        let json = wire_model(model);
-
+        });
         assert_eq!(json["context_length"], 850_000);
         assert_eq!(json["context_window"], 850_000);
         assert_eq!(json["limit"]["context"], 850_000);
         assert_eq!(json["limit"]["output"], 32_768);
-    }
-}
-
-#[cfg(test)]
-mod model_list_cache_tests {
-    use super::ModelListCache;
-    use axum::http::{HeaderMap, StatusCode};
-    use std::time::{Duration, Instant};
-
-    #[test]
-    fn caches_response_by_key_and_mode_until_ttl_expires() {
-        let mut cache = ModelListCache::new(2, Duration::from_secs(15));
-        let now = Instant::now();
-        cache.insert(
-            "operator:all",
-            StatusCode::OK,
-            HeaderMap::new(),
-            b"cached models".to_vec(),
-            now,
-        );
-
-        assert!(cache.get("client:all", now).is_none());
-        assert!(cache.get("operator:connected", now).is_none());
-        assert_eq!(
-            cache.get("operator:all", now).map(|entry| entry.body),
-                Some(b"cached models".to_vec())
-        );
-        assert!(
-            cache
-                .get("operator:all", now + Duration::from_secs(16))
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn evicts_oldest_response_when_capacity_is_reached() {
-        let mut cache = ModelListCache::new(1, Duration::from_secs(15));
-        let now = Instant::now();
-        for key in ["operator:all", "operator:connected"] {
-            cache.insert(
-                key,
-                StatusCode::OK,
-                HeaderMap::new(),
-                b"cached models".to_vec(),
-                now,
-            );
-        }
-        assert!(cache.get("operator:all", now).is_none());
-        assert!(cache.get("operator:connected", now).is_some());
     }
 }
 

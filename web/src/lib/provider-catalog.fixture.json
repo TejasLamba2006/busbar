@@ -634,6 +634,8 @@
     "wafer",
     "wandb",
     "wb",
+    "wellflow",
+    "wf",
     "windsurf",
     "work-buddy",
     "workbuddy",
@@ -1757,7 +1759,7 @@
       ]
     },
     {
-      "count": 114,
+      "count": 115,
       "key": "freeTier",
       "label": "Free Tier Providers",
       "providers": [
@@ -5411,6 +5413,33 @@
           "tier": "free",
           "usage": false,
           "website": "https://voidai.app"
+        },
+        {
+          "alias": "wf",
+          "authType": "apikey",
+          "category": "freeTier",
+          "color": "#0EA5E9",
+          "freeLimits": null,
+          "hidden": false,
+          "icon": "water_drop",
+          "id": "wellflow",
+          "mediaPriority": 0,
+          "modelPrefix": "wf",
+          "name": "Wellflow",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://wellflow.dev/dashboard",
+            "signupUrl": "https://wellflow.dev/register/",
+            "text": "Bring your own Wellflow API key (wf_...). gpt-6.2-sol-free is free within a daily limit, and deepseek-v4.1-flash-1017-free is free too."
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "free",
+          "usage": false,
+          "website": "https://wellflow.dev"
         },
         {
           "alias": "xkiro",

@@ -721,9 +721,9 @@ mod tests {
         );
         let go_kinds: NestedStringMap =
             serde_json::from_str(include_str!("provider_model_kinds.json")).unwrap();
-        assert_eq!(go_kinds.len(), 71);
-        assert_eq!(go_kinds.values().map(BTreeMap::len).sum::<usize>(), 534);
-        assert_eq!(MODEL_KINDS.len(), 71 + crate::registry::BUSBAR_MODEL_KINDS.len());
+        assert_eq!(go_kinds.len(), 72);
+        assert_eq!(go_kinds.values().map(BTreeMap::len).sum::<usize>(), 557);
+        assert_eq!(MODEL_KINDS.len(), 72 + crate::registry::BUSBAR_MODEL_KINDS.len());
         assert_eq!(PAYLOAD_SHAPES.len(), 2);
         assert_eq!(PAYLOAD_SHAPES.values().map(BTreeMap::len).sum::<usize>(), 2);
         assert_eq!(UPSTREAM_IDS.len(), 2 + crate::registry::BUSBAR_UPSTREAM_IDS.len());
@@ -731,7 +731,7 @@ mod tests {
             UPSTREAM_IDS.values().map(BTreeMap::len).sum::<usize>(),
             8 + crate::registry::BUSBAR_UPSTREAM_IDS.iter().map(|(_, rows)| rows.len()).sum::<usize>()
         );
-        assert_eq!(FREE_MODELS.len(), 78);
+        assert_eq!(FREE_MODELS.len(), 77);
         assert_eq!(OPEN_CODE_FREE_MODELS.len(), 11);
         assert!(free_budget_grants_access("regimeKeyless"));
         assert!(!free_budget_grants_access("regimeDiscontinued"));

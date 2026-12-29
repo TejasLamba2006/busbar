@@ -6,15 +6,6 @@ use serde::Serialize;
 /// One line per promo: provider id, last day it runs (`YYYY-MM-DD`, `None` when unknown), note.
 /// An ended promo may stay: it stops counting by date.
 pub(super) const PROMOS: &[(&str, Promo)] = &[
-    (
-        "wellflow",
-        Promo {
-            ends_at: None,
-            note: Some(
-                "Free Wellflow accounts receive 10 million tokens across all models. GPT 6.2 Sol promo runs through 2027-01-01; Deepseek v4.1 Flash 1017 is free for an unknown period",
-            ),
-        },
-    ),
     // ("provider-id", Promo { ends_at: Some("2027-01-31"), note: Some("Free credits for new accounts") }),
 ];
 
