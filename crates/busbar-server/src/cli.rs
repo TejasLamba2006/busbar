@@ -304,7 +304,8 @@ fn old_args() -> [Arg; 6] {
             .long("save-port")
             .action(ArgAction::SetTrue)
             .help("save the port to port.json for later runs"),
-        switch("no-browser", 'n', "accepted; the gateway never opens a browser"),
+        // Old scripts pass it; the gateway never opens a browser.
+        switch("no-browser", 'n', "accepted and ignored").hide(true),
         switch("log", 'l', "run in the foreground and show the log"),
         switch("tray", 't', "run in the background"),
     ]
@@ -750,6 +751,13 @@ mod tests {
         let argv = ["busbar", "db", "export", "--from", "a", "--out", "b"].map(str::to_owned).to_vec();
         let (cli, _) = parse(argv).expect("parse");
         assert!(matches!(cli.command, Some(Commands::External(args)) if args[0] == "db"));
+    }
+
+    #[test]
+    fn no_browser_is_taken_but_not_in_the_help() {
+        let help = Cli::command().args(old_args()).render_long_help().to_string();
+        assert!(help.contains("--save-port"), "{help}");
+        assert!(!help.contains("no-browser"), "{help}");
     }
 
     #[test]
