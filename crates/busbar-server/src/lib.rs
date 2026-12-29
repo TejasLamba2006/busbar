@@ -6,7 +6,6 @@ pub mod cli;
 pub mod cmd;
 pub mod connect;
 pub mod daemon;
-pub mod dbcmd;
 mod dist;
 pub mod doctor;
 mod import;

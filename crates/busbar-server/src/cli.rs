@@ -12,7 +12,7 @@ use axum::extract::FromRef;
 use clap::{Arg, ArgAction, ArgMatches, Args, CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind};
 use busbar_core::config::{CliParams, Config};
 
-use crate::{AppState, cmd, daemon, dbcmd, doctor, menu, service::BACKEND_OVERRIDE_ENV, updater};
+use crate::{AppState, cmd, daemon, doctor, menu, service::BACKEND_OVERRIDE_ENV, updater};
 
 /// Root flags a misplaced sub-command argument may be rewritten into guidance for.
 const ROOT_FLAGS: [&str; 8] = [
@@ -49,7 +49,7 @@ pub struct Cli {
     /// automatically download and install updates if available (env: AUTO_UPDATE)
     #[arg(long, num_args = 0..=1, default_missing_value = "true", require_equals = true)]
     auto_update: Option<bool>,
-    /// disable the prompt-injection detector (on by default; env: INJECTION_GUARD_DISABLED)
+    /// disable the prompt-injection detector, which only writes a warning to the log (on by default; env: INJECTION_GUARD_DISABLED)
     #[arg(long, num_args = 0..=1, default_missing_value = "true", require_equals = true)]
     no_injection_guard: Option<bool>,
     /// run as a background daemon: detaches from the terminal and returns
@@ -70,11 +70,6 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
-    /// Migrate the gateway database between engines (SQLite → PostgreSQL)
-    Db {
-        #[command(subcommand)]
-        command: DbCommand,
-    },
     /// Point the local CLI tools at a Busbar server
     #[command(disable_help_flag = true)]
     Connect {
@@ -154,28 +149,6 @@ struct BenchOpts {
     /// per-request timeout (e.g. 10s, 500ms)
     #[arg(long, default_value = "10s", value_parser = parse_go_duration)]
     timeout: Duration,
-}
-
-#[derive(Debug, Subcommand)]
-enum DbCommand {
-    /// Export every table of a SQLite database to <out>/<table>.jsonl
-    Export {
-        /// path to the SQLite file
-        #[arg(long)]
-        from: PathBuf,
-        /// output directory for the JSONL dump
-        #[arg(long)]
-        out: PathBuf,
-    },
-    /// Import a JSONL dump into a PostgreSQL database
-    Import {
-        /// PostgreSQL DSN (postgres://...)
-        #[arg(long)]
-        to: String,
-        /// directory holding the exported *.jsonl files
-        #[arg(long)]
-        from: PathBuf,
-    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -509,24 +482,6 @@ pub async fn execute(args: Vec<String>, out: &mut dyn Write) -> anyhow::Result<(
             )
             .await
         }
-        Some(Commands::Db { command }) => match command {
-            DbCommand::Export { from, out: dir } => {
-                for line in dbcmd::export(&from, &dir)? {
-                    writeln!(out, "{line}")?;
-                }
-                let n = std::fs::read_dir(&dir)?.count();
-                writeln!(out, "Exported {n} tables to {}", dir.display())?;
-                Ok(())
-            }
-            DbCommand::Import { to, from } => {
-                let summaries = dbcmd::import(&to, &from)?;
-                for line in &summaries {
-                    writeln!(out, "{line}")?;
-                }
-                writeln!(out, "Imported {} tables into PostgreSQL", summaries.len())?;
-                Ok(())
-            }
-        },
         Some(Commands::Connect { args }) => crate::connect::run(out, &args).await,
         Some(Commands::Version) => updater::print_version(out),
         Some(Commands::Update) => updater::run_update(out),
@@ -785,9 +740,16 @@ mod tests {
 
     #[test]
     fn a_missing_argument_is_named() {
-        let argv = ["busbar", "db", "export", "--out", "x"].map(str::to_owned).to_vec();
-        let error = parse(argv).expect_err("--from is required").to_string();
-        assert_eq!(error, "the following required arguments were not provided: --from <FROM>");
+        let argv = ["busbar", "bench", "--target"].map(str::to_owned).to_vec();
+        let error = parse(argv).expect_err("--target needs a value").to_string();
+        assert_eq!(error, "a value is required for '--target <TARGET>' but none was supplied");
+    }
+
+    #[test]
+    fn the_database_commands_are_gone() {
+        let argv = ["busbar", "db", "export", "--from", "a", "--out", "b"].map(str::to_owned).to_vec();
+        let (cli, _) = parse(argv).expect("parse");
+        assert!(matches!(cli.command, Some(Commands::External(args)) if args[0] == "db"));
     }
 
     #[test]
