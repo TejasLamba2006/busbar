@@ -534,8 +534,9 @@ pub(crate) async fn unrouted(
     headers: axum::http::HeaderMap,
 ) -> Response {
     let path = asked.as_ref().map_or(uri.path(), |asked| asked.0.0.path());
+    // `/v1/add#...` is the first form of a provider share link.
     let page = matches!(method, Method::GET | Method::HEAD)
-        && !["/api/", "/v1/", "/v1beta/"].iter().any(|prefix| path.starts_with(prefix));
+        && (path == "/v1/add" || !["/api/", "/v1/", "/v1beta/"].iter().any(|prefix| path.starts_with(prefix)));
     if page {
         return static_asset(uri, headers).await;
     }
