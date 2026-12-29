@@ -497,7 +497,10 @@ fn default_client_id(provider: &str) -> Option<String> {
         "gemini-cli" => {
             Some("681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j.apps.googleusercontent.com".into())
         }
+        "claude" => Some("9d1c250a-e61b-44d9-88ed-5944d1962f5e".into()),
         "codex" => Some("app_EMoamEEZ73f0CkXaXp7hrann".into()),
+        "grok-cli" | "xai" => Some("b1a00492-073a-47ea-816f-4c329264a828".into()),
+        "kimi" | "kimi-coding" => Some("17e5f671-d194-4dfb-9706-5516cb48c098".into()),
         "github" => Some("Iv1.b507a08c87ecfe98".into()),
         "iflow" => Some("10009311001".into()),
         _ => None,

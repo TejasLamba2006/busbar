@@ -48,6 +48,39 @@ async fn google_oauth_flow_posts_form_and_returns_rotated_credentials() {
     assert_eq!(result.extra.get("scope"), Some(&json!("chat")));
 }
 
+// The vendors refuse a refresh without the client id the login used, so the account dies when its
+// first access token expires.
+#[tokio::test]
+async fn refresh_sends_the_client_id_the_login_used() {
+    use crate::go_tests::{Reply, connection, mock};
+    for (provider, client_id) in [
+        ("claude", "9d1c250a-e61b-44d9-88ed-5944d1962f5e"),
+        ("grok-cli", "b1a00492-073a-47ea-816f-4c329264a828"),
+        ("xai", "b1a00492-073a-47ea-816f-4c329264a828"),
+        ("kimi", "17e5f671-d194-4dfb-9706-5516cb48c098"),
+    ] {
+        let upstream = mock(move |seen, _| {
+            let sent = if provider == "claude" {
+                seen.json()["client_id"].as_str().unwrap_or_default().to_owned()
+            } else {
+                seen.form_value("client_id")
+            };
+            if sent == client_id {
+                Reply::new(200, r#"{"access_token":"new","refresh_token":"rotated","expires_in":28800}"#)
+            } else {
+                Reply::new(400, r#"{"error":{"type":"invalid_request_error","message":"Invalid request format"}}"#)
+            }
+        })
+        .await;
+        let token = OauthRefresher::new(reqwest::Client::new())
+            .with_endpoint(provider, format!("{}/token", upstream.base))
+            .refresh(provider, &connection(json!({"refreshToken": format!("client-id-{provider}")})))
+            .await
+            .unwrap_or_else(|error| panic!("{provider}: {error}"));
+        assert_eq!(token.refresh_token.as_deref(), Some("rotated"), "{provider}");
+    }
+}
+
 #[tokio::test]
 async fn cline_uses_extension_json_contract() {
     use axum::extract::State;
