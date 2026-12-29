@@ -3,6 +3,16 @@ use serde_json::Value;
 
 const HOLD_LIMIT: usize = 64 * 1024;
 
+/// [`Value::pointer`] for the fixed paths below, which hold no `~` escapes: that one copies every
+/// part of the path twice to replace them, about 90 times per streamed answer of a few words.
+fn at<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
+    path.split('/').skip(1).try_fold(value, |value, part| match value {
+        Value::Object(fields) => fields.get(part),
+        Value::Array(items) => items.get(part.parse::<usize>().ok()?),
+        _ => None,
+    })
+}
+
 #[derive(Debug, Default)]
 pub struct StreamContentPeeker {
     held: Vec<Bytes>,
@@ -50,8 +60,7 @@ impl StreamContentPeeker {
             return;
         };
         if value.get("error").is_some_and(|error| !error.is_null())
-            || value
-                .pointer("/response/error")
+            || at(&value, "/response/error")
                 .is_some_and(|error| !error.is_null())
             || matches!(
                 value.get("type").and_then(Value::as_str),
@@ -70,12 +79,10 @@ impl StreamContentPeeker {
                     "response.output_item.added" | "content_block_start" | "message_stop"
                 )
             })
-            || value
-                .pointer("/content_block/type")
+            || at(&value, "/content_block/type")
                 .and_then(Value::as_str)
                 .is_some_and(|kind| matches!(kind, "tool_use" | "thinking" | "redacted_thinking"))
-            || value
-                .pointer("/delta/type")
+            || at(&value, "/delta/type")
                 .and_then(Value::as_str)
                 .is_some_and(|kind| kind == "signature_delta")
             || [
@@ -88,7 +95,7 @@ impl StreamContentPeeker {
                 "/delta/signature",
             ]
             .into_iter()
-            .any(|path| match value.pointer(path) {
+            .any(|path| match at(&value, path) {
                 Some(Value::String(value)) => !value.is_empty(),
                 Some(Value::Array(value)) => !value.is_empty(),
                 Some(Value::Object(value)) => !value.is_empty(),
@@ -108,8 +115,7 @@ impl StreamContentPeeker {
             });
         let reasoning_content = reasoning_event
             && ["/delta", "/text"].into_iter().any(|path| {
-                value
-                    .pointer(path)
+                at(&value, path)
                     .and_then(Value::as_str)
                     .is_some_and(|text| !text.is_empty())
             });
@@ -120,7 +126,7 @@ impl StreamContentPeeker {
             "/text",
         ]
         .into_iter()
-        .filter_map(|path| value.pointer(path).and_then(Value::as_str))
+        .filter_map(|path| at(&value, path).and_then(Value::as_str))
         .filter(|text| !text.is_empty())
         .collect::<Vec<_>>()
         .join("");
@@ -136,15 +142,14 @@ impl StreamContentPeeker {
             "/response/candidates/0/content/parts",
         ]
         .into_iter()
-        .any(|path| value.pointer(path).and_then(Value::as_array).is_some_and(|parts| !parts.is_empty()));
+        .any(|path| at(&value, path).and_then(Value::as_array).is_some_and(|parts| !parts.is_empty()));
         let failed = matches!(kind, "error" | "response.failed");
         let completed = !failed
             && (matches!(
                 kind,
                 "response.completed" | "response.incomplete" | "response.done" | "message_stop"
             ) || (kind == "message_delta"
-                && value
-                    .pointer("/delta/stop_reason")
+                && at(&value, "/delta/stop_reason")
                     .is_some_and(|reason| !reason.is_null())));
         self.parsed_answer |= !failed
             && (completed
@@ -161,7 +166,7 @@ impl StreamContentPeeker {
                     "/delta/signature",
                 ]
                 .into_iter()
-                .any(|path| match value.pointer(path) {
+                .any(|path| match at(&value, path) {
                     Some(Value::String(value)) => !value.is_empty(),
                     Some(Value::Array(value)) => !value.is_empty(),
                     Some(Value::Object(value)) => !value.is_empty(),
