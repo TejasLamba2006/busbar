@@ -15,7 +15,7 @@
     type ProviderConnection,
   } from '../api/client'
   import { formatPlanExpiry, getPlanBadge, planLabel } from '../lib/planBadge'
-  import { PROVIDER_CATALOG } from '../lib/providers'
+  import { providerCatalog } from '../lib/providers'
   import { copyToClipboard } from '../lib/clipboard'
   import { emailPrivacy, formatEmailLabel } from '../lib/privacy'
   import { moveBeforeInList, moveInList } from '../lib/orderList'
@@ -394,7 +394,7 @@
   }
 
   function providerLabel(providerId: string): string {
-    const cat = PROVIDER_CATALOG.find((p) => p.id === providerId || p.alias === providerId)
+    const cat = providerCatalog().find((p) => p.id === providerId || p.alias === providerId)
     return cat?.name || providerId
   }
 

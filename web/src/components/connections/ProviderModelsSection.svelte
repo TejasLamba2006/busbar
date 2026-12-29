@@ -9,7 +9,7 @@
     type ProviderNode,
     type ModelCaps,
   } from '../../api/client'
-  import { PROVIDER_CATALOG_MAP } from '../../lib/providers'
+  import { loadProviderCatalog, providerCatalog } from '../../lib/providers'
   import { getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from '../../lib/models'
   import { copyToClipboard } from '../../lib/clipboard'
   import { parseModelIds } from '../../lib/bulk-models'
@@ -663,10 +663,11 @@
   async function loadModels() {
     const pid = providerId
     try {
+      await loadProviderCatalog().catch(() => {})
       const [modelsData, aliasesData, capsData, settingsData] = await Promise.all([
         fetchProviderModelsData(providerId, storageAlias),
         api.getModelAliases().catch(() => ({ aliases: {} as Record<string, string> })),
-        PROVIDER_CATALOG_MAP.has(providerId) || PROVIDER_CATALOG_MAP.has(storageAlias) || isCompatibleNode
+        providerCatalog().some((p) => p.id === providerId || p.id === storageAlias) || isCompatibleNode
           ? api.getModelCaps(providerId).catch(() => ({ caps: {} as Record<string, ModelCaps> }))
           : Promise.resolve({ caps: {} as Record<string, ModelCaps> }),
         api.getSettings().catch((): Record<string, unknown> => ({})),
@@ -2326,7 +2327,7 @@
 <ModelBatchTestPanel
   {providerId}
   connections={providerConnections}
-  noAuth={PROVIDER_CATALOG_MAP.get(providerId)?.noAuth === true}
+  noAuth={providerCatalog().find((p) => p.id === providerId)?.noAuth === true}
   modelIds={toolbarRows.filter((r) => !r.disabled).map((r) => r.id)}
   selectedIds={selectedVisibleIds(selectedModelIds, toolbarRows).filter((id) => !disabledModelIds.includes(id))}
   onHidden={loadModels}

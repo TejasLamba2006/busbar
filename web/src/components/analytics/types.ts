@@ -1,4 +1,4 @@
-import { PROVIDER_CATALOG } from '../../lib/providers'
+import { providerCatalog } from '../../lib/providers'
 
 export type MainTab = 'overview' | 'details'
 export type PeriodPreset = 'today' | '24h' | '7d' | 'month' | '30d' | '60d' | 'all'
@@ -210,7 +210,7 @@ export function providerDisplayName(
   const lower = id.toLowerCase()
   const node = nodes?.find((n) => n?.id === id || n?.id?.toLowerCase().trim() === lower)
   if (node?.name) return node.name
-  const cat = PROVIDER_CATALOG.find(
+  const cat = providerCatalog().find(
     (p) => p.id === id || p.alias === id || p.id.toLowerCase() === lower || p.alias?.toLowerCase() === lower
   )
   return cat?.name || id

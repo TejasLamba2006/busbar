@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, type APIKey, type Combo, type ProviderConnection, type ProviderNode, type Settings } from '../../api/client'
-  import { getProvidersByKind, PROVIDER_CATALOG, type ProviderCatalogItem } from '../../lib/providers'
+  import { getProvidersByKind, providerCatalog, type ProviderCatalogItem } from '../../lib/providers'
   import { hasAnyNodeLimitPatch } from '../../lib/node-limits'
   import type { ProviderNodeLimitsPatch } from '../../api/client'
   import Badge from '../../lib/ui/Badge.svelte'
@@ -249,7 +249,7 @@
       </div>
     {/if}
 
-    {#if allProviders.length === 0 && PROVIDER_CATALOG.length > 0}
+    {#if allProviders.length === 0 && providerCatalog().length > 0}
       <div class="text-center py-12 border border-dashed border-border rounded-xl text-text-muted text-sm">
         No providers support <strong>{kindConfig?.title || kind}</strong> yet.
       </div>

@@ -10,7 +10,7 @@
   import Button from '../../lib/ui/Button.svelte'
   import Skeleton from '../Skeleton.svelte'
   import { api, getAuthHeaders, normalizeLastError, type ProviderConnection, type ProviderNode } from '../../api/client'
-  import { PROVIDER_CATALOG } from '../../lib/providers'
+  import { providerCatalog } from '../../lib/providers'
   import {
     USAGE_SECTION_BY_TAB,
     USAGE_SECTION_BY_VALUE,
@@ -457,7 +457,7 @@
     const resolvedName = nodeNameById.get(raw) ?? nodeNameById.get(raw.toLowerCase())
     const nodeName = formatEmailLabel(resolvedName ?? '', $emailPrivacy)
     if (nodeName) return nodeName
-    const cat = PROVIDER_CATALOG.find(
+    const cat = providerCatalog().find(
       (p) => p.id === raw || p.alias === raw || p.id.toLowerCase() === raw.toLowerCase() || p.alias?.toLowerCase() === raw.toLowerCase()
     )
     if (cat?.name) return cat.name
@@ -484,7 +484,7 @@
     const usedInPeriod = (provId: string) => {
       const raw = provId.trim()
       const canonical = raw.toLowerCase()
-      const cat = PROVIDER_CATALOG.find((p) => p.id.toLowerCase() === canonical || p.alias?.toLowerCase() === canonical)
+      const cat = providerCatalog().find((p) => p.id.toLowerCase() === canonical || p.alias?.toLowerCase() === canonical)
       // A custom node id is stored verbatim by the backend ("openai-compatible-chat-Wildy"),
       // so `stats.byProvider` is keyed by that raw case. Check both raw and lowercased
       // variants alongside catalog ids so mixed-case nodes aren't judged idle.
@@ -495,7 +495,7 @@
       if (!provId) return
       const raw = provId.trim()
       const canonical = raw.toLowerCase()
-      const cat = PROVIDER_CATALOG.find((p) => p.id.toLowerCase() === canonical || (p.alias && p.alias.toLowerCase() === canonical))
+      const cat = providerCatalog().find((p) => p.id.toLowerCase() === canonical || (p.alias && p.alias.toLowerCase() === canonical))
       // A provider the registry hides stays routable, but it has no place in a
       // map that reads as "who is on the bus" — the same reason it is kept out
       // of the provider list.

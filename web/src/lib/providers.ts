@@ -4,6 +4,8 @@
 // other either vanished from the UI or rendered as a bare id. One source of
 // truth: the registry the data plane already resolves providers from.
 
+import { createSubscriber } from 'svelte/reactivity'
+
 export interface ProviderNotice {
   text?: string
   apiKeyUrl?: string
@@ -146,6 +148,13 @@ export function onProviderCatalog(listener: () => void): () => void {
   return () => catalogListeners.delete(listener)
 }
 
+const trackCatalog = createSubscriber((update) => onProviderCatalog(update))
+/** The catalog for markup: what read it before it arrived is drawn again. */
+export function providerCatalog(): ProviderCatalogItem[] {
+  trackCatalog()
+  return PROVIDER_CATALOG
+}
+
 export async function loadProviderCatalog(): Promise<void> {
   if (loaded) return
   if (inflight) return inflight
@@ -212,6 +221,7 @@ export function getReservedPrefixes(): Set<string> {
 }
 
 export function getNoAuthProviders(): ProviderCatalogItem[] {
+  trackCatalog()
   return noAuthProviders
 }
 
@@ -220,7 +230,7 @@ export function isChatProvider(p: ProviderCatalogItem): boolean {
 }
 
 export function getProvidersByKind(kind: string): ProviderCatalogItem[] {
-  return PROVIDER_CATALOG.filter((p) => {
+  return providerCatalog().filter((p) => {
     const kinds = p.serviceKinds ?? ['llm']
     if (!kinds.includes(kind)) return false
     if (p.hidden) return false

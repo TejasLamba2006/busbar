@@ -10,7 +10,7 @@
     type ProxyPool,
     type Settings
   } from '../../api/client'
-  import { PROVIDER_CATALOG, type ProviderCatalogItem } from '../../lib/providers'
+  import { providerCatalog, type ProviderCatalogItem } from '../../lib/providers'
   import ClaudeCacheTtl from '../quota/ClaudeCacheTtl.svelte'
   import { PROVIDER_ID_TO_ALIAS } from '../../lib/models'
   import { emailPrivacy, formatEmailLabel } from '../../lib/privacy'
@@ -81,7 +81,7 @@
 
   // Catalog & Node resolution
   let selectedCatalogItem = $derived<ProviderCatalogItem | undefined>(
-    PROVIDER_CATALOG.find((p) => p.id === providerId)
+    providerCatalog().find((p) => p.id === providerId)
   )
   let selectedNode = $derived<ProviderNode | undefined>(
     providerNodes.find((n) => n.id === providerId)
@@ -230,7 +230,7 @@
     const withConnections = new Set(providerConnections.filter((c) => c.isActive !== 0).map((c) => c.provider))
     const out: Array<{ id: string; name: string; isCompatible: boolean }> = []
     for (const n of providerNodes) out.push({ id: n.id, name: n.name || n.id, isCompatible: true })
-    for (const item of PROVIDER_CATALOG) {
+    for (const item of providerCatalog()) {
       if (withConnections.has(item.id) || withConnections.has(item.alias || '')) {
         out.push({ id: item.id, name: item.name || item.id, isCompatible: false })
       }
