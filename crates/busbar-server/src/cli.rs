@@ -180,9 +180,9 @@ enum DbCommand {
 
 #[derive(Debug, Subcommand)]
 enum MitmCommand {
-    /// Start MITM proxy (DNS redirect + TLS intercept on :443)
+    /// Run the MITM proxy (DNS redirect + TLS intercept on :443) until Ctrl+C
     Enable,
-    /// Stop MITM proxy and remove DNS entries
+    /// Remove the DNS entries of a MITM proxy that was killed
     Disable,
     /// Show MITM proxy status
     Status,
@@ -530,14 +530,14 @@ pub async fn execute(args: Vec<String>, out: &mut dyn Write) -> anyhow::Result<(
         Some(Commands::Connect { args }) => crate::connect::run(out, &args).await,
         Some(Commands::Version) => updater::print_version(out),
         Some(Commands::Update) => updater::run_update(out),
-        Some(Commands::Mitm { command }) => mitm_command(out, command, &config.data_dir),
+        Some(Commands::Mitm { command }) => mitm_command(out, command, &config.data_dir).await,
         Some(Commands::Service { command }) => {
             service_command(out, command, &paths, &url, config.port, &forward)
         }
     }
 }
 
-fn mitm_command(
+async fn mitm_command(
     out: &mut dyn Write,
     command: MitmCommand,
     data_dir: &std::path::Path,
@@ -551,8 +551,14 @@ fn mitm_command(
                 .map_err(|e| anyhow::anyhow!("MITM enable failed: {e}"))?;
             writeln!(
                 out,
-                "MITM proxy enabled. Intercepted traffic on :443 → Busbar proxy."
+                "MITM proxy enabled. Intercepted traffic on :443 → Busbar proxy.\nIt works while this command runs. Press Ctrl+C to stop it."
             )?;
+            out.flush()?;
+            wait_for_signal().await;
+            manager
+                .disable()
+                .map_err(|e| anyhow::anyhow!("MITM disable failed: {e}"))?;
+            writeln!(out, "MITM proxy disabled.")?;
         }
         MitmCommand::Disable => {
             manager

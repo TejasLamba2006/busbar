@@ -56,9 +56,12 @@ pub fn add_hosts_entries() -> Result<(), String> {
         .stdout(Stdio::null())
         .spawn()
         .map_err(|e| e.to_string())?;
+    let entries = hosts_entries();
+    let ends_a_line = std::fs::read("/etc/hosts").is_ok_and(|hosts| hosts.ends_with(b"\n"));
+    let entries = if ends_a_line { entries.trim_start() } else { &entries };
     if let Some(mut stdin) = child.stdin.take() {
         stdin
-            .write_all(hosts_entries().as_bytes())
+            .write_all(entries.as_bytes())
             .map_err(|e| e.to_string())?;
     }
     let status = child.wait().map_err(|e| e.to_string())?;
@@ -69,6 +72,14 @@ pub fn add_hosts_entries() -> Result<(), String> {
     }
 }
 
+/// The `sed` script that takes the entries out of a hosts file: the domain lines one by one, since
+/// a file can hold them without the markers, and also the markers the 9Router builds wrote.
+fn removal_script() -> String {
+    let domains = all_domains().into_iter().map(|domain| format!("/^127\\.0\\.0\\.1 {}$/d", domain.replace('.', "\\.")));
+    let markers = ["busbar-mitm", "9router-mitm"].map(|name| format!("/^# {name}$/d\n/^# end {name}$/d"));
+    markers.into_iter().chain(domains).collect::<Vec<_>>().join("\n")
+}
+
 pub fn remove_hosts_entries() -> Result<(), String> {
     if cfg!(windows) {
         return Err(WINDOWS_UNSUPPORTED.into());
@@ -77,8 +88,8 @@ pub fn remove_hosts_entries() -> Result<(), String> {
     if cfg!(target_os = "macos") {
         args.push("");
     }
-    // Also the markers the 9Router builds wrote.
-    args.extend(["-e", "/# busbar-mitm/d", "-e", "/# 9router-mitm/d", "-e", "/# end busbar-mitm/d", "-e", "/# end 9router-mitm/d", "/etc/hosts"]);
+    let script = removal_script();
+    args.extend(["-e", &script, "/etc/hosts"]);
     let status = Command::new("sudo")
         .args(&args)
         .status()
@@ -104,4 +115,18 @@ pub fn check_dns_status() -> BTreeMap<&'static str, bool> {
             (d, ok)
         })
         .collect()
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    #[test]
+    fn the_domains_go_with_the_markers() {
+        let dir = tempfile::tempdir().unwrap();
+        let hosts = dir.path().join("hosts");
+        let own = "127.0.0.1 localhost\n127.0.0.1 chatgpt.com.example\n";
+        std::fs::write(&hosts, format!("{own}{}127.0.0.1 chatgpt.com\n10.0.0.1 nas\n", super::hosts_entries())).unwrap();
+        let out = std::process::Command::new("sed").args(["-e", &super::removal_script()]).arg(&hosts).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("{own}\n10.0.0.1 nas\n"));
+    }
 }
