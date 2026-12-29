@@ -711,3 +711,17 @@ fn transient_drops_and_busbar_quota_wording() {
     let groq = classify_error_for_provider(413, "Request too large rate_limit_exceeded", 0, "groq", None);
     assert!(groq.should_fallback && groq.new_backoff_level == 1);
 }
+
+#[test]
+fn a_per_minute_quota_backs_off_instead_of_parking_for_an_hour() {
+    for message in [
+        "Quota exceeded for aiplatform.googleapis.com/generate_content_requests_per_minute_per_project_per_base_model with base model: gemini-4-pro.",
+        "Quota exceeded for quota metric 'Generate Content API requests per minute'",
+    ] {
+        let got = classify_error(429, message, 0, None);
+        assert!(got.should_fallback && got.new_backoff_level == 1, "{message}");
+        assert!(got.cooldown_ms < 60_000, "{message}: {}", got.cooldown_ms);
+    }
+    let daily = classify_error(429, "Quota exceeded for quota metric 'requests per day'", 0, None);
+    assert_eq!(daily.cooldown_ms, QUOTA_EXHAUSTED_COOLDOWN_MS);
+}

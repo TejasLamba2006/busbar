@@ -246,7 +246,16 @@ pub fn classify_error_for_provider(
         };
     }
 
+    // Google words a per-minute limit as "Quota exceeded ... requests_per_minute": it clears within
+    // the minute, so it backs off like any other throttle.
+    let short_window = status == 429
+        && ["per minute", "per_minute", "per-minute", "per second", "per_second", "per-second"]
+            .iter()
+            .any(|window| text.contains(window));
     for word in QUOTA_WORDS {
+        if short_window && matches!(*word, "quota exceeded" | "exceeded your current quota") {
+            continue;
+        }
         if text.contains(word) && quota_on_400 {
             return ErrorClassification {
                 should_fallback: true,

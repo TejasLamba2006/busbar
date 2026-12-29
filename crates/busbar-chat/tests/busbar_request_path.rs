@@ -128,3 +128,21 @@ async fn a_second_signature_refusal_is_the_answer() {
     assert_eq!(status.as_u16(), 400, "{body}");
     assert_eq!(up.hits(), 2);
 }
+
+/// Google words its per-minute limit as "Quota exceeded": the account waits seconds, not an hour.
+#[tokio::test]
+async fn a_per_minute_quota_429_parks_the_account_for_seconds() {
+    for (message, short) in [
+        ("Quota exceeded for generate_content_requests_per_minute_per_project_per_base_model", true),
+        ("Quota exceeded for this organization", false),
+    ] {
+        let up = spawn_mock(move |_, _| Reply::json(429, &json!({"error": {"code": 429, "message": message}}).to_string())).await;
+        let f = fixture();
+        f.upstream_conn("deepseek", "conn-a", 0, &up.url);
+        let request = json!({"model": "deepseek/deepseek-chat", "messages": [{"role": "user", "content": "hi"}]});
+        call(&f.app(), "/chat/completions", &request).await;
+        let until = busbar_db::repo::connection_cooldown_until(&f.connection_data("conn-a")).expect("parked");
+        let wait = (until - chrono::Utc::now()).num_seconds();
+        assert_eq!(wait < 60, short, "{message}: {wait} s");
+    }
+}
