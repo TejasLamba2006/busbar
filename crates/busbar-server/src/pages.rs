@@ -555,7 +555,7 @@ pub(crate) async fn static_asset(uri: axum::http::Uri, headers: axum::http::Head
             &headers,
         );
     }
-    let page = ASSETS_MISSING_PAGE;
+    let page = ASSETS_MISSING_PAGE.replace("{npm_package}", busbar_core::config::NPM_PACKAGE);
     let mut response = (StatusCode::SERVICE_UNAVAILABLE, page).into_response();
     response.headers_mut().insert(
         header::CONTENT_TYPE,
@@ -569,7 +569,7 @@ pub(crate) async fn static_asset(uri: axum::http::Uri, headers: axum::http::Head
 
 /// Served when the binary carries no dashboard build. The files are embedded at compile time, so
 /// a restart cannot help.
-const ASSETS_MISSING_PAGE: &str = "<!doctype html><html><head><title>Busbar dashboard unavailable</title></head><body><h1>Dashboard assets unavailable</h1><p>Built from source: build the dashboard (<code>cd web &amp;&amp; bun install &amp;&amp; bun run build</code>), then build the server again (<code>cargo build --release -p busbar-server</code>).</p><p>Installed with npm: reinstall with <code>npm install -g busbar-ai@beta</code>, then run <code>busbar restart</code>.</p></body></html>";
+const ASSETS_MISSING_PAGE: &str = "<!doctype html><html><head><title>Busbar dashboard unavailable</title></head><body><h1>Dashboard assets unavailable</h1><p>Built from source: build the dashboard (<code>cd web &amp;&amp; bun install &amp;&amp; bun run build</code>), then build the server again (<code>cargo build --release -p busbar-server</code>).</p><p>Installed with npm: reinstall with <code>npm install -g {npm_package}</code>, then run <code>busbar restart</code>.</p></body></html>";
 
 pub fn dashboard_page_routes(state: AppState) -> axum::Router<AppState> {
     use axum::{middleware, routing::get};

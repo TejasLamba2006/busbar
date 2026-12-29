@@ -9,7 +9,7 @@
     orderedNavGroups,
     type NavLink,
   } from '../lib/nav'
-  import { BRAND } from '../lib/brand'
+  import { BRAND, updateCommand } from '../lib/brand'
   import BusbarMark from '../lib/ui/BusbarMark.svelte'
   import { navBadgeFor } from '../lib/navBadges'
   import {
@@ -65,7 +65,7 @@
   const displayBrandName = $derived(brandName || BRAND.name)
   const displayBrandLogo = $derived(brandLogo || '/favicon.svg')
   const ownMark = $derived(!brandName && !brandLogo)
-  const INSTALL_CMD = BRAND.updateCommand
+  const INSTALL_CMD = $derived(updateCommand(version))
   let copied = $state(false)
 
   // Which accordions are open, by id, and which labelled groups are collapsed.

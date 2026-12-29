@@ -10,6 +10,6 @@ pub fn print_version(out: &mut dyn Write) -> anyhow::Result<()> {
 }
 
 pub fn run_update(out: &mut dyn Write) -> anyhow::Result<()> {
-    writeln!(out, "{}", busbar_core::config::NPM_UPDATE_MESSAGE)?;
+    writeln!(out, "{}", busbar_core::config::npm_update_message())?;
     Ok(())
 }

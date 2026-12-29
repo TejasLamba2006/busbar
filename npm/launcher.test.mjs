@@ -1,7 +1,7 @@
 // Packs the packages built from a stub binary, installs the tarballs offline and drives the launcher.
 //   node --test npm/
 import assert from "node:assert/strict";
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -156,6 +156,17 @@ describe("busbar-ai launcher", { skip: !RUNNABLE.includes(key) && `the stub bina
       assert.match(error.stderr, /npm install -g busbar-ai/);
       return true;
     });
+  });
+
+  test("the update hint names the npm tag this version is published under", () => {
+    const dir = join(work, "hint");
+    mkdirSync(dir);
+    writeFileSync(join(dir, "cli.js"), readFileSync(join(root, "npm/launcher/cli.js")));
+    for (const [version, tag] of [["2.0.0", "latest"], ["2.1.0-beta.1", "beta"]]) {
+      writeFileSync(join(dir, "package.json"), JSON.stringify({ version }));
+      const { stderr } = spawnSync("node", [join(dir, "cli.js"), "update"], { encoding: "utf8" });
+      assert.match(stderr, new RegExp(`busbar-ai@${tag},`));
+    }
   });
 
   test("the old CLI's flags reach the binary", async () => {
