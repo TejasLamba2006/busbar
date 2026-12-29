@@ -1,6 +1,10 @@
 //! mimalloc for the musl builds, SQLite's C allocations included (the `override` feature).
 
-use libmimalloc_sys::{mi_option_get, mi_option_set, mi_option_t};
+use std::cell::Cell;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use libmimalloc_sys::{mi_collect, mi_option_get, mi_option_set, mi_option_t};
 
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -22,6 +26,52 @@ pub fn keep_memory_low() {
                 mi_option_set(option, value);
             }
         }
+    }
+}
+
+/// How long an idle blocking thread stays (tokio: 10 s). Its free memory goes back when it ends.
+pub const BLOCKING_THREAD_LIFE: Duration = Duration::from_secs(2);
+
+/// Raised when idle threads should give their free memory back.
+static TRIM: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    static TRIMMED: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Runs whenever a runtime thread goes idle. A thread's free memory can only be given back by the
+/// thread itself.
+pub fn trim_if_asked() {
+    let asked = TRIM.load(Ordering::Relaxed);
+    if TRIMMED.replace(asked) != asked {
+        // SAFETY: collects this thread's own heap.
+        unsafe { mi_collect(true) };
+    }
+}
+
+/// After a busy stretch, asks every runtime thread to give back its free memory: at once, and again
+/// as blocking threads and unused connections end and leave more behind.
+pub async fn trim_after_load() {
+    const TICK: Duration = Duration::from_secs(1);
+    let runtime = tokio::runtime::Handle::current().metrics();
+    let busy = || (0..runtime.num_workers()).map(|worker| runtime.worker_total_busy_duration(worker)).sum::<Duration>();
+    let (mut before, mut idle_ticks) = (busy(), usize::MAX);
+    loop {
+        tokio::time::sleep(TICK).await;
+        let now = busy();
+        if now - before > TICK / 20 {
+            idle_ticks = 0;
+        } else {
+            idle_ticks = idle_ticks.saturating_add(1);
+        }
+        if matches!(idle_ticks, 1 | 3 | 9 | 27) {
+            TRIM.fetch_add(1, Ordering::Relaxed);
+            // A sleeping worker has to wake to do it: keep each one busy for a moment.
+            for _ in 0..runtime.num_workers() {
+                tokio::spawn(async { std::thread::sleep(Duration::from_millis(1)) });
+            }
+        }
+        before = busy();
     }
 }
 

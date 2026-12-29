@@ -11,7 +11,12 @@ fn main() {
     allocator::keep_memory_low();
     // SAFETY: start of `main`: no runtime and no other thread exist yet.
     unsafe { busbar_core::config::sync_env_from_dotenv() };
-    tokio::runtime::Builder::new_multi_thread()
+    let mut runtime = tokio::runtime::Builder::new_multi_thread();
+    #[cfg(target_env = "musl")]
+    runtime
+        .on_thread_park(allocator::trim_if_asked)
+        .thread_keep_alive(allocator::BLOCKING_THREAD_LIFE);
+    runtime
         .enable_all()
         .build()
         .expect("tokio runtime")
@@ -19,6 +24,8 @@ fn main() {
 }
 
 async fn run() {
+    #[cfg(target_env = "musl")]
+    tokio::spawn(allocator::trim_after_load());
     let console_log = busbar_api::system::install_console_log();
     let registry = tracing_subscriber::registry()
         .with(busbar_api::system::level_filter())
