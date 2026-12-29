@@ -154,3 +154,18 @@ fn only_a_refusal_naming_the_model_is_model_scoped() {
         assert_eq!(is_model_scoped_error(status, text, model, &[]), want, "{name}");
     }
 }
+
+#[test]
+fn an_openrouter_429_for_one_full_upstream_spares_the_account() {
+    let text = "Provider returned error";
+    let full = br#"{"error":{"message":"Provider returned error","code":429,"metadata":{"raw":"z-ai/glm-5.3:free is temporarily rate-limited upstream. Please retry shortly"}}}"#;
+    assert!(is_model_scoped_error(429, text, "z-ai/glm-5.3:free", &[full.as_slice()]));
+
+    let account = br#"{"error":{"message":"Rate limit exceeded: free-models-per-day","code":429}}"#;
+    assert!(!is_model_scoped_error(
+        429,
+        "Rate limit exceeded: free-models-per-day",
+        "z-ai/glm-5.3:free",
+        &[account.as_slice()],
+    ));
+}

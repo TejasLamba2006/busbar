@@ -152,6 +152,16 @@ pub fn is_model_scoped_error(status: u16, text: &str, model: &str, bodies: &[&[u
     if matches!(status, 429 | 403 | 503) && is_model_quota_text(text) {
         return true;
     }
+    if status == 429 {
+        // OpenRouter names the one model whose shared upstream is full, outside the error message.
+        let upstream_full = format!("{} is temporarily rate-limited upstream", model.to_lowercase());
+        if bodies
+            .iter()
+            .any(|body| String::from_utf8_lossy(body).to_lowercase().contains(&upstream_full))
+        {
+            return true;
+        }
+    }
     if !matches!(status, 400..=403) {
         return false;
     }
