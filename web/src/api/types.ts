@@ -498,6 +498,8 @@ export interface Settings {
   samlEntryPoint?: string
   samlIssuer?: string
   samlCert?: string
+  /** Email addresses and domains that may sign in through SSO; empty refuses every SSO login. */
+  ssoAllowedEmails?: string[]
   samlLoginLabel?: string
   samlAttributeEmail?: string
   samlAttributeName?: string

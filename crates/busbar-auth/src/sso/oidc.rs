@@ -7,6 +7,7 @@ use super::{
     public_origin, query_params, random_url_token, read_cookie, read_settings, redirect,
     redirect_to_login_error, session_cookie_for, setting_str, write_error,
 };
+use crate::sso::access::{EMPTY_LIST, check_allowed, list_is_empty, record_login};
 use crate::sso::gate::{fingerprint_oidc, record_sso_test_ok};
 use axum::{
     Json,
@@ -331,6 +332,9 @@ pub(super) async fn handle_start(State(state): State<SsoState>, headers: HeaderM
         tracing::warn!(issuer = %cfg.issuer_url, "oidc start refused: BASE_URL is unset");
         return redirect_to_login_error("oidc_base_url_required");
     }
+    if list_is_empty(&settings) {
+        return redirect_to_login_error(EMPTY_LIST);
+    }
     let discovery = match fetch_discovery(&state.http, &cfg.issuer_url).await {
         Ok(discovery) => discovery,
         Err(error) => {
@@ -476,11 +480,17 @@ async fn callback(state: &SsoState, headers: &HeaderMap, uri: &Uri) -> Response 
             return redirect_to_login_error("oidc_invalid_id_token");
         }
     };
-    let email = pick_claim(&claims, &["email", "preferred_username", "upn"]);
+    // Only `email` counts: a user can often choose `preferred_username` themselves.
+    let email = pick_claim(&claims, &["email"]);
+    if let Err(reason) = check_allowed(&settings, email_verified(&claims).then_some(&email)) {
+        tracing::warn!(reason, "oidc login refused");
+        return redirect_to_login_error(reason);
+    }
     let name = pick_claim(&claims, &["name", "display_name", "given_name"]);
     let Ok(cookie) = session_cookie_for(state, headers, true, email, name).await else {
         return redirect_to_login_error("oidc_session_failed");
     };
+    record_login(state, &settings, "oidc").await;
     let mut response = redirect("/dashboard");
     append_cookie(&mut response, &cookie);
     response
@@ -538,6 +548,15 @@ async fn exchange_code(
         return Err(format!("oidc: token endpoint answered {}", status.as_u16()));
     }
     Ok(token)
+}
+
+/// OIDC Core's `email_verified`; some providers send it as text.
+fn email_verified(claims: &Map<String, Value>) -> bool {
+    match claims.get("email_verified") {
+        Some(Value::Bool(verified)) => *verified,
+        Some(Value::String(text)) => text.trim().eq_ignore_ascii_case("true"),
+        _ => false,
+    }
 }
 
 /// First non-blank string claim among the names.

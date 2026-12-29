@@ -848,6 +848,7 @@ async fn oidc_start_flow() {
     )))
     .await;
     env.assign("BASE_URL", Some("https://gateway.example.com"));
+    settings.insert("ssoAllowedEmails".into(), json!(["operator@example.com"]));
     settings.insert("oidcIssuerUrl".into(), json!(idp));
     state.repo.update_settings_raw(&settings).unwrap();
     let reply = send(
@@ -1388,4 +1389,143 @@ fn saml_admits_what_a_busbar_database_admits() {
     let profile = verify_saml_assertion(&sign("urn:9router:sp"), &cfg, ACS, "_req1").expect("admitted");
     assert_eq!(profile.email, "other@example.com");
     assert!(verify_saml_assertion(&sign("urn:another:sp"), &cfg, ACS, "_req1").is_err());
+}
+
+/// Runs a whole OIDC login (start, provider, callback) with these claims over the usual ones.
+async fn oidc_login(state: &SsoState, claims: Value) -> Reply {
+    let idp = TestIdp::start(IDP1_KEY).await;
+    let jwks = idp.jwks_uri();
+    let token = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let answer = token.clone();
+    let issuer = serve(Router::new().fallback(axum::routing::any(
+        move |request: Request<Body>| {
+            let (jwks, answer) = (jwks.clone(), answer.clone());
+            async move {
+                if request.uri().path().contains(".well-known") {
+                    let host = request.headers()[header::HOST].to_str().unwrap().to_owned();
+                    return axum::Json(json!({
+                        "issuer": ISSUER, "jwks_uri": jwks,
+                        "authorization_endpoint": format!("http://{host}/auth"),
+                        "token_endpoint": format!("http://{host}/token"),
+                    }));
+                }
+                axum::Json(json!({"id_token": *answer.lock().unwrap()}))
+            }
+        },
+    )))
+    .await;
+    let settings = json!({"authMode": "oidc", "oidcIssuerUrl": issuer, "oidcClientId": AUDIENCE, "oidcClientSecret": "fake-secret"});
+    state.repo.update_settings_raw(settings.as_object().unwrap()).unwrap();
+    let app = app(state);
+    let start = send(&app, Method::GET, "/api/auth/oidc/start", None, &[], None).await;
+    let Some(state_token) = start.cookie_value("oidc_state") else {
+        return start;
+    };
+    let mut all = TestIdp::valid_claims();
+    all["nonce"] = json!(start.cookie_value("oidc_nonce").unwrap());
+    all.as_object_mut().unwrap().extend(claims.as_object().unwrap().clone());
+    *token.lock().unwrap() = idp.sign(&all);
+    let cookies = start
+        .set_cookies()
+        .iter()
+        .map(|cookie| cookie.split(';').next().unwrap().to_owned())
+        .collect::<Vec<_>>()
+        .join("; ");
+    let uri = format!("/api/auth/oidc/callback?code=abc&state={state_token}");
+    send(&app, Method::GET, &uri, None, &[("cookie", &cookies)], None).await
+}
+
+fn allow(state: &SsoState, list: Value) {
+    let update = json!({"ssoAllowedEmails": list});
+    state.repo.update_settings_raw(update.as_object().unwrap()).unwrap();
+}
+
+fn assert_refused(reply: &Reply, reason: &str) {
+    assert!(reply.cookie_value("auth_token").is_none(), "session issued, want {reason}");
+    assert!(reply.location().contains(reason), "want {reason}, got {}", reply.location());
+}
+
+fn password_off(state: &SsoState) -> bool {
+    crate::sso_password_disabled(&state.repo.get_settings_raw().unwrap()).is_some()
+}
+
+#[tokio::test]
+async fn oidc_login_admits_only_verified_addresses_on_the_list() {
+    let _env = EnvGuard::set(&[("BASE_URL", Some("https://gateway.example.com"))]).await;
+    let (state, _dir) = sso_state();
+    let verified = json!({"email_verified": true});
+    // An install from before the list existed: SSO names the setting, the password works.
+    assert_refused(&oidc_login(&state, verified.clone()).await, "ssoAllowedEmails");
+    assert!(!password_off(&state), "locked out by an empty list");
+
+    allow(&state, json!(["someone@example.com", "example.org"]));
+    assert_refused(&oidc_login(&state, verified.clone()).await, "is+not+in");
+    allow(&state, json!(["Operator@Example.com"]));
+    assert_refused(&oidc_login(&state, json!({})).await, "marks+as+verified");
+    assert_refused(&oidc_login(&state, json!({"email_verified": false})).await, "marks+as+verified");
+    // A login name the user picked is not an address the provider verified.
+    let name = json!({"email": "", "preferred_username": "operator@example.com", "email_verified": true});
+    assert_refused(&oidc_login(&state, name).await, "marks+as+verified");
+    assert!(!password_off(&state), "locked out before anyone on the list got in");
+
+    let reply = oidc_login(&state, verified.clone()).await;
+    assert_eq!(reply.location(), "/dashboard");
+    assert!(reply.cookie_value("auth_token").is_some());
+    assert!(password_off(&state));
+
+    // A domain admits its addresses, not those of a subdomain or a look-alike.
+    allow(&state, json!(["example.com"]));
+    assert!(!password_off(&state), "a new list has to prove itself again");
+    for email in ["a@sub.example.com", "a@notexample.com", "a@evil.com@example.com"] {
+        let claims = json!({"email": email, "email_verified": "true"});
+        assert_refused(&oidc_login(&state, claims).await, "error=");
+    }
+    assert_eq!(oidc_login(&state, verified).await.location(), "/dashboard");
+}
+
+#[tokio::test]
+async fn saml_login_admits_only_addresses_on_the_list() {
+    let _env = EnvGuard::set(&[("BASE_URL", Some("https://gateway.example.com"))]).await;
+    let (state, _dir) = sso_state();
+    let idp = idp1();
+    let settings = json!({"authMode": "saml", "samlEntryPoint": "https://idp.example.com/sso", "samlCert": idp.cert_pem});
+    state.repo.update_settings_raw(settings.as_object().unwrap()).unwrap();
+    let app = app(&state);
+    let login = |raw: Vec<u8>| {
+        let app = app.clone();
+        async move {
+            let body = form(&[("SAMLResponse", &STANDARD.encode(raw))]);
+            send(&app, Method::POST, "/api/auth/saml/acs", None, &[("cookie", "saml_state=_req1")], body).await
+        }
+    };
+    let signed = |email: &str| idp.signed_response(email, "", ACS, "_req1", five_minutes());
+
+    let start = send(&app, Method::GET, "/api/auth/saml/start", None, &[], None).await;
+    assert_refused(&start, "ssoAllowedEmails");
+    assert_refused(&login(signed("user@example.com")).await, "ssoAllowedEmails");
+    assert!(!password_off(&state), "locked out by an empty list");
+
+    allow(&state, json!(["example.com"]));
+    assert_refused(&login(signed("user@example.org")).await, "is+not+in");
+    let says_no = idp.assertion("_a", "user@example.com", "", Some(ACS), &SamlIdp::valid_conditions(five_minutes()))
+        .replace("</saml:AttributeStatement>", r#"<saml:Attribute Name="email_verified"><saml:AttributeValue>false</saml:AttributeValue></saml:Attribute></saml:AttributeStatement>"#);
+    let says_no = idp.sign(&idp.response("_req1", &says_no), "_resp1");
+    assert_refused(&login(says_no.into_bytes()).await, "marks+as+verified");
+    // Canonical XML leaves comments out, so one added later keeps the signature valid.
+    let split = String::from_utf8(signed("user@example.com.evil.org")).unwrap();
+    let split = split.replace("example.com.evil", "example.com<!---->.evil");
+    assert_refused(&login(split.into_bytes()).await, "is+not+in");
+
+    assert_eq!(login(signed("user@example.com")).await.location(), "/dashboard");
+    assert!(password_off(&state));
+}
+
+#[test]
+fn allowed_list_is_normalized_and_refuses_what_it_cannot_match() {
+    use super::normalize_allowed;
+    let list = normalize_allowed(&json!("You@Example.com, @example.org\nexample.org")).unwrap();
+    assert_eq!(list, json!(["example.org", "you@example.com"]));
+    for bad in ["*", "*.example.com", "example", "a@b", "a@b.com@c.com"] {
+        assert!(normalize_allowed(&json!([bad])).unwrap_err().contains("ssoAllowedEmails"), "{bad}");
+    }
 }

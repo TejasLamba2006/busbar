@@ -1,12 +1,16 @@
 //! Single sign-on: dashboard OIDC/SAML settings endpoints, the browser login flows and the
 //! SSO-only settings gate (Go `internal/handlers/sso`).
 
+mod access;
 mod gate;
 mod oidc;
 mod saml;
 #[cfg(test)]
 mod tests;
 
+pub use access::{
+    SSO_ALLOWED_KEY, SSO_LOGIN_OK_KEY, login_fingerprint, normalize_allowed, sso_login_proven,
+};
 pub use gate::{
     SSO_LAST_TEST_OK_KEY, check_sso_only_gate, fingerprint_oidc, fingerprint_saml, needs_sso_gate,
 };

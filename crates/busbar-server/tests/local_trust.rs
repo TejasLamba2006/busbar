@@ -147,7 +147,9 @@ async fn password_header_follows_the_login_rules() {
     login(&env, "127.0.1.3", LOCAL, json!({"password":"owner-password"})).await.assert_status(429);
     export("127.0.1.4", vec![("x-9r-password", "owner-password")]).await.assert_status(200);
 
-    set(&env, json!({"authMode":"sso","oidcIssuerUrl":"https://idp.example","oidcClientId":"c","oidcClientSecret":"s"}));
+    set(&env, json!({"authMode":"sso","oidcIssuerUrl":"https://idp.example","oidcClientId":"c","oidcClientSecret":"s","ssoAllowedEmails":["me@example.com"]}));
+    let settings = env.repo.get_settings_raw().expect("settings");
+    set(&env, json!({"ssoLoginOk": busbar_auth::sso::login_fingerprint(&settings, "oidc")}));
     export("127.0.1.5", vec![("x-9r-password", "owner-password")]).await.assert_status(403);
     set(&env, json!({"authMode":"password"}));
     env.repo.set_kv("totp", "config", r#"{"enabled":true,"secret":"GEZDGNBVGY3TQOJQ","pendingSecret":"","backupHashes":[]}"#).expect("totp");

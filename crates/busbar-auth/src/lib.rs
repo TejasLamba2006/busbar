@@ -1091,10 +1091,14 @@ pub fn saml_configured(settings: &serde_json::Map<String, Value>) -> bool {
     !setting_text(settings, "samlEntryPoint").is_empty() && !setting_text(settings, "samlCert").is_empty()
 }
 
-/// The SSO-only gate: with an SSO auth mode and its IdP configured, password login is refused.
+/// The SSO-only gate: with an SSO auth mode, its IdP configured and a login by someone on the
+/// allowed list, password login is refused.
 pub fn sso_password_disabled(settings: &serde_json::Map<String, Value>) -> Option<&'static str> {
     let mode = settings.get("authMode").and_then(Value::as_str).unwrap_or_default();
     if !matches!(mode, "sso" | "saml" | "oidc") {
+        return None;
+    }
+    if !sso::sso_login_proven(settings) {
         return None;
     }
     let sso_type = setting_text(settings, "ssoType").to_ascii_lowercase();

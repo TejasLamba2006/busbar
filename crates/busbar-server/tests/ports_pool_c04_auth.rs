@@ -316,6 +316,11 @@ async fn login_tunnel_and_sso_gates() {
             "oidcIssuerUrl": "https://idp.example.com", "oidcClientId": "client-id",
             "oidcClientSecret": "client-secret"}),
     );
+    // Nobody is on the allowed list yet, so SSO cannot let anyone in and the password still does.
+    assert_eq!(login(&f, "198.51.100.5:1000", "s3cret-pass").await.status, StatusCode::OK);
+    set_settings(&f, json!({"ssoAllowedEmails": ["me@example.com"]}));
+    let settings = f.state.repo.get_settings_raw().expect("settings");
+    set_settings(&f, json!({"ssoLoginOk": busbar_auth::sso::login_fingerprint(&settings, "oidc")}));
     let sso = login(&f, "198.51.100.5:1000", "s3cret-pass").await;
     assert_eq!(sso.status, StatusCode::FORBIDDEN, "SSO-only password login: {}", sso.body);
     assert!(

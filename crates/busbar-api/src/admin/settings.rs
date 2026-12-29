@@ -19,12 +19,13 @@ use super::settings_validate::{
     validate_numeric_settings, validate_provider_thinking,
 };
 
-const PROTECTED_KEYS: [&str; 6] = [
+const PROTECTED_KEYS: [&str; 7] = [
     "audit_chain_key",
     "password",
     "tokenVersion",
     "mitmSudoEncrypted",
     "ssoLastTestOk",
+    "ssoLoginOk",
     "hasPassword",
 ];
 const SECRET_KEYS: [&str; 3] = ["password", "oidcClientSecret", "webhookSecret"];
@@ -105,6 +106,7 @@ pub(super) fn sanitize_settings(raw: &Map<String, Value>) -> Map<String, Value> 
         out.remove(key);
     }
     out.remove("ssoLastTestOk");
+    out.remove("ssoLoginOk");
     if let Some(value) = out.get("navVisibility") {
         match normalize_nav(value) {
             Some(value) => out.insert("navVisibility".into(), value),
@@ -361,6 +363,12 @@ async fn write(State(s): State<ApiState>, request: axum::extract::Request) -> Re
         {
             updates.remove(key);
         }
+    }
+    if let Some(value) = updates.get(busbar_auth::sso::SSO_ALLOWED_KEY) {
+        match busbar_auth::sso::normalize_allowed(value) {
+            Ok(list) => updates.insert(busbar_auth::sso::SSO_ALLOWED_KEY.into(), list),
+            Err(message) => return error(StatusCode::BAD_REQUEST, message),
+        };
     }
     if busbar_auth::sso::needs_sso_gate(&updates) {
         let mut merged = match s.repo.get_settings_raw() {

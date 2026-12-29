@@ -28,6 +28,7 @@
   let authStatusLoading = $state(false)
   let authMode = $state('password')
   let ssoType = $state('oidc')
+  let passwordLogin = $state(true)
   let oidcConfigured = $state(false)
   let oidcLoginLabel = $state('Sign in with OIDC')
   let samlConfigured = $state(false)
@@ -124,6 +125,7 @@
           data.requireLogin !== false
         authMode = data.authMode || 'password'
         ssoType = data.ssoType || 'oidc'
+        passwordLogin = data.passwordLogin !== false
         oidcConfigured = data.oidcConfigured === true
         oidcLoginLabel = data.oidcLoginLabel || 'Sign in with OIDC'
         samlConfigured = data.samlConfigured === true
@@ -364,7 +366,7 @@
   const samlAvailable = $derived(isSsoEnabled && activeSsoType === 'saml' && samlConfigured)
   const oidcAvailable = $derived(isSsoEnabled && activeSsoType === 'oidc' && oidcConfigured)
   const ssoAvailable = $derived(samlAvailable || oidcAvailable)
-  const passwordAvailable = $derived(authMode === 'password' || authMode === 'both' || !ssoAvailable)
+  const passwordAvailable = $derived(passwordLogin || !ssoAvailable)
   // SSO-only turns off the owner's password, not client keys: the server still accepts those.
   const clientKeyOnly = $derived(!passwordAvailable)
 </script>
@@ -725,7 +727,7 @@
                   </p>
                 {/if}
 
-                {#if authMode === 'both' && ssoAvailable}
+                {#if passwordAvailable && ssoAvailable}
                   <p class="text-xs text-text-muted">
                     Password and {activeSsoType === 'saml' ? 'SAML SSO' : 'OIDC'} login are both enabled.
                   </p>

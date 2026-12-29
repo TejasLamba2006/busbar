@@ -178,6 +178,7 @@
   let samlEntryPoint = $state('')
   let samlIssuer = $state('')
   let samlCert = $state('')
+  let ssoAllowedEmails = $state('')
   let samlLoginLabel = $state('Sign in with SAML SSO')
 
   // Save states
@@ -235,6 +236,7 @@
       if (typeof settings.samlEntryPoint === 'string') samlEntryPoint = settings.samlEntryPoint
       if (typeof settings.samlIssuer === 'string') samlIssuer = settings.samlIssuer
       if (typeof settings.samlCert === 'string') samlCert = settings.samlCert
+      if (Array.isArray(settings.ssoAllowedEmails)) ssoAllowedEmails = settings.ssoAllowedEmails.join('\n')
       if (typeof settings.samlLoginLabel === 'string') samlLoginLabel = settings.samlLoginLabel
 
       // Feature Visibility
@@ -296,6 +298,7 @@
         if (s.samlEntryPoint) samlEntryPoint = String(s.samlEntryPoint)
         if (s.samlIssuer) samlIssuer = String(s.samlIssuer)
         if (s.samlCert) samlCert = String(s.samlCert)
+        if (Array.isArray(s.ssoAllowedEmails)) ssoAllowedEmails = s.ssoAllowedEmails.join('\n')
         if (s.samlLoginLabel) samlLoginLabel = String(s.samlLoginLabel)
         applyCurrency(s.displayCurrency)
       }
@@ -458,6 +461,7 @@
         samlEntryPoint,
         samlIssuer,
         samlCert,
+        ssoAllowedEmails: ssoAllowedEmails.split('\n'),
         samlLoginLabel,
         displayCurrency: currencySetting(),
       })
@@ -920,6 +924,7 @@
         bind:samlEntryPoint
         bind:samlIssuer
         bind:samlCert
+        bind:ssoAllowedEmails
       />
       <RoutingStrategyCard
         bind:fallbackStrategy

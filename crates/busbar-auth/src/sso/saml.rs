@@ -11,6 +11,7 @@ use super::{
     random_url_token, read_cookie, read_settings, redirect, redirect_to_login_error,
     session_cookie_for, setting_str, write_error, write_metadata_error, xml_escape,
 };
+use crate::sso::access::{EMPTY_LIST, check_allowed, list_is_empty, record_login};
 use crate::sso::gate::{DEFAULT_SAML_ISSUER, fingerprint_saml, record_sso_test_ok};
 use axum::{
     Json,
@@ -50,6 +51,15 @@ const EMAIL_CLAIMS: &[&str] = &[
     "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn",
     "urn:oid:0.9.2342.19200300.100.1.3",
 ];
+/// The claims that hold an email address and not only a login name.
+const ADDRESS_CLAIMS: &[&str] = &[
+    "email",
+    "emailaddress",
+    "mail",
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress",
+    "urn:oid:0.9.2342.19200300.100.1.3",
+];
+const EMAIL_NAME_ID: &str = "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress";
 const NAME_CLAIMS: &[&str] = &[
     "displayname",
     "name",
@@ -65,6 +75,9 @@ pub(crate) struct SamlProfile {
     pub name_id: String,
     pub email: String,
     pub name: String,
+    /// The address the provider vouches for by signing it as an email address. SAML has no
+    /// standard "verified" claim, but one that says no is believed.
+    pub verified_email: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -293,6 +306,9 @@ pub(super) async fn handle_start(State(state): State<SsoState>, headers: HeaderM
     let Some(origin) = pinned_origin(&settings, &headers) else {
         return redirect_to_login_error("saml_base_url_required");
     };
+    if list_is_empty(&settings) {
+        return redirect_to_login_error(EMPTY_LIST);
+    }
     let acs_url = format!("{origin}{SAML_ACS_PATH}");
     let request_id = format!("_{}", random_url_token(24));
     let issue_instant = Utc::now().format("%Y-%m-%dT%H:%M:%SZ");
@@ -375,10 +391,16 @@ async fn acs(state: &SsoState, headers: &HeaderMap, body: &[u8]) -> Response {
             return redirect_to_login_error("saml_invalid_response");
         }
     };
-    let Ok(cookie) = session_cookie_for(state, headers, false, profile.email, profile.name).await
+    if let Err(reason) = check_allowed(&settings, profile.verified_email.as_deref()) {
+        tracing::warn!(reason, "saml login refused");
+        return redirect_to_login_error(reason);
+    }
+    let email = profile.verified_email.unwrap_or(profile.email);
+    let Ok(cookie) = session_cookie_for(state, headers, false, email, profile.name).await
     else {
         return redirect_to_login_error("saml_session_failed");
     };
+    record_login(state, &settings, "saml").await;
     let mut response = redirect("/dashboard");
     append_cookie(&mut response, &cookie);
     response
@@ -389,6 +411,7 @@ async fn acs(state: &SsoState, headers: &HeaderMap, body: &[u8]) -> Response {
 struct ParsedAssertion {
     identity: xml_sec::NodeIdentity,
     name_id: String,
+    name_id_format: String,
     not_before: String,
     not_on_or_after: String,
     audiences: Vec<String>,
@@ -405,7 +428,12 @@ fn parse_assertion(doc: &xml_sec::XmlDocument) -> Result<ParsedAssertion, String
     }
     macro_rules! text {
         ($node:expr) => {
-            $node.text().unwrap_or_default().to_owned()
+            // Every text child: a comment, which the signature does not cover, splits the text,
+            // and `me@corp.com<!---->.evil.com` must not read as `me@corp.com`.
+            $node
+                .children()
+                .filter_map(|child| child.is_text().then(|| child.text().unwrap_or_default()))
+                .collect::<String>()
         };
     }
     doc.with_view(|view| {
@@ -426,12 +454,15 @@ fn parse_assertion(doc: &xml_sec::XmlDocument) -> Result<ParsedAssertion, String
         if assertions.next().is_some() {
             return Err("saml: response carries more than one assertion".to_owned());
         }
-        let name_id = assertion
+        let name_id_node = assertion
             .descendants()
             .find(|node| is!(node, "Subject"))
-            .and_then(|subject| subject.descendants().find(|node| is!(node, "NameID")))
-            .map(|node| text!(node))
-            .unwrap_or_default();
+            .and_then(|subject| subject.descendants().find(|node| is!(node, "NameID")));
+        let name_id_format = name_id_node
+            .and_then(|node| node.attribute("Format"))
+            .unwrap_or_default()
+            .to_owned();
+        let name_id = name_id_node.map(|node| text!(node)).unwrap_or_default();
         let conditions = assertion.descendants().find(|node| is!(node, "Conditions"));
         let not_before = conditions
             .and_then(|node| node.attribute("NotBefore"))
@@ -466,6 +497,7 @@ fn parse_assertion(doc: &xml_sec::XmlDocument) -> Result<ParsedAssertion, String
                 .identity_of(assertion)
                 .map_err(|error| format!("saml: {error}"))?,
             name_id: name_id.trim().to_owned(),
+            name_id_format,
             not_before,
             not_on_or_after,
             audiences,
@@ -602,10 +634,18 @@ pub(crate) fn verify_saml_assertion(
             Some(full.trim().to_owned()).filter(|full| !full.is_empty())
         })
         .unwrap_or_else(|| email.clone());
+    let denied = claim("email_verified", &["emailVerified"])
+        .is_some_and(|value| !value.eq_ignore_ascii_case("true"));
+    let verified_email = claim(&cfg.email_attribute, ADDRESS_CLAIMS)
+        .or_else(|| {
+            (assertion.name_id_format == EMAIL_NAME_ID).then(|| assertion.name_id.clone())
+        })
+        .filter(|_| !denied);
     let profile = SamlProfile {
         name_id: assertion.name_id.clone(),
         email,
         name,
+        verified_email,
     };
     if profile.email.is_empty() && profile.name_id.is_empty() {
         return Err("saml: assertion carries no identity".into());

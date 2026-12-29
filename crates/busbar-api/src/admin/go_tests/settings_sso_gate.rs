@@ -7,6 +7,18 @@ async fn put(state: &crate::ApiState, body: &str) -> (StatusCode, serde_json::Va
     call(state, "PUT", "/api/settings", Some(body)).await
 }
 
+#[tokio::test]
+async fn settings_store_the_allowed_sso_list_and_hide_the_login_marker() {
+    let (_file, state) = test_state();
+    let (status, body) = put(&state, r#"{"ssoAllowedEmails":["Me@Example.com","","@example.org"]}"#).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["ssoAllowedEmails"], json!(["example.org", "me@example.com"]));
+    let (status, body) = put(&state, r#"{"ssoAllowedEmails":["*"]}"#).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = put(&state, r#"{"ssoLoginOk":"forged"}"#).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+}
+
 // go: internal/handlers/dashboard/settings_sso_gate_test.go::TestHandleUpdateSettings_SSOOnlyGate
 #[tokio::test]
 async fn settings_sso_only_switch_requires_matching_test() {

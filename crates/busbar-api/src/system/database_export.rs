@@ -149,7 +149,7 @@ pub async fn export_payload(state: &ApiState) -> Result<Value, String> {
         // A read-only export must not hold the write lock while it runs.
         let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Deferred).db()?;
         let mut settings: Map<String,Value> = tx.query_row("SELECT data FROM settings WHERE id=1",[],|r|r.get::<_,String>(0)).optional().db()?.and_then(|raw|serde_json::from_str(&raw).ok()).unwrap_or_default();
-        for key in ["password","oidcClientSecret","samlCert","jwtSecret","apiKey","outboundProxyPassword","tunnelCfApiToken","tailscaleAuthKey","audit_chain_key"] { settings.remove(key); }
+        for key in ["password","oidcClientSecret","samlCert","jwtSecret","apiKey","outboundProxyPassword","tunnelCfApiToken","tailscaleAuthKey","audit_chain_key","ssoLoginOk"] { settings.remove(key); }
         let mut provider_connections=rows(&tx,"SELECT * FROM providerConnections ORDER BY id")?;
         for row in &mut provider_connections { merge_data(row,&["id","provider","authType","name","email","priority","isActive","createdAt","updatedAt"]); normalize_bool(row, "isActive"); }
         let mut provider_nodes=rows(&tx,"SELECT * FROM providerNodes ORDER BY id")?;

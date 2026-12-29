@@ -47,7 +47,7 @@ pub fn needs_sso_gate(updates: &Map<String, Value>) -> bool {
 }
 
 /// The active SSO flavour: an explicit `ssoType` wins, the legacy `saml` authMode implies saml.
-fn sso_type_for(merged: &Map<String, Value>) -> &'static str {
+pub(super) fn sso_type_for(merged: &Map<String, Value>) -> &'static str {
     match setting(merged, "ssoType")
         .trim()
         .to_ascii_lowercase()
@@ -96,7 +96,7 @@ pub fn fingerprint_saml(entry_point: &str, issuer: &str, cert: &str) -> String {
 }
 
 /// Hashes the merged settings for the flavour with the same defaults the test endpoints resolve.
-fn fingerprint_for_settings(merged: &Map<String, Value>, sso_type: &str) -> String {
+pub(super) fn fingerprint_for_settings(merged: &Map<String, Value>, sso_type: &str) -> String {
     if sso_type == "saml" {
         let issuer = match setting(merged, "samlIssuer").trim() {
             "" => DEFAULT_SAML_ISSUER,

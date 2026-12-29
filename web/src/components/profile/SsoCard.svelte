@@ -12,6 +12,7 @@
     samlEntryPoint: string
     samlIssuer: string
     samlCert: string
+    ssoAllowedEmails: string
   }
 
   let {
@@ -23,6 +24,7 @@
     samlEntryPoint = $bindable(),
     samlIssuer = $bindable(),
     samlCert = $bindable(),
+    ssoAllowedEmails = $bindable(),
   }: Props = $props()
 </script>
 
@@ -60,6 +62,21 @@
         bind:value={samlCert}
         rows={3}
         placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----"
+        class="field-control font-mono"
+      ></textarea>
+    </SettingRow>
+  {/if}
+  {#if authMode !== 'password'}
+    <SettingRow
+      label="Allowed emails or domains"
+      for="sso-allowed"
+      help="Everyone listed here becomes an admin, one address or domain per line. While this is empty, SSO login is refused. The password keeps working until someone on the list has signed in with SSO."
+    >
+      <textarea
+        id="sso-allowed"
+        bind:value={ssoAllowedEmails}
+        rows={3}
+        placeholder="you@example.com&#10;example.com"
         class="field-control font-mono"
       ></textarea>
     </SettingRow>
