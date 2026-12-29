@@ -1,5 +1,5 @@
 use super::{Repo, data_map, fmt_ts, now_utc, parse_ts};
-use crate::{Result, SqlExt};
+use crate::{CachedSql, Result, SqlExt};
 use chrono::{Duration, Utc};
 use rusqlite::OptionalExtension;
 use serde_json::Value;
@@ -301,7 +301,7 @@ impl Repo {
     pub fn connection_served(&self, id: &str, models: &[&str]) -> Result<()> {
         self.db().with(|c| {
             let raw: Option<String> = c
-                .query_row("SELECT data FROM providerConnections WHERE id=?", [id], |r| r.get(0))
+                .query_row_cached("SELECT data FROM providerConnections WHERE id=?", [id], |r| r.get(0))
                 .optional()
                 .db()?;
             let Some(raw) = raw else { return Ok(()) };

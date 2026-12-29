@@ -4,7 +4,7 @@
 use rusqlite::params;
 use serde_json::{Map, Value, json};
 
-use crate::SqlExt;
+use crate::{CachedSql, SqlExt};
 use crate::repo::Repo;
 use crate::settings::{RequestDetailPolicy, settings_from_raw};
 
@@ -130,7 +130,7 @@ impl Repo {
                     Some(max) => truncate_payloads(row.data, max),
                     None => row.data,
                 };
-                tx.execute(
+                tx.execute_cached(
                     "INSERT INTO requestDetails(id,timestamp,provider,model,connectionId,status,data) VALUES(?,?,?,?,?,?,CAST(? AS TEXT)) ON CONFLICT(id) DO NOTHING",
                     params![row.id, row.timestamp, row.provider, row.model, row.connection_id, row.status, data],
                 )

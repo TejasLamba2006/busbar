@@ -24,7 +24,7 @@ impl Repo {
     pub fn get_allowed_models(&self, key_id: &str) -> Result<Vec<String>> {
         self.db().with(|c| {
             let mut s = c
-                .prepare("SELECT model FROM api_key_model_access WHERE api_key_id=? ORDER BY model")
+                .prepare_cached("SELECT model FROM api_key_model_access WHERE api_key_id=? ORDER BY model")
                 .db()?;
             let rows = s.query_map([key_id], |r| r.get::<_, String>(0)).db()?;
             let mut out = Vec::new();

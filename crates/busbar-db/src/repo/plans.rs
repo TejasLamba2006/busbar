@@ -156,7 +156,7 @@ impl Repo {
             "SELECT k.id,p.id,p.tenant_id,p.name,p.description,p.limit_micros,p.limit_tokens,p.rpm_limit,p.tpm_limit,p.rph_limit,p.rpd_limit,p.concurrency_limit,p.period,p.alert_pct,p.hard_cutoff,p.allowed_models,p.created_at,p.updated_at FROM apiKeys k LEFT JOIN plans p ON p.id=k.planId WHERE k.id IN ({placeholders})"
         );
         self.db().with(|c| {
-            let mut stmt = c.prepare(&sql).db()?;
+            let mut stmt = c.prepare_cached(&sql).db()?;
             let rows = stmt
                 .query_map(rusqlite::params_from_iter(ids.iter()), |r| {
                     let key_id: String = r.get(0)?;

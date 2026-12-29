@@ -1,5 +1,5 @@
 use super::*;
-use crate::SqlExt;
+use crate::{CachedSql, SqlExt};
 use crate::repo::Repo;
 use busbar_core::Result;
 use serde::{Deserialize, Serialize};
@@ -298,7 +298,7 @@ impl Repo {
                 tx.execute(&format!("DELETE FROM requestPerf WHERE {STALE}"), []).db()?;
             }
             for (id, [ttft, total, completion, output]) in &rows {
-                tx.execute(
+                tx.execute_cached(
                     "INSERT OR IGNORE INTO requestPerf(id,ttftMs,totalMs,completionTokens,outputTokens) VALUES(?,?,?,?,?)",
                     rusqlite::params![id, ttft, total, completion, output],
                 )

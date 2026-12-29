@@ -3,7 +3,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::{Repo, parse_ts};
-use crate::{Error, Result, SqlExt};
+use crate::{CachedSql, Error, Result, SqlExt};
 
 pub const ERR_NO_SUCH_PROVIDER_NODE: &str = "no such provider node";
 
@@ -34,7 +34,7 @@ impl ProviderLimits {
 impl Repo {
     pub fn get_provider_limits(&self, node_id: &str) -> Result<ProviderLimits> {
         self.db().with(|conn| {
-            let row = conn.query_row("SELECT rpmLimit,tpmLimit,concurrencyLimit,tokenQuota,queueTimeoutMs,upstreamTimeoutMs,quotaResetId,COALESCE(contractExpiresAt,''),COALESCE(costLimitMicros,0),COALESCE(costPeriod,''),COALESCE(costAlertPct,0),COALESCE(costHardCutoff,0) FROM providerNodes WHERE id=? LIMIT 1", [node_id], |r| Ok(ProviderLimits {
+            let row = conn.query_row_cached("SELECT rpmLimit,tpmLimit,concurrencyLimit,tokenQuota,queueTimeoutMs,upstreamTimeoutMs,quotaResetId,COALESCE(contractExpiresAt,''),COALESCE(costLimitMicros,0),COALESCE(costPeriod,''),COALESCE(costAlertPct,0),COALESCE(costHardCutoff,0) FROM providerNodes WHERE id=? LIMIT 1", [node_id], |r| Ok(ProviderLimits {
                 rpm:r.get(0)?, tpm:r.get(1)?, concurrency:r.get(2)?, token_quota:r.get(3)?, queue_timeout_ms:r.get(4)?, upstream_timeout_ms:r.get(5)?, quota_reset_id:r.get(6)?, contract_expires_at:r.get(7)?, cost_limit_micros:r.get(8)?, cost_period:r.get(9)?, cost_alert_pct:r.get(10)?, cost_hard_cutoff:r.get::<_,i64>(11)? != 0,
             })).optional().db()?;
             Ok(row.unwrap_or_default())

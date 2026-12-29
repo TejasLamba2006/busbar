@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::{Db, SqlExt};
+use crate::{CachedSql, Db, SqlExt};
 
 const SETTINGS_SELECT: &str = "SELECT data FROM settings WHERE id = 1";
 static SETTINGS_WRITE_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
@@ -1479,7 +1479,7 @@ pub fn get_settings_raw(db: &Db) -> Result<Map<String, Value>> {
     db.note_read(crate::ReadKind::SettingsRow);
     db.with(|conn| {
         let raw = conn
-            .query_row(SETTINGS_SELECT, [], |row| row.get::<_, String>(0))
+            .query_row_cached(SETTINGS_SELECT, [], |row| row.get::<_, String>(0))
             .optional()
             .db()?;
         match raw {
@@ -1874,7 +1874,7 @@ pub fn delete_kv(db: &Db, scope: &str, key: &str) -> Result<()> {
 pub fn list_kv(db: &Db, scope: &str) -> Result<BTreeMap<String, String>> {
     db.with(|conn| {
         let mut statement = conn
-            .prepare("SELECT key,value FROM kv WHERE scope=?1 ORDER BY key")
+            .prepare_cached("SELECT key,value FROM kv WHERE scope=?1 ORDER BY key")
             .db()?;
         let rows = statement
             .query_map([scope], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))

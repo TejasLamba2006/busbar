@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{Obj, Repo, now_utc};
-use crate::{Result, SqlExt};
+use crate::{CachedSql, Result, SqlExt};
 
 /// Provider deployment node row with opaque JSON payload.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -64,7 +64,7 @@ impl Repo {
     pub fn get_provider_nodes(&self) -> Result<Vec<ProviderNode>> {
         self.db().note_read(crate::ReadKind::ProviderNodes);
         self.db().with(|c| {
-            let mut stmt = c.prepare("SELECT id, type, name, data, createdAt, updatedAt FROM providerNodes ORDER BY createdAt ASC").db()?;
+            let mut stmt = c.prepare_cached("SELECT id, type, name, data, createdAt, updatedAt FROM providerNodes ORDER BY createdAt ASC").db()?;
             let rows = stmt.query_map([], |r| {
                 let raw: String = r.get(3)?;
                 Ok(ProviderNode { id:r.get(0)?, r#type:r.get(1)?, name:r.get(2)?, data:serde_json::from_str(&raw).unwrap_or(Value::String(raw)), created_at:r.get(4)?, updated_at:r.get(5)?, extra:Obj::new() })
@@ -75,7 +75,7 @@ impl Repo {
 
     /// Find node by ID.
     pub fn get_provider_node_by_id(&self, id: &str) -> Result<Option<ProviderNode>> {
-        self.db().with(|c| c.query_row("SELECT id, type, name, data, createdAt, updatedAt FROM providerNodes WHERE id = ? LIMIT 1", [id], |r| {
+        self.db().with(|c| c.query_row_cached("SELECT id, type, name, data, createdAt, updatedAt FROM providerNodes WHERE id = ? LIMIT 1", [id], |r| {
             let raw:String=r.get(3)?;
             Ok(ProviderNode {id:r.get(0)?,r#type:r.get(1)?,name:r.get(2)?,data:serde_json::from_str(&raw).unwrap_or(Value::String(raw)),created_at:r.get(4)?,updated_at:r.get(5)?,extra:Obj::new()})
         }).optional().db())

@@ -17,6 +17,31 @@ impl<T> SqlExt<T> for rusqlite::Result<T> {
     }
 }
 
+/// The statements every request runs, kept prepared on the connection: preparing one costs more
+/// than running it.
+pub(crate) trait CachedSql {
+    fn execute_cached(&self, sql: &str, params: impl rusqlite::Params) -> rusqlite::Result<usize>;
+    fn query_row_cached<T>(
+        &self,
+        sql: &str,
+        params: impl rusqlite::Params,
+        read: impl FnOnce(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T>;
+}
+impl CachedSql for Connection {
+    fn execute_cached(&self, sql: &str, params: impl rusqlite::Params) -> rusqlite::Result<usize> {
+        self.prepare_cached(sql)?.execute(params)
+    }
+    fn query_row_cached<T>(
+        &self,
+        sql: &str,
+        params: impl rusqlite::Params,
+        read: impl FnOnce(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T> {
+        self.prepare_cached(sql)?.query_row(params, read)
+    }
+}
+
 /// Pooled connections per database file.
 pub const SQLITE_MAX_OPEN_CONNS: usize = 8;
 const POOL_SIZE: usize = SQLITE_MAX_OPEN_CONNS;
@@ -259,5 +284,25 @@ mod tests {
             })
             .unwrap();
         assert_eq!((n, mode.as_str()), (1, "wal"));
+    }
+
+    #[test]
+    fn a_kept_statement_follows_a_schema_change_and_holds_no_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path().join("data.sqlite")).unwrap();
+        let read = |c: &Connection| c.query_row_cached("SELECT a FROM t WHERE a=?", [1], |r| r.get::<_, i64>(0)).db();
+        db.with(|c| {
+            c.execute_batch("CREATE TABLE t(b); INSERT INTO t VALUES(1); ALTER TABLE t ADD COLUMN a DEFAULT 1").db()?;
+            assert_eq!(read(c)?, 1);
+            // Another program changes the table and its index while the statement is kept.
+            let other = Connection::open(dir.path().join("data.sqlite")).db()?;
+            other.execute_batch("ALTER TABLE t DROP COLUMN b; CREATE INDEX i ON t(a); INSERT INTO t VALUES(2)").db()?;
+            assert_eq!(read(c)?, 1);
+            c.execute_cached("UPDATE t SET a=? WHERE a=?", [3, 2]).db()?;
+            c.execute_batch("DROP TABLE t").db()?;
+            assert!(read(c).is_err());
+            Ok(())
+        })
+        .unwrap();
     }
 }

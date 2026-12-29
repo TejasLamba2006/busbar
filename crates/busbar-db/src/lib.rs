@@ -14,4 +14,5 @@ pub use db::{
     engine_of_handle, get_connection, init_global_database, reset_global_database,
     restrict_sqlite_modes,
 };
+pub(crate) use db::CachedSql;
 pub use busbar_core::{Error, Result};

@@ -1,5 +1,5 @@
 use super::Repo;
-use crate::{Result, SqlExt};
+use crate::{CachedSql, Result, SqlExt};
 use rusqlite::OptionalExtension;
 use sha2::{Digest, Sha256};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -138,7 +138,7 @@ pub(crate) fn upsert_agent_session_on(
     let now = timestamp_now()?;
     let id = if session.client_session_id.is_empty() {
         let cutoff = timestamp_now_from(Duration::from_secs(30 * 60))?;
-        conn.query_row(
+        conn.query_row_cached(
             "SELECT id FROM agent_sessions WHERE client_key=? AND client_session_id IS NULL AND last_seen_at>=? ORDER BY last_seen_at DESC LIMIT 1",
             rusqlite::params![session.client_key, cutoff],
             |row| row.get::<_, String>(0),
@@ -146,7 +146,7 @@ pub(crate) fn upsert_agent_session_on(
     } else {
         agent_session_row_id(&session.client_key, &session.client_session_id)
     };
-    conn.execute(
+    conn.execute_cached(
         "INSERT INTO agent_sessions(id,client_key,client_session_id,first_seen_at,last_seen_at,request_count,error_count,tokens_input,tokens_output,tokens_cache_read,tokens_cache_creation,tokens_reasoning,cost,last_provider,last_model,last_connection_id) VALUES(?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET first_seen_at=MIN(excluded.first_seen_at,agent_sessions.first_seen_at),last_seen_at=MAX(excluded.last_seen_at,agent_sessions.last_seen_at),request_count=agent_sessions.request_count+1,error_count=agent_sessions.error_count+excluded.error_count,tokens_input=agent_sessions.tokens_input+excluded.tokens_input,tokens_output=agent_sessions.tokens_output+excluded.tokens_output,tokens_cache_read=agent_sessions.tokens_cache_read+excluded.tokens_cache_read,tokens_cache_creation=agent_sessions.tokens_cache_creation+excluded.tokens_cache_creation,tokens_reasoning=agent_sessions.tokens_reasoning+excluded.tokens_reasoning,cost=agent_sessions.cost+excluded.cost,last_provider=COALESCE(excluded.last_provider,agent_sessions.last_provider),last_model=COALESCE(excluded.last_model,agent_sessions.last_model),last_connection_id=COALESCE(excluded.last_connection_id,agent_sessions.last_connection_id)",
         rusqlite::params![id, session.client_key, (!session.client_session_id.is_empty()).then_some(session.client_session_id.as_str()), now, now, i64::from(!session.success), session.tokens.input, session.tokens.output, session.tokens.cache_read, session.tokens.cache_creation, session.tokens.reasoning, session.cost, (!session.provider.is_empty()).then_some(session.provider.as_str()), (!session.model.is_empty()).then_some(session.model.as_str()), (!session.connection_id.is_empty()).then_some(session.connection_id.as_str())],
     ).db()?;

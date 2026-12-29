@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{Obj, Repo, data_map, now_utc};
-use crate::{Result, SqlExt};
+use crate::{CachedSql, Result, SqlExt};
 
 /// Provider credential and routing state. Unknown JSON columns round-trip unchanged.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -160,7 +160,7 @@ impl Repo {
             if active_only { clauses.push("isActive = 1"); }
             if !clauses.is_empty() { sql.push_str(" WHERE "); sql.push_str(&clauses.join(" AND ")); }
             sql.push_str(" ORDER BY CASE WHEN priority IS NULL THEN 999999 ELSE priority END ASC, updatedAt DESC");
-            let mut stmt = c.prepare(&sql).db()?;
+            let mut stmt = c.prepare_cached(&sql).db()?;
             let map_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<ProviderConnection> {
                 let raw: String = row.get(7)?;
                 Ok(ProviderConnection {
@@ -201,7 +201,7 @@ impl Repo {
     /// Find one provider connection by ID.
     pub fn get_provider_connection_by_id(&self, id: &str) -> Result<Option<ProviderConnection>> {
         self.db().with(|c| {
-            let mut connection = c.query_row("SELECT id, provider, authType, name, email, priority, isActive, data, lastUsedAt, consecutiveUseCount, expiresAt, expiryType, alertDays, lastChecked, note, createdAt, updatedAt FROM providerConnections WHERE id = ? LIMIT 1", [id], |r| {
+            let mut connection = c.query_row_cached("SELECT id, provider, authType, name, email, priority, isActive, data, lastUsedAt, consecutiveUseCount, expiresAt, expiryType, alertDays, lastChecked, note, createdAt, updatedAt FROM providerConnections WHERE id = ? LIMIT 1", [id], |r| {
                 let raw: String = r.get(7)?;
                 Ok(ProviderConnection { id:r.get(0)?, provider:canonical_of(r.get::<_, String>(1)?), auth_type:r.get(2)?, name:r.get(3)?, email:r.get(4)?, priority:r.get(5)?, is_active:r.get(6)?, data:raw, last_used_at:r.get(8)?, consecutive_use_count:r.get(9)?, expires_at:r.get(10)?, expiry_type:r.get(11)?, alert_days:r.get(12)?, last_checked:r.get::<_, Option<String>>(13)?.filter(|s| !s.is_empty()), note:r.get(14)?, created_at:r.get(15)?, updated_at:r.get(16)?, extra:Obj::new() })
             }).optional().db()?;

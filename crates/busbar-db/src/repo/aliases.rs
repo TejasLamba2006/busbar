@@ -1,5 +1,5 @@
 use super::Repo;
-use crate::{Result, SqlExt};
+use crate::{CachedSql, Result, SqlExt};
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -14,7 +14,7 @@ impl Repo {
     pub fn get_model_alias(&self, alias: &str) -> Result<String> {
         self.db().with(|conn| {
             let raw = conn
-                .query_row(
+                .query_row_cached(
                     "SELECT value FROM kv WHERE scope='modelAliases' AND key=? LIMIT 1",
                     [alias],
                     |row| row.get::<_, String>(0),
