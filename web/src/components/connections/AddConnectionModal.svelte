@@ -8,6 +8,7 @@
   import { api, type CreateConnectionPayload, type ProxyPool } from '../../api/client'
   import { PROVIDER_CATALOG } from '../../lib/providers'
   import { planBulkAdd } from '../../lib/bulk-add'
+  import { generateConnectionName } from '../../lib/connection-name'
 
   interface Props {
     isOpen: boolean
@@ -525,7 +526,6 @@
   let saveDisabled = $derived(
     saving ||
       openDesignSignIn === 'signed-in' ||
-      (!isOllamaLocal && !formName.trim()) ||
       (!credentialIsOptional && !formApiKey.trim()) ||
       (isCompatible && !formDefaultModel.trim()) ||
       (isAzure && (!azureData.azureEndpoint || !azureData.organization || (azureData.deploymentMode === 'pool' ? !azureData.deploymentNames.trim() : !azureData.deployment))) ||
@@ -548,7 +548,7 @@
       await onSubmit({
         provider: providerId,
         authType: connectionAuthType,
-        name: formName.trim(),
+        name: formName.trim() || generateConnectionName(existingNames),
         apiKey: formApiKey,
         priority: formPriority,
         proxyPoolId: formProxyPoolId === NONE_PROXY_POOL_VALUE ? null : formProxyPoolId,
@@ -717,39 +717,7 @@
               </div>
             {/if}
 
-            <div>
-              <label for="connName" class={labelCls}>
-                Name <span class="text-red-500">*</span>
-              </label>
-              <input
-                id="connName"
-                type="text"
-                required
-                bind:value={formName}
-                placeholder={isOllamaLocal ? 'Ollama Local' : 'Production Key'}
-                class={inputCls}
-              />
-            </div>
-
-            {#if isOllamaLocal}
-              <div class="flex gap-2">
-                <div class="flex-1">
-                  <label for="ollamaHost" class={labelCls}>Ollama Host URL</label>
-                  <input
-                    id="ollamaHost"
-                    type="text"
-                    bind:value={formOllamaHostUrl}
-                    placeholder="http://localhost:11434"
-                    class="{inputCls} font-mono"
-                  />
-                </div>
-                <div class="pt-8">
-                  <Button variant="secondary" onclick={handleValidate} disabled={validating || saving}>
-                    {validating ? 'Checking...' : 'Check'}
-                  </Button>
-                </div>
-              </div>
-            {:else}
+            {#if !isOllamaLocal}
               <div class="flex gap-2">
                 <div class="flex-1">
                   <label for="connApiKey" class={labelCls}>
@@ -770,6 +738,37 @@
                     onclick={handleValidate}
                     disabled={!formApiKey || validating || saving}
                   >
+                    {validating ? 'Checking...' : 'Check'}
+                  </Button>
+                </div>
+              </div>
+            {/if}
+
+            <div>
+              <label for="connName" class={labelCls}>Name</label>
+              <input
+                id="connName"
+                type="text"
+                bind:value={formName}
+                placeholder={isOllamaLocal ? 'Ollama Local' : 'Production Key'}
+                class={inputCls}
+              />
+            </div>
+
+            {#if isOllamaLocal}
+              <div class="flex gap-2">
+                <div class="flex-1">
+                  <label for="ollamaHost" class={labelCls}>Ollama Host URL</label>
+                  <input
+                    id="ollamaHost"
+                    type="text"
+                    bind:value={formOllamaHostUrl}
+                    placeholder="http://localhost:11434"
+                    class="{inputCls} font-mono"
+                  />
+                </div>
+                <div class="pt-8">
+                  <Button variant="secondary" onclick={handleValidate} disabled={validating || saving}>
                     {validating ? 'Checking...' : 'Check'}
                   </Button>
                 </div>
