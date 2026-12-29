@@ -1784,7 +1784,7 @@
                 <p class="text-sm font-medium truncate">{row.id}</p>
                 <div class="flex items-center gap-1 mt-1 flex-wrap">
                   <code
-                    class="min-w-0 max-w-full truncate text-xs text-text-muted font-mono bg-sidebar px-1 py-0.5 rounded sm:max-w-[360px] sm:px-1.5"
+                    class="min-w-0 max-w-full break-all sm:truncate text-xs text-text-muted font-mono bg-sidebar px-1 py-0.5 rounded sm:max-w-[360px] sm:px-1.5"
                     title={fullModelId}
                     aria-label={fullModelId}
                   ><span class="hidden sm:inline">{displayAlias()}/</span>{row.id}{level ? `(${level})` : ''}</code>
@@ -2057,7 +2057,7 @@
               <div class="flex min-w-0 flex-1 flex-col gap-1">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <code
-                    class="min-w-0 max-w-full truncate rounded bg-sidebar px-1 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:px-1.5"
+                    class="min-w-0 max-w-full break-all sm:truncate rounded bg-sidebar px-1 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:px-1.5"
                     title={fullModelId}
                     aria-label={fullModelId}
                   >
