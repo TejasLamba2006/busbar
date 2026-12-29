@@ -646,6 +646,11 @@
             : 'Policies are kept but not enforced.'}
         </p>
         <p class="text-sm text-text-muted">
+          Apart from these policies, a built-in prompt injection guard checks every chat request. It only writes a
+          warning to the log and never blocks or changes a request. To block one, add a policy with the Prompt
+          injection detector.
+        </p>
+        <p class="text-sm text-text-muted">
           Policies layer from least to most specific (global, provider, model, chain, API key).
           The most specific matching policy wins; a request with no policy passes through
           unscanned.
