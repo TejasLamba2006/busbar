@@ -489,13 +489,11 @@ fn api_key_from_request(request: &Request<Body>) -> Option<String> {
     {
         return Some(key.trim().to_owned());
     }
-    if let Some(key) = request
-        .headers()
-        .get("x-api-key")
-        .and_then(|v| v.to_str().ok())
-        .filter(|v| !v.is_empty())
-    {
-        return Some(key.to_owned());
+    // The second is what Google's SDK and Gemini CLI send.
+    for name in ["x-api-key", "x-goog-api-key"] {
+        if let Some(key) = request.headers().get(name).and_then(|v| v.to_str().ok()).filter(|v| !v.is_empty()) {
+            return Some(key.to_owned());
+        }
     }
     if request.uri().path().ends_with("/stream") {
         for (name, value) in request
