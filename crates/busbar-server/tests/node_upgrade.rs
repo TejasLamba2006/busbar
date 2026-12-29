@@ -23,12 +23,16 @@ fn command(home: &Path, port: u16, args: &[&str]) -> Command {
 
 fn busbar(home: &Path, port: u16, args: &[&str]) -> (bool, String) {
     let out = command(home, port, args).output().expect("run the binary");
-    let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    let text =
+        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
     (out.status.success(), text)
 }
 
 fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0").and_then(|socket| socket.local_addr()).expect("free port").port()
+    TcpListener::bind("127.0.0.1:0")
+        .and_then(|socket| socket.local_addr())
+        .expect("free port")
+        .port()
 }
 
 /// Where Busbar 1.x writes `launcher.pid`, and what it copied its data from.
@@ -66,7 +70,8 @@ impl NodeServer {
     fn record(&self, home: &Path, port: u16, exe: &str) {
         fs::create_dir_all(legacy_dir(home)).expect("legacy directory");
         let record = serde_json::json!({"cliPid": self.child.id(), "serverPid": null, "port": port, "exe": exe});
-        fs::write(legacy_dir(home).join("launcher.pid"), record.to_string()).expect("launcher record");
+        fs::write(legacy_dir(home).join("launcher.pid"), record.to_string())
+            .expect("launcher record");
     }
 
     fn runs(&mut self) -> bool {
@@ -126,15 +131,41 @@ fn a_9router_database_that_cannot_be_copied_stops_the_start() {
     fs::create_dir_all(original.parent().unwrap()).unwrap();
     fs::write(&original, "damaged, or not readable for this user").unwrap();
 
-    let mut server = command(home.path(), free_port(), &["serve"]).stderr(Stdio::piped()).spawn().unwrap();
+    let mut server = command(home.path(), free_port(), &["serve"])
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
     let ended = (0..100).find_map(|_| {
         std::thread::sleep(Duration::from_millis(50));
         server.try_wait().unwrap()
     });
     let _ = server.kill();
     let text = String::from_utf8(server.wait_with_output().unwrap().stderr).unwrap();
-    assert!(ended.is_some_and(|status| !status.success()), "it serves an empty database: {text}");
+    assert!(
+        ended.is_some_and(|status| !status.success()),
+        "it serves an empty database: {text}"
+    );
     assert!(text.contains("was not copied"), "{text}");
-    let database = home.path().join(if cfg!(windows) { "busbar" } else { ".busbar" }).join("db/data.sqlite");
+    let database = home
+        .path()
+        .join(if cfg!(windows) { "busbar" } else { ".busbar" })
+        .join("db/data.sqlite");
     assert!(!database.exists(), "the next start would not try again");
+}
+
+#[test]
+fn a_start_that_cannot_back_up_the_database_says_why() {
+    let home = tempfile::tempdir().expect("home");
+    let database = home
+        .path()
+        .join(if cfg!(windows) { "busbar" } else { ".busbar" })
+        .join("db/data.sqlite");
+    fs::create_dir_all(database.parent().unwrap()).unwrap();
+    fs::write(&database, "damaged ".repeat(200)).unwrap();
+
+    let (ok, text) = busbar(home.path(), free_port(), &["serve"]);
+    assert!(
+        !ok && text.contains("back up") && text.contains("file is not a database"),
+        "{text}"
+    );
 }

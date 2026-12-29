@@ -252,7 +252,7 @@ pub async fn run(args: Vec<String>) -> i32 {
         Err(e) => {
             let _ = out.flush();
             // Go's log.Fatal: a timestamped line on stderr, exit 1.
-            eprintln!("{} {e}", chrono::Local::now().format("%Y/%m/%d %H:%M:%S"));
+            eprintln!("{} {e:#}", chrono::Local::now().format("%Y/%m/%d %H:%M:%S"));
             1
         }
     }
