@@ -624,6 +624,7 @@ fn service_command(
 
 /// Runs the server in this terminal until a signal or an operator stop request.
 pub async fn serve(config: Config) -> anyhow::Result<()> {
+    crate::import::refuse_to_start_empty(&config)?;
     if let Ok(path) = std::env::var("LOG_FILE")
         && !path.is_empty()
         && let Err(e) = busbar_core::log::open_app_log_file(std::path::Path::new(&path))

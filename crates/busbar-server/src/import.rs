@@ -17,6 +17,27 @@ pub fn import_on_first_start(config: &busbar_core::config::Config) {
     }
 }
 
+/// Stops a start whose import failed: the empty database it would create counts as Busbar's own from
+/// then on, and the 9Router data would never be copied.
+pub fn refuse_to_start_empty(config: &busbar_core::config::Config) -> anyhow::Result<()> {
+    if config.data_dir != busbar_core::config::default_data_dir() || config.database.is_some() {
+        return Ok(());
+    }
+    refuse_without_import(&busbar_core::config::legacy_data_dir(), &config.data_dir)
+}
+
+fn refuse_without_import(source: &Path, data_dir: &Path) -> anyhow::Result<()> {
+    let original = source.join("db").join("data.sqlite");
+    anyhow::ensure!(
+        data_dir.join("db").join("data.sqlite").exists() || !original.exists(),
+        "{} was not copied into {}, see the message above. Fix that and start again; to start with no data, move {} away first",
+        original.display(),
+        data_dir.display(),
+        source.display(),
+    );
+    Ok(())
+}
+
 fn import_9router_data(source: &Path, data_dir: &Path) -> anyhow::Result<()> {
     let target = data_dir.join("db");
     if target.join("data.sqlite").exists() || !source.is_dir() {
@@ -233,6 +254,9 @@ mod tests {
         fs::write(old.join("db/data.sqlite"), "not a database").unwrap();
         assert!(import_9router_data(&old, &new).is_err());
         assert!(!new.join("db/data.sqlite").exists());
+        // The server would create an empty one, which ends the tries.
+        let refusal = refuse_without_import(&old, &new).unwrap_err().to_string();
+        assert!(refusal.contains("was not copied"), "{refusal}");
 
         fs::remove_file(old.join("db/data.sqlite")).unwrap();
         // A staging file a crash left behind is no obstacle.
@@ -240,5 +264,7 @@ mod tests {
         drop(running(&old));
         import_9router_data(&old, &new).unwrap();
         assert_eq!(rows(&new.join("db/data.sqlite")), [7]);
+        refuse_without_import(&old, &new).unwrap();
+        refuse_without_import(&old.join("none"), &new.join("none")).unwrap();
     }
 }

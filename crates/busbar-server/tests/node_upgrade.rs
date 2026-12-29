@@ -118,3 +118,23 @@ fn stop_ends_a_node_server_and_spares_every_other_program() {
     assert!(ok && text.contains("stopped (pid"), "{text}");
     assert!(!node.runs(), "the old server still runs");
 }
+
+#[test]
+fn a_9router_database_that_cannot_be_copied_stops_the_start() {
+    let home = tempfile::tempdir().expect("home");
+    let original = legacy_dir(home.path()).join("db/data.sqlite");
+    fs::create_dir_all(original.parent().unwrap()).unwrap();
+    fs::write(&original, "damaged, or not readable for this user").unwrap();
+
+    let mut server = command(home.path(), free_port(), &["serve"]).stderr(Stdio::piped()).spawn().unwrap();
+    let ended = (0..100).find_map(|_| {
+        std::thread::sleep(Duration::from_millis(50));
+        server.try_wait().unwrap()
+    });
+    let _ = server.kill();
+    let text = String::from_utf8(server.wait_with_output().unwrap().stderr).unwrap();
+    assert!(ended.is_some_and(|status| !status.success()), "it serves an empty database: {text}");
+    assert!(text.contains("was not copied"), "{text}");
+    let database = home.path().join(if cfg!(windows) { "busbar" } else { ".busbar" }).join("db/data.sqlite");
+    assert!(!database.exists(), "the next start would not try again");
+}
