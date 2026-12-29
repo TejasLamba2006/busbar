@@ -36,6 +36,7 @@ pub struct HeadroomClient {
     config: RTKConfig,
     engine: &'static str,
     memory: Arc<MemoryStore>,
+    compress_user_messages: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -100,7 +101,14 @@ impl HeadroomClient {
                 ENGINE_EXTERNAL
             },
             memory,
+            compress_user_messages: false,
         }
+    }
+
+    /// Lets the external proxy compress user messages too (Busbar `headroomCompressUserMessages`).
+    pub fn compress_user_messages(mut self, on: bool) -> Self {
+        self.compress_user_messages = on;
+        self
     }
 
     pub fn engine(&self) -> &'static str {
@@ -235,6 +243,10 @@ impl HeadroomClient {
         session: &str,
         cancel: &CancellationToken,
     ) -> Result<Option<BuiltinCompressResult>, String> {
+        let mut config = json!({"mode":"lossy_inline"});
+        if self.compress_user_messages {
+            config["compress_user_messages"] = json!(true);
+        }
         let mut request = self
             .http
             .post(format!("{}/v1/compress", self.base_url))
@@ -243,7 +255,7 @@ impl HeadroomClient {
             } else {
                 timeout
             })
-            .json(&json!({"messages":messages,"model":model,"config":{"mode":"lossy_inline"}}));
+            .json(&json!({"messages":messages,"model":model,"config":config}));
         if !self.api_key.is_empty() {
             request = request.bearer_auth(&self.api_key);
         }

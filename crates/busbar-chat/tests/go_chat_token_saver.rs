@@ -481,3 +481,34 @@ fn caveman_scoped_empty_map_keeps_global() {
         (true, "lite".into())
     );
 }
+
+/// Busbar `headroomCompressUserMessages`: the external proxy is told only while the switch is on.
+#[tokio::test]
+async fn headroom_is_told_to_compress_user_messages_when_the_setting_is_on() {
+    for on in [false, true] {
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Value::Null));
+        let sink = seen.clone();
+        let router = axum::Router::new().route(
+            "/v1/compress",
+            axum::routing::post(move |axum::Json(body): axum::Json<Value>| async move {
+                *sink.lock().unwrap() = body["config"].clone();
+                axum::Json(serde_json::from_str::<Value>(COMPRESSED).unwrap())
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let stored = json!({"headroomEnabled": true, "headroomUrl": url, "headroomEngine": "external", "headroomCompressUserMessages": on});
+        let settings = busbar_db::settings::settings_from_raw(stored.as_object().unwrap().clone());
+        let config = off();
+        config.update_from_settings(&TokenSaverSettings {
+            rtk_enabled: false,
+            injection_guard_enabled: false,
+            ..busbar_chat::token_saver::saver_settings(&settings)
+        });
+        let mut body = long_body();
+        run(&config, &mut body).await;
+        let want = if on { json!({"mode": "lossy_inline", "compress_user_messages": true}) } else { json!({"mode": "lossy_inline"}) };
+        assert_eq!(*seen.lock().unwrap(), want);
+    }
+}

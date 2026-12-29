@@ -236,6 +236,7 @@ pub const CLIENT_SAVER_KEYS: [&str; 13] = [
     "headroomEnabled",
     "headroomCompressUserMessages",
     "headroomTimeoutMs",
+        headroom_compress_user_messages: settings.headroom_compress_user_messages,
     "cavemanEnabled",
     "cavemanLevel",
     "ponytailEnabled",
@@ -399,7 +400,8 @@ pub async fn apply_token_savers(
         let engine = headroom_process::normalize_engine(config.headroom_engine_name());
         if !url.is_empty() || engine == "builtin" {
             let before = size(body);
-            if compress_headroom(body, &url, engine, timeout_ms, request.session_id).await {
+            let user_messages = config.headroom_compress_user_messages();
+            if compress_headroom(body, &url, engine, timeout_ms, user_messages, request.session_id).await {
                 outcome.stack(before / 4, size(body) / 4);
             }
         }
@@ -439,12 +441,14 @@ async fn compress_headroom(
             .await
         {
             Ok(client) => (*client).clone(),
+    user_messages: bool,
             Err(_) => return false,
         }
     } else {
         IN_PROCESS.clone()
     };
-    let client = HeadroomClient::with_http(url, "", engine, busbar_tokensaver::RTKConfig::default(), http);
+    let client = HeadroomClient::with_http(url, "", engine, busbar_tokensaver::RTKConfig::default(), http)
+        .compress_user_messages(user_messages);
     let Ok(raw) = serde_json::to_vec(body) else {
         return false;
     };
