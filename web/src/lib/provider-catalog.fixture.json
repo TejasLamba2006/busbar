@@ -1759,7 +1759,7 @@
       ]
     },
     {
-      "count": 115,
+      "count": 114,
       "key": "freeTier",
       "label": "Free Tier Providers",
       "providers": [
@@ -5806,7 +5806,7 @@
           "noAuth": false,
           "notice": {
             "apiKeyUrl": "https://openrouter.ai/settings/keys",
-            "text": "Free tier: 27+ free models, no credit card needed, 200 req/day. After  0 credit: 1,000 req/day."
+            "text": "Free models allow 50 requests a day, or 1,000 a day once you have bought $10 of credits."
           },
           "passthroughModels": false,
           "priority": 10,
@@ -5852,43 +5852,6 @@
           "tier": "free",
           "usage": false,
           "website": "https://developer.nvidia.com/nim"
-        },
-        {
-          "alias": "ollama",
-          "authType": "apikey",
-          "category": "freeTier",
-          "color": "#ffffffff",
-          "freeLimits": {
-            "checked": "2026-12-28",
-            "limits": [
-              {
-                "applies": "Pay as you go and Pro",
-                "label": "Requests at once",
-                "value": "3 concurrent requests"
-              }
-            ],
-            "source": "https://ollama.com/pricing"
-          },
-          "hidden": false,
-          "icon": "cloud",
-          "id": "ollama",
-          "mediaPriority": 0,
-          "modelPrefix": "ollama",
-          "name": "Ollama Cloud",
-          "noAuth": false,
-          "notice": {
-            "apiKeyUrl": "https://ollama.com/settings/keys",
-            "text": "Free tier: light usage, 1 cloud model at a time (limits reset every 5h & 7d). Pro $20/mo · Max $100/mo."
-          },
-          "passthroughModels": false,
-          "priority": 30,
-          "serviceKinds": [
-            "llm",
-            "webFetch"
-          ],
-          "tier": "free",
-          "usage": false,
-          "website": "https://ollama.com"
         },
         {
           "alias": "oc",
@@ -6089,7 +6052,7 @@
       "providers": []
     },
     {
-      "count": 169,
+      "count": 170,
       "key": "apikey",
       "label": "API Key Providers",
       "providers": [
@@ -9779,6 +9742,32 @@
           "tier": "standard",
           "usage": false,
           "website": "https://assemblyai.com"
+        },
+        {
+          "alias": "ollama",
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#ffffffff",
+          "hidden": false,
+          "icon": "cloud",
+          "id": "ollama",
+          "mediaPriority": 0,
+          "modelPrefix": "ollama",
+          "name": "Ollama Cloud",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://ollama.com/settings/keys",
+            "text": "Cloud models are paid per token, or from the monthly credits of a Pro or Max plan."
+          },
+          "passthroughModels": false,
+          "priority": 30,
+          "serviceKinds": [
+            "llm",
+            "webFetch"
+          ],
+          "tier": "standard",
+          "usage": false,
+          "website": "https://ollama.com"
         },
         {
           "alias": "openai",

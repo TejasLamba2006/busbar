@@ -3627,7 +3627,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         id: "ollama",
         name: "Ollama Cloud",
         alias: "ollama",
-        category: Category::FreeTier,
+        category: Category::ApiKey,
         auth_type: Some(AuthType::ApiKey),
         color: Some("#ffffffff"),
         icon: Some("cloud"),
@@ -3647,7 +3647,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         website: Some("https://ollama.com"),
         notice: Some(Notice {
             text: Some(
-                "Free tier: light usage, 1 cloud model at a time (limits reset every 5h & 7d). Pro $20/mo · Max $100/mo.",
+                "Cloud models are paid per token, or from the monthly credits of a Pro or Max plan.",
             ),
             api_key_url: Some("https://ollama.com/settings/keys"),
             signup_url: None,
@@ -4001,7 +4001,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         website: Some("https://openrouter.ai"),
         notice: Some(Notice {
             text: Some(
-                "Free tier: 27+ free models, no credit card needed, 200 req/day. After  0 credit: 1,000 req/day.",
+                "Free models allow 50 requests a day, or 1,000 a day once you have bought $10 of credits.",
             ),
             api_key_url: Some("https://openrouter.ai/settings/keys"),
             signup_url: None,

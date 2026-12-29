@@ -731,7 +731,7 @@ mod tests {
             UPSTREAM_IDS.values().map(BTreeMap::len).sum::<usize>(),
             8 + crate::registry::BUSBAR_UPSTREAM_IDS.iter().map(|(_, rows)| rows.len()).sum::<usize>()
         );
-        assert_eq!(FREE_MODELS.len(), 77);
+        assert_eq!(FREE_MODELS.len(), 71);
         assert_eq!(OPEN_CODE_FREE_MODELS.len(), 11);
         assert!(free_budget_grants_access("regimeKeyless"));
         assert!(!free_budget_grants_access("regimeDiscontinued"));
