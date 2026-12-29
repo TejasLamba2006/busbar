@@ -56,9 +56,11 @@
   }: Props = $props()
 
   // General Settings State
-  let requireLogin = $state(false)
+  // The server asks for a password until the setting says no.
+  let requireLogin = $state(true)
   let sessionTimeout = $state('24h')
-  let observabilityMode = $state<'full' | 'errors_only' | 'off'>('full')
+  let observabilityMode = $state<'full' | 'errors_only' | 'off'>('off')
+  let savedObservabilityMode = $state('off')
   let retentionDays = $state<number>(7)
   let maxRequestRecords = $state<number>(5000)
   let usageHistoryRetentionDays = $state<number>(0)
@@ -192,10 +194,11 @@
 
   $effect(() => {
     if (settings) {
-      requireLogin = !!settings.requireLogin
-      if (settings.observabilityMode === 'full' || settings.observabilityMode === 'errors_only' || settings.observabilityMode === 'off') {
-        observabilityMode = settings.observabilityMode
-      }
+      requireLogin = settings.requireLogin !== false
+      const mode = settings.observabilityMode === 'errors_only' ? 'errors_only' : 'full'
+      const current = settings.enableObservability && settings.observabilityMode !== 'off' ? mode : 'off'
+      observabilityMode = current
+      savedObservabilityMode = current
       if (typeof settings.retentionDays === 'number') retentionDays = settings.retentionDays
       if (typeof settings.maxRequestRecords === 'number') maxRequestRecords = settings.maxRequestRecords
       if (typeof settings.usageHistoryRetentionDays === 'number') {
@@ -256,7 +259,7 @@
     try {
       const s = await api.getSettings()
       if (s) {
-        requireLogin = !!s.requireLogin
+        requireLogin = s.requireLogin !== false
         if (s.sessionTimeout) sessionTimeout = String(s.sessionTimeout)
         if (s.fallbackStrategy) fallbackStrategy = String(s.fallbackStrategy)
         if (typeof s.stickyRoundRobinLimit === 'number') stickyRoundRobinLimit = s.stickyRoundRobinLimit
@@ -417,8 +420,11 @@
       await api.updateSettings({
         requireLogin,
         sessionTimeout,
-        enableObservability: observabilityMode !== 'off',
-        observabilityMode,
+        // Sent only when changed: ENABLE_REQUEST_LOGS can have it on while the setting is off.
+        ...(observabilityMode !== savedObservabilityMode && {
+          enableObservability: observabilityMode !== 'off',
+          observabilityMode,
+        }),
         retentionDays,
         maxRequestRecords,
         fallbackStrategy,
@@ -459,6 +465,7 @@
       // the settings it was edited alongside have been kept.
       if (usagePanelsDirty()) saveUsagePanels()
       saveSuccess = true
+      savedObservabilityMode = observabilityMode
       // The secret was just stored server-side; clear it from the form so a
       // later save does not resend it (and it never sits in the page state).
       oidcClientSecret = ''
