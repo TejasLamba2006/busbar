@@ -10338,8 +10338,7 @@
           "passthroughModels": false,
           "priority": 999,
           "serviceKinds": [
-            "webFetch",
-            "webSearch"
+            "webFetch"
           ],
           "tier": "standard",
           "usage": false,
@@ -10387,7 +10386,8 @@
           "passthroughModels": false,
           "priority": 999,
           "serviceKinds": [
-            "webFetch"
+            "webFetch",
+            "webSearch"
           ],
           "tier": "standard",
           "usage": false,
