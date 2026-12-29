@@ -111,10 +111,10 @@ pub(crate) async fn probe_for_health(
 fn probe_for(kind: &str, model: &str) -> (&'static str, Vec<u8>) {
     let path = match kind {
         "embedding" => "/v1/embeddings",
-        "image" => "/v1/images/generations",
+        "image" => "/images/generations",
         "tts" => "/v1/audio/speech",
         "stt" => "/v1/audio/transcriptions",
-        "video" => "/v1/videos/generations",
+        "video" => "/videos/generations",
         "systemone" => "/v1/systemone",
         _ => "/chat/completions",
     };

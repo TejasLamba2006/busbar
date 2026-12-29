@@ -40,7 +40,6 @@ async fn model_test_probes_through_account_cooldown() {
 
 // go: internal/integration/model_test_cooldown_test.go::TestModelTestMediaProbesThroughAccountCooldown
 #[tokio::test]
-#[ignore = "blocked: the image-kind probe of a provider without a dedicated image lane URL never reaches the upstream; Go mediaForwardURL falls back to <baseUrl>/v1/images/generations (busbar-api media/images*.rs)"]
 async fn model_test_media_probes_through_account_cooldown() {
     for kind in ["embedding", "image", "tts", "stt", "video", "systemone"] {
         let env = Env::new();
