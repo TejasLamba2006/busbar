@@ -15,6 +15,7 @@ export interface ProviderModel {
 
 export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "zcode": "zcode",
+  "wellflow": "wf",
   "agentastic": "ast",
   "agnes": "agnes",
   "bai": "bai",
@@ -9315,6 +9316,336 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "type": "tts"
     }
   ],
+  "wellflow": [
+  {
+    "id": "claude-opus-4-6",
+    "name": "Claude Opus 4 6"
+  },
+  {
+    "id": "claude-sonnet-4-6",
+    "name": "Claude Sonnet 4 6"
+  },
+  {
+    "id": "glm-5.3-flash",
+    "name": "Glm 5.3 Flash"
+  },
+  {
+    "id": "claude-opus-5",
+    "name": "Claude Opus 5"
+  },
+  {
+    "id": "claude-opus-4-7",
+    "name": "Claude Opus 4 7"
+  },
+  {
+    "id": "gpt-image-2",
+    "name": "Gpt Image 2"
+  },
+  {
+    "id": "gpt-image-2-5",
+    "name": "Gpt Image 2 5"
+  },
+  {
+    "id": "claude-opus-4-8",
+    "name": "Claude Opus 4 8"
+  },
+  {
+    "id": "glm-5.2",
+    "name": "Glm 5.2"
+  },
+  {
+    "id": "glm-5.3",
+    "name": "Glm 5.3"
+  },
+  {
+    "id": "deepseek-v4-pro",
+    "name": "Deepseek V4 Pro"
+  },
+  {
+    "id": "deepseek-v4-flash",
+    "name": "Deepseek V4 Flash"
+  },
+  {
+    "id": "claude-sonnet-5",
+    "name": "Claude Sonnet 5"
+  },
+  {
+    "id": "minimax-m3",
+    "name": "Minimax M3"
+  },
+  {
+    "id": "gpt-5.6-luna",
+    "name": "Gpt 5.6 Luna"
+  },
+  {
+    "id": "qwen3.8-max",
+    "name": "Qwen3.8 Max"
+  },
+  {
+    "id": "gpt-5.6-terra",
+    "name": "Gpt 5.6 Terra"
+  },
+  {
+    "id": "gpt-5.6-sol",
+    "name": "Gpt 5.6 Sol"
+  },
+  {
+    "id": "claude-opus-5-5",
+    "name": "Claude Opus 5 5"
+  },
+  {
+    "id": "gpt-6-luna",
+    "name": "Gpt 6 Luna"
+  },
+  {
+    "id": "gpt-6-astra",
+    "name": "Gpt 6 Astra"
+  },
+  {
+    "id": "gpt-6-sol",
+    "name": "Gpt 6 Sol"
+  },
+  {
+    "id": "gpt-6.1-sol",
+    "name": "Gpt 6.1 Sol"
+  },
+  {
+    "id": "deepseek-v4.1-flash",
+    "name": "Deepseek V4.1 Flash"
+  },
+  {
+    "id": "qwen3.8-flash",
+    "name": "Qwen3.8 Flash"
+  },
+  {
+    "id": "gemini-3.8-flash",
+    "name": "Gemini 3.8 Flash"
+  },
+  {
+    "id": "gemini-3.7-flash",
+    "name": "Gemini 3.7 Flash"
+  },
+  {
+    "id": "nano-banana",
+    "name": "Nano Banana"
+  },
+  {
+    "id": "nano-banana-2",
+    "name": "Nano Banana 2"
+  },
+  {
+    "id": "nano-banana-pro",
+    "name": "Nano Banana Pro"
+  },
+  {
+    "id": "grok-4.7",
+    "name": "Grok 4.7"
+  },
+  {
+    "id": "grok-4.6",
+    "name": "Grok 4.6"
+  },
+  {
+    "id": "grok-4.5",
+    "name": "Grok 4.5"
+  },
+  {
+    "id": "veo-3.1",
+    "name": "Veo 3.1"
+  },
+  {
+    "id": "kling-v2.6",
+    "name": "Kling V2.6"
+  },
+  {
+    "id": "kling-v3.0",
+    "name": "Kling V3.0"
+  },
+  {
+    "id": "seedance-1",
+    "name": "Seedance 1"
+  },
+  {
+    "id": "seedance-2.0",
+    "name": "Seedance 2.0"
+  },
+  {
+    "id": "seedance-2.5",
+    "name": "Seedance 2.5"
+  },
+  {
+    "id": "minimax-hailuo-02",
+    "name": "Minimax Hailuo 02"
+  },
+  {
+    "id": "wan-3-0",
+    "name": "Wan 3 0"
+  },
+  {
+    "id": "runway-gen4",
+    "name": "Runway Gen4"
+  },
+  {
+    "id": "runway-gen-4-5",
+    "name": "Runway Gen 4 5"
+  },
+  {
+    "id": "pixverse-v6",
+    "name": "Pixverse V6"
+  },
+  {
+    "id": "grok-imagine-video",
+    "name": "Grok Imagine Video"
+  },
+  {
+    "id": "claude-sonnet-5-5",
+    "name": "Claude Sonnet 5 5"
+  },
+  {
+    "id": "qwen3.8-omni-flash",
+    "name": "Qwen3.8 Omni Flash"
+  },
+  {
+    "id": "claude-haiku-4.5",
+    "name": "Claude Haiku 4.5"
+  },
+  {
+    "id": "kimi-k2.7-code",
+    "name": "Kimi K2.7 Code"
+  },
+  {
+    "id": "claude-haiku-5-5",
+    "name": "Claude Haiku 5 5"
+  },
+  {
+    "id": "deepseek-v4.1-flash-1017",
+    "name": "Deepseek V4.1 Flash 1017"
+  },
+  {
+    "id": "kimi-k3.1-pro",
+    "name": "Kimi K3.1 Pro"
+  },
+  {
+    "id": "qwen3-embedding-0.6b",
+    "name": "Qwen3 Embedding 0.6B"
+  },
+  {
+    "id": "qwen3-embedding-8b",
+    "name": "Qwen3 Embedding 8B"
+  },
+  {
+    "id": "bge-m3",
+    "name": "Bge M3"
+  },
+  {
+    "id": "text-embedding-3-small",
+    "name": "Text Embedding 3 Small"
+  },
+  {
+    "id": "text-embedding-3-large",
+    "name": "Text Embedding 3 Large"
+  },
+  {
+    "id": "qwen4-max",
+    "name": "Qwen4 Max"
+  },
+  {
+    "id": "glm-5.4",
+    "name": "Glm 5.4"
+  },
+  {
+    "id": "gemini-4-hydrogen",
+    "name": "Gemini 4 Hydrogen"
+  },
+  {
+    "id": "deepseek-v4.1-flash-1017-uncensored-fast",
+    "name": "Deepseek V4.1 Flash 1017 Uncensored Fast"
+  },
+  {
+    "id": "claude-opus-4-5",
+    "name": "Claude Opus 4 5"
+  },
+  {
+    "id": "qwen4-35b-a3b",
+    "name": "Qwen4 35B A3B"
+  },
+  {
+    "id": "gpt-6.3-astra",
+    "name": "Gpt 6.3 Astra"
+  },
+  {
+    "id": "qwen4-35b-a3b-uncensored",
+    "name": "Qwen4 35B A3B Uncensored"
+  },
+  {
+    "id": "deepseek-v4.1-flash-1214",
+    "name": "Deepseek V4.1 Flash 1214"
+  },
+  {
+    "id": "deepseek-v4.1-flash-1214-uncensored",
+    "name": "Deepseek V4.1 Flash 1214 Uncensored"
+  },
+  {
+    "id": "deepseek-v4.1-flash-1214-uncensored-fast",
+    "name": "Deepseek V4.1 Flash 1214 Uncensored Fast"
+  },
+  {
+    "id": "claude-opus-5-6",
+    "name": "Claude Opus 5 6"
+  },
+  {
+    "id": "claude-sonnet-5-6",
+    "name": "Claude Sonnet 5 6"
+  },
+  {
+    "id": "gpt-6.2-sol-free",
+    "name": "Gpt 6.2 Sol Free"
+  },
+  {
+    "id": "glm-5.3-flash-uncensored",
+    "name": "Glm 5.3 Flash Uncensored"
+  },
+  {
+    "id": "deepseek-v4.1-flash-1017-free",
+    "name": "Deepseek V4.1 Flash 1017 Free"
+  },
+  {
+    "id": "kimi-k3",
+    "name": "Kimi K3"
+  },
+  {
+    "id": "gpt-6.1-terra",
+    "name": "Gpt 6.1 Terra"
+  },
+  {
+    "id": "glm-5.3-uncensored",
+    "name": "Glm 5.3 Uncensored"
+  },
+  {
+    "id": "gpt-image-2-6",
+    "name": "Gpt Image 2 6"
+  },
+  {
+    "id": "deepseek-v4.1-flash-1017-uncensored",
+    "name": "Deepseek V4.1 Flash 1017 Uncensored"
+  },
+  {
+    "id": "gpt-6.2-sol",
+    "name": "Gpt 6.2 Sol"
+  },
+  {
+    "id": "gpt-6.2-astra",
+    "name": "Gpt 6.2 Astra"
+  },
+  {
+    "id": "qwen3.8-27b-uncensored",
+    "name": "Qwen3.8 27B Uncensored"
+  },
+  {
+    "id": "minimax-m3.1-flash",
+    "name": "Minimax M3.1 Flash"
+  }
+],
   "searxng": [
     {
       "id": "search",

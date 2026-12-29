@@ -1779,6 +1779,16 @@ pub(super) static KNOWN_PROVIDERS: &[(&str, ProviderConfig)] = &[
         },
     ),
     (
+        "wellflow",
+        ProviderConfig {
+            base_url: Some("https://api.wellflow.dev/v1/chat/completions"),
+            validate_url: Some("https://api.wellflow.dev/v1/models"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
         "windsurf",
         ProviderConfig {
             base_url: Some(

@@ -1202,6 +1202,7 @@
     'nvidia',
     'ollama',
     'openrouter',
+    'wellflow',
   ])
 
   // canListLiveModels mirrors the backend's list of providers with a live

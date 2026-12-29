@@ -34,6 +34,7 @@ const OPENAI_COMPATIBLE: &[&str] = &[
     "bai",
     "atria",
     "agnes",
+    "wellflow",
     "deepseek",
     "sumopod",
     "totu-ai",
