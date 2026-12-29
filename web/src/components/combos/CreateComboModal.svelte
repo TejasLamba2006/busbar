@@ -376,7 +376,9 @@
     <!-- Name -->
     <div>
       <Input
+        id="combo-name"
         label="Combo Name"
+        required
         bind:value={modalName}
         placeholder="my-combo"
         error={modalNameError}
@@ -388,8 +390,9 @@
 
     <!-- Custom system prompt: optional per-combo override of the global system prompt. -->
     <div>
-      <label class="text-sm font-medium text-text-main">Custom System Prompt</label>
+      <label for="combo-custom-prompt" class="text-sm font-medium text-text-main">Custom System Prompt</label>
       <textarea
+        id="combo-custom-prompt"
         bind:value={customPrompt}
         placeholder="Leave empty to use the global system prompt"
         rows={3}

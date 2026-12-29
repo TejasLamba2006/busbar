@@ -313,7 +313,7 @@
               class="mt-0.5 h-4 w-4 shrink-0 rounded border-border"
             />
             <span>
-              I have read and accept these terms (version {consentVersion}), including that my
+              I have read and accept these terms <span class="text-red-500">*</span> (version {consentVersion}), including that my
               prompts, code and responses may be used to train models.
             </span>
           </label>

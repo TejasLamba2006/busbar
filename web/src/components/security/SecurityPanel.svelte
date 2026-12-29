@@ -901,6 +901,7 @@
           <Input
             id="custom-regex"
             label="Regex pattern"
+            required
             placeholder="e.g. sk-[a-zA-Z0-9]{32}"
             bind:value={customRegex}
           />

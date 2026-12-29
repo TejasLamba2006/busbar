@@ -1283,8 +1283,9 @@
         </div>
       {/if}
       <div class="flex flex-col gap-1.5">
-        <label class="text-xs font-medium text-text-muted">API Key / Token</label>
+        <label for="media-connection-key" class="text-xs font-medium text-text-muted">API Key / Token <span class="text-red-500">*</span></label>
         <input
+          id="media-connection-key"
           type="password"
           bind:value={newConnKey}
           placeholder="Enter API key"
