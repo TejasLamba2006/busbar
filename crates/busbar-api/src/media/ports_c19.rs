@@ -211,3 +211,42 @@ async fn jina_search_reads_the_results_and_passes_errors_on() {
         assert_eq!(body["usage"]["search_cost_usd"], Value::Null);
     }
 }
+
+/// Each search API gets the query under its own name, with its own count and filters.
+#[tokio::test]
+async fn search_requests_use_the_names_of_each_provider() {
+    let asked = r#"{"model":"m","query":"red cats","max_results":3,"country":"ID","domain_filter":["a.test","-b.test"]}"#;
+    let cases = [
+        ("serper", "POST", "/search", json!({"q": "red cats", "num": 3, "gl": "id"})),
+        ("linkup", "POST", "/search", json!({"q": "red cats", "maxResults": 3, "depth": "standard", "outputType": "searchResults", "includeDomains": ["a.test"], "excludeDomains": ["b.test"]})),
+        ("exa", "POST", "/search", json!({"query": "red cats", "numResults": 3, "contents": {"text": true, "highlights": true}, "includeDomains": ["a.test"], "excludeDomains": ["b.test"]})),
+        ("google-pse", "GET", "/search?key=sk-1&cx=engine-1&q=red+cats&num=3&gl=id", Value::Null),
+        ("searchapi", "GET", "/search?engine=google&q=red+cats&gl=id", Value::Null),
+        ("searxng", "GET", "/search?q=red+cats&format=json&categories=general", Value::Null),
+        ("tinyfish", "GET", "/search?query=red+cats&location=ID", Value::Null),
+        ("xquik", "GET", "/search?q=red+cats&limit=3", Value::Null),
+        ("youcom", "GET", "/search?query=red+cats&count=3&country=ID&include_domains=a.test&exclude_domains=b.test", Value::Null),
+    ];
+    for (provider, method, uri, body) in cases {
+        let seen: Arc<Mutex<Vec<(String, Bytes)>>> = Arc::default();
+        let log = seen.clone();
+        let address = serve(Router::new().fallback(any(move |uri: Uri, body: Bytes| {
+            log.lock().unwrap().push((uri.to_string(), body));
+            async { "{}" }
+        })))
+        .await;
+        let (_dir, state) = state();
+        let data = json!({"apiKey": "sk-1", "allowPrivateNetworking": true, "providerSpecificData": {"cx": "engine-1"}});
+        seed_connection(&state, "conn-1", provider, "apikey", 1, data);
+        let connection = state.repo.get_provider_connection_by_id("conn-1").unwrap().unwrap();
+        let (response, ..) = crate::media::forward_conn::attempt(
+            &state, &connection, asked.as_bytes(), "application/json", provider, "webSearch",
+            &format!("http://{address}/search"), method, &Default::default(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK, "{provider}");
+        let calls = seen.lock().unwrap();
+        assert_eq!(calls[0].0, uri, "{provider}");
+        assert_eq!(serde_json::from_slice::<Value>(&calls[0].1).unwrap_or_default(), body, "{provider}");
+    }
+}

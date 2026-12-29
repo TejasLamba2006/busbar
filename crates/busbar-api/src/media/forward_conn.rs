@@ -146,7 +146,19 @@ pub(super) async fn attempt(
     } else {
         super::forward::lane_url(&target_url, &connection.provider, kind)
     };
-    if kind == "webSearch" && method == "GET" {
+    let mapped = if kind == "webSearch" {
+        match super::search_providers::mapped_search(&connection.provider, &target_url, credential, &data, &body) {
+            Ok(mapped) => mapped,
+            Err(search_error) => return (error(StatusCode::BAD_REQUEST, search_error.to_string()), false, None),
+        }
+    } else {
+        None
+    };
+    let search_mapped = mapped.is_some();
+    if let Some((url, mapped)) = mapped {
+        target_url = url;
+        body = mapped;
+    } else if kind == "webSearch" && method == "GET" {
         match super::search_providers::get_search_url(&connection.provider, &target_url, body.as_slice()) {
             Ok(url) => target_url = url,
             Err(search_error) => return (error(StatusCode::BAD_REQUEST, search_error.to_string()), false, None),
@@ -223,8 +235,9 @@ pub(super) async fn attempt(
         "GET" => client.get(&target_url),
         "PUT" => client.put(&target_url).body(rewrite_model(&body, model)),
         "DELETE" => client.delete(&target_url),
-        // Keenable rejects unknown params, so its search body stays query-only (no model rewrite).
-        _ if kind == "webSearch" && connection.provider == "keenable" => client.post(&target_url).body(body.clone()),
+        // Keenable rejects unknown params, so its search body stays query-only (no model rewrite), and
+        // a mapped body is complete.
+        _ if search_mapped || (kind == "webSearch" && connection.provider == "keenable") => client.post(&target_url).body(body.clone()),
         // Already carries the upstream model id; the rewrite below would put the listed one back.
         _ if kind == "systemone" => client.post(&target_url).body(body.clone()),
         _ => client.post(&target_url).body(if content_type.to_ascii_lowercase().starts_with("multipart/form-data") { super::forward::replace_multipart_model(&body, content_type, model) } else { rewrite_model(&body, model) }),
@@ -237,7 +250,8 @@ pub(super) async fn attempt(
         .then(|| data.pointer("/providerSpecificData/copilotToken").and_then(Value::as_str))
         .flatten()
         .filter(|token| !token.is_empty());
-    if let Some(name) = config.auth_header && !credential.is_empty() {
+    // Google's custom search takes the key in the URL only.
+    if let Some(name) = config.auth_header && !credential.is_empty() && connection.provider != "google-pse" {
         let value = match (copilot_token, config.auth_scheme.unwrap_or(AuthScheme::Bearer)) {
             (Some(token), _) => format!("Bearer {token}"),
             (None, AuthScheme::Bearer) => format!("Bearer {credential}"),

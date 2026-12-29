@@ -1,0 +1,1 @@
+Web search works with Serper, Linkup, Google Programmable Search, SearchAPI, SearXNG, TinyFish, Xquik and You.com. Busbar sent them the query under a name they don't read, or not at all. Exa now returns the number of results asked for.
