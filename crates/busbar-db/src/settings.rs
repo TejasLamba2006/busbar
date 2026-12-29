@@ -95,23 +95,23 @@ pub struct BudgetConfig {
 }
 
 impl ComboStrategy {
-    /// Busbar `parseRouterModels`: the stored `routerModel` is one id, a comma-separated list or
-    /// an array (read here as the joined string); blanks and duplicates are dropped.
-    pub fn router_models(&self) -> Vec<&str> {
-        let mut models: Vec<&str> = Vec::new();
-        for model in self.router_model.split(',').map(str::trim) {
-            if !model.is_empty() && !models.contains(&model) {
-                models.push(model);
-            }
-        }
-        models
-    }
-
     /// Resolve absent grace to upstream's five-minute default.
     pub fn first_token_grace(&self) -> i64 {
         self.first_token_grace_ms
             .unwrap_or(DEFAULT_FIRST_TOKEN_GRACE_MS)
     }
+}
+
+/// Busbar `parseRouterModels`: the stored `routerModel` is one id, a comma-separated list or an
+/// array (read here as the joined string); blanks and duplicates are dropped.
+pub fn parse_router_models(stored: &str) -> Vec<&str> {
+    let mut models: Vec<&str> = Vec::new();
+    for model in stored.split(',').map(str::trim) {
+        if !model.is_empty() && !models.contains(&model) {
+            models.push(model);
+        }
+    }
+    models
 }
 
 /// Provider routing and proxy rotation settings.

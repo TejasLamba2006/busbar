@@ -1241,11 +1241,11 @@ async fn dispatch_inner(state: ChatState, mut request: ChatRequest) -> Response 
         let mut members = request.target.combo_models.clone();
         let use_fusion = strategy.strategy == "fusion";
         let judge_model = strategy.judge_model.clone();
-        let intent_model = if strategy.router_model.trim().is_empty() {
-            strategy.intent_model.as_str()
-        } else {
-            strategy.router_model.as_str()
-        };
+        let intent_model =
+            busbar_db::settings::parse_router_models(&strategy.router_model)
+                .first()
+                .copied()
+                .unwrap_or(strategy.intent_model.as_str());
         // A model the combo's settings name (judge, intent, router) or a fallback combo is used
         // only when it is one of the members or the key's Busbar model list grants it. A key
         // without such a list is not asked.
@@ -1256,12 +1256,10 @@ async fn dispatch_inner(state: ChatState, mut request: ChatRequest) -> Response 
                     || members.iter().any(|member| member == model)
                     || may_use(model)
             };
-            let router_of = |configured: &str| -> String {
-                if configured.trim().is_empty() {
-                    crate::smart_router::SMART_ROUTER_DEFAULT_MODEL.to_owned()
-                } else {
-                    configured.to_owned()
-                }
+            let routers_usable = |configured: &str, members: &[String]| {
+                crate::smart_router::router_models(configured)
+                    .iter()
+                    .all(|router| usable(router, members))
             };
             let settings = state.repo.settings_for_request(&request.request_memo);
             let lists_models = request
@@ -1301,8 +1299,8 @@ async fn dispatch_inner(state: ChatState, mut request: ChatRequest) -> Response 
                         |configured| configured.strategy.as_str(),
                     );
                     kind == "smart"
-                        && !usable(
-                            &router_of(configured.map_or("", |configured| configured.router_model.as_str())),
+                        && !routers_usable(
+                            configured.map_or("", |configured| configured.router_model.as_str()),
                             &crate::combo::fallback_combos::member_names(&combo.models),
                         )
                 })
@@ -1312,7 +1310,7 @@ async fn dispatch_inner(state: ChatState, mut request: ChatRequest) -> Response 
                 usable(&judge_model, &members),
                 usable(intent_model, &members),
                 strategy.strategy != "smart"
-                    || usable(&router_of(&strategy.router_model), &members),
+                    || routers_usable(&strategy.router_model, &members),
                 refused_fallbacks,
                 refused_routers,
             )
@@ -2212,6 +2210,8 @@ pub(crate) async fn dial_connection_inner(
             }
         };
         if !crate::probe::is_probe() {
+            crate::fallback::capture_header_quota(provider, &connection, &response.headers);
+        }
         attempt = retry;
     }
     // Another account wrote a thinking block of this conversation: ask once more without them.
@@ -2231,8 +2231,6 @@ pub(crate) async fn dial_connection_inner(
         // A retry that never got an answer leaves the first one standing.
         if let Ok(retry) = retry {
             response = retry;
-        }
-            crate::fallback::capture_header_quota(provider, &connection, &response.headers);
         }
     }
     // The attempt was admitted: a node serving past its spend budget's alert threshold labels the

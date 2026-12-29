@@ -348,10 +348,6 @@ pub async fn resolve_smart_choice(
     if models.len() <= 1 {
         return None;
     }
-    let target = match router_model.trim() {
-        "" => SMART_ROUTER_DEFAULT_MODEL,
-        target => target,
-    };
     let state = extract_smart_prompt_state(body);
     if state.is_empty() {
         return None;
@@ -360,7 +356,19 @@ pub async fn resolve_smart_choice(
     if criteria.is_empty() {
         return None;
     }
-    evaluator.evaluate(target, &state, &criteria).await
+    // The next router model is asked only when one gives no decision.
+    for target in router_models(router_model) {
+        if let Some(choice) = evaluator.evaluate(target, &state, &criteria).await {
+            return Some(choice);
+        }
+    }
+    None
+}
+
+/// The router models a stored `routerModel` names, in order; the default one when it names none.
+pub(crate) fn router_models(configured: &str) -> Vec<&str> {
+    let models = busbar_db::settings::parse_router_models(configured);
+    if models.is_empty() { vec![SMART_ROUTER_DEFAULT_MODEL] } else { models }
 }
 
 /// Order a combo's members for the smart strategy and report the routing state the failure loop
