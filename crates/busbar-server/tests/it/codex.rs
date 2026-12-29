@@ -186,7 +186,6 @@ fn check_interleaved_responses(res: &Res) {
 
 // go: internal/integration/codex_interleaved_arguments_test.go::TestCodexInterleavedArgumentsClientFormats
 #[tokio::test]
-#[ignore = "blocked: non-stream chat on a Codex Responses SSE upstream is returned as SSE instead of one folded chat.completion JSON (Go proxy/executor codex fold); busbar-executor codex"]
 async fn codex_interleaved_arguments_client_formats() {
     let env = Env::new();
     let body = sse(&INTERLEAVED_EVENTS);
@@ -220,7 +219,6 @@ async fn codex_interleaved_arguments_client_formats() {
 
 // go: internal/integration/codex_classic_tools_test.go::TestCodexClassicParallelToolsThroughRouter
 #[tokio::test]
-#[ignore = "blocked: non-stream chat on a Codex Responses SSE upstream is returned as SSE instead of one folded chat.completion JSON (Go proxy/executor codex fold); busbar-executor codex"]
 async fn codex_classic_parallel_tools_through_router() {
     let env = Env::new();
     let body = sse(&INTERLEAVED_EVENTS);
@@ -264,7 +262,6 @@ async fn codex_classic_parallel_tools_through_router() {
 
 // go: internal/integration/codex_classic_tools_test.go::TestCodexResponsesClientChoosesWireShape
 #[tokio::test]
-#[ignore = "blocked: explicit additional_tools input must switch the Codex upstream to the Lite wire shape + header (Go proxy/executor codex_lite*.go); busbar-executor codex"]
 async fn codex_responses_client_chooses_wire_shape() {
     for (name, model, lite) in [
         ("5.6 luna uses classic", "gpt-5.6-luna", false),
@@ -793,7 +790,6 @@ async fn sibling_responses_provider_keeps_flex() {
 
 // go: internal/integration/codex_service_tier_test.go::TestCodexModelSuffixServiceTier
 #[tokio::test]
-#[ignore = "blocked: chat->codex lane keeps the `(fast)` model suffix on the wire and does not set service_tier=priority (Go handlers/chat/codex_fast.go); busbar-chat lanes/codex.rs + busbar-executor codex"]
 async fn codex_model_suffix_service_tier() {
     let (env, up) = codex_tier_env().await;
     let res = env

@@ -612,7 +612,6 @@ async fn assert_combo_skips_inband_error_on_retry(timeout_ms: i64) {
 
 // go: internal/integration/combo_inband_test.go::TestComboSkipsInbandErrorOnRetry
 #[tokio::test]
-#[ignore = "blocked: Go answers the first streamed turn with a gateway `upstream_error` frame and locks the sick connection; Rust silently rotates to the next member (busbar-chat combo stream commit path, Go combo_fallback_chat.go + sse_inband.go)"]
 async fn combo_skips_inband_error_on_retry() {
     assert_combo_skips_inband_error_on_retry(0).await;
     assert_combo_skips_inband_error_on_retry(30000).await;
