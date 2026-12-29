@@ -776,7 +776,7 @@ mod tests {
     #[test]
     fn a_missing_argument_is_named() {
         let argv = ["busbar", "db", "export", "--out", "x"].map(str::to_owned).to_vec();
-        let error = parse(argv).err().expect("--from is required").to_string();
+        let error = parse(argv).expect_err("--from is required").to_string();
         assert_eq!(error, "the following required arguments were not provided: --from <FROM>");
     }
 
