@@ -548,6 +548,13 @@ async fn handle_chat(
             "malformed request: model name contains invalid characters",
         );
     }
+    if client_format == busbar_core::ClientFormat::Claude
+        && let Some(answer) = settings.as_ref().and_then(|settings| {
+            crate::classifier_compat::answer(&settings.claude_classifier_compat, &body, &model, stream)
+        })
+    {
+        return answer;
+    }
     let mut session_id = request_session_id(&request_headers, &body);
     let tags = crate::budget_gate::effective_tags(&body, caller.as_ref());
     if let Some(refusal) = crate::budget_gate::enforce_tags_and_session_with_memo(
