@@ -97,17 +97,74 @@ async fn a_full_account_is_passed_over_until_its_stream_ends() {
     let held = open_stream(&app).await;
     let next = open_stream(&app).await;
     assert_eq!((first.hits(), second.hits()), (1, 1));
-    // Both full: nobody waits, the pool serves anyway.
-    let third = open_stream(&app).await;
-    assert_eq!(third.status(), StatusCode::OK);
-    drop(third);
-    // A client that leaves frees the place as much as a finished stream does.
-    drop(held);
+    // Both full: the third waits for whichever gets free first.
+    let mut third = tokio::spawn(async move { (open_stream(&app).await, app) });
+    let early = tokio::time::timeout(std::time::Duration::from_millis(200), &mut third).await;
+    assert!(early.is_err(), "went over the limit");
+    // A finished stream frees the place.
     axum::body::to_bytes(next.into_body(), 1 << 20).await.expect("drain");
+    let (third, app) = third.await.expect("third");
+    assert_eq!(third.status(), StatusCode::OK);
+    assert_eq!((first.hits(), second.hits()), (1, 2));
+    // So does a client that leaves.
+    drop(held);
     let again = open_stream(&app).await;
     assert_eq!(again.status(), StatusCode::OK);
-    assert_eq!(first.hits() + second.hits(), 4);
-    assert_eq!(first.hits(), 3, "priority account is used again once free");
+    assert_eq!(first.hits(), 2, "priority account is used again once free");
+}
+
+#[tokio::test]
+async fn a_single_account_keeps_its_limit_and_a_full_queue_answers_429() {
+    let upstream = spawn_mock(|_, _| streamed()).await;
+    let f = fixture();
+    capped(&f, "cap-only", 1, &upstream.url);
+    let app = f.app();
+    let held = open_stream(&app).await;
+    let waiting: Vec<_> = (0..busbar_chat::account_limit::MAX_WAITING)
+        .map(|_| {
+            let app = app.clone();
+            tokio::spawn(async move {
+                let response = open_stream(&app).await;
+                let status = response.status();
+                axum::body::to_bytes(response.into_body(), 1 << 20).await.expect("drain");
+                status
+            })
+        })
+        .collect();
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(upstream.hits(), 1, "the limit of one was not kept");
+
+    let (status, headers, body) = call(&app, "/chat/completions", &chat("deepseek/deepseek-chat")).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert!(headers.contains_key("retry-after"), "{headers:?}");
+    assert!(body.contains("limit of concurrent requests"), "{body}");
+    let data = f.connection_data("cap-only");
+    assert!(!data.contains("rateLimitedUntil") && !data.contains("lastError"), "cooled down: {data}");
+
+    drop(held);
+    for request in waiting {
+        assert_eq!(request.await.expect("waiting"), StatusCode::OK);
+    }
+    assert_eq!(upstream.hits(), 1 + busbar_chat::account_limit::MAX_WAITING);
+}
+
+#[tokio::test]
+async fn a_combo_goes_to_its_next_member_instead_of_waiting() {
+    let full = spawn_mock(|_, _| streamed()).await;
+    let spare = spawn_mock(|_, _| Reply::ok("spare")).await;
+    let f = fixture();
+    capped(&f, "cap-combo", 1, &full.url);
+    f.upstream_conn("openai", "combo-spare", 1, &spare.url);
+    f.repo
+        .create_combo("cap-mix", "cap-mix", None, r#"["deepseek/deepseek-chat","openai/gpt-4o"]"#, "", "fallback")
+        .expect("combo");
+    let app = f.app();
+    let _held = open_stream(&app).await;
+    let mixed = chat("cap-mix");
+    let request = call(&app, "/chat/completions", &mixed);
+    let (status, _, body) = tokio::time::timeout(std::time::Duration::from_secs(5), request).await.expect("waited");
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!((full.hits(), spare.hits()), (1, 1));
 }
 
 #[tokio::test]

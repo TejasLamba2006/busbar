@@ -1,6 +1,7 @@
 //! HTTP chat routing, fallback, combo, and usage pipeline for Busbar.
 
 pub mod access_policy;
+pub mod account_limit;
 pub mod key_access;
 pub mod attempt;
 pub mod attempt_recorder;

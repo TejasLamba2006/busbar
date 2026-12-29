@@ -50,6 +50,8 @@ export interface ProviderConnection {
     isMediaActive?: boolean
     /** Claude only: `false` allows paid extra usage; the server blocks it otherwise. */
     blockExtraUsage?: boolean
+    /** The most requests the account answers at once; more wait in a short queue. */
+    maxConcurrent?: number | null
     [key: string]: unknown
   }
 }

@@ -216,6 +216,7 @@ fn sanitize(c: &ProviderConnection) -> Value {
             "enabledModels",
             "chatgptPlanType",
             "blockExtraUsage",
+            "maxConcurrent",
         ] {
             if let Some(value) = psd.get(key).filter(|value| !value.is_null()) {
                 out.insert(key.into(), value.clone());

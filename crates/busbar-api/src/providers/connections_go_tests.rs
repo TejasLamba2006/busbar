@@ -657,3 +657,20 @@ async fn update_connection_rejects_unknown_proxy_pool_without_mutation() {
     assert_eq!(data["apiKey"], "sk-existing");
     assert!(data.get("proxyPoolId").is_none());
 }
+
+/// The edit form reads the fields it changes from the list, so each one has to come back.
+#[tokio::test]
+async fn the_account_limit_can_be_set_read_and_cleared() {
+    let (_file, state) = test_state();
+    connection(&state, "conn-limit", "openai", json!({"apiKey":"sk-x","providerSpecificData":{"region":"eu"}}));
+    let (status, _) = update(&state, "conn-limit", json!({"providerSpecificData":{"maxConcurrent":3}})).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, list) = listed(&state).await;
+    assert_eq!(list[0]["providerSpecificData"]["maxConcurrent"], 3, "{list}");
+    let (status, _) = update(&state, "conn-limit", json!({"providerSpecificData":{"maxConcurrent":null}})).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, list) = listed(&state).await;
+    assert!(list[0]["providerSpecificData"].get("maxConcurrent").is_none(), "{list}");
+    let row = state.repo.get_provider_connection_by_id("conn-limit").unwrap().unwrap();
+    assert!(row.data.contains(r#""region":"eu""#), "{}", row.data);
+}

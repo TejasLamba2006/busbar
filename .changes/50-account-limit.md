@@ -1,0 +1,1 @@
+An account can have a limit for requests at the same time ("Requests at once" when you edit it, `maxConcurrent` in the API), and it now also holds when a provider has one account. Up to 10 requests wait per account, at most 30 seconds, then the client gets a 429 with `Retry-After`. A combo goes to its next model instead of waiting.

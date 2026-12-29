@@ -94,6 +94,9 @@
   // On unless stored as `false`: the server blocks paid extra usage by default.
   let blockExtraUsage = $state(connection.providerSpecificData?.blockExtraUsage !== false)
   const seededBlockExtraUsage = connection.providerSpecificData?.blockExtraUsage !== false
+  // Blank or 0 is no limit; the server reads both places, the dashboard writes this one.
+  const seededMaxConcurrent = Number(connection.providerSpecificData?.maxConcurrent) || null
+  let maxConcurrent = $state<number | null>(seededMaxConcurrent)
   let testStatus = $state<TestStatus>(null)
   let testError = $state<string | null>(null)
   let isTesting = $state(false)
@@ -213,11 +216,15 @@
       if (blockExtraUsage !== seededBlockExtraUsage) {
         payload.providerSpecificData = { blockExtraUsage }
       }
+      const limit = maxConcurrent && maxConcurrent > 0 ? Math.floor(maxConcurrent) : null
+      if (limit !== seededMaxConcurrent) {
+        payload.providerSpecificData = { ...payload.providerSpecificData, maxConcurrent: limit }
+      }
       if (isCodex) {
         const next = [...enabledModels].sort()
         const prev = [...seededEnabledModels].sort()
         if (next.length !== prev.length || next.some((model, i) => model !== prev[i])) {
-          payload.providerSpecificData = { enabledModels }
+          payload.providerSpecificData = { ...payload.providerSpecificData, enabledModels }
         }
       }
       const rotation = credentialUpdate(apiKey)
@@ -342,6 +349,23 @@
         <p class="mt-1 text-2xs text-text-subtle">
           Keep serving this connection while its rate-limit cooldown is active, instead of waiting
           the window out. Model locks and OAuth re-login parks still apply.
+        </p>
+      </div>
+
+      <div>
+        <label for="edit-max-concurrent" class="block text-xs font-medium text-text-main">Requests at once</label>
+        <input
+          id="edit-max-concurrent"
+          type="number"
+          min="0"
+          step="1"
+          placeholder="No limit"
+          bind:value={maxConcurrent}
+          class="field-control mt-1"
+        />
+        <p class="mt-1 text-2xs text-text-subtle">
+          The most requests this account answers at the same time. Up to 10 more wait for at most 30 seconds, then the
+          client gets a 429. Leave blank for no limit.
         </p>
       </div>
 

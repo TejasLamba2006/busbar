@@ -663,9 +663,9 @@ impl ChatState {
                 busbar_resilience::observ::FALLBACK_UNHEALTHY,
             );
         }
-        let mut order: Vec<String> = Vec::new();
+        let mut order = std::collections::VecDeque::new();
         if !pinned.is_empty() {
-            order.push(pinned.clone());
+            order.push_back(pinned.clone());
         }
         order.extend(
             candidates
@@ -685,13 +685,42 @@ impl ChatState {
                     busbar_resilience::observ::FALLBACK_NO_CONNECTION,
                 );
             }
-            order.push(String::new());
+            order.push_back(String::new());
         }
         let mut last: Option<WalkEnd> = None;
         let mut not_the_account = Vec::new();
         let mut tried = 0usize;
         let proxy_walk = std::sync::Arc::new(crate::proxy_pool::ProxyWalk::default());
-        for candidate in order {
+        // Accounts passed over because they are at their `maxConcurrent`.
+        let mut full: Vec<crate::account_limit::FullAccount> = Vec::new();
+        let mut deadline = None;
+        loop {
+            let mut place = None;
+            let candidate = if let Some(next) = order.pop_front() {
+                next
+            } else if full.is_empty() {
+                break;
+            } else {
+                // Nobody with room could serve: wait for a place, unless the combo can go on.
+                let waited = if busbar_executor::zero_content_probe() == Some(true) {
+                    Err(crate::account_limit::refusal("and the combo has another member"))
+                } else {
+                    let until = *deadline.get_or_insert_with(|| tokio::time::Instant::now() + crate::account_limit::MAX_WAIT);
+                    crate::account_limit::wait_for_place(full.clone(), until).await
+                };
+                match waited {
+                    Ok(got) => {
+                        let id = got.account().to_owned();
+                        full.retain(|(account, _)| *account != id);
+                        place = Some(got);
+                        id
+                    }
+                    Err(refusal) => {
+                        last = Some(WalkEnd::Failure(refusal));
+                        break;
+                    }
+                }
+            };
             if options.exclude.contains(&candidate) && !candidate.is_empty() {
                 continue;
             }
@@ -765,6 +794,23 @@ impl ChatState {
                 not_the_account.push(selected.conn.id.clone());
                 continue;
             }
+            place = place.filter(|place| place.account() == selected.conn.id);
+            if place.is_none() {
+                match crate::account_limit::enter(&selected.conn) {
+                    crate::account_limit::Entry::Unlimited => {}
+                    crate::account_limit::Entry::Entered(got) => place = Some(got),
+                    crate::account_limit::Entry::Full(account) => {
+                        if !full.contains(&account) {
+                            full.push(account);
+                        }
+                        // A pinned account is the one the caller wants, so the others wait too.
+                        if !pinned.is_empty() && candidate == pinned {
+                            order.clear();
+                        }
+                        continue;
+                    }
+                }
+            }
             if let Some(lease) = lease {
                 // The pinned account turned out ineligible and the pool answered instead: the
                 // lease must not keep pointing at the abandoned account (Go
@@ -805,7 +851,10 @@ impl ChatState {
                             },
                         ),
                     );
-                    return Ok(response);
+                    return Ok(match place {
+                        Some(place) => hold_until_stream_ends(response, place),
+                        None => response,
+                    });
                 }
                 Err(AttemptError {
                     failure: Some(failure),
@@ -1069,7 +1118,6 @@ impl ChatState {
         } else {
             None
         };
-        let in_flight = crate::connections::InFlight::enter(&connection);
         let balancer = self.balancer.clone();
         self.tracker
             .with(|tracker| tracker.track_pending(model, provider, &connection.id, true));
@@ -1096,10 +1144,6 @@ impl ChatState {
                 if admission.is_some() {
                     crate::lanes::antigravity::record_outcome(&connection.id, response.status, &[]);
                 }
-                let response = match in_flight {
-                    Some(slot) => hold_until_stream_ends(response, slot),
-                    None => response,
-                };
                 Ok(match admission {
                     Some(admission) => hold_until_stream_ends(response, admission),
                     None => response,

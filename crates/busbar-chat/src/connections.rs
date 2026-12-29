@@ -129,52 +129,9 @@ pub fn codex_account_serves_model(conn: &ProviderConnection, model: &str) -> boo
     enabled.iter().any(|m| m == model || *m == base)
 }
 
-/// Busbar `maxConcurrent`: the connection's cap on requests in flight, when it has one.
-fn max_concurrent(data: &str) -> Option<usize> {
-    if !data.contains("maxConcurrent") {
-        return None;
-    }
-    let value: Value = serde_json::from_str(data).ok()?;
-    let cap = value
-        .get("maxConcurrent")
-        .or_else(|| value.pointer("/providerSpecificData/maxConcurrent"))?;
-    let cap = cap.as_f64().or_else(|| cap.as_str()?.parse().ok())?;
-    // The count is whole, so `count < 1.5` is `count < 2`.
-    (cap > 0.0).then(|| cap.ceil() as usize)
-}
-
-/// Requests in flight per capped connection, counted until the answer's body is gone.
-static IN_FLIGHT: std::sync::LazyLock<parking_lot::Mutex<std::collections::HashMap<String, usize>>> =
-    std::sync::LazyLock::new(Default::default);
-
-/// One request in flight on a capped connection; dropping it (answer finished, failed, or the
-/// client gone) frees the place.
-pub(crate) struct InFlight(String);
-
-impl InFlight {
-    /// `None` for a connection without a cap: nothing needs counting.
-    pub(crate) fn enter(connection: &ProviderConnection) -> Option<Self> {
-        max_concurrent(&connection.data)?;
-        *IN_FLIGHT.lock().entry(connection.id.clone()).or_default() += 1;
-        Some(Self(connection.id.clone()))
-    }
-}
-
-impl Drop for InFlight {
-    fn drop(&mut self) {
-        let mut counts = IN_FLIGHT.lock();
-        if let Some(count) = counts.get_mut(&self.0) {
-            *count -= 1;
-            if *count == 0 {
-                counts.remove(&self.0);
-            }
-        }
-    }
-}
-
 /// Busbar `skipFullAccounts`: which connections are passed over because they are at their cap
-/// while another one that could serve (`usable`) has room. A full pool passes over none: it still
-/// serves, nothing waits.
+/// while another one that could serve (`usable`) has room. A full pool passes over none: the walk
+/// waits for a place (see `account_limit`).
 pub(crate) fn over_cap(
     connections: &[ProviderConnection],
     usable: impl Fn(&ProviderConnection) -> bool,
@@ -185,8 +142,7 @@ pub(crate) fn over_cap(
     let mut full = Vec::new();
     let mut room = false;
     for connection in connections.iter().filter(|connection| usable(connection)) {
-        let cap = max_concurrent(&connection.data);
-        if cap.is_some_and(|cap| IN_FLIGHT.lock().get(&connection.id).copied().unwrap_or(0) >= cap) {
+        if crate::account_limit::is_full(connection) {
             full.push(connection.id.clone());
         } else {
             room = true;
