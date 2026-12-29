@@ -96,9 +96,10 @@ async fn a_cooling_affinity_fails_over_and_pins_the_new_account() {
     f.raw_settings(r#"{"providerStrategies":{"openai":{"rotateStrategy":"round-robin"}}}"#);
     let app = f.app();
     let request = session_request("openai/gpt-4o", "pool-c10-cooldown-session");
-
     let (status, _, body) = call(&app, "/chat/completions", &request).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    // The served request clears its account's cooldown off the request path; let that land first.
+    assert!(f.state.usage_writer.flush(std::time::Duration::from_secs(5)));
     f.exec(
         "UPDATE providerConnections SET data = ? WHERE id = ?",
         vec![serde_json::json!({"apiKey":"sk-cooldown","baseUrl":first.url,"allowPrivateNetworking":true,"rateLimitedUntil":common::iso_in(chrono::Duration::minutes(5))}).to_string(), "pool-c10-cooldown-a".into()],
