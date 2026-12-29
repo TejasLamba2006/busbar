@@ -59,6 +59,20 @@ async fn request_details_and_export_honour_period() {
     assert_eq!(export.as_array().map(Vec::len), Some(1), "{export}");
 }
 
+/// An empty list means "nothing happened" or "nothing is stored"; the answer says which.
+#[tokio::test]
+async fn request_details_say_whether_they_are_recorded() {
+    let (_file, state) = state();
+    for on in [false, true] {
+        state
+            .repo
+            .update_settings_raw(json!({"enableObservability": on}).as_object().unwrap())
+            .unwrap();
+        let (_, list) = call(&state, "GET", "/api/usage/request-details", None).await;
+        assert_eq!(list["recording"], on, "{list}");
+    }
+}
+
 // Go `TopUsageGroupByTokens`: equal token totals go to the smallest provider, then model.
 #[tokio::test]
 async fn dashboard_top_model_breaks_ties_like_go() {

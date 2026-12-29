@@ -27,6 +27,8 @@
   interface Props {
     details?: RequestDetailItem[]
     detailsTotal?: number
+    /** False while request details are switched off: new requests are not stored. */
+    detailsRecording?: boolean
     detailsPage?: number
     detailsLoading?: boolean
     onPageChange: (page: number) => void
@@ -41,6 +43,7 @@
   let {
     details = [],
     detailsTotal = 0,
+    detailsRecording = true,
     detailsPage = 1,
     detailsLoading = false,
     detailsError = '',
@@ -133,6 +136,12 @@
     <div>
       <h2 class="font-headline text-sm font-bold text-text-main">Recent Request Details</h2>
       <p class="font-body text-xs text-text-muted">Total recorded: {detailsTotal.toLocaleString()} requests</p>
+      {#if !detailsRecording}
+        <p class="font-body text-xs text-amber-600 dark:text-amber-400" role="note">
+          Request details are off, so new requests are not listed here or in the usage export. Turn on "Enable
+          Observability" in <a href="/dashboard/profile" class="underline">Settings</a>.
+        </p>
+      {/if}
     </div>
 
     <div class="flex items-center gap-2">

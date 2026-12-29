@@ -387,6 +387,7 @@
   // stale overlay. Refreshed on mount/poll and after each sweep; a failed
   // read keeps the last page rather than blanking rows.
   let latestRequestDetails = $state<RequestDetailListRow[]>([])
+  let requestDetailsOff = $state(false)
   let activeModelTestError = $state<string | null>(null)
   let checkAllSummary = $state<CheckAllSummary | null>(null)
 
@@ -736,6 +737,7 @@
       const res = await api.getRequestDetails(100, 0)
       if (pid !== providerId) return
       if (Array.isArray(res?.details)) latestRequestDetails = res.details
+      requestDetailsOff = res?.recording === false
     } catch {
       // Keep the last page: a failed poll must not blank a stale chip that
       // was already true, nor paint one that was not.
@@ -1974,6 +1976,13 @@
         {#if isCheckingLatest}Checking for new models.{/if}
         {#if isImportingLiveCatalogModels}Fetching the model catalog.{/if}
         {#if isSyncingModels}Syncing models.{/if}
+      </p>
+    {/if}
+
+    {#if requestDetailsOff && Object.values(modelTestStatuses).some((status) => status === 'ok')}
+      <p class="mb-3 text-xs text-text-muted" data-testid="last-failed-off">
+        Request details are off, so a passed test here does not change when a later request to the model fails. Turn on
+        "Enable Observability" in <a href="/dashboard/profile" class="underline">Settings</a> to see "Last failed".
       </p>
     {/if}
 

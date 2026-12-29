@@ -152,7 +152,9 @@ async fn request_details(
         let account = if row.account.is_empty() { if row.connection_id.is_empty() { "Default".to_owned() } else { row.connection_id.clone() } } else { row.account.clone() };
         json!({"id":row.id,"timestamp":row.timestamp,"provider":row.provider,"model":row.model,"connectionId":row.connection_id,"status":row.status,"latency":{"ttft":row.latency_ttft,"total":row.latency_total},"tokens":tokens,"account":account,"cost":row.cost,"unpriced":unpriced(&tokens,row.provider.as_str(),row.model.as_str(),row.cost),"combo":row.combo,"protocol":if row.protocol.is_empty(){"OpenAI-Chat"}else{&row.protocol},"loopWarning":row.loop_warning})
     }).collect::<Vec<_>>();
-    Json(json!({"details":details,"total":total,"limit":limit,"offset":offset})).into_response()
+    // The pages that read this list say why it stays empty.
+    let recording = state.repo.request_detail_policy().enabled;
+    Json(json!({"details":details,"total":total,"limit":limit,"offset":offset,"recording":recording})).into_response()
 }
 
 fn unpriced(tokens: &Map<String, Value>, provider: &str, model: &str, cost: f64) -> bool {
@@ -251,6 +253,11 @@ async fn usage_export(State(state): State<ApiState>, Query(query): Query<ExportQ
         ))
         .unwrap_or(HeaderValue::from_static("attachment")),
     );
+    if !state.repo.request_detail_policy().enabled {
+        response
+            .headers_mut()
+            .insert("x-request-details", HeaderValue::from_static("off"));
+    }
     if truncated {
         response
             .headers_mut()

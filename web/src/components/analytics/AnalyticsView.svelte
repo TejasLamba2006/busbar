@@ -147,6 +147,7 @@
   // Request details tab state
   let details = $state<RequestDetailItem[]>([])
   let detailsTotal = $state(0)
+  let detailsRecording = $state(true)
   let detailsPage = $state(1)
   let detailsLoading = $state(false)
   /**
@@ -246,6 +247,7 @@
       if (res && Array.isArray(res.details)) {
         details = res.details
         detailsTotal = res.total || 0
+        detailsRecording = res.recording !== false
         detailsPage = page
       }
     } catch (err) {
@@ -782,6 +784,7 @@
     <RequestDetailsTab
       {details}
       {detailsTotal}
+      {detailsRecording}
       {detailsPage}
       {detailsLoading}
       {detailsError}
