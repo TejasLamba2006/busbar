@@ -19,7 +19,7 @@ pub fn state() -> (tempfile::NamedTempFile, ApiState) {
     let data_dir = tempfile::tempdir().unwrap().keep();
     let mut config = busbar_core::config::Config::isolated();
     config.data_dir = data_dir;
-    let state = ApiState {
+    let state = ApiState::from(busbar_api::ApiParts {
         config: Arc::new(config),
         db: db.clone(),
         repo: repo.clone(),
@@ -36,7 +36,7 @@ pub fn state() -> (tempfile::NamedTempFile, ApiState) {
         console_log: busbar_api::system::install_console_log(),
         shutdown: tokio::sync::broadcast::channel(1).0,
         draining: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    };
+    });
     (file, state)
 }
 

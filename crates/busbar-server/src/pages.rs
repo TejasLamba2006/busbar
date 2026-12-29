@@ -430,7 +430,7 @@ pub(crate) async fn totp_post(
                 .into_response();
         }
     };
-    busbar_auth::handle_totp(state.auth, action).await
+    busbar_auth::handle_totp(state.auth.clone(), action).await
 }
 
 pub(crate) async fn logout(

@@ -40,7 +40,7 @@ fn state() -> (TempDir, AppState) {
     };
     let (shutdown, _) = tokio::sync::broadcast::channel(1);
     let chat = busbar_chat::ChatState::new(db.clone(), repo.clone());
-    let state = AppState {
+    let state = AppState::from(busbar_server::AppParts {
         config: Arc::new(config),
         db,
         repo,
@@ -52,7 +52,7 @@ fn state() -> (TempDir, AppState) {
         draining: Arc::default(),
         chat,
         console_log: busbar_api::system::install_console_log(),
-    };
+    });
     (dir, state)
 }
 

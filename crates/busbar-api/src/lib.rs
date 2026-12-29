@@ -18,9 +18,34 @@ pub mod providers;
 pub mod system;
 pub mod usage;
 
-/// Everything an API handler may touch; cheap to clone.
+/// Everything an API handler may touch. A clone copies one pointer, as with
+/// [`busbar_chat::ChatState`].
 #[derive(Clone)]
-pub struct ApiState {
+pub struct ApiState(Arc<ApiParts>);
+
+impl From<ApiParts> for ApiState {
+    fn from(parts: ApiParts) -> Self {
+        Self(Arc::new(parts))
+    }
+}
+
+impl std::ops::Deref for ApiState {
+    type Target = ApiParts;
+
+    fn deref(&self) -> &ApiParts {
+        &self.0
+    }
+}
+
+/// Changing a shared state changes this copy only.
+impl std::ops::DerefMut for ApiState {
+    fn deref_mut(&mut self) -> &mut ApiParts {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+#[derive(Clone)]
+pub struct ApiParts {
     pub config: Arc<busbar_core::config::Config>,
     pub db: Db,
     pub repo: Arc<Repo>,
@@ -37,10 +62,9 @@ pub struct ApiState {
 impl ApiState {
     /// This state for one request made with `key`; see [`busbar_chat::ChatState::scoped`].
     pub(crate) fn scoped(&self, key: Option<&busbar_db::repo::ApiKey>) -> Self {
-        Self {
-            chat: self.chat.scoped(key),
-            ..self.clone()
-        }
+        let mut scoped = self.clone();
+        scoped.chat = self.chat.scoped(key);
+        scoped
     }
 
     /// The client account whose connections this state may use, `None` for the operator's.

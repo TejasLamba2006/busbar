@@ -15,8 +15,33 @@ use tokio::sync::broadcast;
 
 pub use busbar_core::config::Config;
 
+/// A clone copies one pointer, as with [`ChatState`].
 #[derive(Clone)]
-pub struct AppState {
+pub struct AppState(Arc<AppParts>);
+
+impl From<AppParts> for AppState {
+    fn from(parts: AppParts) -> Self {
+        Self(Arc::new(parts))
+    }
+}
+
+impl std::ops::Deref for AppState {
+    type Target = AppParts;
+
+    fn deref(&self) -> &AppParts {
+        &self.0
+    }
+}
+
+/// Changing a shared state changes this copy only.
+impl std::ops::DerefMut for AppState {
+    fn deref_mut(&mut self) -> &mut AppParts {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+#[derive(Clone)]
+pub struct AppParts {
     pub config: Arc<busbar_core::config::Config>,
     pub db: Db,
     pub repo: Arc<Repo>,
@@ -32,7 +57,7 @@ pub struct AppState {
 
 impl FromRef<AppState> for ApiState {
     fn from_ref(state: &AppState) -> Self {
-        ApiState {
+        ApiState::from(busbar_api::ApiParts {
             config: state.config.clone(),
             db: state.db.clone(),
             repo: state.repo.clone(),
@@ -44,7 +69,7 @@ impl FromRef<AppState> for ApiState {
             shutdown: state.shutdown.clone(),
             draining: state.draining.clone(),
             process_runner: busbar_api::system::process::default_runner(),
-        }
+        })
     }
 }
 
@@ -162,7 +187,7 @@ impl AppState {
         };
         let token_refresher: Arc<dyn busbar_auth::token_refresh::TokenRefresher> =
             Arc::new(busbar_oauth::OauthRefresher::new(http.clone()).with_db(db.clone()));
-        Ok(Self {
+        Ok(Self::from(AppParts {
             config: Arc::new(config),
             db: db.clone(),
             repo: repo.clone(),
@@ -180,7 +205,7 @@ impl AppState {
                 chat
             },
             console_log,
-        })
+        }))
     }
 
     pub fn cancel(&self) {

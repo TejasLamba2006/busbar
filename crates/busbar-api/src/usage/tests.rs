@@ -21,7 +21,7 @@ fn state() -> (tempfile::TempDir, ApiState) {
     };
     let chat_db = busbar_db::Db::open(dir.path().join("chat.sqlite")).expect("chat db");
     let chat_repo = std::sync::Arc::new(busbar_db::repo::Repo::new(chat_db.clone()));
-    let state = ApiState {
+    let state = ApiState::from(crate::ApiParts {
         config: std::sync::Arc::new(busbar_core::config::Config::isolated()),
         db,
         repo,
@@ -33,7 +33,7 @@ fn state() -> (tempfile::TempDir, ApiState) {
         console_log: crate::system::install_console_log(),
         shutdown: tokio::sync::broadcast::channel(1).0,
         draining: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    };
+    });
     (dir, state)
 }
 

@@ -4,7 +4,7 @@ mod support {
         let db = busbar_db::Db::open(file.path()).unwrap();
         busbar_db::schema::ensure_core_schema(&db).unwrap();
         let repo = std::sync::Arc::new(busbar_db::repo::Repo::new(db.clone()));
-        let state = busbar_api::ApiState {
+        let state = busbar_api::ApiState::from(busbar_api::ApiParts {
             config: std::sync::Arc::new(busbar_core::config::Config::isolated()),
             db: db.clone(),
             repo: repo.clone(),
@@ -21,7 +21,7 @@ mod support {
             console_log: busbar_api::system::install_console_log(),
             shutdown: tokio::sync::broadcast::channel(1).0,
             draining: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        };
+        });
         (file, state)
     }
 }

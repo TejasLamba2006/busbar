@@ -60,7 +60,7 @@ pub fn state_with_initial(initial: Option<&str>) -> (tempfile::NamedTempFile, Ap
     let repo = Arc::new(busbar_db::repo::Repo::new(db.clone()));
     let mut config = busbar_core::config::Config::isolated();
     config.initial_password = initial.map(str::to_owned);
-    let state = ApiState {
+    let state = ApiState::from(busbar_api::ApiParts {
         config: Arc::new(config),
         db: db.clone(),
         repo: repo.clone(),
@@ -77,7 +77,7 @@ pub fn state_with_initial(initial: Option<&str>) -> (tempfile::NamedTempFile, Ap
         console_log: busbar_api::system::install_console_log(),
         shutdown: tokio::sync::broadcast::channel(1).0,
         draining: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    };
+    });
     (file, state)
 }
 

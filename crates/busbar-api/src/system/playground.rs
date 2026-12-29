@@ -154,7 +154,7 @@ async fn chat(
         Ok(inner) => inner,
         Err(response) => return response,
     };
-    let Ok(response) = busbar_chat::routes().with_state(state.chat).oneshot(inner).await;
+    let Ok(response) = busbar_chat::routes().with_state(state.chat.clone()).oneshot(inner).await;
     outward(response.into_response())
 }
 

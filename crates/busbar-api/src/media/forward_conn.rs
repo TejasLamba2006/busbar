@@ -586,14 +586,14 @@ mod tests {
         data.insert("baseUrl".into(), serde_json::json!("http://127.0.0.1:11434/v1"));
         data.insert("apiKey".into(), serde_json::json!("test"));
         repo.create_provider_connection("media-ssrf", "openai", "apikey", "ssrf", Some(1), &data).unwrap();
-        let state = ApiState {
+        let state = ApiState::from(crate::ApiParts {
             config: Arc::new(busbar_core::config::Config::isolated()), db: db.clone(), repo: repo.clone(),
             auth: busbar_auth::AuthState { repo: repo.clone(), jwt_secret: Arc::from("test"), cli_token: Arc::from("test"), initial_password: None },
             http: reqwest::Client::new(), token_refresher: Arc::new(NoRefresher),
             process_runner: crate::system::process::default_runner(), chat: busbar_chat::ChatState::new(db, repo),
             console_log: crate::system::install_console_log(), shutdown: tokio::sync::broadcast::channel(1).0,
             draining: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        };
+        });
         let connection = state.repo.get_provider_connection_by_id("media-ssrf").unwrap().unwrap();
         let (response, retry, lock) = forward_conn::attempt(&state, &connection, br#"{"model":"x"}"#, "application/json", "x", "embedding", "https://api.openai.com/v1/embeddings", "POST", &HeaderMap::new()).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);

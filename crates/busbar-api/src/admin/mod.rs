@@ -110,7 +110,7 @@ mod tests {
         ensure_core_schema(&db).unwrap();
         let repo = Arc::new(Repo::new(db.clone()));
         let config = Arc::new(busbar_core::config::Config::isolated());
-        let state = crate::ApiState {
+        let state = crate::ApiState::from(crate::ApiParts {
             config,
             db: db.clone(),
             repo: repo.clone(),
@@ -127,7 +127,7 @@ mod tests {
             console_log: crate::system::install_console_log(),
             shutdown: tokio::sync::broadcast::channel(1).0,
             draining: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        };
+        });
         (file, state)
     }
     async fn request(

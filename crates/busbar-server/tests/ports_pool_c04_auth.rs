@@ -45,7 +45,7 @@ fn fixture() -> Fixture {
     };
     let (shutdown, _) = tokio::sync::broadcast::channel(1);
     let chat = busbar_chat::ChatState::new(db.clone(), repo.clone());
-    let state = AppState {
+    let state = AppState::from(busbar_server::AppParts {
         config: Arc::new(config),
         db,
         repo,
@@ -57,7 +57,7 @@ fn fixture() -> Fixture {
         draining: Arc::default(),
         chat,
         console_log: busbar_api::system::install_console_log(),
-    };
+    });
     Fixture { _dir: dir, state }
 }
 

@@ -142,7 +142,7 @@ pub(super) async fn list(
         if let Some(key) = key {
             request.extensions_mut().insert(AuthenticatedApiKey(key));
         }
-        return outward(busbar_chat::model_list::models_handler(State(state.chat), request).await);
+        return outward(busbar_chat::model_list::models_handler(State(state.chat.clone()), request).await);
     }
     let scoped = state.scoped(key.as_ref());
     let memo = scoped.chat.request_memo();

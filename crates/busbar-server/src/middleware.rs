@@ -47,7 +47,7 @@ pub(crate) async fn api_key_gate(
     request: Request<Body>,
     next: Next,
 ) -> Response {
-    busbar_auth::require_api_key(State(state.auth), request, next).await
+    busbar_auth::require_api_key(State(state.auth.clone()), request, next).await
 }
 
 /// A playground turn spends a key (a client's own, or the one the operator picked with
@@ -134,7 +134,7 @@ pub(crate) async fn admin_gate(
     request: Request<Body>,
     next: Next,
 ) -> Response {
-    busbar_auth::require_admin_auth(State(state.auth), request, next).await
+    busbar_auth::require_admin_auth(State(state.auth.clone()), request, next).await
 }
 
 pub(crate) async fn dashboard_page_gate(
@@ -142,7 +142,7 @@ pub(crate) async fn dashboard_page_gate(
     request: Request<Body>,
     next: Next,
 ) -> Response {
-    busbar_auth::require_dashboard_page(State(state.auth), request, next).await
+    busbar_auth::require_dashboard_page(State(state.auth.clone()), request, next).await
 }
 
 /// Request headers a client set up for a 9Router build still work: each is read under its Busbar
