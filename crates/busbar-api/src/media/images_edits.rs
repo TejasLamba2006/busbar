@@ -355,10 +355,11 @@ async fn forward_edit(state: &ApiState, body: &[u8], sent: &[u8], headers: &Head
         value.to_str().is_ok_and(|value| value.to_ascii_lowercase().starts_with("multipart/form-data"))
     };
     let form = headers.get(header::CONTENT_TYPE).filter(|value| target.provider == "openai" && is_form(value));
+    let upload = form.and_then(|value| value.to_str().ok()).map(|value| form_with_model(sent, value, requested_model));
     let request = axum::http::Request::builder()
         .method(method)
         .uri(url.as_ref())
-        .body(axum::body::Body::from(if form.is_some() { sent.to_vec() } else { body.to_vec() }));
+        .body(axum::body::Body::from(upload.unwrap_or_else(|| body.to_vec())));
     let mut request = match request {
         Ok(request) => request,
         Err(error) => return edit_error(StatusCode::BAD_REQUEST, error.to_string()),
@@ -376,6 +377,23 @@ async fn forward_edit(state: &ApiState, body: &[u8], sent: &[u8], headers: &Head
         Some((std::borrow::Cow::Owned(url.to_string()), method))
     })
     .await
+}
+
+/// The form as sent, with a `model` part in front when it names none: the forwarder routes by it.
+fn form_with_model(sent: &[u8], content_type: &str, model: &str) -> Vec<u8> {
+    let named = super::forward::multipart_model(sent, content_type).is_some_and(|model| !model.is_empty());
+    let boundary = content_type.split(';').find_map(|part| {
+        let (key, value) = part.trim().split_once('=')?;
+        key.trim().eq_ignore_ascii_case("boundary").then(|| value.trim().trim_matches('"'))
+    });
+    let mut form = match boundary {
+        Some(boundary) if !named => {
+            format!("--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n{model}\r\n").into_bytes()
+        }
+        _ => Vec::new(),
+    };
+    form.extend_from_slice(sent);
+    form
 }
 
 fn edit_endpoint(image_url: &str) -> Option<(std::borrow::Cow<'static, str>, &'static str)> {

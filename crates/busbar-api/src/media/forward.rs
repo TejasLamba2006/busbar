@@ -630,7 +630,7 @@ fn names_model_field(headers: &str) -> bool {
         .any(|parameter| parameter.trim() == "name=\"model\"")
 }
 
-fn multipart_model<'a>(body: &'a [u8], content_type: &str) -> Option<&'a str> {
+pub(super) fn multipart_model<'a>(body: &'a [u8], content_type: &str) -> Option<&'a str> {
     let boundary = content_type.split(';').find_map(|part| {
         let (key, value) = part.trim().split_once('=')?;
         key.trim()
