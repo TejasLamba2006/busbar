@@ -32,6 +32,8 @@ else if (mode === "wait") {
 }
 `;
 
+after(() => rmSync(work, { recursive: true, force: true }));
+
 const npm = (args, cwd) =>
   execFileSync("npm", [...args, "--cache", join(work, "cache"), "--no-audit", "--no-fund", "--ignore-scripts"], { cwd, encoding: "utf8" });
 
@@ -54,6 +56,29 @@ const alive = (pid) => {
 
 const launch = (bin, args) => spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
 const exited = (child) => new Promise((done) => child.on("close", (code, signal) => done({ code, signal })));
+
+describe("npm workflow", { skip: process.platform === "win32" && "the publish step runs in bash" }, () => {
+  // Runs the workflow's own publish script with an `npm` that only notes what it was asked.
+  const publish = (version) => {
+    const dir = mkdtempSync(join(work, "publish-"));
+    for (const name of ["tarballs", "bin", "package"]) mkdirSync(join(dir, name));
+    for (const name of ["busbar-ai-native-linux-x64", "busbar-ai"]) {
+      writeFileSync(join(dir, "package/package.json"), JSON.stringify({ name, version }));
+      execFileSync("tar", ["-czf", `tarballs/${name}-${version}.tgz`, "package"], { cwd: dir });
+    }
+    writeFileSync(join(dir, "bin/npm"), '#!/bin/sh\n[ "$1" = publish ] || exit 1\necho "$@" >> npm.log\n', { mode: 0o755 });
+    const workflow = readFileSync(join(root, ".github/workflows/npm.yml"), "utf8");
+    const script = /- name: Publish\n[\s\S]*?run: \|\n([\s\S]*)$/.exec(workflow)[1].replace(/^ {10}/gm, "");
+    execFileSync("bash", ["-e", "-c", script], { cwd: dir, env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
+    return readFileSync(join(dir, "npm.log"), "utf8").trim().split("\n").map((line) => [/busbar-ai\S*?(?=-\d)/.exec(line)[0], /--tag (\S+)/.exec(line)[1]]);
+  };
+
+  for (const [version, tag] of [["2.0.0", "latest"], ["2.1.0-beta.1", "beta"], ["2.0.1+build-5", "latest"]]) {
+    test(`${version} is published under ${tag}, the launcher last`, () => {
+      assert.deepEqual(publish(version), [["busbar-ai-native-linux-x64", tag], ["busbar-ai", tag]]);
+    });
+  }
+});
 
 describe("busbar-ai launcher", { skip: !RUNNABLE.includes(key) && `the stub binary cannot run on ${key}` }, () => {
   let full;
@@ -82,8 +107,6 @@ describe("busbar-ai launcher", { skip: !RUNNABLE.includes(key) && `the stub bina
     npm(["install", "--offline"], full);
     npm(["install", "--offline", "--omit=optional"], omitted);
   });
-
-  after(() => rmSync(work, { recursive: true, force: true }));
 
   const busbar = (dir) => join(dir, "node_modules/.bin/busbar");
 
