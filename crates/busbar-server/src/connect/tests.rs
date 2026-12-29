@@ -468,6 +468,26 @@ async fn connect_reset_prints_the_summary_once() {
     }
 }
 
+// The printed undo command must also take the model away: Claude Code would ask Anthropic for it.
+#[tokio::test]
+async fn the_undo_command_removes_the_model() {
+    let home = tempfile::tempdir().unwrap();
+    let _env = env::scoped(&[]);
+    let server = reset_fixture().await;
+    std::fs::create_dir_all(home.path().join(".claude")).unwrap();
+    let args = [&server, "--tools", "claude", "--model", "mine/some-model", "--allow-insecure"];
+    let (result, out) = cli(&args, home.path()).await;
+    result.unwrap();
+    let settings = home.path().join(".claude/settings.json");
+    assert!(std::fs::read_to_string(&settings).unwrap().contains("mine/some-model"));
+
+    let undo = out.lines().find_map(|line| line.split_once(" connect ")).expect("undo hint").1;
+    let undo: Vec<&str> = undo.split(' ').collect();
+    cli(&undo, home.path()).await.0.unwrap();
+    let left = std::fs::read_to_string(&settings).unwrap();
+    assert!(!left.contains("mine/some-model"), "{left}");
+}
+
 // A run that skipped a tool exits non-zero, so a script notices.
 // go: cmd/9router-go/connect_cmd_test.go::TestConnectCLISkippedToolExitsNonZero
 #[tokio::test]

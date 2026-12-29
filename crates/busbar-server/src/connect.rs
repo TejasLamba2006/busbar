@@ -311,7 +311,7 @@ async fn connect(
     let home = resolve_home(&opts.home)?;
 
     if args.reset {
-        return connect_reset(&tools, &home, report);
+        return connect_reset(&tools, &home, &args.url, report);
     }
 
     let endpoint = validate_connect_url(
@@ -404,10 +404,12 @@ async fn connect(
 
 /// Removes what a previous connect wrote. It prints nothing: the CLI renders
 /// every report in one place.
-fn connect_reset(tools: &[Tool], home: &str, report: &mut ConnectReport) -> Result<(), ConnectError> {
+fn connect_reset(tools: &[Tool], home: &str, server: &str, report: &mut ConnectReport) -> Result<(), ConnectError> {
     for tool in tools {
         let options = Options {
             home: home.to_owned(),
+            // Tells the model name we wrote from one the user chose for another server.
+            base_url: server.to_owned(),
             ..Default::default()
         };
         match tool.reset(&options) {
@@ -494,8 +496,9 @@ pub async fn run_with(
     }
     writeln!(
         out,
-        "   Undo with: {} connect --reset --tools {}",
+        "   Undo with: {} connect {} --reset --tools {}",
         binary_name(),
+        report.base_url,
         flag_value(argv, "tools", "claude")
     )?;
     Ok(())
