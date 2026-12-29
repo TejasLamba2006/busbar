@@ -49,7 +49,8 @@ async fn direct_breaker_uses_provider_name() {
 #[tokio::test]
 async fn one_egress_recovery_does_not_close_another_breaker() {
     let provider = "port-egress-recovery-independent";
-    let controller = controller(2, Duration::from_millis(20));
+    // Long enough that a stalled test machine still sees both breakers open.
+    let controller = controller(2, Duration::from_secs(2));
     let direct = config("");
     let pool = config("pool-a");
     for _ in 0..2 {
@@ -58,7 +59,7 @@ async fn one_egress_recovery_does_not_close_another_breaker() {
     }
     assert!(resilience_admit(Some(&controller), provider, &direct).await.is_none(), "direct breaker should be open");
     assert!(resilience_admit(Some(&controller), provider, &pool).await.is_none(), "pool breaker should be open");
-    tokio::time::sleep(Duration::from_millis(40)).await;
+    tokio::time::sleep(Duration::from_millis(2100)).await;
     for cfg in [&direct, &pool] {
         assert!(resilience_admit(Some(&controller), provider, cfg).await.is_some());
         resilience_report(Some(&controller), provider, cfg, 200);
