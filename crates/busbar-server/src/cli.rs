@@ -635,6 +635,9 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     }
     let paths = daemon::Paths::new(&config.data_dir);
     let port = config.port;
+    if let Some(pid) = tokio::task::spawn_blocking(move || daemon::stop_node_version(port)).await?? {
+        tracing::info!(pid, "stopped Busbar 1.x, which held the port");
+    }
     busbar_api::system::register_restart_hook(Arc::new(RestartAfterDrain));
     let console_log = busbar_api::system::install_console_log();
     let mut state = AppState::open_with_console_log(config, console_log)?;
