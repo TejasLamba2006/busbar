@@ -161,6 +161,10 @@ fn build_inner_router(state: AppState, json_limit: i64) -> Router {
             busbar_api::media::meter::meter,
         ))
         .route_layer(middleware::from_fn_with_state(
+            (state.chat.usage_writer.clone(), crate::middleware::WRITER_PATIENCE),
+            crate::middleware::wait_for_the_usage_writer,
+        ))
+        .route_layer(middleware::from_fn_with_state(
             rate_limits.clone(),
             busbar_auth::middleware::ratelimit::require_rate_limit,
         ))

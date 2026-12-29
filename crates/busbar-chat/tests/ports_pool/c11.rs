@@ -461,37 +461,30 @@ fn usage_writer_flush_of_an_idle_writer_reports_success_at_once() {
 }
 
 // go: internal/handlers/chat/usage_writer_test.go::TestUsageWriter_FullQueueDropsInsteadOfBlocking
+// Go drops what its full queue cannot take. Here the queue takes it, and new requests wait instead.
 #[test]
-fn usage_writer_drops_overflow_without_blocking_and_drains_afterward() {
+fn usage_writer_takes_an_overflow_without_blocking_and_drains_afterward() {
     let f = common::fixture();
     let writer = UsageWriter::new(f.repo.clone());
-    // A job that parks until released occupies the worker; the queue then fills behind it and every
-    // further enqueue must drop, not block.
-    let (started_tx, started_rx) = std::sync::mpsc::channel();
-    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
     writer.defer(move |_| {
-        started_tx.send(()).expect("worker start signal");
-        release_rx.recv().expect("release worker");
+        let _ = release_rx.recv();
     });
-    started_rx.recv_timeout(Duration::from_secs(2)).expect("worker parked");
-    let before = writer.dropped();
-    let mut accepted = 0;
-    while writer.dropped() == before {
-        writer.defer(|_| {});
-        accepted += 1;
-    }
-    assert!(accepted > 1, "the queue never accepted a job; the worker is not parked as arranged");
-
-    let dropped = writer.dropped();
+    let landed = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let (done_tx, done_rx) = std::sync::mpsc::channel();
-    let queued_writer = writer.clone();
+    let (queued_writer, counted) = (writer.clone(), landed.clone());
     std::thread::spawn(move || {
-        queued_writer.defer(|_| {});
+        for _ in 0..10_000 {
+            let counted = counted.clone();
+            queued_writer.defer(move |_| {
+                counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            });
+        }
         let _ = done_tx.send(());
     });
-    done_rx.recv_timeout(Duration::from_secs(2)).expect("enqueue blocked on a full queue");
-    assert_eq!(writer.dropped(), dropped + 1);
-
+    done_rx.recv_timeout(Duration::from_secs(5)).expect("enqueue blocked on a full queue");
     release_tx.send(()).expect("release parked worker");
-    assert!(writer.flush(Duration::from_secs(2)), "flush timed out after unblocking the worker");
+    assert!(writer.flush(Duration::from_secs(5)), "flush timed out after unblocking the worker");
+    assert_eq!(landed.load(std::sync::atomic::Ordering::Relaxed), 10_000);
+    assert_eq!(writer.dropped(), 0);
 }

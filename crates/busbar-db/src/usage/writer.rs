@@ -3,23 +3,26 @@
 //! Every usage write shares SQLite's single WAL writer. Running them from
 //! per-request blocking tasks made each completion contend with the others and
 //! with the request path's own pooled-connection reads. One worker thread keeps
-//! the ledger FIFO and the response path free of its backlog. The queue is
-//! bounded: a full queue drops the row with a warning, like Go.
+//! the ledger FIFO and the response path free of its backlog. Nothing is dropped,
+//! unlike in Go: while the worker is behind, new requests wait in [`UsageWriter::room`].
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{
     Arc, Mutex, PoisonError,
-    atomic::{AtomicU64, Ordering},
-    mpsc::{self, SyncSender, TrySendError},
+    atomic::{AtomicU64, AtomicUsize, Ordering},
+    mpsc::{self, Sender, SyncSender},
 };
 use std::time::{Duration, Instant};
+
+use tokio::sync::Notify;
 
 use super::{DailyIncrement, DetailRow, UsageBundleWrite, now_millis, upsert_daily_usage};
 use crate::repo::Repo;
 use crate::settings::RequestDetailPolicy;
 
-/// Pending-write bound. Go stops at 256, which a burst of a few hundred requests overruns; the rows
-/// it drops are spend that budgets never see.
-const QUEUE_DEPTH: usize = 4096;
+/// New requests wait while this many jobs are queued; a request sends two or three. The queue can
+/// pass it only by the jobs of requests already running.
+const ROOM: usize = 2048;
 
 /// Most bundles committed in one transaction.
 const MAX_BATCH: usize = 128;
@@ -31,11 +34,18 @@ enum Job {
     Flush(SyncSender<()>),
 }
 
+#[derive(Default)]
+struct Backlog {
+    jobs: AtomicUsize,
+    shrank: Notify,
+}
+
 /// Cheap-to-clone handle to the single usage-write worker. The worker drains
 /// the queue and exits once every handle is dropped.
 #[derive(Clone)]
 pub struct UsageWriter {
-    tx: SyncSender<Job>,
+    tx: Sender<Job>,
+    backlog: Arc<Backlog>,
     dropped: Arc<AtomicU64>,
     /// Taken from the last request's settings row, so the worker never reads it again.
     policy: Arc<Mutex<RequestDetailPolicy>>,
@@ -43,7 +53,9 @@ pub struct UsageWriter {
 
 impl UsageWriter {
     pub fn new(repo: Arc<Repo>) -> Self {
-        let (tx, rx) = mpsc::sync_channel::<Job>(QUEUE_DEPTH);
+        let (tx, rx) = mpsc::channel::<Job>();
+        let backlog = Arc::new(Backlog::default());
+        let pending = backlog.clone();
         let policy = Arc::new(Mutex::new(RequestDetailPolicy::default()));
         let shared = policy.clone();
         std::thread::Builder::new()
@@ -70,7 +82,9 @@ impl UsageWriter {
                     // or two, so rows and tasks collect side by side. A flush ends the round.
                     let mut next = first;
                     let mut flushed = None;
+                    let mut done = 0;
                     while let Some(job) = next.take() {
+                        done += 1;
                         match job {
                             Job::Bundle(mut bundle) => {
                                 if let Some(detail) = bundle.detail.take() {
@@ -102,7 +116,10 @@ impl UsageWriter {
                         write_batch(&repo, &mut batch);
                     }
                     for task in tasks.drain(..) {
-                        task(&repo);
+                        // A panic here would end the thread, and every later row with it.
+                        if catch_unwind(AssertUnwindSafe(|| task(&repo))).is_err() {
+                            tracing::error!("a deferred write panicked");
+                        }
                     }
                     if !details.is_empty() {
                         let policy = *shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -116,8 +133,11 @@ impl UsageWriter {
                             due = policy.batch.map(|(_, wait)| Instant::now() + wait);
                         }
                     }
-                    if let Some(done) = flushed {
-                        let _ = done.send(());
+                    if pending.jobs.fetch_sub(done, Ordering::SeqCst) - done < ROOM {
+                        pending.shrank.notify_waiters();
+                    }
+                    if let Some(flushed) = flushed {
+                        let _ = flushed.send(());
                     }
                 }
                 if !details.is_empty() {
@@ -128,6 +148,7 @@ impl UsageWriter {
             .expect("spawn usage-writer thread");
         Self {
             tx,
+            backlog,
             dropped: Arc::new(AtomicU64::new(0)),
             policy,
         }
@@ -138,7 +159,7 @@ impl UsageWriter {
         *self.policy.lock().unwrap_or_else(PoisonError::into_inner) = policy;
     }
 
-    /// Queue `bundle` for the worker; never blocks. A full queue drops it.
+    /// Queue `bundle` for the worker; never blocks.
     pub fn enqueue(&self, bundle: UsageBundleWrite) {
         self.send(Job::Bundle(Box::new(bundle)));
     }
@@ -151,30 +172,40 @@ impl UsageWriter {
 
     /// Run a best-effort repo write on the worker so it stays off the request
     /// path and never contends with usage rows for SQLite's writer lock. It runs
-    /// after the rows queued before it, in order with other tasks. A full queue
-    /// drops it.
+    /// after the rows queued before it, in order with other tasks.
     pub fn defer(&self, task: impl FnOnce(&Repo) + Send + 'static) {
         self.send(Job::Task(Box::new(task)));
     }
 
-    fn send(&self, job: Job) {
-        match self.tx.try_send(job) {
-            Ok(()) => {}
-            Err(TrySendError::Full(_)) => {
-                let total = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
-                // Overload is the wrong time for one log line per row.
-                if total % 1000 == 1 {
-                    tracing::warn!(
-                        dropped_total = total,
-                        "usage write queue full, dropping writes"
-                    );
+    /// Waits until the worker has caught up enough to take the writes of one more request. `false`
+    /// if that takes longer than `patience`: the database is stuck, not slow.
+    pub async fn room(&self, patience: Duration) -> bool {
+        let caught_up = || self.backlog.jobs.load(Ordering::SeqCst) < ROOM;
+        if caught_up() {
+            return true;
+        }
+        let wait = async {
+            loop {
+                let shrank = self.backlog.shrank.notified();
+                if caught_up() {
+                    return;
                 }
+                shrank.await;
             }
-            Err(TrySendError::Disconnected(_)) => {}
+        };
+        tokio::time::timeout(patience, wait).await.is_ok()
+    }
+
+    fn send(&self, job: Job) {
+        self.backlog.jobs.fetch_add(1, Ordering::SeqCst);
+        if self.tx.send(job).is_err() {
+            self.backlog.jobs.fetch_sub(1, Ordering::SeqCst);
+            self.dropped.fetch_add(1, Ordering::Relaxed);
+            tracing::error!("the usage writer has stopped; a write was lost");
         }
     }
 
-    /// Rows discarded because the queue was full since this writer was created.
+    /// Writes lost because the worker had stopped.
     pub fn dropped(&self) -> u64 {
         self.dropped.load(Ordering::Relaxed)
     }
@@ -183,23 +214,12 @@ impl UsageWriter {
     /// expires. Reports whether the drain completed. Blocking: call from a
     /// blocking context.
     pub fn flush(&self, timeout: Duration) -> bool {
-        let deadline = Instant::now() + timeout;
         let (done_tx, done_rx) = mpsc::sync_channel(1);
-        let mut job = Job::Flush(done_tx);
-        loop {
-            match self.tx.try_send(job) {
-                Ok(()) => break,
-                Err(TrySendError::Full(back)) => job = back,
-                Err(TrySendError::Disconnected(_)) => return true,
-            }
-            if Instant::now() >= deadline {
-                return false;
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        done_rx
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .is_ok()
+        self.send(Job::Flush(done_tx));
+        !matches!(
+            done_rx.recv_timeout(timeout),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        )
     }
 }
 

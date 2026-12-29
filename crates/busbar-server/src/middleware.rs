@@ -103,6 +103,32 @@ pub(crate) async fn playground_limits(
     }
 }
 
+/// Longest a request waits for the usage writer before it is refused.
+pub(crate) const WRITER_PATIENCE: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Holds a new request back, before it reaches a provider, while the database is behind with the
+/// rows of earlier ones: every request is recorded, so requests cannot outrun the writer.
+pub(crate) async fn wait_for_the_usage_writer(
+    State((writer, patience)): State<(busbar_db::usage::UsageWriter, std::time::Duration)>,
+    request: Request<Body>,
+    next: Next,
+) -> Response {
+    if request.method() == axum::http::Method::POST && !writer.room(patience).await {
+        tracing::error!(?patience, "request refused: the usage writer has been behind for too long");
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            [("retry-after", "10")],
+            axum::Json(serde_json::json!({"error": {
+                "message": "the database is not keeping up with requests, try again shortly",
+                "type": "server_error",
+                "code": "service_unavailable",
+            }})),
+        )
+            .into_response();
+    }
+    next.run(request).await
+}
+
 pub(crate) async fn admin_gate(
     State(state): State<AppState>,
     request: Request<Body>,
@@ -191,5 +217,46 @@ mod old_header_tests {
         let both = Request::get("/").header("x-9router-cache", "old").header("x-busbar-cache", "new").body(Body::empty()).unwrap();
         let got = seen(both).await;
         assert!(got.contains(r#""x-busbar-cache": "new""#) && !got.contains("old"), "{got}");
+    }
+}
+
+#[cfg(test)]
+mod usage_writer_tests {
+    use super::*;
+    use std::time::Duration;
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn new_requests_wait_for_the_usage_writer_and_are_refused_when_it_is_stuck() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = busbar_db::Db::open(dir.path().join("data.sqlite")).unwrap();
+        busbar_db::schema::ensure_core_schema(&db).unwrap();
+        let writer = busbar_db::usage::UsageWriter::new(std::sync::Arc::new(busbar_db::repo::Repo::new(db)));
+        let app = |patience| {
+            axum::Router::new()
+                .route("/", axum::routing::get(|| async { "read" }).post(|| async { "served" }))
+                .layer(axum::middleware::from_fn_with_state((writer.clone(), patience), wait_for_the_usage_writer))
+        };
+        let post = || Request::post("/").body(Body::empty()).unwrap();
+        let (release, parked) = std::sync::mpsc::channel::<()>();
+        writer.defer(move |_| {
+            let _ = parked.recv();
+        });
+        for _ in 0..3000 {
+            writer.defer(|_| {});
+        }
+
+        let refused = app(Duration::from_millis(50)).oneshot(post()).await.unwrap();
+        assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(refused.headers()["retry-after"], "10");
+        // Reading writes no row.
+        let read = app(Duration::from_millis(50)).oneshot(Request::get("/").body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(read.status(), StatusCode::OK);
+
+        let waiting = tokio::spawn(app(Duration::from_secs(30)).oneshot(post()));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(!waiting.is_finished());
+        release.send(()).unwrap();
+        assert_eq!(waiting.await.unwrap().unwrap().status(), StatusCode::OK);
     }
 }
