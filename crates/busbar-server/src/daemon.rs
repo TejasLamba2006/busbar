@@ -568,6 +568,17 @@ pub fn trim_if_oversized(paths: &Paths) -> std::io::Result<()> {
         .map_err(|e| std::io::Error::other(format!("rewrite trimmed {}: {e}", paths.log.display())))
 }
 
+/// The same limit for the server that writes the log now. It keeps its open handle, so the file is
+/// copied aside and emptied instead of replaced.
+pub fn rotate_run_log(paths: &Paths) -> std::io::Result<()> {
+    let size = log_size(paths)?;
+    if size <= RUN_LOG_MAX_BYTES {
+        return Ok(());
+    }
+    move_head_aside(paths, size)?;
+    OpenOptions::new().write(true).open(&paths.log)?.set_len(0)
+}
+
 fn move_head_aside(paths: &Paths, head_bytes: u64) -> std::io::Result<()> {
     let src = File::open(&paths.log)?;
     let mut dst_path = paths.log.clone().into_os_string();
