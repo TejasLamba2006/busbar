@@ -87,6 +87,22 @@ async fn get_resolves_every_adapter() {
     }
 }
 
+#[tokio::test]
+async fn a_tool_reads_as_connected_from_setup_to_reset() {
+    let home = tempfile::tempdir().unwrap();
+    let _scope = home_env(home.path(), &[("ANTHROPIC_BASE_URL", ""), ("NINEROUTER_URL", ""), ("XDG_CONFIG_HOME", "")]);
+    let (_db, state) = state();
+    let setup = r#"{"baseUrl":"http://localhost:20128","apiKey":"sk-test","model":"cc/claude-sonnet-5"}"#;
+    for id in ["claude", "codex", "opencode", "crush", "kilo", "cline", "omp"] {
+        for (method, body, connected) in [("POST", setup, true), ("DELETE", "", false)] {
+            let (status, text) = send(&state, method, &settings_url(id), body, None).await;
+            assert_eq!(status, 200, "{method} {id}: {text}");
+            let (_, now) = send(&state, "GET", &settings_url(id), "", None).await;
+            assert_eq!(decode(&now)["hasBusbar"], connected, "{method} {id}");
+        }
+    }
+}
+
 // go: internal/handlers/media/cli_tool_settings_test.go::TestCLIToolGetAcceptsAliases
 #[tokio::test]
 async fn get_accepts_aliases() {
