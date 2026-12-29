@@ -74,13 +74,15 @@ pub(super) async fn fetch_free_pi_usage(
             json!({"used": (total - remaining).max(0), "total": total, "unit": "credits"});
         if !refill_at.is_empty() {
             daily["resetsAt"] = json!(refill_at);
+            // The name the Quota Tracker page reads.
+            daily["resetAt"] = json!(refill_at);
         }
         quotas.insert("daily".into(), daily);
     }
     if let Some(credits) = int("/credit_credits") {
         quotas.insert(
             "purchased".into(),
-            json!({"remaining": credits, "unit": "credits"}),
+            json!({"remaining": credits, "unit": "credits", "total": credits, "isCreditBalance": true, "currency": "credits"}),
         );
     }
     // A slow lane explains a latency change the user would otherwise blame on us.

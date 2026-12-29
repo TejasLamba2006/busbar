@@ -60,6 +60,10 @@ async fn maps_credits_and_tokens() {
     assert_eq!(daily["unit"], "credits");
     assert_eq!(daily["resetsAt"], "2026-11-10T00:00:00.000Z");
     assert_eq!(res.quotas["purchased"]["remaining"].as_i64(), Some(120));
+    // What the Quota Tracker page needs for the reset time and for a balance that is no percentage.
+    assert_eq!(daily["resetAt"], "2026-11-10T00:00:00.000Z");
+    assert_eq!(res.quotas["purchased"]["total"].as_i64(), Some(120));
+    assert_eq!(res.quotas["purchased"]["isCreditBalance"], true);
     assert!(res.quotas.contains_key("lane"));
     let tokens = &res.extra["tokensToday"];
     assert_eq!(
