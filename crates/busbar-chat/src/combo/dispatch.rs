@@ -128,6 +128,28 @@ pub async fn fallback_with_hedge_delay(
     result
 }
 
+/// Recent usage under each member's own name. Rows hold the provider's id, a member may be written
+/// with an alias or a custom provider's prefix.
+pub(crate) fn member_usage(
+    repo: &Repo,
+    members: &[String],
+    since: &str,
+) -> HashMap<String, busbar_db::usage::UsageRank> {
+    let mut usage = repo.usage_by_model_since(since).unwrap_or_default();
+    for (prefix, model) in members.iter().filter_map(|member| member.split_once('/')) {
+        let provider = match repo.get_provider_node_by_prefix(prefix) {
+            Ok(Some((node, _))) => node.id,
+            _ => busbar_providers::models::resolve_provider_alias(prefix).to_owned(),
+        };
+        if provider != prefix
+            && let Some(rank) = usage.get(&format!("{provider}\0{model}")).copied()
+        {
+            usage.insert(format!("{prefix}\0{model}"), rank);
+        }
+    }
+    usage
+}
+
 async fn dispatch(
     attempt: &dyn ModelAttempt,
     state: &ComboState,
@@ -202,7 +224,7 @@ async fn dispatch(
             };
             let usage = if strategy == "usage-based" {
                 let since = (Utc::now() - chrono::Duration::hours(1)).to_rfc3339();
-                repo.usage_by_model_since(&since).unwrap_or_default()
+                member_usage(repo, &request.members, &since)
             } else {
                 HashMap::new()
             };
