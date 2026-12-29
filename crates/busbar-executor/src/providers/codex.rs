@@ -58,20 +58,18 @@ impl Executor for CodexExecutor {
                 req.body["_autoCodexWebSearch"] = flag;
             }
         }
+        let lite_flag = req.conn_data.get("responsesLite").and_then(Value::as_bool) == Some(true);
+        // Lite needs an input array; a string input keeps the classic shape.
         let requested_lite = req
-            .conn_data
-            .get("responsesLite")
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
-            || req
-                .body
-                .get("input")
-                .and_then(Value::as_array)
-                .is_some_and(|items| {
-                    items.iter().any(|item| {
+            .body
+            .get("input")
+            .and_then(Value::as_array)
+            .is_some_and(|items| {
+                lite_flag
+                    || items.iter().any(|item| {
                         item.get("type").and_then(Value::as_str) == Some("additional_tools")
                     })
-                });
+            });
         let hosted_search = crate::providers::codex_web_search::prepare_request(&mut req.body);
         let lite = requested_lite && !hosted_search;
         shape_codex_body(&mut req.body, lite)?;

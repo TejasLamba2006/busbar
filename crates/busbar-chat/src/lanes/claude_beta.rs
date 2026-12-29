@@ -61,6 +61,8 @@ pub struct ClientFingerprint {
     pub anthropic_beta: String,
     /// `(name, value)` of the forwardable per-request ids the caller sent.
     pub forwarded: Vec<(&'static str, String)>,
+    /// The caller asked for Codex's Lite wire shape by header.
+    pub codex_lite: bool,
 }
 
 impl ClientFingerprint {
@@ -82,6 +84,7 @@ impl ClientFingerprint {
                     (!value.is_empty()).then(|| (*name, value.to_owned()))
                 })
                 .collect(),
+            codex_lite: get("x-openai-internal-codex-responses-lite").trim().eq_ignore_ascii_case("true"),
         }
     }
 }

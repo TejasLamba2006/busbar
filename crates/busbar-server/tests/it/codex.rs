@@ -419,7 +419,6 @@ async fn codex_healthy_stream_still_serves_its_content() {
 
 // go: internal/integration/codex_lite_header_test.go::TestCodexExplicitLiteHeaderThroughRouter
 #[tokio::test]
-#[ignore = "blocked: X-OpenAI-Internal-Codex-Responses-Lite request header / additional_tools Lite wire shape not implemented (Go proxy/executor codex_lite*.go); busbar-executor codex"]
 async fn codex_explicit_lite_header_through_router() {
     for (name, endpoint, header, search, lite) in [
         ("responses header", "/v1/responses", "true", false, true),
@@ -467,6 +466,23 @@ async fn codex_explicit_lite_header_through_router() {
             );
         }
     }
+}
+
+/// The Lite shape needs an input array; a string input with the header must not become a 400.
+#[tokio::test]
+async fn codex_lite_header_accepts_a_string_input() {
+    let (env, up) = codex_responses_env(false).await;
+    let mut body = codex_responses_body();
+    body["input"] = json!("ping");
+    let res = env
+        .req(axum::http::Method::POST, "/v1/responses")
+        .json(&body)
+        .header("x-openai-internal-codex-responses-lite", "true")
+        .send()
+        .await;
+    res.assert_status(200);
+    let sent = up.last();
+    assert!(sent.text().contains("ping"), "input lost: {}", sent.text());
 }
 
 // go: internal/integration/codex_named_outputs_test.go::TestCodexPreservesNamedFunctionOutputThroughRouter

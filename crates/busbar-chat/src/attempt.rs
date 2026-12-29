@@ -731,6 +731,9 @@ impl ModelAttempt for ExecutorAttempt {
                 conn_data.remove(busbar_executor::relay::RELAY_KEY);
             }
         }
+        if provider == "codex" && self.client_fingerprint.codex_lite {
+            conn_data.insert("responsesLite".into(), Value::Bool(true));
+        }
         if let Some(bound) = self.upstream_timeout {
             // The executors' stall watchdog reads this key; it resets on every chunk.
             conn_data.insert("stallTimeoutMs".into(), Value::from(bound.as_millis() as u64));
