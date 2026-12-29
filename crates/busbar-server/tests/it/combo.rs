@@ -159,9 +159,10 @@ async fn combo_falls_back_on_zero_content_response() {
 
 // go: internal/integration/combo_zero_content_test.go::TestComboSingleMemberZeroContentServedVerbatim
 #[tokio::test]
-#[ignore = "blocked: a served turn without upstream usage writes no usageHistory/requestDetails row (busbar-chat service.rs record_usage returns early; usage_log.rs log_usage is not wired into dial_connection_inner)"]
 async fn combo_single_member_zero_content_served_verbatim() {
     let env = Env::new();
+    // Request details are stored only while `enableObservability` is on, as in Busbar 1.
+    env.patch_settings(json!({"enableObservability": true}));
     let zero = env
         .upstream(|_| Reply::json(200, zero_content_json()))
         .await;
@@ -329,9 +330,10 @@ async fn combo_falls_back_on_array_reasoning_content() {
 
 // go: internal/integration/combo_zero_content_test.go::TestMessagesComboLastMemberZeroContentInClaudeShape
 #[tokio::test]
-#[ignore = "blocked: no requestDetails row is written for a served turn (busbar-chat usage_log.rs log_usage not wired into dial_connection_inner)"]
 async fn messages_combo_last_member_zero_content_in_claude_shape() {
     let env = Env::new();
+    // Request details are stored only while `enableObservability` is on, as in Busbar 1.
+    env.patch_settings(json!({"enableObservability": true}));
     let zero = env
         .upstream(|_| Reply::json(200, zero_content_json()))
         .await;
