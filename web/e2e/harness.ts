@@ -1,7 +1,7 @@
 /**
  * Harness for the dashboard E2E suite.
  *
- * The suite drives a real `9router-go` binary against a real SQLite file and
+ * The suite drives a real `busbar` binary against a real SQLite file and
  * a real Chromium, because the regressions it exists to catch live in the DOM.
  *
  * Every other gate in this repo is structurally blind to them: `tsc` reads
@@ -24,13 +24,8 @@ import { chromium, type Browser, type Page } from '@playwright/test'
 export const PASSWORD = 'e2e-password'
 
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..')
-// The release build appends .exe on Windows and nothing elsewhere; CI runs
-// this suite on ubuntu, so the name has to follow the platform or the suite
-// only ever works on the machine that wrote it.
-// Checked before the spawn, in startDashboard: bun reports a rejected beforeAll
-// as a 5s hook timeout followed by an afterAll crash on the undefined handle,
-// so one missing file used to read as six failures.
-const BINARY = join(REPO_ROOT, process.platform === 'win32' ? '9router-go.exe' : '9router-go')
+const BINARY =
+  process.env.BUSBAR_BIN ?? join(REPO_ROOT, 'target', 'debug', process.platform === 'win32' ? 'busbar.exe' : 'busbar')
 
 export interface Dashboard {
   page: Page
@@ -56,13 +51,14 @@ export async function startDashboard(port: number): Promise<Dashboard> {
     throw new Error(`gateway binary not found at ${BINARY}; build it before running the e2e suite`)
   }
 
-  const dataDir = mkdtempSync(join(tmpdir(), '9router-e2e-'))
-  const server = spawn(BINARY, [], {
+  const dataDir = mkdtempSync(join(tmpdir(), 'busbar-e2e-'))
+  const server = spawn(BINARY, ['serve'], {
     cwd: REPO_ROOT,
     env: {
       ...process.env,
       DATA_DIR: dataDir,
       PORT: String(port),
+      HOST: '127.0.0.1',
       INITIAL_PASSWORD: PASSWORD,
       // Token savers rewrite the prompt upstream, which would make byte-level
       // assertions on proxied bodies fail for reasons unrelated to this suite.
@@ -76,7 +72,11 @@ export async function startDashboard(port: number): Promise<Dashboard> {
   const baseURL = `http://127.0.0.1:${port}`
   await waitForServer(baseURL, server)
 
-  const browser: Browser = await chromium.launch()
+  const browser: Browser = await chromium.launch({
+    // A Chromium from elsewhere, where Playwright's own download is not possible.
+    executablePath: process.env.CHROMIUM_BIN,
+    args: process.env.CHROMIUM_BIN ? ['--no-sandbox'] : [],
+  })
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
 
   await page.goto(`${baseURL}/login`)
