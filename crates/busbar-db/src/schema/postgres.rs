@@ -203,6 +203,19 @@ pub const POSTGRES_TABLES: &[PgTable] = &[
         primary_key: "PRIMARY KEY (hour, apiKeyId, callerKey, legacy, provider, model)",
         indexes: &["CREATE INDEX IF NOT EXISTS idx_ukh_last ON usageKeyHourly(lastId)"],
     },
+    // Failed provider calls that have no `usageHistory` row, per minute, for the windows `usageDaily`
+    // cannot answer.
+    PgTable {
+        name: "usageFailures",
+        columns: &[
+            ("minute", "TEXT NOT NULL"),
+            ("provider", "TEXT NOT NULL"),
+            ("model", "TEXT NOT NULL"),
+            ("requests", "INTEGER NOT NULL"),
+        ],
+        primary_key: "PRIMARY KEY (minute, provider, model)",
+        indexes: &[],
+    },
     PgTable {
         name: "usageDaily",
         columns: &[("dateKey", "TEXT PRIMARY KEY"), ("data", "TEXT NOT NULL")],

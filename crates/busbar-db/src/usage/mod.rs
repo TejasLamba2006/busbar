@@ -183,7 +183,7 @@ pub use daily::{
     DailyApiKeyBucket, DailyBucket, DailyIncrement, DailyModel, DailyModelBucket,
     DailyProviderBlock, DailyUsageRow, daily_usage_db_reads, drop_daily_usage_memo,
     read_daily_usage_for_update, set_daily_usage_memo_ttl, upsert_daily_usage,
-    upsert_daily_usage_error,
+    upsert_daily_usage_error, FailedCalls,
 };
 pub use details::DetailRow;
 pub use by_run::UsageByRunRow;

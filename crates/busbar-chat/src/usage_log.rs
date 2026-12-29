@@ -872,9 +872,11 @@ impl ChatState {
             self.record_request_error(&provider, &model, status_code, &message);
         }
         let status = status.to_owned();
+        // A media call also gets a usage row, which every period counts.
+        let has_row = ctx.media_preview.is_some();
         self.usage_writer.defer(move |repo| {
-            if !proxy_blocked {
-                upsert_daily_usage_error(repo, &provider, &model, &status);
+            if has_row || !proxy_blocked {
+                upsert_daily_usage_error(repo, &provider, &model, &status, has_row);
             }
         });
     }

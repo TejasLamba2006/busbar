@@ -14,7 +14,7 @@ use axum::{
 };
 use chrono::{Duration, Local, SecondsFormat, Utc};
 use busbar_auth::client_routes::Principal;
-use busbar_db::repo::Repo;
+use busbar_db::{repo::Repo, usage::FailedCalls};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -384,9 +384,41 @@ pub fn apply_raw_aggregate(
     }
 }
 
+/// Adds the failed calls that have no usage row, as the daily totals already do.
+fn add_failed_calls(
+    resp: &mut UsageStatsResponse,
+    failed: &[FailedCalls],
+    node_names: &HashMap<String, String>,
+    views: UsageStatsViews,
+) {
+    for calls in failed {
+        let item = resp.by_provider.entry(calls.provider.clone()).or_default();
+        item.requests += calls.requests;
+        item.errors += calls.requests;
+        if calls.last > item.last_used {
+            item.last_used.clone_from(&calls.last);
+        }
+        if views.model {
+            let key = if calls.provider.is_empty() {
+                calls.model.clone()
+            } else {
+                format!("{} ({})", calls.model, calls.provider)
+            };
+            let item = resp.by_model.entry(key).or_insert_with(|| ModelUsageItem {
+                raw_model: calls.model.clone(),
+                provider: display_provider_name(&calls.provider, node_names),
+                ..ModelUsageItem::default()
+            });
+            item.requests += calls.requests;
+            if calls.last > item.last_used {
+                item.last_used.clone_from(&calls.last);
+            }
+        }
+    }
+}
+
 /// Rolls the per-provider buckets up into the response totals. A bucket's requests include its own
-/// errors. `total_errors` may already hold the failures found among the request details; the same
-/// failure can be in both, so the larger count is used and never the sum.
+/// errors.
 pub fn apply_usage_stats_totals(resp: &mut UsageStatsResponse) {
     let (mut successful, mut errors) = (0, 0);
     for item in resp.by_provider.values() {
@@ -636,12 +668,9 @@ pub fn build_usage_stats(
         // "since 14:00 yesterday".
         let agg = raw_windows().get_raw_window(repo, window)?;
         apply_raw_aggregate(&mut resp, &agg, &names.nodes, &names.connections, &names.keys, views);
-        if let Some(since) = window.since
-            && let Ok(count) = repo.get_request_details_error_count_since(
-                &since.to_rfc3339_opts(SecondsFormat::Millis, true),
-            )
-        {
-            resp.total_errors = count;
+        if let Some(since) = window.since {
+            let failed = repo.failed_calls_since(&since.to_rfc3339_opts(SecondsFormat::Secs, true))?;
+            add_failed_calls(&mut resp, &failed, &names.nodes, views);
         }
     }
     if views.model && !resp.by_model.is_empty() {
@@ -767,6 +796,33 @@ mod go_tests {
         }).expect("seed daily usage");
         let stats = read(&repo, ALL_USAGE_STATS_VIEWS);
         assert_eq!((stats.total_requests, stats.total_errors, stats.success_rate), (10, 2, Some(80.0)));
+    }
+
+    #[test]
+    fn every_period_counts_a_failed_call_the_same_way() {
+        let (_dir, repo) = state();
+        let served = busbar_db::usage::UsageHistoryWrite {
+            provider: "openai".into(), model: "gpt-4o".into(), prompt_tokens: 10, status: "success".into(), ..Default::default()
+        };
+        repo.insert_usage_history(&served).unwrap();
+        busbar_db::usage::upsert_daily_usage(&repo, &busbar_db::usage::DailyIncrement {
+            provider: "openai", model: "gpt-4o", prompt_tokens: 10, ..Default::default()
+        });
+        for _ in 0..2 {
+            busbar_db::usage::upsert_daily_usage_error(&repo, "openai", "gpt-4o", "error", false);
+        }
+        // A failed image call has a usage row of its own.
+        repo.insert_usage_history(&busbar_db::usage::UsageHistoryWrite {
+            provider: "openai".into(), model: "gpt-image-1".into(), status: "error".into(), ..Default::default()
+        }).unwrap();
+        busbar_db::usage::upsert_daily_usage_error(&repo, "openai", "gpt-image-1", "error", true);
+
+        for period in ["1h", "24h", "7d", "30d", "all"] {
+            let window = resolve_usage_period(period, Local::now());
+            let stats = build_usage_stats(&repo, &window, ALL_USAGE_STATS_VIEWS).unwrap();
+            assert_eq!((stats.total_requests, stats.total_errors, stats.success_rate), (4, 3, Some(25.0)), "{period}");
+            assert_eq!(stats.by_model["gpt-4o (openai)"].requests, 3, "{period}");
+        }
     }
 
     fn apply_all(agg: &RawAggregate) -> UsageStatsResponse {

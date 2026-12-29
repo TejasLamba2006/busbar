@@ -126,7 +126,7 @@ async fn usage_stats_and_request_details_match_wire_shapes() {
 }
 
 #[tokio::test]
-async fn subday_stats_counts_request_details_errors() {
+async fn subday_stats_counts_failures_without_a_usage_row() {
     let (_dir, state) = state();
     let timestamp = chrono::Utc::now().to_rfc3339();
     state.repo.db().with(|conn| {
@@ -134,12 +134,9 @@ async fn subday_stats_counts_request_details_errors() {
             "INSERT INTO usageHistory(timestamp,provider,model,connectionId,apiKey,endpoint,promptTokens,completionTokens,cost,status,tokens,meta) VALUES(?,'openai','gpt-4o','','','/v1/chat/completions',0,0,0,'success','{}','{}')",
             [&timestamp],
         ).map_err(|error| busbar_core::Error::Db(error.to_string()))?;
-        conn.execute(
-            "INSERT INTO requestDetails(id,timestamp,provider,model,connectionId,status,data) VALUES('detail-error',?,'openai','gpt-4o','','error','{}')",
-            [&timestamp],
-        ).map_err(|error| busbar_core::Error::Db(error.to_string()))?;
         Ok(())
-    }).expect("seed a failed request detail without usage history");
+    }).expect("seed usage history");
+    busbar_db::usage::upsert_daily_usage_error(&state.repo, "openai", "gpt-4o", "error", false);
     let app = Router::new()
         .merge(usage::dashboard_routes())
         .with_state(state);
@@ -159,7 +156,7 @@ async fn subday_stats_counts_request_details_errors() {
             .unwrap(),
     )
     .unwrap();
-    // Go `applyUsageStatsTotals`: totalRequests = successful requests + requestDetails errors.
+    // Go `applyUsageStatsTotals`: totalRequests = successful requests + errors.
     assert_eq!(payload["totalRequests"], 2);
     assert_eq!(payload["totalErrors"], 1);
 }

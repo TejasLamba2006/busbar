@@ -202,16 +202,6 @@ impl Repo {
         self.db().with(|c|{use rusqlite::types::Value as Sql;let mut args:Vec<Sql>=Vec::new();let mut conditions=Vec::new();if let Some(s)=since{conditions.push("timestamp >= ?".to_owned());args.push(Sql::from(s.to_owned()));}
 if let Some(ids)=connections{conditions.push(format!("connectionId IN ({})",vec!["?";ids.len()].join(",")));args.extend(ids.iter().cloned().map(Sql::from));}let pred=if conditions.is_empty(){String::new()}else{format!("WHERE {}",conditions.join(" AND "))};let count_sql=format!("SELECT COUNT(*) FROM requestDetails {pred}");let total=c.query_row(&count_sql,rusqlite::params_from_iter(&args),|r|r.get(0)).db()?;let sql=format!("SELECT id,timestamp,COALESCE(provider,''),COALESCE(model,''),COALESCE(connectionId,''),COALESCE(status,''),CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.latency.ttft') AS INTEGER),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.latency.total') AS INTEGER),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.tokens'),'{{}}') ELSE '{{}}' END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.account'),'') ELSE '' END,CASE WHEN json_valid(data) THEN COALESCE(CAST(json_extract(data,'$.cost') AS REAL),0) ELSE 0 END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.combo'),'') ELSE '' END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.protocol'),'') ELSE '' END,CASE WHEN json_valid(data) THEN COALESCE(json_extract(data,'$.loopWarning'),json_extract(data,'$.anomalies[0].message'),'') ELSE '' END,json_valid(data) FROM requestDetails {pred} ORDER BY timestamp DESC LIMIT ? OFFSET ?");let mut stmt=c.prepare(&sql).db()?;args.push(Sql::from(limit));args.push(Sql::from(offset));let mut rows=stmt.query(rusqlite::params_from_iter(&args)).db()?;let mut out=Vec::new();while let Some(r)=rows.next().db()?{if r.get::<_,i64>(14).db()?==0{return Err(Error::Db(format!("requestDetails {} has unreadable data",r.get::<_,String>(0).db()?)));}out.push(RequestDetailListRow{id:r.get(0).db()?,timestamp:r.get(1).db()?,provider:r.get(2).db()?,model:r.get(3).db()?,connection_id:r.get(4).db()?,status:r.get(5).db()?,latency_ttft:r.get(6).db()?,latency_total:r.get(7).db()?,tokens_json:r.get(8).db()?,account:r.get(9).db()?,cost:r.get(10).db()?,combo:r.get(11).db()?,protocol:r.get(12).db()?,loop_warning:r.get(13).db()?});}Ok((out,total))})
     }
-    pub fn get_request_details_error_count_since(&self, since: &str) -> Result<i64> {
-        self.db().with(|c| {
-            c.query_row(
-                "SELECT COUNT(*) FROM requestDetails WHERE status='error' AND timestamp >= ?",
-                [since],
-                |r| r.get(0),
-            )
-            .db()
-        })
-    }
 }
 
 #[derive(Clone, Debug, Default)]
