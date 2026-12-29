@@ -149,7 +149,7 @@ pub async fn export_payload(state: &ApiState) -> Result<Value, String> {
         // A read-only export must not hold the write lock while it runs.
         let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Deferred).db()?;
         let mut settings: Map<String,Value> = tx.query_row("SELECT data FROM settings WHERE id=1",[],|r|r.get::<_,String>(0)).optional().db()?.and_then(|raw|serde_json::from_str(&raw).ok()).unwrap_or_default();
-        for key in ["password","oidcClientSecret","samlCert","jwtSecret","apiKey","outboundProxyPassword","tunnelCfApiToken","tailscaleAuthKey"] { settings.remove(key); }
+        for key in ["password","oidcClientSecret","samlCert","jwtSecret","apiKey","outboundProxyPassword","tunnelCfApiToken","tailscaleAuthKey","audit_chain_key"] { settings.remove(key); }
         let mut provider_connections=rows(&tx,"SELECT * FROM providerConnections ORDER BY id")?;
         for row in &mut provider_connections { merge_data(row,&["id","provider","authType","name","email","priority","isActive","createdAt","updatedAt"]); normalize_bool(row, "isActive"); }
         let mut provider_nodes=rows(&tx,"SELECT * FROM providerNodes ORDER BY id")?;
@@ -418,6 +418,8 @@ async fn import_database(
     let repo = state.repo.clone();
     let result=tokio::task::spawn_blocking(move||db.with(|conn|{
         let tx=conn.unchecked_transaction().db()?;let live:String=tx.query_row("SELECT data FROM settings WHERE id=1",[],|row|row.get(0)).optional().db()?.unwrap_or_else(||"{}".into());let live:Map<String,Value>=serde_json::from_str(&live).unwrap_or_default();let backup=payload.remove("settings").and_then(|value|value.as_object().cloned()).unwrap_or_default();let scope=payload.remove("scope");let sections=scope.as_ref().and_then(|scope|scope.get("sections")).and_then(Value::as_array).map(|values|values.iter().filter_map(Value::as_str).collect::<Vec<_>>()).or_else(||providers.as_ref().map(|_| vec!["providers"]));let all=sections.is_none();let mut settings=if all||sections.as_ref().is_some_and(|sections|sections.contains(&"settings")){backup}else{live.clone()};for key in ["password","oidcClientSecret","samlCert","jwtSecret","apiKey"]{if settings.get(key).and_then(Value::as_str).is_none_or(str::is_empty)&&let Some(value)=live.get(key){settings.insert(key.into(),value.clone());}}
+        // Another installation's key would make this one's audit log fail its check.
+        match live.get("audit_chain_key") { Some(key) => settings.insert("audit_chain_key".into(), key.clone()), None => settings.remove("audit_chain_key") };
         let wipe_providers=all||sections.as_ref().is_some_and(|sections|sections.contains(&"providers"));let wipe_keys=all||sections.as_ref().is_some_and(|sections|sections.contains(&"apiKeys"));let wipe_combos=all||sections.as_ref().is_some_and(|sections|sections.contains(&"combos"));let wipe_models=all||sections.as_ref().is_some_and(|sections|sections.contains(&"settings"));let wipe_pools=all||sections.as_ref().is_some_and(|sections|sections.contains(&"proxyPools"));let wipe_settings=all||sections.as_ref().is_some_and(|sections|sections.contains(&"settings"));
         // Go: a payload without `modelGroups` predates groups and leaves the target's alone.
         let restore_groups = payload.contains_key("modelGroups");

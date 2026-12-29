@@ -1,0 +1,1 @@
+The settings answer no longer holds the audit log's key, tunnel tokens or the Tailscale key, and nobody can replace the audit log's key through it. A backup leaves the key out, and restoring one keeps the key of this installation.
