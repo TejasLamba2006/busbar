@@ -63,7 +63,7 @@ dashboard. Remaining product differences are listed in [BUSBAR_PARITY.md](BUSBAR
 - The launcher passes arguments, signals and exit status through; it reports retired CLI flags and commands.
 - `.github/workflows/npm.yml` defines five platform builds and smoke steps; publishing sends platform packages before launcher. CI and publish results are not confirmed here.
 - `LICENSE` keeps the MIT notices of decolua, Luqmanul Hakim and contributors.
-- Package metadata configures the npm `beta` tag; the 2.0.0-beta.6 version is configured in `npm/launcher/package.json`.
+- Package metadata configures the npm `beta` tag; the 2.0.0-beta.7 version is configured in `npm/launcher/package.json`.
 
 ## Remaining work
 
