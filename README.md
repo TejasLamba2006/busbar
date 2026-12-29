@@ -9,10 +9,10 @@ Busbar is an LLM gateway you run yourself. Your apps talk to one address, and Bu
 
 ## Install
 
-You need Node.js 18 or newer. Busbar 2 is in beta, and a plain `npm install -g busbar-ai` still installs version 1.
+You need Node.js 18 or newer. Coming from version 1? Read the [migration guide](docs/MIGRATION.md) first.
 
 ```sh
-npm install -g busbar-ai@beta
+npm install -g busbar-ai
 busbar start
 ```
 

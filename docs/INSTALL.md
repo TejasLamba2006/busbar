@@ -1,6 +1,6 @@
 # Install Busbar
 
-## Busbar 2 beta from npm
+## Busbar 2 from npm
 
 Packages exist for Linux (x64, arm64), macOS (Intel, Apple silicon) and Windows (x64). The Linux server is statically
 linked (musl). The app window needs WebKitGTK 4.1 on Linux (the Linux window binary is built on Ubuntu 22.04, so it
@@ -8,14 +8,14 @@ needs that system's glibc or newer) or WebView2 on Windows; macOS uses the syste
 on Linux or Windows, the dashboard opens in a Chromium-based browser window when one is installed.
 
 ```sh
-npm install -g busbar-ai@beta
+npm install -g busbar-ai
 busbar start      # server in the background, http://localhost:20128
 busbar --app      # dashboard in its own window, starts the server when needed
 ```
 
 Busbar 2 uses the Busbar 1.x data directory (`~/.busbar`, or `%APPDATA%\busbar` on Windows). Back it up and read the
 [migration guide](MIGRATION.md) before the first start. Update with the "Update now"
-button in the dashboard, or with `npm install -g busbar-ai@beta` and `busbar restart`. On Windows run `busbar stop`
+button in the dashboard, or with `npm install -g busbar-ai@latest` and `busbar restart`. On Windows run `busbar stop`
 first. "Automatic updates" in the settings installs new versions by itself on Linux and macOS.
 
 `--port`, `--host` and `--save-port` are global options; put them before the command. `busbar --port 3000 start` works; `busbar start --port 3000` does not. `--save-port` persists selected port in `port.json`.
