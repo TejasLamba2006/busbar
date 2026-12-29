@@ -4,6 +4,7 @@ mod common;
 
 use common::{Reply, call, fixture, spawn_mock};
 use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
 
 /// `claudeClassifierCompat` answers Claude Code's auto-mode classifier without an upstream call.
 #[tokio::test]
@@ -40,6 +41,48 @@ async fn classifier_compat_answers_the_security_monitor_locally() {
     let plain = json!({"model": "openai/gpt-4o", "max_tokens": 64, "messages": [{"role": "user", "content": "hi"}]});
     call(&f.app(), "/messages", &plain).await;
     assert_eq!(up.hits(), 2, "every other request still goes upstream");
+}
+
+/// Busbar's `customPrompt` ends the system message, alone or after the system prompt suffix.
+#[tokio::test]
+async fn custom_prompt_is_added_to_the_system_message() {
+    let seen = Arc::new(Mutex::new(String::new()));
+    let sink = seen.clone();
+    let up = spawn_mock(move |_, body| {
+        *sink.lock().unwrap() = body["messages"][0]["content"].as_str().unwrap_or_default().to_owned();
+        Reply::ok("ok")
+    })
+    .await;
+    let base = json!({
+        "customPromptEnabled": true,
+        "customPrompt": " Answer in French. ",
+        "systemPromptPrefix": "PREFIX",
+        "systemPromptSuffix": "SUFFIX",
+        "cavemanEnabled": false,
+        "ponytailEnabled": false,
+    });
+    for (enabled, system_prompt, want) in [
+        (true, false, "be brief\n\nAnswer in French."),
+        (true, true, "PREFIX\n\nbe brief\n\nSUFFIX\n\nAnswer in French."),
+        (false, true, "PREFIX\n\nbe brief\n\nSUFFIX"),
+        (false, false, "be brief"),
+    ] {
+        let f = fixture();
+        f.upstream_conn("deepseek", "conn-a", 0, &up.url);
+        let mut settings = base.clone();
+        settings["customPromptEnabled"] = json!(enabled);
+        settings["systemPromptEnabled"] = json!(system_prompt);
+        f.raw_settings(&settings.to_string());
+        let parsed = f.state.repo.settings_for_request(&f.state.request_memo()).expect("settings");
+        f.state.token_saver.update_from_settings(&busbar_chat::token_saver::saver_settings(&parsed));
+        let request = json!({"model": "deepseek/deepseek-chat", "messages": [
+            {"role": "system", "content": "be brief"},
+            {"role": "user", "content": "hi"},
+        ]});
+        let (status, _, body) = call(&f.app(), "/chat/completions", &request).await;
+        assert_eq!(status.as_u16(), 200, "{body}");
+        assert_eq!(*seen.lock().unwrap(), want, "custom {enabled}, system prompt {system_prompt}");
+    }
 }
 
 const SIGNATURE_REFUSED: &str = r#"{"type":"error","error":{"type":"invalid_request_error","message":"messages.1.content.0: Invalid `signature` in `thinking` block"}}"#;
