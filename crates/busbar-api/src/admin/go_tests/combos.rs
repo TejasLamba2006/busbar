@@ -51,3 +51,28 @@ async fn combo_create_read_update_matches_dashboard_contract() {
         "[429,503]"
     );
 }
+
+#[tokio::test]
+async fn a_strategy_sent_to_the_combo_api_is_the_one_the_dashboard_setting_holds() {
+    let (_file, state) = test_state();
+    let create = json!({"id": "c", "name": "mix", "models": ["openai/a", "openai/b"], "strategy": "round-robin"});
+    let (status, body) = call(&state, "POST", "/api/combos", Some(&create.to_string())).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let routed = || busbar_chat::resolution::resolve_model(&state.chat, "mix").unwrap().strategy;
+    let shown = || async { call(&state, "GET", "/api/settings", None).await.1["comboStrategies"]["mix"].clone() };
+    assert_eq!(routed(), "round-robin");
+    assert_eq!(shown().await["fallbackStrategy"], "round-robin");
+
+    // The dashboard writes the settings; the API has to win over them and the other way round.
+    let settings = json!({"comboStrategies": {"mix": {"strategy": "random", "fallbackStrategy": "random", "judgeModel": "openai/j"}}});
+    call(&state, "PATCH", "/api/settings", Some(&settings.to_string())).await;
+    let (status, _) = call(&state, "PUT", "/api/combos/c", Some(r#"{"strategy":"least-used"}"#)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(routed(), "least-used");
+    assert_eq!(shown().await, json!({"fallbackStrategy": "least-used", "judgeModel": "openai/j"}));
+
+    let (status, body) = call(&state, "PUT", "/api/combos/c", Some(r#"{"strategy":"fastest"}"#)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    call(&state, "PUT", "/api/combos/c", Some(r#"{"strategy":"inherit"}"#)).await;
+    assert_eq!(routed(), "fallback");
+}

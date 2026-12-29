@@ -1605,6 +1605,18 @@ pub fn set_provider_strategy(db: &Db, provider: &str, strategy: &ProviderStrateg
     })
 }
 
+/// Sets a combo's strategy where the dashboard keeps it; `None` goes back to the global one.
+pub fn choose_combo_strategy(db: &Db, combo: &str, strategy: Option<&str>) -> Result<()> {
+    patch_nested_entry(db, "comboStrategies", combo, |entry| {
+        // An older `strategy` key would win over the one the dashboard writes.
+        entry.remove("strategy");
+        match strategy {
+            Some(strategy) => entry.insert("fallbackStrategy".into(), strategy.into()),
+            None => entry.remove("fallbackStrategy"),
+        };
+    })
+}
+
 /// Update combo strategy without replacing unrelated stored settings.
 pub fn set_combo_strategy(db: &Db, combo: &str, strategy: &ComboStrategy) -> Result<()> {
     update_settings(db, |root| {

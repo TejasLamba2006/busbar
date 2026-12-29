@@ -129,6 +129,47 @@ fn models(raw: Value) -> Result<String, String> {
     }
     serde_json::to_string(&ids).map_err(|_| "invalid models".into())
 }
+/// The strategies the dashboard offers; `inherit` follows the global setting.
+const STRATEGIES: [&str; 15] = [
+    "inherit",
+    "fallback",
+    "round-robin",
+    "sticky",
+    "capacity",
+    "smart",
+    "fusion",
+    "tokenmaxxing",
+    "expiry-first",
+    "cascade",
+    "lkgp",
+    "least-used",
+    "usage-based",
+    "random",
+    "strict-random",
+];
+
+/// The `strategy` a request sent, `None` when it sent none.
+fn sent_strategy(strategy: Option<&str>) -> Result<Option<&str>, Response> {
+    let Some(strategy) = strategy.map(str::trim).filter(|strategy| !strategy.is_empty()) else {
+        return Ok(None);
+    };
+    if !STRATEGIES.contains(&strategy) {
+        return Err(error(
+            StatusCode::BAD_REQUEST,
+            format!("unknown combo strategy {strategy:?}; use one of: {}", STRATEGIES.join(", ")),
+        ));
+    }
+    Ok(Some(strategy))
+}
+
+fn save_strategy(state: &ApiState, combo: &str, strategy: Option<&str>) -> busbar_db::Result<()> {
+    let Some(strategy) = strategy else {
+        return Ok(());
+    };
+    let chosen = (strategy != "inherit").then_some(strategy);
+    busbar_db::settings::choose_combo_strategy(&state.db, combo, chosen)
+}
+
 async fn create_combo(State(state): State<ApiState>, request: axum::extract::Request) -> Response {
     let req = match body::<ComboInput>(request.into_body()).await {
         Ok(v) => v,
@@ -165,16 +206,22 @@ async fn create_combo(State(state): State<ApiState>, request: axum::extract::Req
         .id
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| Uuid::new_v4().to_string());
-    let strategy = req.strategy.unwrap_or_else(|| "fallback".into());
+    let strategy = match sent_strategy(req.strategy.as_deref()) {
+        Ok(v) => v,
+        Err(response) => return response,
+    };
     match state.repo.create_combo(
         &id,
         &req.name,
         req.kind.as_deref(),
         &models,
         &req.custom_prompt,
-        &strategy,
+        strategy.unwrap_or("fallback"),
     ) {
         Ok(()) => {
+            if let Err(error_) = save_strategy(&state, &req.name, strategy) {
+                return error(StatusCode::INTERNAL_SERVER_ERROR, error_.to_string());
+            }
             if let Some(raw) = codes.as_deref()
                 && let Err(error_) = state.repo.set_combo_fallback_codes(&id, raw)
             {
@@ -253,15 +300,22 @@ async fn update_combo(
             Err(error_) => return error(StatusCode::INTERNAL_SERVER_ERROR, error_.to_string()),
         }
     }
+    let strategy = match sent_strategy(req.strategy.as_deref()) {
+        Ok(v) => v,
+        Err(response) => return response,
+    };
     match state.repo.update_dashboard_combo(
         &id,
         &name,
         kind.as_deref().unwrap_or(""),
         &models,
-        req.strategy.as_deref().unwrap_or(""),
+        strategy.unwrap_or(""),
         &prompt,
     ) {
         Ok(()) => {
+            if let Err(error_) = save_strategy(&state, &name, strategy) {
+                return error(StatusCode::INTERNAL_SERVER_ERROR, error_.to_string());
+            }
             if let Some(raw) = codes.as_deref()
                 && let Err(error_) = state.repo.set_combo_fallback_codes(&id, raw)
             {
