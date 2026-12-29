@@ -265,9 +265,8 @@ fn status_of(ok: bool) -> &'static str {
     if ok { "passed" } else { "failed" }
 }
 
-/// Writes the terminal state of one health check: status, latency and timestamps for both outcomes,
-/// and deactivation for a failure. It never writes `isActive=true`: a pool the operator disabled stays
-/// disabled (9router-pro v0.5.109-pro.16).
+/// Writes the terminal state of one health check: status, latency and timestamps. It never touches
+/// `isActive`: one failed check can be a hiccup, so switching a pool off is the operator's decision.
 pub(super) fn persist_pool_health(state: &ApiState, id: &str, ok: bool, latency_ms: i64, error: &str) {
     let mut updates = Obj::new();
     updates.insert("testStatus".into(), json!(status_of(ok)));
@@ -278,8 +277,6 @@ pub(super) fn persist_pool_health(state: &ApiState, id: &str, ok: bool, latency_
     let (latency, error) = if ok {
         (latency_ms, error)
     } else {
-        // A dead pool drops out of rotation.
-        updates.insert("isActive".into(), json!(false));
         (
             0,
             if error.is_empty() {

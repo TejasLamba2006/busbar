@@ -167,6 +167,7 @@ async fn pool_test_falls_back_to_the_secondary_probe() {
     let row = pool_row(&state, &id);
     assert_eq!(row["testStatus"], "failed");
     assert_eq!(row["latency"].as_f64(), Some(0.0), "stored latency for a failed pool: {row}");
+    assert_eq!(row["isActive"], true, "one failed test must not switch the pool off");
 
     // 4. Invalid proxy URL, seeded directly because POST rejects malformed URLs: /test must still handle
     // legacy or hand-edited rows safely.
@@ -256,7 +257,7 @@ async fn health_job_admits_one_run_and_reports_its_snapshot() {
 
 // go: internal/handlers/dashboard/proxypools_healthcheck_test.go::TestPersistProxyPoolHealthNeverReactivates
 #[tokio::test]
-async fn persisting_health_never_reactivates_a_pool() {
+async fn persisting_health_never_switches_a_pool_on_or_off() {
     let (_file, state) = test_state();
     let insert = |name: &str, active: Option<bool>| {
         let data = ProxyPoolData {
@@ -278,9 +279,9 @@ async fn persisting_health_never_reactivates_a_pool() {
     persist_pool_health(&state, &disabled, true, 42, "");
     assert!(!state.repo.get_proxy_pool(&disabled).unwrap().unwrap().is_active, "a passing health check reactivated an operator-disabled pool");
 
-    // A failing check on the active pool marks it failed and drops it out of rotation.
+    // A failing check on the active pool marks it failed and leaves it on.
     persist_pool_health(&state, &active, false, 0, "dial refused");
-    assert!(!state.repo.get_proxy_pool(&active).unwrap().unwrap().is_active, "a failing health check must deactivate the pool");
+    assert!(state.repo.get_proxy_pool(&active).unwrap().unwrap().is_active, "a failing health check switched the pool off");
 
     // The recorded state is queryable through the list endpoint.
     let (status, listed) = call(&state, "GET", "/api/proxy-pools", None).await;
@@ -355,9 +356,9 @@ async fn test_all_runs_in_the_background_and_deactivates_only_failures() {
     assert_eq!(by_pool(&good_relay)["success"], true, "good relay pool result");
     assert_eq!(by_pool(&disabled_relay)["success"], true, "disabled relay pool result");
 
-    // Deactivation follows the failure; the operator's disable survives the pass.
+    // Neither outcome changes what the operator switched on or off.
     let active = |id: &str| pool_row(&state, id)["isActive"].clone();
-    assert_eq!(active(&dead_http), false, "failed pool must be deactivated");
+    assert_eq!(active(&dead_http), true, "failed pool must stay on");
     assert_eq!(active(&disabled_relay), false, "a health check must not re-enable an operator-disabled pool");
     assert_eq!(active(&good_relay), true, "passing active pool untouched");
     assert_eq!(active(&good_http), true, "passing active pool untouched");
