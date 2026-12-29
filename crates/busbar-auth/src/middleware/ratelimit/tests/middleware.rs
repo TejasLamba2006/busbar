@@ -222,6 +222,18 @@ async fn rpm_queue_timeout_returns_429() {
     );
 }
 
+#[tokio::test]
+async fn a_full_rpm_window_says_when_it_opens_again() {
+    let limiter = RateLimiter::new(MINUTE);
+    let router = app(state(&limiter), ok);
+    let key = api_key("rpmr", "", json!({"rateLimitRPM": 1}));
+    assert_eq!(send(&router, &key).await.status(), StatusCode::OK);
+    let refused = send(&router, &key).await;
+    assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+    let wait: u64 = header(&refused, "retry-after").parse().unwrap();
+    assert!((55..=60).contains(&wait), "retry-after {wait}");
+}
+
 // go: internal/middleware/ratelimit_review_fixes_test.go::TestQueueDepthCapThroughMiddleware
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn queue_depth_cap_through_middleware() {
