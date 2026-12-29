@@ -2056,7 +2056,7 @@ pub(crate) async fn dial_connection_inner(
     // chunk of a stream, and the whole call of a non-streaming request.
     let upstream_timeout = state.provider_upstream_timeout(&request.request_memo, provider);
     let call_bound = upstream_timeout.filter(|_| !request.stream);
-    let attempt = crate::attempt::ExecutorAttempt {
+    let mut attempt = crate::attempt::ExecutorAttempt {
         upstream_timeout,
         state: Some(state.clone()),
         thinking: thinking.clone(),
@@ -2198,7 +2198,7 @@ pub(crate) async fn dial_connection_inner(
         };
         let second = crate::deadline::within_attempt_bound(
             call_bound,
-            crate::ModelAttempt::attempt(&retry, attempt_request),
+            crate::ModelAttempt::attempt(&retry, attempt_request.clone()),
         )
         .await;
         if let Some(status) = crate::resilience_admit::attempt_status(&second) {
@@ -2212,6 +2212,26 @@ pub(crate) async fn dial_connection_inner(
             }
         };
         if !crate::probe::is_probe() {
+        attempt = retry;
+    }
+    // Another account wrote a thinking block of this conversation: ask once more without them.
+    if let ExecBody::Buffered(body) = &response.body
+        && crate::lanes::thinking_signature::rejected(provider, response.status, body)
+        && let Some(body) = crate::lanes::thinking_signature::without_past_thinking(&attempt_request.body)
+    {
+        tracing::warn!(tag = "chat", provider, model, "thinking signature refused, retrying without past thinking");
+        let retry = crate::deadline::within_attempt_bound(
+            call_bound,
+            crate::ModelAttempt::attempt(&attempt, crate::AttemptRequest { body, ..attempt_request }),
+        )
+        .await;
+        if let Some(status) = crate::resilience_admit::attempt_status(&retry) {
+            crate::resilience_admit::resilience_report(controller, provider, &gate, status);
+        }
+        // A retry that never got an answer leaves the first one standing.
+        if let Ok(retry) = retry {
+            response = retry;
+        }
             crate::fallback::capture_header_quota(provider, &connection, &response.headers);
         }
     }
