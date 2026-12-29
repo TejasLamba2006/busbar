@@ -1,3 +1,5 @@
+#[cfg(target_env = "musl")]
+mod allocator;
 mod go_json_log;
 
 use tracing_subscriber::prelude::*;
@@ -5,7 +7,9 @@ use tracing_subscriber::prelude::*;
 use go_json_log::GoJsonFormat;
 
 fn main() {
-    // SAFETY: first statement of `main`: no runtime and no other thread exist yet.
+    #[cfg(target_env = "musl")]
+    allocator::keep_memory_low();
+    // SAFETY: start of `main`: no runtime and no other thread exist yet.
     unsafe { busbar_core::config::sync_env_from_dotenv() };
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()

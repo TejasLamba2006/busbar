@@ -65,6 +65,11 @@ urlencoding.workspace = true
 bytes.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 
+# musl's own malloc takes one lock for all threads. The option numbers in src/allocator.rs belong to this exact version.
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { version = "=0.1.52", default-features = false, features = ["override", "no_thp"] }
+libmimalloc-sys = { version = "=0.1.49", default-features = false, features = ["extended"] }
+
 [dev-dependencies]
 futures.workspace = true
 hmac.workspace = true
