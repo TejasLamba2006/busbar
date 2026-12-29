@@ -263,7 +263,67 @@ pub fn chat_response_to_gemini(body: &Value, model: &str) -> Value {
 
 /// Converts one OpenAI Chat SSE payload to a Gemini stream chunk; `None` means no output.
 pub fn chat_chunk_to_gemini(chunk: &Value, model: &str) -> Option<Value> {
-    let choice = chunk.pointer("/choices/0")?;
+    ChatStreamToGemini::default().chunk(chunk, model)
+}
+
+/// One streamed chat answer on its way to a Gemini client. OpenAI sends a tool call in pieces and
+/// Gemini knows only whole ones, so they are kept until the answer ends.
+#[derive(Default)]
+pub struct ChatStreamToGemini {
+    calls: std::collections::BTreeMap<u64, StreamedCall>,
+}
+
+#[derive(Default)]
+struct StreamedCall {
+    id: String,
+    name: String,
+    arguments: String,
+}
+
+impl ChatStreamToGemini {
+    /// `None` for a chunk a Gemini client has no use for.
+    pub fn chunk(&mut self, chunk: &Value, model: &str) -> Option<Value> {
+        let choice = chunk.pointer("/choices/0")?;
+        let calls = choice.pointer("/delta/tool_calls").and_then(Value::as_array);
+        for (position, call) in calls.into_iter().flatten().enumerate() {
+            let index = call.get("index").and_then(Value::as_u64).unwrap_or(position as u64);
+            let kept = self.calls.entry(index).or_default();
+            let text = |path: &str| call.pointer(path).and_then(Value::as_str).unwrap_or("");
+            if kept.id.is_empty() {
+                kept.id.push_str(text("/id"));
+            }
+            if kept.name.is_empty() {
+                kept.name.push_str(text("/function/name"));
+            }
+            kept.arguments.push_str(text("/function/arguments"));
+        }
+        let ends = choice.get("finish_reason").and_then(Value::as_str).is_some_and(|reason| !reason.is_empty());
+        let calls = if ends { self.take_calls() } else { Vec::new() };
+        frame(chunk, choice, calls, model)
+    }
+
+    /// The calls of a stream that ended without a finish reason.
+    pub fn finish(&mut self, model: &str) -> Option<Value> {
+        let calls = self.take_calls();
+        if calls.is_empty() {
+            return None;
+        }
+        frame(&Value::Null, &json!({"finish_reason": "tool_calls"}), calls, model)
+    }
+
+    fn take_calls(&mut self) -> Vec<Value> {
+        std::mem::take(&mut self.calls)
+            .into_values()
+            .map(|call| {
+                let args = serde_json::from_str::<Value>(&call.arguments).unwrap_or(json!({}));
+                let id = if call.id.is_empty() { Value::Null } else { json!(call.id) };
+                json!({"functionCall":{"id":id,"name":call.name,"args":args}})
+            })
+            .collect()
+    }
+}
+
+fn frame(chunk: &Value, choice: &Value, calls: Vec<Value>, model: &str) -> Option<Value> {
     let delta = choice.get("delta");
     let mut parts = Vec::new();
     if let Some(t) = delta
@@ -280,6 +340,7 @@ pub fn chat_chunk_to_gemini(chunk: &Value, model: &str) -> Option<Value> {
     {
         parts.push(json!({"text":t}));
     }
+    parts.extend(calls);
     let finish = choice
         .get("finish_reason")
         .and_then(Value::as_str)
