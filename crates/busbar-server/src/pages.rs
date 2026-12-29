@@ -3,7 +3,7 @@ use std::time::SystemTime;
 use axum::{
     extract::FromRef,
     body::{Body, to_bytes},
-    http::{HeaderValue, Request, StatusCode, header},
+    http::{HeaderValue, Method, Request, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use busbar_auth::{
@@ -524,6 +524,27 @@ pub(crate) async fn require_login_status(
         axum::Json(json!({"clientEmail":client.map(|client| client.email),"requireLogin":settings.get("requireLogin").and_then(Value::as_bool).unwrap_or(true),"tunnelDashboardAccess":settings.get("tunnelDashboardAccess").and_then(Value::as_bool).unwrap_or(true),"tunnelUrl":settings.get("tunnelUrl").and_then(Value::as_str).unwrap_or(""),"tailscaleUrl":settings.get("tailscaleUrl").and_then(Value::as_str).unwrap_or(""),"authenticated":authenticated})),
     )
         .into_response()
+}
+
+/// What no route took: a page of the dashboard, or an API address that Busbar doesn't have.
+pub(crate) async fn unrouted(
+    method: Method,
+    asked: Option<axum::Extension<crate::middleware::AskedUri>>,
+    uri: axum::http::Uri,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    let path = asked.as_ref().map_or(uri.path(), |asked| asked.0.0.path());
+    let page = matches!(method, Method::GET | Method::HEAD)
+        && !["/api/", "/v1/", "/v1beta/"].iter().any(|prefix| path.starts_with(prefix));
+    if page {
+        return static_asset(uri, headers).await;
+    }
+    busbar_auth::errors::json_error_type(
+        StatusCode::NOT_FOUND,
+        "invalid_request_error",
+        "unknown_url",
+        &format!("Unknown request URL: {method} {path}"),
+    )
 }
 
 pub(crate) async fn static_asset(uri: axum::http::Uri, headers: axum::http::HeaderMap) -> Response {
