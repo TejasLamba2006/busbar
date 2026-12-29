@@ -68,7 +68,7 @@ describe("npm workflow", { skip: process.platform === "win32" && "the publish st
     }
     writeFileSync(join(dir, "bin/npm"), '#!/bin/sh\n[ "$1" = publish ] || exit 1\necho "$@" >> npm.log\n', { mode: 0o755 });
     const workflow = readFileSync(join(root, ".github/workflows/npm.yml"), "utf8");
-    const script = /- name: Publish\n[\s\S]*?run: \|\n([\s\S]*)$/.exec(workflow)[1].replace(/^ {10}/gm, "");
+    const script = /- name: Publish\n[\s\S]*?run: \|\n((?: {10}.*\n|\n)*)/.exec(workflow)[1].replace(/^ {10}/gm, "");
     execFileSync("bash", ["-e", "-c", script], { cwd: dir, env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
     return readFileSync(join(dir, "npm.log"), "utf8").trim().split("\n").map((line) => [/busbar-ai\S*?(?=-\d)/.exec(line)[0], /--tag (\S+)/.exec(line)[1]]);
   };
