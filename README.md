@@ -111,22 +111,18 @@ Busbar stores its SQLite database and runtime files in `~/.busbar` by default. O
 
 ## Performance
 
-One machine, 20 threads, 16 GB, Linux 6.18; mock upstream replied after 5 ms. Routers took turns for 5 rounds. Values are medians; all rounds and ranges are in [`docs/BENCHMARK.json`](docs/BENCHMARK.json). No request failed.
+Measured on 29 December 2026 on a cloud virtual machine: 4 x86_64 cores, shared with the load generator and a mock provider that answers after 5 ms. Both routers took turns for 5 rounds with request details off; values are medians. No request failed. Busbar is the Linux x64 (musl) build of the code after 2.0.0-beta.8.
 
-| Measurement | 9Router 0.6.3 (Node) | 9router-go 1.9.20-exp.6 | Busbar 2 beta |
-| --- | ---: | ---: | ---: |
-| Start to first reply | 326 ms | 102 ms | 62 ms |
-| Memory, idle after 30 s | 116 MiB | 63 MiB | 34 MiB |
-| Memory, peak under load | 567 MiB | 116 MiB | 75 MiB |
-| Requests/s, 100 parallel streams | 468 | 2,975 | 6,599 |
-| p50 / p99, 100 parallel streams | 207 / 622 ms | 32 / 54 ms | 15 / 21 ms |
-| p50 / p99, one request at a time | 8.6 / 20.5 ms | 7.2 / 8.3 ms | 7.7 / 8.5 ms |
-| CPU per request, 100 parallel streams | 2.13 ms | 0.84 ms | 1.57 ms |
-| Size on disk | 92.5 MiB | 53.9 MiB | 61.1 MiB |
+| Measurement | 9router-go 1.9.22 | Busbar |
+| --- | ---: | ---: |
+| Requests/s, 100 parallel streams | 2,089 | 4,287 |
+| p50 / p99, 100 parallel streams | 46.7 / 74.6 ms | 22.9 / 37.3 ms |
+| CPU per request, 100 parallel streams | 1.04 ms | 0.74 ms |
+| p50 / p99, one request at a time | 7.4 / 8.3 ms | 7.2 / 7.7 ms |
+| Memory, idle | 65 MiB | 44 MiB |
+| Memory, peak under load | 94 MiB | 80 MiB |
 
-9router-go is slightly faster for a single request and uses about half the CPU per request; Busbar 2 beta uses less memory and keeps latency lower under parallel load. With a real provider the model's own response time dominates these measurements.
-
-At full speed all three drop part of the usage history. Of 30,201 rows, 9Router kept 21,254, 9router-go kept 16,689, and Busbar 2 beta kept 20,202; Busbar 2 beta kept every row up to 4,100 requests/s.
+For one request at a time the two are close, and their ranges overlap. With request details on, Busbar handled 3,920 requests/s at 0.83 ms of CPU each. With a real provider the model's own response time dominates these measurements. An older run on another machine, with 9Router (Node) in it, is in [`docs/BENCHMARK.json`](docs/BENCHMARK.json).
 
 ## Build from source
 
