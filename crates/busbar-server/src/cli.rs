@@ -337,6 +337,12 @@ fn old_args() -> [Arg; 6] {
     ]
 }
 
+/// What clap reports, on one line and without the usage text after it.
+fn usage_problem(error: &str) -> String {
+    let problem = error.trim_start_matches("error: ").split("\n\n").next().unwrap_or_default();
+    problem.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn parse(args: Vec<String>) -> Result<(Cli, OldFlags), anyhow::Error> {
     let name = cmd::binary_name();
     let command = Cli::command().name(name).bin_name(name).args(old_args());
@@ -379,11 +385,7 @@ fn parse(args: Vec<String>) -> Result<(Cli, OldFlags), anyhow::Error> {
             }
             _ => anyhow::bail!(
                 "{}",
-                e.to_string()
-                    .trim_start_matches("error: ")
-                    .lines()
-                    .next()
-                    .unwrap_or("usage error")
+                usage_problem(&e.to_string())
             ),
         },
     };
@@ -770,6 +772,13 @@ impl busbar_api::system::RestartHook for RestartAfterDrain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_argument_is_named() {
+        let argv = ["busbar", "db", "export", "--out", "x"].map(str::to_owned).to_vec();
+        let error = parse(argv).err().expect("--from is required").to_string();
+        assert_eq!(error, "the following required arguments were not provided: --from <FROM>");
+    }
 
     #[test]
     fn the_node_cli_flags_are_taken() {
