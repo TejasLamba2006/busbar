@@ -85,7 +85,7 @@ describe('compatible provider name autofill', () => {
       try {
         await page.getByRole('button', { name: 'Create', exact: true }).click()
         await page.getByText('OpenAI Compatible Details').waitFor()
-        await page.getByRole('button', { name: 'Edit' }).click()
+        await page.getByRole('button', { name: 'Edit', exact: true }).click()
         await page.getByText('Edit OpenAI Compatible').waitFor()
         expect(await field(page, 'Prefix').inputValue()).toBe('acme-gateway-2')
         expect(await field(page, 'Custom URL Suffix').inputValue()).toBe('acme-gateway-2')
@@ -114,7 +114,7 @@ describe('compatible provider name autofill', () => {
       try {
         await page.getByRole('button', { name: 'Create', exact: true }).click()
         await page.getByText('OpenAI Compatible Details').waitFor()
-        await page.getByRole('button', { name: 'Edit' }).click()
+        await page.getByRole('button', { name: 'Edit', exact: true }).click()
         await page.getByText('Edit OpenAI Compatible').waitFor()
         expect(await field(page, 'Prefix').inputValue()).toBe('manual-prefix')
         expect(await field(page, 'Custom URL Suffix').inputValue()).toBe('mnsfx')

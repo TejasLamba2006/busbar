@@ -72,7 +72,7 @@ describe('custom provider edit dialog (#234)', () => {
     await page.getByRole('button', { name: 'Create', exact: true }).click()
 
     await page.getByText('OpenAI Compatible Details').waitFor()
-    await page.getByRole('button', { name: 'Edit' }).click()
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
     await page.getByText('Edit OpenAI Compatible').waitFor()
   }, SLOW)
 
@@ -113,7 +113,7 @@ describe('custom provider edit dialog (#234)', () => {
       await page.keyboard.press('Escape')
       await page.getByText('Edit OpenAI Compatible').waitFor({ state: 'hidden' })
 
-      await page.getByRole('button', { name: 'Edit' }).click()
+      await page.getByRole('button', { name: 'Edit', exact: true }).click()
       await page.getByText('Edit OpenAI Compatible').waitFor()
 
       expect(await field(page, 'Name').inputValue()).toBe('Poll Survivor')

@@ -89,7 +89,8 @@ beforeAll(async () => {
     void server.stop(true)
   }
 
-  app = await startDashboard(PORT)
+  // The stale mark is read from the request log.
+  app = await startDashboard(PORT, { ENABLE_REQUEST_LOGS: 'true' })
   page = app.page
 
   const conn = await page.request.post(`${app.baseURL}/api/connections`, {

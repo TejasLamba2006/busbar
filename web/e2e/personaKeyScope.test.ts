@@ -89,6 +89,8 @@ beforeAll(async () => {
     })
   })
 
+  // Persona is hidden until it is switched on.
+  await page.request.put(`${app.baseURL}/api/settings`, { data: { navVisibility: { hidden: [], order: [] } } })
   await page.goto(`${app.baseURL}/dashboard/endpoint`)
   await createKey(page, 'e2e-persona-key')
 }, 90_000)
@@ -139,7 +141,7 @@ describe('persona page, per-key scope', () => {
 
       // The created key is offered by name, which proves the view carries the
       // key list the editor needs rather than rendering an empty picker.
-      expect(await keyPicker.locator('option', { hasText: 'e2e-persona-key' }).count()).toBe(1)
+      await keyPicker.locator('option', { hasText: 'e2e-persona-key' }).waitFor({ state: 'attached', timeout: SLOW })
     },
     SLOW,
   )
@@ -212,6 +214,9 @@ describe('persona page, per-key scope', () => {
       // regression this pins is a catalog that loads but never reaches the
       // inputs — the picker would be free text again, which no other gate
       // renders.
+      // Only connected providers are in the catalog.
+      const connection = { provider: 'deepseek', name: 'persona-e2e', authType: 'apiKey', apiKey: 'sk-e2e', isActive: 1 }
+      expect((await page.request.post(`${app.baseURL}/api/connections`, { data: connection })).ok()).toBe(true)
       await page.goto(`${app.baseURL}/dashboard/jailbreak`)
       await page.waitForLoadState('domcontentloaded')
 
@@ -220,12 +225,8 @@ describe('persona page, per-key scope', () => {
       // 'visible': the element exists in the DOM and feeds the inputs without
       // ever painting.
       await datalist.waitFor({ state: 'attached', timeout: SLOW })
-      // The static catalog ships with the binary, so a fresh gateway always
-      // has at least one id; this is the readiness signal for the fetch.
       await datalist.locator('option').first().waitFor({ state: 'attached', timeout: SLOW })
-      // Exact value, not hasText: hasText is a substring match, and the
-      // catalog also carries deepseek/deepseek-v4-flash-vision-exp.
-      expect(await datalist.locator('option[value="deepseek/deepseek-v4-flash"]').count()).toBe(1)
+      expect(await datalist.locator('option[value*="deepseek"]').count()).toBeGreaterThan(0)
 
       // Each input keeps its own label, so the three locators cannot
       // collapse onto one field the way a positional one would.

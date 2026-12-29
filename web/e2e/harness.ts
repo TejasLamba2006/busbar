@@ -46,7 +46,7 @@ export interface Dashboard {
  * each file in its own process: two suites booting on one port would race, and
  * the loser's `afterAll` would close a browser the winner was still driving.
  */
-export async function startDashboard(port: number): Promise<Dashboard> {
+export async function startDashboard(port: number, env: Record<string, string> = {}): Promise<Dashboard> {
   if (!existsSync(BINARY)) {
     throw new Error(`gateway binary not found at ${BINARY}; build it before running the e2e suite`)
   }
@@ -65,6 +65,7 @@ export async function startDashboard(port: number): Promise<Dashboard> {
       RTK_ENABLED: 'false',
       CAVEMAN_ENABLED: 'false',
       PONYTAIL_ENABLED: 'false',
+      ...env,
     },
     stdio: 'ignore',
   })
@@ -173,6 +174,14 @@ export async function openRowMenu(page: Page, keyName: string): Promise<void> {
   await keyRow(page, keyName)
     .getByRole('button', { name: `Actions for ${keyName}` })
     .click()
+}
+
+/** The charts stay hidden until a request was counted, so this answers with one. */
+export async function pretendUsage(page: Page): Promise<void> {
+  await page.route('**/api/usage/stats*', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), totalRequests: 1 } })
+  })
 }
 
 /**

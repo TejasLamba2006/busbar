@@ -57,6 +57,6 @@ describe('browser-login provider tile (#352)', () => {
 
     const text = (await tile.innerText()).replace(/\s+/g, ' ')
     expect(text).not.toContain('No connections')
-    expect(text).toContain('1 Connected')
+    expect(text).toContain('1 connected')
   }, 60_000)
 })

@@ -45,7 +45,7 @@ function serveTunnelStatus(reconnecting: boolean, enabled: boolean): void {
 
 async function openEndpoint(page: Page): Promise<void> {
   await page.goto(`${app.baseURL}/dashboard/endpoint`)
-  await page.getByText('Tunnel', { exact: true }).first().waitFor()
+  await page.getByRole('button', { name: 'Tunnel actions' }).waitFor()
 }
 
 beforeAll(async () => {

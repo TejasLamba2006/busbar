@@ -13,7 +13,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Dashboard } from './harness'
 
-import { openUsageTrend, startDashboard } from './harness'
+import { openUsageTrend, pretendUsage, startDashboard } from './harness'
 
 const SLOW = 20_000
 
@@ -31,6 +31,7 @@ let app: Dashboard
 
 beforeAll(async () => {
   app = await startDashboard(20424)
+  await pretendUsage(app.page)
   await app.page.route('**/api/usage/chart*', (route) =>
     route.fulfill({
       status: 200,
