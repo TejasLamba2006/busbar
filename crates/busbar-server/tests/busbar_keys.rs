@@ -712,7 +712,7 @@ async fn hosted_web_tools_run_with_the_requesting_keys_rules() {
         .env
         .upstream(move |request| {
             let streamed = request.json()["stream"] == true;
-            if counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) % 2 != 0 {
+            if !counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst).is_multiple_of(2) {
                 return if streamed { common::stream_reply() } else { chat_completion() };
             }
             let call = r#"{"index":0,"id":"c1","type":"function","function":{"name":"web_search","arguments":"{\"query\":\"q\"}"}}"#;
