@@ -409,8 +409,6 @@ async fn a_key_with_rules_reaches_only_the_routes_that_apply_them() {
         (Method::GET, "/v1/files"),
         (Method::POST, "/v1/files"),
         (Method::GET, "/v1/files/f1/content"),
-        (Method::GET, "/v1/batches"),
-        (Method::POST, "/v1/batches/b1/cancel"),
         (Method::POST, "/mcp"),
         (Method::GET, "/v1/usage/stats"),
         (Method::GET, "/v1/usage/chart"),
@@ -443,9 +441,14 @@ async fn a_key_with_rules_reaches_only_the_routes_that_apply_them() {
     }
     // Gateway-wide routes are refused to every key, rules or not.
     let plain = key_of(&world.env, "plain");
-    for path in ["/v1/files", "/v1/batches", "/v1/usage/stats"] {
+    for path in ["/v1/files", "/v1/usage/stats"] {
         let res = world.env.req(Method::GET, path).api_key(&plain).send().await;
         assert_eq!((res.status, code_of(&res)), (403, "endpoint_not_allowed".to_owned()), "plain on {path}: {}", res.text());
+    }
+    // Batches never run here, and every key is told so.
+    for name in ["plain", "models", "client"] {
+        let res = world.env.req(Method::POST, "/v1/batches").api_key(&key_of(&world.env, name)).json(&json!({})).send().await;
+        assert_eq!((res.status, code_of(&res)), (501, "batches_not_supported".to_owned()), "{name}: {}", res.text());
     }
     assert_eq!((world.operator.count(), world.client.count()), (0, 0));
 }

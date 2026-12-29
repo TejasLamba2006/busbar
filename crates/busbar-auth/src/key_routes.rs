@@ -48,6 +48,10 @@ pub fn enforces_key_rules(path: &str) -> bool {
     ) {
         return true;
     }
+    // They only say that this server does not run batches, which every caller may hear.
+    if path == "/batches" || path.starts_with("/batches/") {
+        return true;
+    }
     // `/videos/{id}`: one segment.
     if path
         .strip_prefix("/videos/")
@@ -71,7 +75,7 @@ pub fn is_operator_route(path: &str) -> bool {
         path = rest;
     }
     path == "/api/models/catalog-sync"
-        || ["/usage", "/files", "/batches", "/headroom", "/mcp", "/cli-tools", "/api/modality-bridge"]
+        || ["/usage", "/files", "/headroom", "/mcp", "/cli-tools", "/api/modality-bridge"]
             .iter()
             .any(|prefix| path.strip_prefix(prefix).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
 }
@@ -82,7 +86,7 @@ mod tests {
 
     #[test]
     fn operator_routes_are_the_gateway_wide_ones() {
-        for path in ["/usage/stats", "/v1/usage/stream", "/v1/files/x/content", "/files", "/batches/b/cancel", "/mcp", "/headroom/stop", "/api/models/catalog-sync"] {
+        for path in ["/usage/stats", "/v1/usage/stream", "/v1/files/x/content", "/files", "/mcp", "/headroom/stop", "/api/models/catalog-sync"] {
             assert!(is_operator_route(path), "{path}");
             assert!(!listed(path), "{path}");
         }
@@ -102,6 +106,8 @@ mod tests {
             "/api/v1/models/a/b",
             "/videos/job-1",
             "/videos/generations",
+            "/v1/batches",
+            "/batches/b/cancel",
             "/models/a/b",
         ] {
             assert!(listed(open), "{open}");
@@ -109,7 +115,6 @@ mod tests {
         for closed in [
             "/files",
             "/v1/files/f/content",
-            "/batches/b/cancel",
             "/mcp",
             "/usage/stats",
             "/headroom/start",

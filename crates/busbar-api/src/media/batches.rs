@@ -1,12 +1,11 @@
 use axum::{
     Json, Router,
-    body::Bytes,
     extract::{Multipart, Path, Query, State},
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{any, get, post},
 };
-use busbar_db::repo::{Batch, BatchFilter, File};
+use busbar_db::repo::File;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -24,36 +23,16 @@ pub(super) fn routes() -> Router<ApiState> {
         .route("/files/{file_id}", get(get_file).delete(delete_file))
         .route("/v1/files/{file_id}/content", get(get_file_content))
         .route("/files/{file_id}/content", get(get_file_content))
-        .route("/v1/batches", post(create_batch).get(list_batches))
-        .route("/batches", post(create_batch).get(list_batches))
-        .route("/v1/batches/{batch_id}", get(get_batch))
-        .route("/batches/{batch_id}", get(get_batch))
-        .route("/v1/batches/{batch_id}/cancel", post(cancel_batch))
-        .route("/batches/{batch_id}/cancel", post(cancel_batch))
+        .route("/v1/batches", any(batches_not_supported))
+        .route("/v1/batches/{*rest}", any(batches_not_supported))
+        .route("/batches", any(batches_not_supported))
+        .route("/batches/{*rest}", any(batches_not_supported))
         .layer(axum::extract::DefaultBodyLimit::disable())
 }
 
 #[derive(Deserialize)]
 struct FileFilter {
     purpose: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct BatchQuery {
-    limit: Option<String>,
-    after: Option<String>,
-    status: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct CreateBatch {
-    #[serde(default)]
-    input_file_id: String,
-    #[serde(default)]
-    endpoint: String,
-    #[serde(default)]
-    completion_window: String,
-    metadata: Option<Value>,
 }
 
 async fn create_file(State(state): State<ApiState>, mut form: Multipart) -> Response {
@@ -191,135 +170,24 @@ async fn delete_file(State(state): State<ApiState>, Path(file_id): Path<String>)
     }
 }
 
-async fn create_batch(State(state): State<ApiState>, body: Bytes) -> Response {
-    let request: CreateBatch = match serde_json::from_slice(&body) {
-        Ok(request) => request,
-        Err(error) => {
-            return error_response(StatusCode::BAD_REQUEST, format!("Invalid JSON: {error}"));
-        }
-    };
-    for (value, name) in [
-        (request.input_file_id.as_str(), "input_file_id"),
-        (request.endpoint.as_str(), "endpoint"),
-        (request.completion_window.as_str(), "completion_window"),
-    ] {
-        if value.is_empty() {
-            return error_response(
-                StatusCode::BAD_REQUEST,
-                format!("Missing required field: {name}"),
-            );
-        }
-    }
-    if let Err(error) = state.repo.get_file(&request.input_file_id) {
-        return match error {
-            busbar_db::Error::NotFound(_) => {
-                error_response(StatusCode::BAD_REQUEST, "Invalid file_id: file not found")
-            }
-            error => error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Failed to validate input file: {error}"),
-            ),
-        };
-    }
-    match state.repo.create_batch(
-        &request.input_file_id,
-        &request.endpoint,
-        &request.completion_window,
-        request.metadata.as_ref(),
-    ) {
-        Ok(batch) => (StatusCode::CREATED, Json(batch_json(&batch))).into_response(),
-        Err(error) => error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to create batch: {error}"),
-        ),
-    }
-}
-
-async fn list_batches(State(state): State<ApiState>, Query(query): Query<BatchQuery>) -> Response {
-    let limit = query
-        .limit
-        .as_deref()
-        .and_then(|value| value.parse::<usize>().ok())
-        .filter(|limit| *limit > 0)
-        .unwrap_or(20);
-    let filter = BatchFilter {
-        limit,
-        after: query.after.unwrap_or_default(),
-        status: query.status.unwrap_or_default(),
-    };
-    match state.repo.list_batches(&filter) {
-        Ok(batches) => {
-            Json(json!({"object":"list","data":batches.iter().map(batch_json).collect::<Vec<_>>()}))
-                .into_response()
-        }
-        Err(error) => error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to list batches: {error}"),
-        ),
-    }
-}
-
-async fn get_batch(State(state): State<ApiState>, Path(batch_id): Path<String>) -> Response {
-    match state.repo.get_batch(&batch_id) {
-        Ok(Some(batch)) => Json(batch_json(&batch)).into_response(),
-        Ok(None) => error_response(StatusCode::NOT_FOUND, "Batch not found"),
-        Err(error) => error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to get batch: {error}"),
-        ),
-    }
-}
-
-async fn cancel_batch(State(state): State<ApiState>, Path(batch_id): Path<String>) -> Response {
-    if let Err(error) = state.repo.cancel_batch(&batch_id) {
-        return match error {
-            busbar_db::Error::NotFound(_) => {
-                error_response(StatusCode::NOT_FOUND, "Batch not found or not cancellable")
-            }
-            error => error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Failed to cancel batch: {error}"),
-            ),
-        };
-    }
-    match state.repo.get_batch(&batch_id) {
-        Ok(Some(batch)) => Json(batch_json(&batch)).into_response(),
-        _ => error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to get batch after cancellation",
-        ),
-    }
+/// Every batch route. Nothing here runs a batch, so accepting one would leave the caller waiting
+/// for a result that never comes. `x-should-retry` stops the OpenAI SDKs from asking again.
+async fn batches_not_supported() -> Response {
+    (
+        StatusCode::NOT_IMPLEMENTED,
+        [("x-should-retry", "false")],
+        Json(json!({"error": {
+            "message": "This server does not run batches. Send the requests one by one to /v1/chat/completions.",
+            "type": "invalid_request_error",
+            "param": null,
+            "code": "batches_not_supported",
+        }})),
+    )
+        .into_response()
 }
 
 fn file_json(file: &File) -> Value {
     json!({"id":file.id,"object":"file","bytes":file.bytes,"created_at":file.created_at,"filename":file.filename,"purpose":file.purpose})
-}
-
-fn batch_json(batch: &Batch) -> Value {
-    let mut value = json!({"id":batch.id,"object":"batch","input_file_id":batch.input_file_id,"endpoint":batch.endpoint,"completion_window":batch.completion_window,"status":batch.status,"created_at":batch.created_at});
-    let object = value
-        .as_object_mut()
-        .expect("JSON object constructed above");
-    if let Some(id) = &batch.output_file_id {
-        object.insert("output_file_id".into(), json!(id));
-    }
-    if let Some(id) = &batch.error_file_id {
-        object.insert("error_file_id".into(), json!(id));
-    }
-    if let Some(time) = batch.completed_at {
-        object.insert("completed_at".into(), json!(time));
-    }
-    if let Some(time) = batch.cancelled_at {
-        object.insert("cancelled_at".into(), json!(time));
-    }
-    if let Some(metadata) = batch
-        .metadata
-        .as_deref()
-        .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
-    {
-        object.insert("metadata".into(), metadata);
-    }
-    value
 }
 
 fn error_response(status: StatusCode, message: impl Into<String>) -> Response {
@@ -451,48 +319,6 @@ mod tests {
         assert_eq!(payload["deleted"], true);
     }
 
-    #[tokio::test]
-    async fn batch_routes_preserve_required_file_and_metadata_contract() {
-        let (_dir, state) = state();
-        let app = routes().with_state(state.clone());
-        let response = app.clone().oneshot(Request::builder().method("POST").uri("/v1/batches").header("content-type", "application/json").body(Body::from(r#"{"input_file_id":"missing","endpoint":"/v1/chat/completions","completion_window":"24h"}"#)).unwrap()).await.unwrap();
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        assert_eq!(
-            serde_json::from_slice::<Value>(&body).unwrap()["error"]["message"],
-            "Invalid file_id: file not found"
-        );
-
-        let file = File {
-            id: "file_test".into(),
-            filename: "in.jsonl".into(),
-            bytes: 0,
-            purpose: "batch".into(),
-            created_at: 1,
-            content: Vec::new(),
-            extra: Default::default(),
-        };
-        state.repo.save_file(&file).unwrap();
-        let response = app.oneshot(Request::builder().method("POST").uri("/batches").header("content-type", "application/json").body(Body::from(r#"{"input_file_id":"file_test","endpoint":"/v1/chat/completions","completion_window":"24h","metadata":{"key":"value"}}"#)).unwrap()).await.unwrap();
-        assert_eq!(response.status(), StatusCode::CREATED);
-        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        let value = serde_json::from_slice::<Value>(&body).unwrap();
-        assert_eq!(value["object"], "batch");
-        assert_eq!(value["metadata"]["key"], "value");
-        let response = routes()
-            .with_state(state)
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/v1/batches/batch_missing/cancel")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::NOT_FOUND);
-    }
-
     async fn api2_upload_file(state: &ApiState, name: &str, content: &[u8]) -> Value {
         let (content_type, body) = crate::media::test_support::multipart(&[
             ("purpose", None, b"batch"),
@@ -514,30 +340,6 @@ mod tests {
             String::from_utf8_lossy(&body)
         );
         serde_json::from_slice(&body).unwrap()
-    }
-
-    async fn api2_create_batch(state: &ApiState, input_file_id: &str) -> Value {
-        let body = json!({
-            "input_file_id": input_file_id,
-            "endpoint": "/v1/chat/completions",
-            "completion_window": "24h"
-        });
-        let (status, _, response) = crate::media::test_support::post(
-            routes(),
-            state,
-            "/v1/batches",
-            "application/json",
-            body.to_string().into_bytes(),
-            &[],
-        )
-        .await;
-        assert_eq!(
-            status,
-            StatusCode::CREATED,
-            "{}",
-            String::from_utf8_lossy(&response)
-        );
-        serde_json::from_slice(&response).unwrap()
     }
 
     // go: internal/handlers/batches/batches_test.go::TestHandleCreateFile
@@ -634,226 +436,30 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
-    // go: internal/handlers/batches/batches_test.go::TestHandleCreateBatch
     #[tokio::test]
-    async fn api2_test_handle_create_batch() {
+    async fn every_batch_route_says_that_batches_do_not_run() {
         let (_dir, state) = state();
-        let input_id = api2_upload_file(&state, "input.jsonl", br#"{"model":"gpt-4"}"#).await["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let body = json!({"input_file_id":input_id,"endpoint":"/v1/chat/completions","completion_window":"24h","metadata":{"custom":"value"}});
-        let (status, _, response) = crate::media::test_support::post(
-            routes(),
-            &state,
-            "/v1/batches",
-            "application/json",
-            body.to_string().into_bytes(),
-            &[],
-        )
-        .await;
-        assert_eq!(
-            status,
-            StatusCode::CREATED,
-            "{}",
-            String::from_utf8_lossy(&response)
-        );
-        let batch: Value = serde_json::from_slice(&response).unwrap();
-        assert_eq!(batch["object"], "batch");
-        assert_eq!(batch["input_file_id"], input_id);
-        assert_eq!(batch["endpoint"], "/v1/chat/completions");
-        assert_eq!(batch["completion_window"], "24h");
-        assert_eq!(batch["status"], "validating");
-        let id = batch["id"].as_str().unwrap();
-        let (status, _, response) = crate::media::test_support::call(
-            routes(),
-            &state,
-            Request::builder()
-                .uri(format!("/v1/batches/{id}"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(
-            serde_json::from_slice::<Value>(&response).unwrap()["id"],
-            id
-        );
-    }
-
-    // go: internal/handlers/batches/batches_test.go::TestHandleListBatches
-    #[tokio::test]
-    async fn api2_test_handle_list_batches() {
-        let (_dir, state) = state();
-        let input_id = api2_upload_file(&state, "input.jsonl", b"{}").await["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        api2_create_batch(&state, &input_id).await;
-        api2_create_batch(&state, &input_id).await;
-        let (status, _, body) = crate::media::test_support::call(
-            routes(),
-            &state,
-            Request::builder()
-                .uri("/v1/batches")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(
-            serde_json::from_slice::<Value>(&body).unwrap()["data"]
-                .as_array()
-                .unwrap()
-                .len(),
-            2
-        );
-    }
-
-    // go: internal/handlers/batches/batches_test.go::TestHandleCancelBatch
-    #[tokio::test]
-    async fn api2_test_handle_cancel_batch() {
-        let (_dir, state) = state();
-        let input_id = api2_upload_file(&state, "input.jsonl", b"{}").await["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let id = api2_create_batch(&state, &input_id).await["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let (status, _, body) = crate::media::test_support::call(
-            routes(),
-            &state,
-            Request::builder()
-                .method("POST")
-                .uri(format!("/v1/batches/{id}/cancel"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK);
-        let batch: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(batch["status"], "cancelling");
-        assert!(!batch["cancelled_at"].is_null());
-    }
-
-    // go: internal/handlers/batches/batches_test.go::TestHandleCreateBatch_MissingFields
-    #[tokio::test]
-    async fn api2_test_handle_create_batch_missing_fields() {
-        let (_dir, state) = state();
-        for (body, message) in [
-            (
-                json!({"endpoint":"/v1/chat/completions","completion_window":"24h"}),
-                "Missing required field: input_file_id",
-            ),
-            (
-                json!({"input_file_id":"file_123","completion_window":"24h"}),
-                "Missing required field: endpoint",
-            ),
-            (
-                json!({"input_file_id":"file_123","endpoint":"/v1/chat/completions"}),
-                "Missing required field: completion_window",
-            ),
+        let input_id = api2_upload_file(&state, "input.jsonl", b"{}").await["id"].clone();
+        let create = json!({"input_file_id": input_id, "endpoint": "/v1/chat/completions", "completion_window": "24h"});
+        for (method, path) in [
+            ("POST", "/v1/batches"),
+            ("POST", "/batches"),
+            ("GET", "/v1/batches"),
+            ("GET", "/v1/batches/batch_1"),
+            ("POST", "/v1/batches/batch_1/cancel"),
         ] {
-            let (status, _, response) = crate::media::test_support::post(
-                routes(),
-                &state,
-                "/v1/batches",
-                "application/json",
-                body.to_string().into_bytes(),
-                &[],
-            )
-            .await;
-            assert_eq!(status, StatusCode::BAD_REQUEST);
-            assert_eq!(
-                serde_json::from_slice::<Value>(&response).unwrap()["error"]["message"],
-                message
-            );
+            let request = Request::builder()
+                .method(method)
+                .uri(path)
+                .header("content-type", "application/json")
+                .body(Body::from(create.to_string()))
+                .unwrap();
+            let (status, headers, body) = crate::media::test_support::call(routes(), &state, request).await;
+            assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{method} {path}");
+            assert_eq!(headers["x-should-retry"], "false");
+            let body: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(body["error"]["code"], "batches_not_supported");
+            assert!(body["error"]["message"].as_str().unwrap().contains("does not run batches"));
         }
-    }
-
-    // go: internal/handlers/batches/batches_test.go::TestHandleGetBatch_NotFound
-    #[tokio::test]
-    async fn api2_test_handle_get_batch_not_found() {
-        let (_dir, state) = state();
-        let (status, _, _) = crate::media::test_support::call(
-            routes(),
-            &state,
-            Request::builder()
-                .uri("/v1/batches/batch_nonexistent")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::NOT_FOUND);
-    }
-
-    // go: internal/handlers/batches/batches_test.go::TestHandleCancelBatch_NotCancellable
-    #[tokio::test]
-    async fn api2_test_handle_cancel_batch_not_cancellable() {
-        let (_dir, state) = state();
-        let input_id = api2_upload_file(&state, "input.jsonl", b"{}").await["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let id = api2_create_batch(&state, &input_id).await["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let cancel = || {
-            Request::builder()
-                .method("POST")
-                .uri(format!("/v1/batches/{id}/cancel"))
-                .body(Body::empty())
-                .unwrap()
-        };
-        let (status, _, _) = crate::media::test_support::call(routes(), &state, cancel()).await;
-        assert_eq!(status, StatusCode::OK);
-        let (status, _, _) = crate::media::test_support::call(routes(), &state, cancel()).await;
-        assert_eq!(status, StatusCode::NOT_FOUND);
-    }
-
-    // go: internal/handlers/batches/batches_validation_test.go::TestHandleCreateBatch_UnknownInputFile
-    #[tokio::test]
-    async fn api2_test_handle_create_batch_unknown_input_file() {
-        let (_dir, state) = state();
-        let body = json!({"input_file_id":"file_missing","endpoint":"/v1/chat/completions","completion_window":"24h"});
-        let (status, _, response) = crate::media::test_support::post(
-            routes(),
-            &state,
-            "/v1/batches",
-            "application/json",
-            body.to_string().into_bytes(),
-            &[],
-        )
-        .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert!(String::from_utf8_lossy(&response).contains("Invalid file_id"));
-    }
-
-    // go: internal/handlers/batches/batches_validation_test.go::TestHandleCancelBatch_MissingBatchUsesSentinel
-    #[tokio::test]
-    async fn api2_test_handle_cancel_batch_missing_batch_uses_sentinel() {
-        let (_dir, state) = state();
-        let (status, _, _) = crate::media::test_support::call(
-            routes(),
-            &state,
-            Request::builder()
-                .method("POST")
-                .uri("/v1/batches/batch_missing/cancel")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(status, StatusCode::NOT_FOUND);
-    }
-
-    // go: internal/handlers/batches/batches_validation_test.go::TestCancelBatchWrapsSentinel
-    #[tokio::test]
-    async fn api2_test_cancel_batch_wraps_sentinel() {
-        let (_dir, state) = state();
-        let error = state.repo.cancel_batch("batch_missing").unwrap_err();
-        assert!(matches!(error, busbar_db::Error::NotFound(_)));
     }
 }

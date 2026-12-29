@@ -388,7 +388,6 @@ mod tests {
     fn every_engine_route_is_listed_for_rule_keys_or_refused() {
         const REFUSED: &[&str] = &[
             "/files",
-            "/batches",
             "/api/tags",
             "/tags",
             "/changelog",

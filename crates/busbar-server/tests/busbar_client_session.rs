@@ -301,7 +301,7 @@ async fn an_unrestricted_api_key_is_not_the_owner() {
     for path in ["/api/providers", "/api/keys", "/api/settings", "/api/usage/stats"] {
         env.req(axum::http::Method::GET, path).api_key(&env.api_key).send().await.assert_status(401);
     }
-    for path in ["/usage/stats", "/v1/usage/chart", "/v1/files", "/v1/batches", "/headroom/status"] {
+    for path in ["/usage/stats", "/v1/usage/chart", "/v1/files", "/headroom/status"] {
         env.get(path).await.assert_status(403);
     }
 }

@@ -36,10 +36,11 @@ Busbar 2 enforces the endpoint list, budget, request limit, model access list an
 with a model access list may call only the combos and models it names, matched on what the request resolves to (an
 alias, a provider alias or another case of a listed model is the same target; a combo's member called by name is not).
 Keys with a model access list or a client account reach only the routes that apply those rules; others, such as
-`/v1/files`, `/v1/batches`, `/v1/usage/*` and `/mcp`, answer `403 endpoint_not_allowed` when the key has a model
-access list or client account. Independently of key rules, gateway-wide usage, files, batches, Headroom, MCP, CLI
+`/v1/files`, `/v1/usage/*` and `/mcp`, answer `403 endpoint_not_allowed` when the key has a model
+access list or client account. Independently of key rules, gateway-wide usage, files, Headroom, MCP, CLI
 tool-status and model-catalog-sync routes reject all API keys, including unrestricted ones; dashboard sessions or the
-CLI token are required. A key therefore cannot read shared usage or another caller's files and batches.
+CLI token are required. A key therefore cannot read shared usage or another caller's files.
+`/v1/batches` answers `501 batches_not_supported`: Busbar 2 does not run batches.
 A client account's key uses only the connections it owns (`ownerKeyId`, unless its owner switched them off with
 `clientActive`), the operator's keys never use those, and the client's own disabled models apply. Differences from
 Busbar: a spent budget answers `402` instead of `429`, daily and monthly budgets reset at midnight in the server's
