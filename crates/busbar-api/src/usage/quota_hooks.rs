@@ -43,6 +43,20 @@ pub(super) fn usage_shows_capacity(quotas: &Map<String, Value>) -> bool {
     measured > 0
 }
 
+/// True when a read shows money in a wallet. One funded balance pays for requests, whatever the
+/// other currencies or the spent plan windows say.
+fn usage_shows_credit(quotas: &Map<String, Value>) -> bool {
+    quotas
+        .values()
+        .filter(|row| row.get("isCreditBalance").and_then(Value::as_bool) == Some(true))
+        .any(|row| {
+            let amount = |key: &str| usage_finite_num(row.get(key));
+            amount("remaining")
+                .or_else(|| Some(amount("total")? - amount("used").unwrap_or(0.0)))
+                .is_some_and(|left| left > 0.0)
+        })
+}
+
 /// HTTP status and timestamp of the error last recorded on a connection.
 pub(super) fn connection_error_status(raw: &str) -> (i64, Option<DateTime<Utc>>) {
     let Ok(Value::Object(data)) = serde_json::from_str::<Value>(raw) else {
@@ -112,7 +126,7 @@ fn release_on_usage(
     if recorded != status || at.is_some_and(|at| at > read_started) {
         return;
     }
-    if !usage_shows_capacity(&res.quotas) {
+    if !(usage_shows_capacity(&res.quotas) || status == 402 && usage_shows_credit(&res.quotas)) {
         return;
     }
     if let Err(error) = clear_model_locks(state, id) {

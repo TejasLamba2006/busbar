@@ -175,6 +175,28 @@ async fn releases_402_holdout() {
     }
 }
 
+/// A 402 hold-out ends once any wallet holds credit; a 429 park needs open windows.
+#[test]
+fn credit_in_one_wallet_releases_the_402_holdout() {
+    let balance = |total: f64| json!({"used": 0, "total": total, "remainingPercentage": if total > 0.0 { 100 } else { 0 }, "isCreditBalance": true});
+    for (name, status, quotas, want_locked) in [
+        ("one funded currency", 402, json!({"Balance (USD)": balance(0.0), "Balance (CNY)": balance(10.0)}), false),
+        ("no funded currency", 402, json!({"Balance (USD)": balance(0.0), "Balance (CNY)": balance(0.0)}), true),
+        ("a wallet that reports only an amount", 402, json!({"wallet": {"remaining": 5, "isCreditBalance": true}}), false),
+        ("purchased credit behind a spent day", 402, json!({"daily": {"used": 9, "total": 9}, "purchased": {"remaining": 5, "total": 5, "isCreditBalance": true}}), false),
+        ("credit is no answer to a rate limit", 429, json!({"wallet": {"remaining": 5, "isCreditBalance": true}}), true),
+    ] {
+        let (_dir, state) = state();
+        seed_locked_glm(&state, "conn", status, "glm-5", chrono::Duration::hours(24));
+        let read = UsageResult { quotas: quotas.as_object().unwrap().clone(), ..UsageResult::default() };
+        let started = Utc::now();
+        quota_hooks::release_rate_limit_locks(&state, "conn", &read, started);
+        quota_hooks::release_billing_holdout(&state, "conn", &read, started);
+        assert_eq!(cooling(&state, "conn"), want_locked, "{name}");
+        assert_eq!(model_locked(&state, "conn", "glm-5"), want_locked, "{name}");
+    }
+}
+
 fn quota_headers(used: &str, reset: &str) -> HeaderMap {
     let mut headers = HeaderMap::new();
     for (name, value) in [
