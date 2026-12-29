@@ -1430,7 +1430,7 @@ async fn dispatch_inner(state: ChatState, mut request: ChatRequest) -> Response 
                 crate::combo::hedge::HEDGE_DELAY,
             )
         {
-            let (model, response) = match crate::combo::hedge::race_first_bytes(
+            let (model, response) = match Box::pin(crate::combo::hedge::race_first_bytes(
                 &attempt,
                 &members[0],
                 &members[1],
@@ -1439,7 +1439,7 @@ async fn dispatch_inner(state: ChatState, mut request: ChatRequest) -> Response 
                 request.client_format,
                 crate::combo::hedge::HEDGE_DELAY,
                 std::time::Duration::from_secs(60),
-            )
+            ))
             .await
             {
                 Ok(result) => result,
@@ -1906,7 +1906,8 @@ pub(crate) async fn dial_connection_inner(
     connection: ProviderConnection,
 ) -> busbar_core::Result<ExecResponse> {
     let node = provider_node_route(state, provider).await?;
-    let connection = refresh_expiring_connection(state, connection).await;
+    // Boxed here and below: steps few requests need, whose room each request would hold until its end.
+    let connection = Box::pin(refresh_expiring_connection(state, connection)).await;
     // The wire model is the resolved id, never the client's alias or prefixed spelling.
     let mut body = request.body.clone();
     if let Some(object) = body.as_object_mut() {
@@ -2007,11 +2008,11 @@ pub(crate) async fn dial_connection_inner(
             .egress_client(&route, "https://cloudcode-pa.googleapis.com", false)
             .await
             .inspect_err(|_| usage_log.abandon())?;
-        let probe = crate::lanes::antigravity_project::fetch_project_id(
+        let probe = Box::pin(crate::lanes::antigravity_project::fetch_project_id(
             &client,
             &credential,
             Some(&serde_json::from_str::<Value>(&connection.data).unwrap_or(Value::Null)),
-        )
+        ))
         .await;
         if let Some(project_id) = probe.project_id {
             let repo = state.repo.clone();
@@ -2157,7 +2158,7 @@ pub(crate) async fn dial_connection_inner(
         && rejected
         && connection.auth_type == "oauth"
         && !parked_for_reauth(state, &connection.id).await
-        && let Some(refreshed) = forced_refresh(state, &connection).await
+        && let Some(refreshed) = Box::pin(forced_refresh(state, &connection)).await
     {
         served = Some(refreshed.clone());
         let retry = crate::attempt::ExecutorAttempt {
@@ -2215,7 +2216,7 @@ pub(crate) async fn dial_connection_inner(
         provider,
     );
     if provider == "antigravity" && !crate::probe::is_probe() {
-        antigravity_quota_feedback(
+        Box::pin(antigravity_quota_feedback(
             state,
             model,
             served.as_ref().unwrap_or(&connection),
@@ -2225,7 +2226,7 @@ pub(crate) async fn dial_connection_inner(
                 ExecBody::Buffered(body) => Some(body.clone()),
                 ExecBody::Stream(_) => None,
             },
-        )
+        ))
         .await;
     }
     // Codex answers an exhausted 5h/7d window with a 429 naming the reset: caching it lets the
@@ -2249,12 +2250,12 @@ pub(crate) async fn dial_connection_inner(
                 )
                 .await
             {
-                let _ = crate::codex_quota_block::refresh_codex_quota(
+                let _ = Box::pin(crate::codex_quota_block::refresh_codex_quota(
                     &client,
                     &state.codex_quota_endpoints,
                     &connection.id,
                     &token,
-                )
+                ))
                 .await;
             }
         }

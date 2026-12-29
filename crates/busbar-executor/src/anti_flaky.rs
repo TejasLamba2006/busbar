@@ -39,11 +39,12 @@ tokio::task_local! {
 
 /// Go `WithZeroContentProbe`: arms the zero-content detector for one attempt. `can_fallback`
 /// is false for the last combo member, whose flaky answer is served as it came.
-pub async fn with_zero_content_probe<F: std::future::Future>(
+// Not an `async fn`: that would hold `future` twice, as its argument and inside the scope.
+pub fn with_zero_content_probe<F: std::future::Future>(
     can_fallback: bool,
     future: F,
-) -> F::Output {
-    ZERO_CONTENT_PROBE.scope(can_fallback, future).await
+) -> impl Future<Output = F::Output> {
+    ZERO_CONTENT_PROBE.scope(can_fallback, future)
 }
 
 /// Go `ZeroContentProbe`: `None` when unarmed, otherwise whether fallback is requested.

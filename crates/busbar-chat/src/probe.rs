@@ -13,6 +13,7 @@ pub fn is_probe() -> bool {
 }
 
 /// Runs `future` as a probe.
-pub async fn scope<F: Future>(future: F) -> F::Output {
-    PROBE.scope(true, future).await
+// Not an `async fn`: that would hold `future` twice, as its argument and inside the scope.
+pub fn scope<F: Future>(future: F) -> impl Future<Output = F::Output> {
+    PROBE.scope(true, future)
 }

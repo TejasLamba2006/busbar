@@ -652,7 +652,7 @@ impl ChatState {
             && candidates
                 .iter()
                 .all(|conn| crate::codex_quota_block::is_codex_connection_exhausted(&conn.id))
-            && crate::connections::probe_codex_quota_unblocks(self, &candidates).await
+            && Box::pin(crate::connections::probe_codex_quota_unblocks(self, &candidates)).await
         {
             candidates = candidates_of().await?;
         }
