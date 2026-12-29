@@ -136,6 +136,7 @@ impl Repo {
                 for (id,tokens) in &pcarries {tx.execute("INSERT INTO providerLedgerCarryover(providerId,tokens,updatedAt) VALUES(?,?,?) ON CONFLICT(providerId) DO UPDATE SET tokens=providerLedgerCarryover.tokens+excluded.tokens,updatedAt=excluded.updatedAt",params![id,tokens,now]).db()?;out.carried_tokens+=tokens;}
                 let id_json=serde_json::to_string(&ids)?; let deleted=tx.execute("DELETE FROM usageHistory WHERE id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))",[id_json]).db()?; out.rows+=deleted; tx.commit().db()?;
             }
+            c.execute("DELETE FROM agent_sessions WHERE last_seen_at<?",[&cutoff]).db()?;
             Ok(out)
         })
     }

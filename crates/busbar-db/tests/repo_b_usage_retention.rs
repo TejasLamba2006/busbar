@@ -32,6 +32,32 @@ fn test_count_expired_usage_history_matches_actual_prune() {
 }
 
 #[test]
+fn old_agent_sessions_go_with_the_usage_they_belong_to() {
+    let (_dir, repo) = setup();
+    let left = repo
+        .db()
+        .with(|conn| {
+            for (id, seen) in [("old", "2000-01-01T00:00:00Z"), ("new", "2099-01-01T00:00:00Z")] {
+                conn.execute(
+                    "INSERT INTO agent_sessions(id,client_key,first_seen_at,last_seen_at) VALUES(?1,'k',?2,?2)",
+                    [id, seen],
+                )
+                .map_err(|error| busbar_db::Error::Db(error.to_string()))?;
+            }
+            Ok(())
+        })
+        .and_then(|()| repo.prune_usage_history(Duration::from_secs(60)))
+        .and_then(|_| {
+            repo.db().with(|conn| {
+                conn.query_row("SELECT group_concat(id) FROM agent_sessions", [], |row| row.get::<_, String>(0))
+                    .map_err(|error| busbar_db::Error::Db(error.to_string()))
+            })
+        })
+        .expect("prune");
+    assert_eq!(left, "new");
+}
+
+#[test]
 fn test_usage_by_model_since_sums_per_model_in_window() {
     let (_dir, repo) = setup();
     let insert = |provider: &str,
