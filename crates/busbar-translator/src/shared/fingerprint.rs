@@ -218,6 +218,7 @@ fn restore_file_path(call: &mut Map<String, Value>) {
 }
 
 /// Restores aliased names in Claude, Chat Completions, Responses and Gemini payloads.
+/// A caller name mapped to itself marks a tool whose schema has no `file_path`: its `path` stays.
 pub fn restore_tool_names(payload: &[u8], tool_name_map: &HashMap<String, String>) -> Vec<u8> {
     let restorations: HashMap<&str, &str> = tool_name_map
         .iter()
@@ -247,7 +248,8 @@ pub fn restore_tool_names(payload: &[u8], tool_name_map: &HashMap<String, String
                 {
                     // A built-in spelling (`read` for `Read`) comes with the built-in's `path`.
                     let built_in = matches!(*original, "Read" | "Write" | "Edit")
-                        && name.eq_ignore_ascii_case(original);
+                        && name.eq_ignore_ascii_case(original)
+                        && !names.contains_key(*original);
                     *name = (*original).to_owned();
                     if built_in {
                         restore_file_path(object);

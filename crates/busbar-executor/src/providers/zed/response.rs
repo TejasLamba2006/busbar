@@ -10,7 +10,7 @@ use bytes::Bytes;
 use http::{HeaderMap, HeaderValue};
 use busbar_core::sse::SseParser;
 use busbar_core::{ClientFormat, Error, Result};
-use busbar_translator::{claude, gemini, responses};
+use busbar_translator::{claude, gemini, responses, shared::sanitize::own_schema_tools};
 use serde_json::{Map, Value, json};
 
 use super::model::Wire;
@@ -45,6 +45,8 @@ pub(super) struct Delivery<'a> {
     pub headers: &'a HeaderMap,
     pub wire: &'a Wire,
     pub client: ClientFormat,
+    /// The client's own request body.
+    pub request: &'a Value,
     pub model: &'a str,
     pub api_key_id: &'a str,
     pub idle: Duration,
@@ -60,6 +62,7 @@ pub(super) async fn answer(delivery: Delivery<'_>, data: &[u8]) -> Result<ExecRe
         headers: upstream_headers,
         wire,
         client,
+        request,
         idle,
         started,
         metrics,
@@ -122,8 +125,13 @@ pub(super) async fn answer(delivery: Delivery<'_>, data: &[u8]) -> Result<ExecRe
                     body: ExecBody::Stream(Box::pin(stream)),
                     metrics,
                 };
-                return crate::providers::codex::fold_nonstream_response(response, client, idle)
-                    .await;
+                return crate::providers::codex::fold_nonstream_response(
+                    response,
+                    client,
+                    &own_schema_tools(request),
+                    idle,
+                )
+                .await;
             }
         },
         _ => {
@@ -137,7 +145,9 @@ pub(super) async fn answer(delivery: Delivery<'_>, data: &[u8]) -> Result<ExecRe
     };
     let converted = match client {
         ClientFormat::Chat => chat,
-        ClientFormat::Claude => claude::translate_openai_response_to_claude(&chat),
+        ClientFormat::Claude => {
+            claude::translate_openai_response_to_claude_for(&chat, &own_schema_tools(request))
+        }
         ClientFormat::Responses => serde_json::from_slice(&responses::chat_response_to_responses(
             &serde_json::to_vec(&chat)?,
         )?)?,

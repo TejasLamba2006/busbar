@@ -104,14 +104,13 @@ impl Executor for CustomJsonExecutor {
             .unwrap_or_default()
             .as_secs() as i64;
         let completion: Value = serde_json::from_slice(&completion(&id, created, &model, &text))?;
-        let body = completion_body(req.client_format, &completion)?;
+        let body = completion_body(&req, &completion)?;
         let metrics = Arc::new(ExecMetrics::default());
         let mut headers = response_headers;
         if req.stream {
             headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
-            let format = req.client_format;
+            let mut sink = ChunkSink::new(&req);
             let stream = async_stream::stream! {
-                let mut sink = ChunkSink::new(format);
                 for chunk in [
                     json!({"id":id,"object":"chat.completion.chunk","created":created,"model":model,"choices":[{"index":0,"delta":{"role":"assistant","content":text}}]}),
                     json!({"id":id,"object":"chat.completion.chunk","created":created,"model":model,"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}),

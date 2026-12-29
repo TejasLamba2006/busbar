@@ -55,6 +55,7 @@ impl Executor for MuseExecutor {
         let fold = responses_lane && !req.stream;
         let client_format = req.client_format;
         let fold_timeout = crate::executors::provider_stall_timeout(&req);
+        let own_tools = busbar_translator::shared::sanitize::own_schema_tools(&req.body);
         if responses_lane {
             req.upstream.url = format!("{base}/responses");
             req.upstream.format = ProviderFormat::OpenAiResponses;
@@ -79,6 +80,7 @@ impl Executor for MuseExecutor {
             return crate::providers::codex::fold_nonstream_response(
                 response,
                 client_format,
+                &own_tools,
                 fold_timeout,
             )
             .await;

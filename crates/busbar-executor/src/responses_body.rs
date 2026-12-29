@@ -252,8 +252,12 @@ fn convert_tools(tools: &[Value]) -> Vec<Value> {
             let mut converted = Map::new();
             converted.insert("type".into(), json!("function"));
             let mut strict = tool.get("strict").and_then(Value::as_bool);
-            // A flat-shaped tool carries its own parameters.
-            if let Some(parameters) = tool.get("parameters").filter(|parameters| parameters.is_object()) {
+            // A flat-shaped tool carries its own parameters, a Messages tool its `input_schema`.
+            if let Some(parameters) = tool
+                .get("parameters")
+                .or_else(|| tool.get("input_schema"))
+                .filter(|parameters| parameters.is_object())
+            {
                 let mut parameters = parameters.clone();
                 strip_unsupported_patterns(&mut parameters);
                 converted.insert("parameters".into(), parameters);

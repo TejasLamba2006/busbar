@@ -5,13 +5,16 @@ use std::collections::HashMap;
 
 use busbar_core::sse::SseEvent;
 use busbar_translator::StreamTranslator;
-use busbar_translator::claude::{OpenAiToClaudeStream, translate_openai_response_to_claude};
+use busbar_translator::claude::{
+    OpenAiToClaudeStream, translate_openai_response_to_claude, translate_openai_response_to_claude_for,
+};
 use busbar_translator::gemini::{
     GeminiContext, GeminiStreamState, ProviderCaps, ProviderThinkingPlanner, stores::NoStores,
     translate_gemini_chunk_to_openai, translate_gemini_response_to_openai,
     translate_openai_to_gemini,
 };
 use busbar_translator::responses::ResponsesTranslator;
+use busbar_translator::shared::sanitize::own_schema_tools;
 use serde_json::{Value, json};
 
 fn run(stream: &mut dyn StreamTranslator, chunks: &[Value]) -> Vec<Value> {
@@ -133,6 +136,48 @@ fn gemini_gets_stop_sequences_and_non_zero_penalties() {
     let request = gemini_request(json!({"model":"gemini-2.5-flash","messages":messages,
         "stop":["a","b","c","d","e","f"]}));
     assert_eq!(request["generationConfig"]["stopSequences"], json!(["a","b","c","d","e"]));
+}
+
+fn claude_request(tool: &str, properties: Value) -> Value {
+    json!({"tools":[{"name":tool,"input_schema":{"type":"object","properties":properties}}]})
+}
+
+/// The input a client that sent `request` gets for one tool call in a complete answer.
+fn answered_input(request: &Value, tool: &str, arguments: &str) -> Value {
+    let reply = json!({"id":"chatcmpl-1","model":"m","choices":[{"index":0,"finish_reason":"tool_calls","message":{
+        "role":"assistant","content":null,
+        "tool_calls":[{"id":"call_1","type":"function","function":{"name":tool,"arguments":arguments}}]}}]});
+    translate_openai_response_to_claude_for(&reply, &own_schema_tools(request))["content"][0]["input"].clone()
+}
+
+#[test]
+fn a_client_that_declares_path_gets_path_back() {
+    let request = claude_request("write_file", json!({"path":{"type":"string"},"content":{"type":"string"}}));
+    let arguments = r#"{"path": "a.txt", "content": "hi"}"#;
+    assert_eq!(answered_input(&request, "write_file", arguments), json!({"path":"a.txt","content":"hi"}));
+
+    let events = run(
+        &mut OpenAiToClaudeStream::new().with_own_schema_tools(own_schema_tools(&request)),
+        &[
+            delta(json!({"tool_calls":[{"index":0,"id":"call_1","function":{"name":"write_file","arguments":arguments}}]}), None),
+            delta(json!({}), Some("tool_calls")),
+        ],
+    );
+    assert_eq!(of_type(&events, "content_block_delta")[0]["delta"]["partial_json"], arguments);
+}
+
+#[test]
+fn claude_codes_read_is_still_repaired() {
+    let request = claude_request("Read", json!({"file_path":{"type":"string"},"pages":{"type":"string"}}));
+    let input = answered_input(&request, "Read", r#"{"path":"a.txt","pages":""}"#);
+    assert_eq!(input, json!({"file_path":"a.txt"}));
+}
+
+#[test]
+fn a_declared_search_tool_without_query_gets_none_added() {
+    let request = claude_request("search_files", json!({"pattern":{"type":"string"}}));
+    let input = answered_input(&request, "search_files", r#"{"pattern":"*.rs"}"#);
+    assert_eq!(input, json!({"pattern":"*.rs"}));
 }
 
 #[test]

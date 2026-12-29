@@ -101,10 +101,9 @@ impl Executor for PerplexityWebExecutor {
         let mut upstream = Box::pin(response.bytes_stream());
         let mut reader = stream::Reader::default();
         if req.stream {
-            let (client_format, model, started) = (req.client_format, req.model.clone(), req.started);
+            let (mut wire, model, started) = (ClientWire::new(&req), req.model.clone(), req.started);
             let stream_metrics = metrics.clone();
             let body: ByteStream = Box::pin(async_stream::try_stream! {
-                let mut wire = ClientWire::new(client_format);
                 let role = chunk(&id, created, &model, json!({"role":"assistant"}), None);
                 for frame in wire.chunk(&role) {
                     yield frame;
@@ -196,7 +195,7 @@ impl Executor for PerplexityWebExecutor {
         };
         metrics.set_usage(usage);
         let completion = json!({"id":id,"object":"chat.completion","created":created,"model":req.model,"system_fingerprint":null,"choices":[{"index":0,"message":message,"finish_reason":"stop","logprobs":null}],"usage":{"prompt_tokens":usage.prompt_tokens,"completion_tokens":usage.completion_tokens,"total_tokens":usage.total()}});
-        let completion = client_document(completion, req.client_format)?;
+        let completion = client_document(completion, &req)?;
         Ok(ExecResponse {
             status,
             headers: rebuilt_headers(&headers, "application/json"),

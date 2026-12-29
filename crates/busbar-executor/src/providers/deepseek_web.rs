@@ -534,7 +534,7 @@ impl Executor for DeepseekWebExecutor {
             Ok(completion) => Ok(ExecResponse {
                 status: 200,
                 headers: http::HeaderMap::new(),
-                body: ExecBody::Buffered(completion_body(req.client_format, &completion)?),
+                body: ExecBody::Buffered(completion_body(&req, &completion)?),
                 metrics,
             }),
             Err(failure) => failure_response(failure, false, metrics),
@@ -628,11 +628,11 @@ async fn tool_path(
         delivery::Rendered::Json(doc) => Ok(ExecResponse {
             status: 200,
             headers: http::HeaderMap::new(),
-            body: ExecBody::Buffered(completion_body(req.client_format, &doc)?),
+            body: ExecBody::Buffered(completion_body(&req, &doc)?),
             metrics,
         }),
         delivery::Rendered::Sse(chunks) => {
-            let mut sink = ChunkSink::new(req.client_format);
+            let mut sink = ChunkSink::new(&req);
             let mut out = Vec::new();
             for chunk in &chunks {
                 out.extend(sink.feed(chunk));
@@ -665,8 +665,8 @@ async fn stream_path(
     let started = req.started;
     let stream_metrics = metrics.clone();
     let acc = shared.clone();
+    let mut sink = ChunkSink::new(&req);
     let mut frames = Box::pin(async_stream::stream! {
-        let mut sink = ChunkSink::new(format);
         let inner = delivery::stream_to_client(upstream, model, acc.clone());
         futures::pin_mut!(inner);
         let mut failed = false;

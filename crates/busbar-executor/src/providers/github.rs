@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use busbar_core::Result;
 use busbar_providers::registry::ProviderFormat;
+use busbar_translator::shared::sanitize::{OwnSchemaTools, own_schema_tools};
 use serde_json::{Value, json};
 
 use crate::{
@@ -73,6 +74,7 @@ impl Executor for GitHubExecutor {
             // Go `forwardGithubResponses`: the upstream is always asked for a stream; a client that
             // did not ask for one gets the folded document.
             let fold_for = (!req.stream).then_some(req.client_format);
+            let own_tools = own_schema_tools(&req.body);
             if fold_for.is_some() {
                 req.stream = true;
                 req.client_format = busbar_core::ClientFormat::Chat;
@@ -84,7 +86,7 @@ impl Executor for GitHubExecutor {
                 response.body = ExecBody::Buffered(normalize_context_error(body));
             }
             return match fold_for {
-                Some(client_format) => fold_chat_stream(response, client_format).await,
+                Some(client_format) => fold_chat_stream(response, client_format, &own_tools).await,
                 None => Ok(response),
             };
         }
@@ -108,6 +110,7 @@ fn is_claude_model(model: &str) -> bool {
 pub(crate) async fn fold_chat_stream(
     response: ExecResponse,
     client_format: busbar_core::ClientFormat,
+    own_tools: &OwnSchemaTools,
 ) -> Result<ExecResponse> {
     let ExecResponse {
         status,
@@ -141,7 +144,7 @@ pub(crate) async fn fold_chat_stream(
     }
     let document = match client_format {
         busbar_core::ClientFormat::Claude => {
-            busbar_translator::claude::translate_openai_response_to_claude(&chat)
+            busbar_translator::claude::translate_openai_response_to_claude_for(&chat, own_tools)
         }
         busbar_core::ClientFormat::Responses => serde_json::from_slice(
             &busbar_translator::responses::chat_response_to_responses(&serde_json::to_vec(&chat)?)?,

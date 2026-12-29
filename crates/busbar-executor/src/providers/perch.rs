@@ -415,13 +415,16 @@ impl Executor for PerchExecutor {
         served.headers_mut().insert("content-type", http::HeaderValue::from_static("text/event-stream"));
         // Perch always streams; a client that did not ask for a stream gets the folded document.
         let fold_for = (!req.stream).then_some(req.client_format);
+        let own_tools = busbar_translator::shared::sanitize::own_schema_tools(&req.body);
         if fold_for.is_some() {
             req.stream = true;
             req.client_format = ClientFormat::Chat;
         }
         let answer = respond_prepared(req, ExecutorMode::OpenAi, reqwest::Response::from(served)).await?;
         match fold_for {
-            Some(client_format) => crate::providers::github::fold_chat_stream(answer, client_format).await,
+            Some(client_format) => {
+                crate::providers::github::fold_chat_stream(answer, client_format, &own_tools).await
+            }
             None => Ok(answer),
         }
     }

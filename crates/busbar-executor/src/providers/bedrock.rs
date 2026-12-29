@@ -19,7 +19,7 @@ use busbar_providers::{
     errors::{EventStreamError, EventStreamFrame, EventStreamReader},
     registry::ProviderFormat,
 };
-use busbar_translator::{StreamTranslator, claude, responses};
+use busbar_translator::{StreamTranslator, claude, responses, shared::sanitize::own_schema_tools};
 use serde_json::{Map, Value, json};
 
 use crate::aws::{Credentials, ProfileInput, Resolver, SignOptions, sign_query_request};
@@ -523,15 +523,17 @@ impl BedrockStream {
     }
 }
 
-fn translator_chain(upstream_claude: bool, client: ClientFormat) -> Vec<Box<dyn StreamTranslator>> {
-    match (upstream_claude, client) {
+fn translator_chain(upstream_claude: bool, req: &ExecRequest) -> Vec<Box<dyn StreamTranslator>> {
+    match (upstream_claude, req.client_format) {
         (true, ClientFormat::Claude) | (false, ClientFormat::Chat) => vec![],
         (true, ClientFormat::Responses) => vec![
             Box::new(claude::ClaudeToOpenAiStream::new()),
             Box::new(responses::ResponsesTranslator::default()),
         ],
         (true, _) => vec![Box::new(claude::ClaudeToOpenAiStream::new())],
-        (false, ClientFormat::Claude) => vec![Box::new(claude::OpenAiToClaudeStream::new())],
+        (false, ClientFormat::Claude) => vec![Box::new(
+            claude::OpenAiToClaudeStream::new().with_own_schema_tools(own_schema_tools(&req.body)),
+        )],
         (false, _) => vec![Box::new(responses::ResponsesTranslator::default())],
     }
 }
@@ -608,7 +610,9 @@ fn nonstream_body(
                 chat
             }
         }
-        (false, ClientFormat::Claude) => claude::translate_openai_response_to_claude(&value),
+        (false, ClientFormat::Claude) => {
+            claude::translate_openai_response_to_claude_for(&value, &own_schema_tools(&req.body))
+        }
         (false, _) => serde_json::from_slice(&responses::chat_response_to_responses(raw)?)?,
     };
     Ok(Bytes::from(serde_json::to_vec(&converted)?))
@@ -717,7 +721,7 @@ impl Executor for BedrockExecutor {
             .map(|chunk| chunk.map_err(|error| error.to_string()));
         let mut state = BedrockStream {
             decoder: FrameDecoder::default(),
-            chain: translator_chain(claude_wire, req.client_format),
+            chain: translator_chain(claude_wire, &req),
             named_events: claude_wire,
             client_chat_openai_wire: !claude_wire && req.client_format == ClientFormat::Chat,
             saw_terminal: false,

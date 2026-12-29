@@ -15,7 +15,7 @@ use bytes::Bytes;
 use futures::StreamExt;
 use http::{HeaderMap, HeaderName, HeaderValue};
 use busbar_core::{ClientFormat, Error, Result, sse::SseParser};
-use busbar_translator::{StreamTranslator, claude, responses};
+use busbar_translator::{StreamTranslator, claude, responses, shared::sanitize::own_schema_tools};
 use serde_json::Value;
 
 use super::{
@@ -377,17 +377,18 @@ fn client_stream(
     metrics: Arc<ExecMetrics>,
     lease: Option<LeaseGuard>,
 ) -> ByteStream {
-    let format = req.client_format;
+    let mut convert: Option<Box<dyn StreamTranslator>> = match req.client_format {
+        ClientFormat::Claude => Some(Box::new(
+            claude::OpenAiToClaudeStream::new().with_own_schema_tools(own_schema_tools(&req.body)),
+        )),
+        ClientFormat::Responses => Some(Box::new(responses::ResponsesTranslator::default())),
+        _ => None,
+    };
     let started = req.started;
     Box::pin(async_stream::try_stream! {
         let _lease = lease;
         let mut chat = Box::pin(chat);
         let mut parser = SseParser::new();
-        let mut convert: Option<Box<dyn StreamTranslator>> = match format {
-            ClientFormat::Claude => Some(Box::new(claude::OpenAiToClaudeStream::new())),
-            ClientFormat::Responses => Some(Box::new(responses::ResponsesTranslator::default())),
-            _ => None,
-        };
         let mut saw_content = false;
         while let Some(chunk) = chat.next().await {
             let chunk = chunk.map_err(Error::Transport)?;
@@ -582,7 +583,9 @@ pub(crate) async fn forward(
                 }
                 let value = folded?;
                 let value = match req.client_format {
-                    ClientFormat::Claude => claude::translate_openai_response_to_claude(&value),
+                    ClientFormat::Claude => {
+                        claude::translate_openai_response_to_claude_for(&value, &own_schema_tools(&req.body))
+                    }
                     ClientFormat::Responses => serde_json::from_slice(
                         &responses::chat_response_to_responses(&serde_json::to_vec(&value)?)?,
                     )?,

@@ -2,7 +2,7 @@ use crate::{
     claude::{cost::PricingSeed, sanitize::sanitize_tool_id, structured::STRUCTURED_OUTPUT_TOOL},
     shared::{
         dsml::extract_dsml_tool_calls, json_repair::safe_tool_call_input,
-        sanitize::sanitize_tool_args,
+        sanitize::{OwnSchemaTools, sanitize_declared_tool_args},
     },
 };
 use serde_json::{Value, json};
@@ -12,8 +12,17 @@ pub fn translate_openai_response_to_claude(body: &Value) -> Value {
     translate_openai_response_to_claude_priced(body, &PricingSeed::default())
 }
 
+/// [`translate_openai_response_to_claude`] for a client whose `own_tools` keep their arguments.
+pub fn translate_openai_response_to_claude_for(body: &Value, own_tools: &OwnSchemaTools) -> Value {
+    translate(body, &PricingSeed::default(), own_tools)
+}
+
 /// [`translate_openai_response_to_claude`] that also carries the request's cost on the wire usage.
 pub fn translate_openai_response_to_claude_priced(body: &Value, seed: &PricingSeed) -> Value {
+    translate(body, seed, &OwnSchemaTools::default())
+}
+
+fn translate(body: &Value, seed: &PricingSeed, own_tools: &OwnSchemaTools) -> Value {
     if body.get("type").and_then(Value::as_str) == Some("message")
         && body.get("role").and_then(Value::as_str) == Some("assistant")
     {
@@ -81,7 +90,7 @@ pub fn translate_openai_response_to_claude_priced(body: &Value, seed: &PricingSe
                 .and_then(Value::as_str)
                 .unwrap_or("");
             let id = call.get("id").and_then(Value::as_str).unwrap_or("");
-            let sanitized = sanitize_tool_args(tool_name, raw);
+            let sanitized = sanitize_declared_tool_args(tool_name, raw, own_tools);
             let input = safe_tool_call_input(if sanitized == raw { raw } else { &sanitized });
             if name == STRUCTURED_OUTPUT_TOOL {
                 content.push(json!({"type":"text","text":input.to_string()}));

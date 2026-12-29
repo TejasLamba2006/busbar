@@ -523,7 +523,6 @@ pub(super) async fn deliver(
     let idle = crate::executors::provider_stall_timeout(req);
     let first = crate::stall::DEFAULT_FIRST_EVENT_TIMEOUT.min(idle);
     let started = req.started;
-    let client = req.client_format;
     let model = req.model.clone();
     let stream_metrics = metrics.clone();
     let mut upstream = Box::pin(response.bytes_stream());
@@ -556,7 +555,7 @@ pub(super) async fn deliver(
             status,
             headers,
             body: ExecBody::Buffered(Bytes::from(serde_json::to_vec(&client_document(
-                completion, client,
+                completion, req,
             )?)?)),
             metrics,
         });
@@ -565,8 +564,8 @@ pub(super) async fn deliver(
         http::header::CONTENT_TYPE,
         http::HeaderValue::from_static("text/event-stream"),
     );
+    let mut wire = ClientWire::new(req);
     let stream: ByteStream = Box::pin(try_stream! {
-        let mut wire = ClientWire::new(client);
         let mut seen_bytes = false;
         let mut failure: Option<Error> = None;
         'read: loop {

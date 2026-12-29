@@ -738,6 +738,12 @@ impl ModelAttempt for ExecutorAttempt {
             // The executors' stall watchdog reads this key; it resets on every chunk.
             conn_data.insert("stallTimeoutMs".into(), Value::from(bound.as_millis() as u64));
         }
+        // Read after the names were fitted: the answer is translated before they are restored.
+        let own_tools = if request_client_format == ClientFormat::Claude {
+            busbar_translator::shared::sanitize::own_schema_tools(&body)
+        } else {
+            Default::default()
+        };
         let exec_request = ExecRequest {
             provider: provider.to_owned(),
             model: request.model.clone(),
@@ -801,7 +807,8 @@ impl ModelAttempt for ExecutorAttempt {
         }
         }));
         let response = busbar_executor::proxy_log::attempt(route, &self.connection.id, dispatch).await?;
-        let mut response = busbar_executor::fit_client_wire(response, request_client_format, provider, &request.model)?;
+        let mut response =
+            busbar_executor::fit_client_wire(response, request_client_format, provider, &request.model, own_tools)?;
         if request_client_format == ClientFormat::Claude && format != ProviderFormat::Claude {
             stamp_translated_claude_usage_cost(&mut response, provider, &request.model);
         }

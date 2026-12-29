@@ -31,7 +31,7 @@ pub use request_toolcalls::prepare_request as prepare_claude_request;
 pub use request_utils::{cap_cache_control, default_tool_types, drop_claude_code_identity};
 pub use response::{
     translate_claude_response_to_openai, translate_openai_response_to_claude,
-    translate_openai_response_to_claude_priced,
+    translate_openai_response_to_claude_for, translate_openai_response_to_claude_priced,
 };
 pub use response_usage::accumulate_claude_stream_usage;
 pub use sanitize::{

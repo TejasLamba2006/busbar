@@ -6,9 +6,10 @@
 use bytes::Bytes;
 use busbar_core::ClientFormat;
 use busbar_core::sse::SseEvent;
-use busbar_translator::{StreamTranslator, claude, responses};
+use busbar_translator::{StreamTranslator, claude, responses, shared::sanitize::own_schema_tools};
 use serde_json::Value;
 
+use crate::ExecRequest;
 use crate::sse_error::{SSE_DONE_FRAME, StreamErrorFormat, build_stream_error};
 
 pub(crate) struct ClientWire {
@@ -17,13 +18,15 @@ pub(crate) struct ClientWire {
 }
 
 impl ClientWire {
-    pub(crate) fn new(format: ClientFormat) -> Self {
-        let back: Option<Box<dyn StreamTranslator>> = match format {
+    pub(crate) fn new(req: &ExecRequest) -> Self {
+        let back: Option<Box<dyn StreamTranslator>> = match req.client_format {
             ClientFormat::Chat => None,
-            ClientFormat::Claude => Some(Box::new(claude::OpenAiToClaudeStream::new())),
+            ClientFormat::Claude => Some(Box::new(
+                claude::OpenAiToClaudeStream::new().with_own_schema_tools(own_schema_tools(&req.body)),
+            )),
             ClientFormat::Responses => Some(Box::<responses::ResponsesTranslator>::default()),
         };
-        Self { format, back }
+        Self { format: req.client_format, back }
     }
 
     /// The frames one Chat chunk becomes for this client.
@@ -74,10 +77,12 @@ impl ClientWire {
 }
 
 /// A chat completion in the wire format of the client that asked for it.
-pub(crate) fn client_document(completion: Value, client: ClientFormat) -> busbar_core::Result<Value> {
-    Ok(match client {
+pub(crate) fn client_document(completion: Value, req: &ExecRequest) -> busbar_core::Result<Value> {
+    Ok(match req.client_format {
         ClientFormat::Chat => completion,
-        ClientFormat::Claude => claude::translate_openai_response_to_claude(&completion),
+        ClientFormat::Claude => {
+            claude::translate_openai_response_to_claude_for(&completion, &own_schema_tools(&req.body))
+        }
         ClientFormat::Responses => serde_json::from_slice(&responses::chat_response_to_responses(
             &serde_json::to_vec(&completion)?,
         )?)?,

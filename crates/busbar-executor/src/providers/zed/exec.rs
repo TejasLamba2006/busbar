@@ -228,6 +228,7 @@ pub(super) async fn run(req: ExecRequest) -> Result<ExecResponse> {
         headers: &headers,
         wire: &wire,
         client: req.client_format,
+        request: &req.body,
         model: &req.model,
         api_key_id: &req.api_key_id,
         idle,

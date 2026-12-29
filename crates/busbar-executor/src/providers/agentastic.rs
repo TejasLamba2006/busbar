@@ -58,6 +58,7 @@ impl Executor for AgentasticExecutor {
         shape_body(&mut body, &req.model, &session, &turn, &metadata, effort.as_deref());
         req.body = body;
         set_headers(&mut req, &session, &metadata);
+        let own_tools = busbar_translator::shared::sanitize::own_schema_tools(&req.body);
 
         // A non-streaming client gets the upstream's stream folded into one answer.
         let fold = !req.stream;
@@ -69,7 +70,7 @@ impl Executor for AgentasticExecutor {
         }
         let response = send(req).await?;
         if fold {
-            crate::providers::codex::fold_nonstream_response(response, client_format, timeout).await
+            crate::providers::codex::fold_nonstream_response(response, client_format, &own_tools, timeout).await
         } else {
             Ok(response)
         }

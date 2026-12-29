@@ -11,7 +11,9 @@ use bytes::Bytes;
 use futures::Stream;
 use busbar_core::sse::{SseEvent, SseParser};
 use busbar_core::{ClientFormat, Error};
-use busbar_translator::{StreamTranslator, claude, gemini, responses};
+use busbar_translator::{
+    StreamTranslator, claude, gemini, responses, shared::sanitize::own_schema_tools,
+};
 use std::pin::Pin;
 
 use super::response::Delivery;
@@ -56,7 +58,13 @@ struct Pipe {
 }
 
 impl Pipe {
-    fn new(dialect: Dialect, client: ClientFormat, model: &str, api_key_id: &str) -> Self {
+    fn new(
+        dialect: Dialect,
+        client: ClientFormat,
+        request: &serde_json::Value,
+        model: &str,
+        api_key_id: &str,
+    ) -> Self {
         let front: Option<Box<dyn StreamTranslator>> = if dialect.is_client_native(client) {
             None
         } else {
@@ -78,7 +86,10 @@ impl Pipe {
         };
         let back: Option<Box<dyn StreamTranslator>> = match client {
             ClientFormat::Claude if !dialect.is_client_native(client) => {
-                Some(Box::new(claude::OpenAiToClaudeStream::new()))
+                Some(Box::new(
+                    claude::OpenAiToClaudeStream::new()
+                        .with_own_schema_tools(own_schema_tools(request)),
+                ))
             }
             ClientFormat::Responses if !dialect.is_client_native(client) => {
                 Some(Box::<responses::ResponsesTranslator>::default())
@@ -205,6 +216,7 @@ pub(super) fn relay(mut upstream: Upstream, delivery: &Delivery<'_>) -> ByteStre
     let Delivery {
         wire,
         client,
+        request,
         model,
         api_key_id,
         idle,
@@ -213,7 +225,7 @@ pub(super) fn relay(mut upstream: Upstream, delivery: &Delivery<'_>) -> ByteStre
     } = *delivery;
     let metrics = delivery.metrics.clone();
     let dialect = Dialect::of(&wire.provider);
-    let mut pipe = Pipe::new(dialect, client, model, api_key_id);
+    let mut pipe = Pipe::new(dialect, client, request, model, api_key_id);
     let claude_passthrough = dialect.is_client_native(client) && client == ClientFormat::Claude;
     let first_timeout = crate::stall::DEFAULT_FIRST_EVENT_TIMEOUT.min(idle);
     Box::pin(try_stream! {

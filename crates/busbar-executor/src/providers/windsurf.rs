@@ -97,7 +97,7 @@ impl Executor for WindsurfExecutor {
             if let Some(usage) = turn.usage {
                 completion["usage"] = usage_json(&usage);
             }
-            let completion = client_document(completion, req.client_format)?;
+            let completion = client_document(completion, &req)?;
             return Ok(ExecResponse {
                 status,
                 headers: response_headers,
@@ -105,10 +105,9 @@ impl Executor for WindsurfExecutor {
                 metrics,
             });
         }
-        let (client_format, model, started) = (req.client_format, req.model.clone(), req.started);
+        let (mut wire, model, started) = (ClientWire::new(&req), req.model.clone(), req.started);
         let stream_metrics = metrics.clone();
         let stream: ByteStream = Box::pin(async_stream::try_stream! {
-            let mut wire = ClientWire::new(client_format);
             let mut pending = Vec::new();
             let mut role_sent = false;
             let mut failure = None;

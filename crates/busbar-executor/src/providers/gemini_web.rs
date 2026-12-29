@@ -478,7 +478,7 @@ async fn buffered_turn(
         // Tool calls only exist once the answer is whole, so a streaming client gets them as
         // frames written at the end: one per call, with its index and whole arguments.
         let mut emitter = Emitter::new(&turn.requested);
-        let mut sink = ChunkSink::new(req.client_format);
+        let mut sink = ChunkSink::new(&req);
         let mut out = Vec::new();
         let mut write = |chunk: Value, sink: &mut ChunkSink| out.extend(sink.feed(&chunk));
         if let Some(tool_calls) = message.get("tool_calls").and_then(Value::as_array) {
@@ -528,7 +528,7 @@ async fn buffered_turn(
     Ok(ExecResponse {
         status: 200,
         headers: http::HeaderMap::new(),
-        body: ExecBody::Buffered(completion_body(req.client_format, &completion)?),
+        body: ExecBody::Buffered(completion_body(&req, &completion)?),
         metrics,
     })
 }
@@ -542,11 +542,10 @@ async fn stream_turn(
     req: ExecRequest,
     metrics: Arc<ExecMetrics>,
 ) -> Result<ExecResponse> {
-    let format = req.client_format;
+    let mut sink = ChunkSink::new(&req);
     let started = req.started;
     let stream_metrics = metrics.clone();
     let mut stream: crate::ByteStream = Box::pin(async_stream::stream! {
-        let mut sink = ChunkSink::new(format);
         let mut opened = false;
         loop {
             match next_line(&mut reader).await {

@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use busbar_core::{Error, Result};
 use busbar_providers::caps::{CODEX_PERSISTENT, codex_model_levels};
 use busbar_providers::registry::ProviderFormat;
+use busbar_translator::shared::sanitize::{OwnSchemaTools, own_schema_tools};
 use serde_json::{Value, json};
 
 use crate::{ExecBody, ExecRequest, ExecResponse, Executor, ResponsesExecutor};
@@ -43,8 +44,10 @@ pub struct CodexExecutor;
 impl Executor for CodexExecutor {
     async fn execute(&self, mut req: ExecRequest) -> Result<ExecResponse> {
         let auto_web_search = req.body.get("_autoCodexWebSearch").cloned();
+        let mut own_tools = OwnSchemaTools::default();
         if req.client_format != busbar_core::ClientFormat::Responses {
             if req.client_format == busbar_core::ClientFormat::Claude {
+                own_tools = own_schema_tools(&req.body);
                 // Set for the upstream by the account's fast switch, so not part of the Messages wire.
                 let tier = req.body.get("service_tier").cloned();
                 req.body = crate::client_wire::chat_body(&req)?;
@@ -114,7 +117,7 @@ impl Executor for CodexExecutor {
                 error => error,
             })?;
         if fold_response {
-            fold_nonstream_response(response, client_format, fold_timeout).await
+            fold_nonstream_response(response, client_format, &own_tools, fold_timeout).await
         } else {
             Ok(response)
         }
@@ -158,6 +161,7 @@ pub(crate) fn event_failure(event: &Value) -> Error {
 pub(crate) async fn fold_nonstream_response(
     response: ExecResponse,
     client_format: busbar_core::ClientFormat,
+    own_tools: &OwnSchemaTools,
     timeout: std::time::Duration,
 ) -> Result<ExecResponse> {
     let ExecResponse {
@@ -234,8 +238,9 @@ pub(crate) async fn fold_nonstream_response(
     let body = match client_format {
         busbar_core::ClientFormat::Responses => serde_json::to_vec(&response)?,
         busbar_core::ClientFormat::Claude => {
-            serde_json::to_vec(&busbar_translator::claude::translate_openai_response_to_claude(
+            serde_json::to_vec(&busbar_translator::claude::translate_openai_response_to_claude_for(
                 &crate::openai_response::responses_to_chat(&response),
+                own_tools,
             ))?
         }
         _ => serde_json::to_vec(&crate::openai_response::responses_to_chat(&response))?,

@@ -22,7 +22,7 @@ use busbar_translator::{
     StreamTranslator, claude,
     gemini::{self, opencode as wire},
     responses,
-    shared::fingerprint,
+    shared::{fingerprint, sanitize::own_schema_tools},
 };
 use serde_json::{Map, Value, json};
 
@@ -684,14 +684,7 @@ fn line_aligned(upstream: crate::ByteStream) -> crate::ByteStream {
     })
 }
 
-pub(crate) fn restore_names(response: &mut ExecResponse, names: &BTreeMap<String, String>) {
-    if names.is_empty() {
-        return;
-    }
-    let map: HashMap<String, String> = names
-        .iter()
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect();
+fn restore_names(response: &mut ExecResponse, map: HashMap<String, String>) {
     match std::mem::replace(&mut response.body, ExecBody::Buffered(Bytes::new())) {
         ExecBody::Buffered(bytes) => {
             response.body = ExecBody::Buffered(Bytes::from(
@@ -748,24 +741,57 @@ pub(crate) fn lift_stream(body: RawStream) -> RawStream {
     })
 }
 
-fn finish(mut response: ExecResponse, post: &Post, client: ClientFormat) -> ExecResponse {
-    if post.bridge && client == ClientFormat::Chat {
+fn finish(mut response: ExecResponse, post: &Post, req: &ExecRequest) -> ExecResponse {
+    if post.bridge && req.client_format == ClientFormat::Chat {
         bridge_response(&mut response);
     }
-    restore_names(&mut response, &post.names);
+    if !post.names.is_empty() {
+        restore_names(&mut response, caller_names(req, post));
+    }
     response
+}
+
+/// Sent name to caller name, plus the mark `restore_tool_names` reads for a tool with its own schema.
+fn caller_names(req: &ExecRequest, post: &Post) -> HashMap<String, String> {
+    let own_tools = own_schema_tools(&req.body);
+    let marks = post
+        .names
+        .values()
+        .filter(|caller| own_tools.contains(&caller.to_ascii_lowercase()))
+        .map(|caller| (caller.clone(), caller.clone()));
+    // A real restoration wins over a mark of the same name.
+    marks
+        .chain(post.names.iter().map(|(sent, caller)| (sent.clone(), caller.clone())))
+        .collect()
+}
+
+/// The request a buffered answer is translated for while it still carries the sent names: each
+/// renamed tool is declared under its sent name too, so its schema is found.
+fn with_sent_names<'a>(req: &'a ExecRequest, post: &Post) -> std::borrow::Cow<'a, ExecRequest> {
+    if req.stream || req.client_format != ClientFormat::Claude || post.names.is_empty() {
+        return std::borrow::Cow::Borrowed(req);
+    }
+    let mut req = req.clone();
+    if let Some(tools) = req.body.get_mut("tools").and_then(Value::as_array_mut) {
+        let sent: Vec<Value> = post
+            .names
+            .iter()
+            .filter_map(|(sent, caller)| {
+                let mut tool = tools.iter().find(|tool| tool["name"] == caller.as_str())?.clone();
+                tool["name"] = json!(sent);
+                Some(tool)
+            })
+            .collect();
+        tools.extend(sent);
+    }
+    std::borrow::Cow::Owned(req)
 }
 
 /// A Responses or Claude client's translator repairs arguments by tool name, so it must read
 /// the caller's. A Chat client is restored after its bridge, which
 /// reads the wire names.
 fn names_before_translation(req: &ExecRequest, post: &Post) -> Option<HashMap<String, String>> {
-    (req.client_format != ClientFormat::Chat && !post.names.is_empty()).then(|| {
-        post.names
-            .iter()
-            .map(|(sent, caller)| (sent.clone(), caller.clone()))
-            .collect()
-    })
+    (req.client_format != ClientFormat::Chat && !post.names.is_empty()).then(|| caller_names(req, post))
 }
 
 fn restore_upstream(body: RawStream, names: HashMap<String, String>) -> RawStream {
@@ -824,7 +850,7 @@ async fn serve_chat(
             }),
         )
         .await?;
-        return Ok(finish(tailed, post, req.client_format));
+        return Ok(finish(tailed, post, req));
     }
     let raw = read_all(body).await?;
     serve_chat_bytes(req, raw, post, free).await
@@ -848,7 +874,7 @@ async fn serve_chat_bytes(
             bytes_response("text/event-stream", raw),
         )
         .await?;
-        return Ok(finish(tailed, post, req.client_format));
+        return Ok(finish(tailed, post, req));
     }
     let mut data = match super::codebuddy::sse_to_openai_json(&raw) {
         Some(folded) => serde_json::to_vec(&folded)?,
@@ -864,7 +890,7 @@ async fn serve_chat_bytes(
         bytes_response("application/json", data),
     )
     .await?;
-    Ok(finish(tailed, post, req.client_format))
+    Ok(finish(tailed, post, req))
 }
 
 /// The lane's hosted-web answer rendered through the ordinary tail.
@@ -888,7 +914,7 @@ async fn serve_hosted(
                 bytes_response("application/json", data),
             )
             .await?;
-            Ok(finish(tailed, post, req.client_format))
+            Ok(finish(tailed, post, req))
         }
     }
 }
@@ -1224,7 +1250,7 @@ async fn forward_responses(
             stream_response(response),
         )
         .await?;
-        return Ok(finish(tailed, &post_ctx, lane.req.client_format));
+        return Ok(finish(tailed, &post_ctx, &lane.req));
     }
     // The buffered Chat-client path: each round is fully read so gateway-owned web calls run.
     let mut current = prepared.body;
@@ -1539,13 +1565,13 @@ async fn forward_go(req: ExecRequest) -> Result<ExecResponse> {
         ..Post::default()
     };
     let tailed = tail(
-        &lane.req,
+        &with_sent_names(&lane.req, &post_ctx),
         ProviderFormat::OpenAi,
         stream,
         stream_response(response),
     )
     .await?;
-    Ok(finish(tailed, &post_ctx, lane.req.client_format))
+    Ok(finish(tailed, &post_ctx, &lane.req))
 }
 
 /// Go `forwardOpencodeGoGemini`: a Gemini-wire model on the go lane is called natively with the
@@ -1856,13 +1882,13 @@ async fn zen_responses(lane: &Lane, clean: &str) -> Result<ExecResponse> {
         response
     };
     let tailed = tail(
-        &lane.req,
+        &with_sent_names(&lane.req, &post_ctx),
         ProviderFormat::OpenAiResponses,
         stream,
         stream_response(response),
     )
     .await?;
-    Ok(finish(tailed, &post_ctx, lane.req.client_format))
+    Ok(finish(tailed, &post_ctx, &lane.req))
 }
 
 /// The shaping step adds tools and a tool choice in the Chat Completions shape, which the Messages
@@ -2004,7 +2030,7 @@ async fn zen_messages(lane: &Lane, clean: &str) -> Result<ExecResponse> {
         stream_response(response),
     )
     .await?;
-    Ok(finish(tailed, &post_ctx, lane.req.client_format))
+    Ok(finish(tailed, &post_ctx, &lane.req))
 }
 
 /// Go `appendClaudeWebResults`: the executed results ride as a user turn of the Messages body.
@@ -2068,7 +2094,7 @@ async fn serve_claude_raw(lane: &Lane, raw: Vec<u8>, post: &Post) -> Result<Exec
         bytes_response(content_type, raw),
     )
     .await?;
-    Ok(finish(tailed, post, lane.req.client_format))
+    Ok(finish(tailed, post, &lane.req))
 }
 
 /// Go `forwardClaudeWebTurn`: runs the buffered Messages turn and, when the model asked for

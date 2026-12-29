@@ -5,7 +5,9 @@ use bytes::Bytes;
 use futures::StreamExt;
 use busbar_core::{ClientFormat, Error, Result, sse::SseParser};
 use busbar_providers::registry::{AuthScheme, ProviderFormat};
-use busbar_translator::{StreamTranslator, claude, gemini, responses};
+use busbar_translator::{
+    StreamTranslator, claude, gemini, responses, shared::sanitize::own_schema_tools,
+};
 use serde_json::{Value, json};
 
 use crate::pool::shared_http_pool;
@@ -411,7 +413,8 @@ async fn execute_inner(
             if req.client_format == ClientFormat::Claude
                 && req.upstream.format != ProviderFormat::Claude
             {
-                let stream = claude::OpenAiToClaudeStream::new();
+                let stream = claude::OpenAiToClaudeStream::new()
+                    .with_own_schema_tools(own_schema_tools(&req.body));
                 let stream = if req.stream {
                     let prompt_estimate = serde_json::to_vec(&body)
                         .map_or(0, |body| body.len().div_ceil(4));
@@ -1121,10 +1124,13 @@ async fn respond(
             _ if req.upstream.format == ProviderFormat::OpenAiResponses
                 && req.client_format == ClientFormat::Claude =>
             {
-                claude::translate_openai_response_to_claude(&crate::openai_response::responses_to_chat(&value))
+                claude::translate_openai_response_to_claude_for(
+                    &crate::openai_response::responses_to_chat(&value),
+                    &own_schema_tools(&req.body),
+                )
             }
             _ if req.client_format == ClientFormat::Claude => {
-                claude::translate_openai_response_to_claude(&value)
+                claude::translate_openai_response_to_claude_for(&value, &own_schema_tools(&req.body))
             }
             _ if req.client_format == ClientFormat::Responses => {
                 serde_json::from_slice(&responses::chat_response_to_responses_for(&chat_bytes, &client_tools)?)?
@@ -1379,7 +1385,10 @@ async fn respond(
         Some(match req.client_format {
             ClientFormat::Claude => Box::new(crate::claude_wire::Chain(vec![
                 chat,
-                Box::new(claude::OpenAiToClaudeStream::new()),
+                Box::new(
+                    claude::OpenAiToClaudeStream::new()
+                        .with_own_schema_tools(own_schema_tools(&req.body)),
+                ),
             ])) as Box<dyn StreamTranslator>,
             ClientFormat::Responses => Box::new(crate::claude_wire::Chain(vec![
                 chat,

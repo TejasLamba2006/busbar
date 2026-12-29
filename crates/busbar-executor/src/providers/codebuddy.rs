@@ -219,7 +219,10 @@ impl CodeBuddyExecutor {
         }
         let completion = match req.client_format {
             ClientFormat::Claude => {
-                busbar_translator::claude::translate_openai_response_to_claude(&completion)
+                busbar_translator::claude::translate_openai_response_to_claude_for(
+                    &completion,
+                    &busbar_translator::shared::sanitize::own_schema_tools(&req.body),
+                )
             }
             _ => completion,
         };

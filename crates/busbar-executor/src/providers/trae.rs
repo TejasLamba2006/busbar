@@ -156,7 +156,7 @@ impl Executor for TraeExecutor {
             if let Some(usage) = turn.usage {
                 completion["usage"] = usage_json(&usage);
             }
-            let completion = client_document(completion, req.client_format)?;
+            let completion = client_document(completion, &req)?;
             return Ok(ExecResponse {
                 status,
                 headers: event_headers,
@@ -164,10 +164,9 @@ impl Executor for TraeExecutor {
                 metrics,
             });
         }
-        let (client_format, model, started) = (req.client_format, req.model.clone(), req.started);
+        let (mut wire, model, started) = (ClientWire::new(&req), req.model.clone(), req.started);
         let stream_metrics = metrics.clone();
         let stream: ByteStream = Box::pin(async_stream::try_stream! {
-            let mut wire = ClientWire::new(client_format);
             let role = chunk(&response_id, created, &model, json!({"role":"assistant"}), None);
             for frame in wire.chunk(&role) {
                 yield frame;

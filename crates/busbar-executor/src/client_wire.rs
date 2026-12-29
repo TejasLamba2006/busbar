@@ -7,7 +7,7 @@ use async_stream::try_stream;
 use bytes::Bytes;
 use futures::StreamExt;
 use busbar_core::{ClientFormat, Result, sse::SseParser};
-use busbar_translator::{StreamTranslator, claude, responses};
+use busbar_translator::{StreamTranslator, claude, responses, shared::sanitize::OwnSchemaTools};
 use serde_json::Value;
 
 use crate::{ByteStream, ExecBody, ExecRequest, ExecResponse, claude_wire::Chain, providers::codex_stream::CodexStream};
@@ -52,13 +52,21 @@ fn wire_of(value: &Value) -> Wire {
     }
 }
 
-fn translator(wire: Wire, client: ClientFormat, provider: &str, model: &str) -> Option<Box<dyn StreamTranslator>> {
+fn translator(
+    wire: Wire,
+    client: ClientFormat,
+    provider: &str,
+    model: &str,
+    own_tools: OwnSchemaTools,
+) -> Option<Box<dyn StreamTranslator>> {
     let messages = || {
-        claude::OpenAiToClaudeStream::new().with_pricing(claude::PricingSeed::new(
-            provider,
-            model,
-            Arc::new(busbar_policy::pricing::WireCostEstimator),
-        ))
+        claude::OpenAiToClaudeStream::new()
+            .with_pricing(claude::PricingSeed::new(
+                provider,
+                model,
+                Arc::new(busbar_policy::pricing::WireCostEstimator),
+            ))
+            .with_own_schema_tools(own_tools)
     };
     match (wire, client) {
         (Wire::Chat, ClientFormat::Claude) => Some(Box::new(messages())),
@@ -72,29 +80,38 @@ fn translator(wire: Wire, client: ClientFormat, provider: &str, model: &str) -> 
 }
 
 /// Converts a successful answer that is not in the client's wire; everything else passes untouched.
-pub fn fit_client_wire(mut response: ExecResponse, client: ClientFormat, provider: &str, model: &str) -> Result<ExecResponse> {
+pub fn fit_client_wire(
+    mut response: ExecResponse,
+    client: ClientFormat,
+    provider: &str,
+    model: &str,
+    own_tools: OwnSchemaTools,
+) -> Result<ExecResponse> {
     if client == ClientFormat::Chat || !(200..300).contains(&response.status) {
         return Ok(response);
     }
     response.body = match response.body {
-        ExecBody::Buffered(bytes) => ExecBody::Buffered(fit_document(bytes, client)?),
+        ExecBody::Buffered(bytes) => ExecBody::Buffered(fit_document(bytes, client, &own_tools)?),
         ExecBody::Stream(stream) => {
-            ExecBody::Stream(fit_stream(stream, client, provider.to_owned(), model.to_owned()))
+            ExecBody::Stream(fit_stream(stream, client, provider.to_owned(), model.to_owned(), own_tools))
         }
     };
     Ok(response)
 }
 
-fn fit_document(bytes: Bytes, client: ClientFormat) -> Result<Bytes> {
+fn fit_document(bytes: Bytes, client: ClientFormat, own_tools: &OwnSchemaTools) -> Result<Bytes> {
     let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
         return Ok(bytes);
     };
     let converted = match (wire_of(&value), client) {
         (Wire::Chat, ClientFormat::Claude) => {
-            serde_json::to_vec(&claude::translate_openai_response_to_claude(&value))?
+            serde_json::to_vec(&claude::translate_openai_response_to_claude_for(&value, own_tools))?
         }
         (Wire::Responses, ClientFormat::Claude) => serde_json::to_vec(
-            &claude::translate_openai_response_to_claude(&crate::openai_response::responses_to_chat(&value)),
+            &claude::translate_openai_response_to_claude_for(
+                &crate::openai_response::responses_to_chat(&value),
+                own_tools,
+            ),
         )?,
         (Wire::Chat, ClientFormat::Responses) => responses::chat_response_to_responses(&bytes)?,
         _ => return Ok(bytes),
@@ -102,7 +119,13 @@ fn fit_document(bytes: Bytes, client: ClientFormat) -> Result<Bytes> {
     Ok(converted.into())
 }
 
-fn fit_stream(mut source: ByteStream, client: ClientFormat, provider: String, model: String) -> ByteStream {
+fn fit_stream(
+    mut source: ByteStream,
+    client: ClientFormat,
+    provider: String,
+    model: String,
+    own_tools: OwnSchemaTools,
+) -> ByteStream {
     Box::pin(try_stream! {
         let mut parser = SseParser::new();
         // Chunks wait here only until the first JSON event tells which wire the stream is in.
@@ -114,7 +137,7 @@ fn fit_stream(mut source: ByteStream, client: ClientFormat, provider: String, mo
             events.extend(parser.push(&chunk));
             held.push(chunk);
             if let Some(value) = events.iter().find_map(|event| serde_json::from_str::<Value>(&event.data).ok()) {
-                convert = translator(wire_of(&value), client, &provider, &model);
+                convert = translator(wire_of(&value), client, &provider, &model, own_tools);
                 break;
             }
         }
@@ -144,7 +167,8 @@ mod tests {
 
     async fn fitted(frames: &'static [&'static str], client: ClientFormat) -> String {
         let source: ByteStream = Box::pin(futures::stream::iter(frames.iter().map(|frame| Ok(Bytes::from_static(frame.as_bytes())))));
-        let chunks: Vec<_> = fit_stream(source, client, "gemini".into(), "m".into()).collect().await;
+        let chunks: Vec<_> =
+            fit_stream(source, client, "gemini".into(), "m".into(), Default::default()).collect().await;
         chunks.into_iter().map(|chunk| String::from_utf8(chunk.unwrap().to_vec()).unwrap()).collect()
     }
 

@@ -82,7 +82,7 @@ pub(crate) async fn deliver(
             "choices": [{"index": 0, "message": message, "finish_reason": finish}],
             "usage": {"prompt_tokens": usage.prompt_tokens, "completion_tokens": usage.completion_tokens, "total_tokens": usage.total()},
         });
-        let completion = client_document(completion, client_format)?;
+        let completion = client_document(completion, req)?;
         let mut headers = HeaderMap::new();
         headers.insert(
             http::header::CONTENT_TYPE,
@@ -97,8 +97,8 @@ pub(crate) async fn deliver(
     }
     let stream_metrics = metrics.clone();
     let body = req.body.clone();
+    let mut wire = ClientWire::new(req);
     let stream: ByteStream = Box::pin(try_stream! {
-        let mut wire = ClientWire::new(client_format);
         for frame in wire.chunk(&chunk(&id, created, &lane.model, json!({"role": "assistant"}), None)) {
             yield frame;
         }

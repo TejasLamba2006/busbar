@@ -6,9 +6,10 @@
 use bytes::Bytes;
 use busbar_core::sse::SseEvent;
 use busbar_core::{ClientFormat, Result};
-use busbar_translator::{StreamTranslator, claude, responses};
+use busbar_translator::{StreamTranslator, claude, responses, shared::sanitize::own_schema_tools};
 use serde_json::Value;
 
+use crate::ExecRequest;
 use crate::sse_error::{StreamErrorFormat, build_stream_error};
 
 /// Writes OpenAI chunks in the shape the client asked for.
@@ -18,13 +19,15 @@ pub(crate) struct ChunkSink {
 }
 
 impl ChunkSink {
-    pub(crate) fn new(format: ClientFormat) -> Self {
-        let translator: Option<Box<dyn StreamTranslator>> = match format {
-            ClientFormat::Claude => Some(Box::new(claude::OpenAiToClaudeStream::new())),
+    pub(crate) fn new(req: &ExecRequest) -> Self {
+        let translator: Option<Box<dyn StreamTranslator>> = match req.client_format {
+            ClientFormat::Claude => Some(Box::new(
+                claude::OpenAiToClaudeStream::new().with_own_schema_tools(own_schema_tools(&req.body)),
+            )),
             ClientFormat::Responses => Some(Box::new(responses::ResponsesTranslator::default())),
             _ => None,
         };
-        Self { format, translator }
+        Self { format: req.client_format, translator }
     }
 
     pub(crate) fn feed(&mut self, chunk: &Value) -> Vec<Bytes> {
@@ -59,11 +62,12 @@ impl ChunkSink {
 }
 
 /// Renders one whole `chat.completion` in the client's format.
-pub(crate) fn completion_body(format: ClientFormat, completion: &Value) -> Result<Bytes> {
-    let bytes = match format {
-        ClientFormat::Claude => {
-            serde_json::to_vec(&claude::translate_openai_response_to_claude(completion))?
-        }
+pub(crate) fn completion_body(req: &ExecRequest, completion: &Value) -> Result<Bytes> {
+    let bytes = match req.client_format {
+        ClientFormat::Claude => serde_json::to_vec(&claude::translate_openai_response_to_claude_for(
+            completion,
+            &own_schema_tools(&req.body),
+        ))?,
         ClientFormat::Responses => {
             responses::chat_response_to_responses(&serde_json::to_vec(completion)?)?
         }

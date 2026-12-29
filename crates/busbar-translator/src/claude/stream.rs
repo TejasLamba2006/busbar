@@ -7,7 +7,7 @@ use crate::{
     },
     shared::{
         dsml::{dsml_stream_split, extract_dsml_tool_calls},
-        sanitize::sanitize_tool_args,
+        sanitize::{OwnSchemaTools, sanitize_declared_tool_args},
     },
 };
 use busbar_core::{Usage, sse::SseEvent};
@@ -33,6 +33,7 @@ pub struct OpenAiToClaudeStream {
     usage: Option<Usage>,
     prompt_estimate: u64,
     pricing: super::cost::PricingSeed,
+    own_tools: OwnSchemaTools,
     id: String,
     model: String,
     /// Tail of a JSON payload an upstream split across SSE events.
@@ -84,6 +85,12 @@ impl OpenAiToClaudeStream {
     /// Prices the terminal usage with the request's `(provider, model)` pair.
     pub fn with_pricing(mut self, seed: super::cost::PricingSeed) -> Self {
         self.pricing = seed;
+        self
+    }
+
+    /// Leaves the arguments of the tools the client declared with its own schema as sent.
+    pub fn with_own_schema_tools(mut self, own_tools: OwnSchemaTools) -> Self {
+        self.own_tools = own_tools;
         self
     }
 
@@ -158,7 +165,7 @@ impl OpenAiToClaudeStream {
             let args = if args.is_empty() {
                 "{}".to_owned()
             } else {
-                sanitize_tool_args(name, args)
+                sanitize_declared_tool_args(name, args, &self.own_tools)
             };
             out.push(event(json!({"type":"content_block_delta","index":block,"delta":{"type":"input_json_delta","partial_json":args}})));
             out.push(event(json!({"type":"content_block_stop","index":block})));

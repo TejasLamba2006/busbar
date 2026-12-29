@@ -1,6 +1,58 @@
 //! Sanitization for arguments sent through Claude tool calls.
 
 use serde_json::{Map, Value};
+use std::collections::HashSet;
+
+/// Tools the client declared with a schema of its own, by [`tool_key`]; their arguments stay as sent.
+pub type OwnSchemaTools = HashSet<String>;
+
+/// The name a tool is looked up by: lowercase, without the `proxy_` prefix or `_ide` suffix.
+fn tool_key(name: &str) -> String {
+    let name = name.strip_prefix("proxy_").unwrap_or(name);
+    name.strip_suffix("_ide").unwrap_or(name).to_ascii_lowercase()
+}
+
+/// The argument [`sanitize_tool_args`] rewrites a tool's aliases to; its families must match the ones there.
+fn canonical_key(tool: &str) -> Option<&'static str> {
+    Some(match tool {
+        "read" | "read_file" | "view_file" | "write" | "write_file" | "write_to_file" | "edit"
+        | "edit_file" | "replace_file_content" => "file_path",
+        "glob" | "grep" => "pattern",
+        "bash" | "run_command" | "terminal" => "command",
+        "skill" => "skill",
+        "agent" | "subagent" | "task" => "prompt",
+        _ if tool.contains("search") => "query",
+        _ if tool.contains("fetch") || tool == "read_url" => "url",
+        _ => return None,
+    })
+}
+
+/// Reads the declared tools of a Claude, Chat or Responses request and returns those whose schema
+/// has properties but not the canonical key. Empty for Claude Code's own tools.
+pub fn own_schema_tools(request: &Value) -> OwnSchemaTools {
+    request
+        .get("tools")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|tool| {
+            let declared = tool.get("function").unwrap_or(tool);
+            let name = tool_key(declared.get("name")?.as_str()?);
+            let key = canonical_key(&name)?;
+            let schema = declared.get("input_schema").or_else(|| declared.get("parameters"))?;
+            let properties = schema.get("properties")?.as_object()?;
+            (!properties.is_empty() && !properties.contains_key(key)).then_some(name)
+        })
+        .collect()
+}
+
+/// [`sanitize_tool_args`] for every tool but those in `own_tools`.
+pub fn sanitize_declared_tool_args(tool: &str, raw: &str, own_tools: &OwnSchemaTools) -> String {
+    if !own_tools.is_empty() && own_tools.contains(&tool_key(tool)) {
+        return raw.to_owned();
+    }
+    sanitize_tool_args(tool, raw)
+}
 
 /// Sanitizes JSON arguments for common Claude Code tools; preserves unknown tools byte-for-byte where possible.
 pub fn sanitize_tool_args(tool: &str, raw: &str) -> String {
