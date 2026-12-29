@@ -19,6 +19,8 @@ permissions:
   contents: read
 
 env:
+  # .cargo/config.toml allows 2 jobs, for a shared laptop; a runner has 4 cores to itself.
+  CARGO_BUILD_JOBS: 4
   # The runner has no NASM; aws-lc ships the assembled objects.
   AWS_LC_SYS_PREBUILT_NASM: 1
   # This binary is only tested, never shipped (npm.yml builds that one), so skip the slow link-time optimisation.

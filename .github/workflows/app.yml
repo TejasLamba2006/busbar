@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # .cargo/config.toml allows 2 jobs, for a shared laptop; a runner has more to itself.
+  CARGO_BUILD_JOBS: 4
+
 jobs:
   window:
     strategy:
