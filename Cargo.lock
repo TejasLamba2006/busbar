@@ -714,7 +714,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
- "urlencoding",
  "uuid",
 ]
 
@@ -809,7 +808,7 @@ dependencies = [
 
 [[package]]
 name = "busbar-mem"
-version = "2.0.0-beta.7"
+version = "2.0.0-beta.8"
 
 [[package]]
 name = "busbar-oauth"
@@ -906,7 +905,6 @@ dependencies = [
  "futures",
  "hex",
  "http",
- "parking_lot",
  "prometheus",
  "rand 0.9.5",
  "reqwest",
@@ -915,7 +913,6 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "tokio",
- "tracing",
  "url",
  "urlencoding",
 ]
@@ -965,7 +962,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "tar",
  "tempfile",
  "thiserror 2.0.21",
  "time",
@@ -978,9 +974,7 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "urlencoding",
- "uuid",
  "x509-parser",
- "zip",
 ]
 
 [[package]]
