@@ -225,9 +225,18 @@
     }
   }
 
+  // Google's search API needs the id of the search engine next to the key.
+  let needsSearchEngineId = $derived(provider.id === 'google-pse')
+  let newSearchEngineId = $state('')
+  let editSearchEngineId = $state('')
+
   async function handleSaveNewConnection() {
     if (!newConnKey.trim()) {
       newConnError = 'API Key is required.'
+      return
+    }
+    if (needsSearchEngineId && !newSearchEngineId.trim()) {
+      newConnError = 'Search engine ID (cx) is required.'
       return
     }
     isSavingConn = true
@@ -238,10 +247,12 @@
         authType: 'apikey',
         apiKey: newConnKey.trim(),
         name: newConnName.trim() || undefined,
+        ...(needsSearchEngineId ? { providerSpecificData: { cx: newSearchEngineId.trim() } } : {}),
       })
       showAddConnModal = false
       newConnKey = ''
       newConnName = ''
+      newSearchEngineId = ''
       onRefresh()
     } catch (err) {
       newConnError = err instanceof Error ? err.message : String(err)
@@ -254,12 +265,13 @@
     editingConn = conn
     editConnName = formatEmailLabel(conn.displayName || conn.name, $emailPrivacy) || ''
     isEditingActive = conn.isActive === 1
+    editSearchEngineId = String(conn.providerSpecificData?.cx ?? '')
   }
 
   async function handleSaveEditedConn() {
     if (!editingConn) return
     try {
-      const payload: { name?: string; isActive?: number } = {
+      const payload: { name?: string; isActive?: number; providerSpecificData?: Record<string, unknown> } = {
         isActive: isEditingActive ? 1 : 0
       }
       const trimmed = editConnName.trim()
@@ -267,6 +279,10 @@
       const masked = formatEmailLabel(original, $emailPrivacy).trim()
       if (trimmed !== original && trimmed !== masked) {
         payload.name = trimmed || undefined
+      }
+      const cx = editSearchEngineId.trim()
+      if (needsSearchEngineId && cx && cx !== editingConn.providerSpecificData?.cx) {
+        payload.providerSpecificData = { cx }
       }
       await api.updateConnection(editingConn.id, payload)
       editingConn = null
@@ -1291,6 +1307,17 @@
           class="w-full px-3 py-2 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
         />
       </div>
+      {#if needsSearchEngineId}
+        <div class="flex flex-col gap-1.5">
+          <label for="new-search-engine-id" class="text-xs font-medium text-text-muted">Search engine ID (cx)</label>
+          <input
+            id="new-search-engine-id"
+            type="text"
+            bind:value={newSearchEngineId}
+            class="w-full px-3 py-2 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
+          />
+        </div>
+      {/if}
       <div class="flex flex-col gap-1.5">
         <label class="text-xs font-medium text-text-muted">Display Name (optional)</label>
         <input
@@ -1348,6 +1375,17 @@
           class="w-full px-3 py-2 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"
         />
       </div>
+      {#if needsSearchEngineId}
+        <div class="flex flex-col gap-1.5">
+          <label for="edit-search-engine-id" class="text-xs font-medium text-text-muted">Search engine ID (cx)</label>
+          <input
+            id="edit-search-engine-id"
+            type="text"
+            bind:value={editSearchEngineId}
+            class="w-full px-3 py-2 text-sm rounded-lg bg-background text-text-main font-mono border border-field bg-surface"
+          />
+        </div>
+      {/if}
       <div class="flex items-center justify-between py-1">
         <span class="text-xs font-medium text-text-muted">Active</span>
         <input type="checkbox" bind:checked={isEditingActive} class="size-4 rounded text-brand-500 focus:ring-brand-500" />

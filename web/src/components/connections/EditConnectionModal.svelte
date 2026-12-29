@@ -97,6 +97,8 @@
   // Blank or 0 is no limit; the server reads both places, the dashboard writes this one.
   const seededMaxConcurrent = Number(connection.providerSpecificData?.maxConcurrent) || null
   let maxConcurrent = $state<number | null>(seededMaxConcurrent)
+  const seededSearchEngineId = String(connection.providerSpecificData?.cx ?? '')
+  let searchEngineId = $state(seededSearchEngineId)
   let testStatus = $state<TestStatus>(null)
   let testError = $state<string | null>(null)
   let isTesting = $state(false)
@@ -219,6 +221,9 @@
       const limit = maxConcurrent && maxConcurrent > 0 ? Math.floor(maxConcurrent) : null
       if (limit !== seededMaxConcurrent) {
         payload.providerSpecificData = { ...payload.providerSpecificData, maxConcurrent: limit }
+      }
+      if (searchEngineId.trim() && searchEngineId.trim() !== seededSearchEngineId) {
+        payload.providerSpecificData = { ...payload.providerSpecificData, cx: searchEngineId.trim() }
       }
       if (isCodex) {
         const next = [...enabledModels].sort()
@@ -368,6 +373,13 @@
           client gets a 429. Leave blank for no limit.
         </p>
       </div>
+
+      {#if connection.provider === 'google-pse'}
+        <div>
+          <label for="edit-search-engine-id" class="block text-xs font-medium text-text-main">Search engine ID (cx)</label>
+          <input id="edit-search-engine-id" type="text" bind:value={searchEngineId} class="field-control mt-1 font-mono" />
+        </div>
+      {/if}
 
       {#if connection.provider === 'claude'}
         <div>

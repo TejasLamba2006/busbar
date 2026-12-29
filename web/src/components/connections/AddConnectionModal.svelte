@@ -82,6 +82,9 @@
   // for the Design Plan allowance; the control key is sealed into providerSpecificData.
   let isOpenDesign = $derived(providerId === 'opendesign')
   let formOpenDesignControlKey = $state('')
+  // Google's search API needs the id of the search engine next to the key.
+  let isGooglePse = $derived(providerId === 'google-pse')
+  let formSearchEngineId = $state('')
   // OpenDesign device sign-in (upstream decolua/9router@d64241e6): the vendor
   // web console only ever shows the runtime key, so the device flow is the
   // only way to capture the control key for the Design Plan allowance read.
@@ -218,6 +221,7 @@
     formOllamaHostUrl = ''
     azureData = { azureEndpoint: '', apiVersion: '2024-10-01-preview', deployment: '', deploymentMode: 'fixed', deploymentNames: '', organization: '' }
     cloudflareAccountId = ''
+    formSearchEngineId = ''
     region = catalogItem?.defaultRegion || catalogItem?.regions?.[0]?.id || ''
     awsData = { accessKeyId: '', sessionToken: '', profile: '', region: region }
     validating = false
@@ -267,6 +271,9 @@
     }
     if (isCloudflareAi) {
       return { accountId: cloudflareAccountId }
+    }
+    if (isGooglePse) {
+      return { cx: formSearchEngineId.trim() }
     }
     if (providerRegions && region) {
       return { region }
@@ -530,6 +537,7 @@
       (isCompatible && !formDefaultModel.trim()) ||
       (isAzure && (!azureData.azureEndpoint || !azureData.organization || (azureData.deploymentMode === 'pool' ? !azureData.deploymentNames.trim() : !azureData.deployment))) ||
       (isCloudflareAi && !cloudflareAccountId.trim()) ||
+      (isGooglePse && !formSearchEngineId.trim()) ||
       // Static mode needs both halves of the key pair; profile mode needs a name to
       // resolve, and the API key becomes optional there.
       (usesAwsCredentialForm &&
@@ -1037,6 +1045,23 @@
                 <p class="text-xs text-text-muted mt-1">
                   The WAF reads this cookie, so a request without it is a request the site does not
                   recognise. It is sealed with the rest of the credential.
+                </p>
+              </div>
+            {/if}
+            {#if isGooglePse}
+              <div>
+                <label for="connSearchEngineId" class={labelCls}>
+                  Search engine ID (cx) <span class="text-red-500">*</span>
+                </label>
+                <input
+                  id="connSearchEngineId"
+                  type="text"
+                  bind:value={formSearchEngineId}
+                  placeholder="0123456789abcdef0"
+                  class="{inputCls} font-mono"
+                />
+                <p class="text-xs text-text-muted mt-1">
+                  Shown on the overview page of your search engine in Google's control panel.
                 </p>
               </div>
             {/if}
