@@ -181,7 +181,9 @@ fn env_true(name: &str) -> bool {
 }
 
 /// Buckets login attempts and blocked-IP checks. The stamped `x-9r-real-ip` is trusted only with
-/// the per-process peer proof; `TRUSTED_PROXIES` / `TRUST_PROXY` enable forwarded-header trust.
+/// the per-process peer proof; `TRUSTED_PROXIES` / `TRUST_PROXY` name the proxies whose forwarded
+/// headers count. By default those are on this machine, as in Busbar 1.x: the built-in tunnels dial
+/// from loopback, and with one address for all visitors any of them could lock the owner out.
 pub fn login_client_ip_for(remote_addr: &str, headers: &HeaderMap) -> String {
     if let Ok(token) = std::env::var("NINEROUTER_PEER_TOKEN")
         && !token.is_empty()
@@ -203,7 +205,7 @@ pub fn login_client_ip_for(remote_addr: &str, headers: &HeaderMap) -> String {
     let trusted = match std::env::var("TRUSTED_PROXIES") {
         Ok(raw) if !raw.trim().is_empty() => parse_cidr_list(&raw),
         _ if env_true("TRUST_PROXY") => default_trusted_proxies(),
-        _ => Vec::new(),
+        _ => parse_cidr_list("127.0.0.0/8,::1/128"),
     };
     let trust_cloudflare = env_true("TRUST_CLOUDFLARE") || env_true("TRUST_PROXY");
     let ip = resolve_client_ip(
@@ -251,6 +253,24 @@ mod tests {
             ),
             "203.0.113.5"
         );
+    }
+
+    #[test]
+    fn visitors_of_a_tunnel_on_this_machine_are_told_apart() {
+        // A visitor can only prepend: the tunnel adds the address it saw at the end.
+        let map = headers(&[("x-forwarded-for", "1.1.1.1, 203.0.113.9")]);
+        assert_eq!(login_client_ip_for("127.0.0.1:4000", &map), "203.0.113.9");
+        assert_eq!(login_client_ip_for("[::1]:4000", &map), "203.0.113.9");
+        assert_eq!(
+            login_client_ip_for("127.0.0.1:4000", &HeaderMap::new()),
+            "127.0.0.1"
+        );
+        for peer in ["198.51.100.7:4000", "192.168.1.20:4000"] {
+            assert_eq!(
+                login_client_ip_for(peer, &map),
+                peer.split(':').next().unwrap()
+            );
+        }
     }
 
     #[test]
