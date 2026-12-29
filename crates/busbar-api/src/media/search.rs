@@ -53,8 +53,8 @@ async fn rerank(State(state): State<ApiState>, request: Request<Body>) -> Respon
     .await
 }
 async fn search(State(state): State<ApiState>, request: Request<Body>) -> Response {
-    let model = default_combo(&state, "search-combo", "webSearch", DEFAULT_WEB_SEARCH_MODEL);
-    let request = match default_model(request, &model).await {
+    let model = default_search_model(&state, &request);
+    let request = match default_model(request, model.as_deref()).await {
         Ok(request) => request,
         Err(response) => return response,
     };
@@ -81,7 +81,7 @@ pub(super) fn search_lane_url(
 
 async fn scrape(State(state): State<ApiState>, request: Request<Body>) -> Response {
     let model = default_combo(&state, "fetch-combo", "webFetch", "jina-reader");
-    let request = match default_model(request, &model).await {
+    let request = match default_model(request, Some(&model)).await {
         Ok(request) => request,
         Err(response) => return response,
     };
@@ -135,7 +135,7 @@ async fn web_fetch(State(state): State<ApiState>, request: Request<Body>) -> Res
     .await
 }
 
-async fn default_model(request: Request<Body>, model: &str) -> Result<Request<Body>, Response> {
+async fn default_model(request: Request<Body>, model: Option<&str>) -> Result<Request<Body>, Response> {
     let (mut parts, body) = request.into_parts();
     let body = axum::body::to_bytes(body, 10 * 1024 * 1024)
         .await
@@ -150,6 +150,7 @@ async fn default_model(request: Request<Body>, model: &str) -> Result<Request<Bo
         })
         && let Some(object) = payload.as_object_mut()
     {
+        let model = model.ok_or_else(|| error(StatusCode::BAD_REQUEST, NO_SEARCH_ACCOUNT))?;
         object.insert("model".into(), Value::String(model.to_owned()));
         parts.extensions.insert(super::forward::DefaultedModel);
     }
@@ -159,9 +160,33 @@ async fn default_model(request: Request<Body>, model: &str) -> Result<Request<Bo
     Ok(Request::from_parts(parts, Body::from(body)))
 }
 
-/// Go `defaultWebSearchModel`'s last resort: a bare name that resolves to no provider, so a
-/// search without a model and without a search combo is refused 400.
-pub(super) const DEFAULT_WEB_SEARCH_MODEL: &str = "gpt-4o";
+const NO_SEARCH_ACCOUNT: &str =
+    "no model given and no search account to fall back on: add an account of a search provider, or name a model";
+
+/// The model of a search that names none: the search combo, else the first account of a provider
+/// that only searches. A provider that also chats needs a model name, so it is never guessed.
+fn default_search_model(state: &ApiState, request: &Request<Body>) -> Option<String> {
+    use busbar_providers::registry::{ServiceKind, get_metadata};
+    let combo = default_combo(state, "search-combo", "webSearch", "");
+    if !combo.is_empty() {
+        return Some(combo);
+    }
+    let key = request.extensions().get::<busbar_auth::AuthenticatedApiKey>().map(|key| &key.0);
+    let memo = state.scoped(key).chat.request_memo();
+    state
+        .repo
+        .provider_connections_for_request(&memo, "", true)
+        .ok()?
+        .into_iter()
+        .filter(|connection| {
+            get_metadata(&connection.provider).is_some_and(|meta| {
+                meta.service_kinds.contains(&ServiceKind::WebSearch) && !meta.service_kinds.contains(&ServiceKind::Llm)
+            })
+        })
+        // Not `updatedAt`, which moves with use: the same account answers every time.
+        .min_by_key(|connection| (connection.priority.unwrap_or(i64::MAX), connection.created_at.clone()))
+        .map(|connection| connection.provider)
+}
 
 pub(super) fn default_combo(
     state: &ApiState,

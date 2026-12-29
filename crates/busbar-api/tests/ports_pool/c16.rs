@@ -267,6 +267,26 @@ async fn search_without_model_is_bad_request() {
     assert_eq!(response.status, StatusCode::BAD_REQUEST);
 }
 
+/// A chat account must not be guessed (it needs a model name); a search account can be.
+#[tokio::test]
+async fn search_without_model_uses_the_first_search_account() {
+    let (_file, state) = state();
+    let (url, seen) = capture_with(|_| (StatusCode::OK, r#"{"results":[]}"#)).await;
+    seed(&state, "chat", "openai", 1, json!({"apiKey":"sk-chat","baseUrl":url}));
+    let refused = drive(media_routes(), &state, "POST", "/v1/search", r#"{"query":"hello"}"#).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert!(refused.text().contains("no search account"), "{}", refused.text());
+    assert!(seen.lock().unwrap().is_empty(), "nothing is sent to a guessed provider");
+
+    seed(&state, "second", "exa", 3, json!({"apiKey":"sk-second","baseUrl":url}));
+    seed(&state, "first", "tavily", 2, json!({"apiKey":"sk-first","baseUrl":url}));
+    let found = drive(media_routes(), &state, "POST", "/v1/search", r#"{"query":"hello"}"#).await;
+    assert_eq!(found.status, StatusCode::OK, "{}", found.text());
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 1);
+    assert!(seen[0].header("authorization").contains("sk-first") || String::from_utf8_lossy(&seen[0].body).contains("sk-first"));
+}
+
 #[tokio::test]
 // go: internal/handlers/media/extras_endpoints_test.go::TestHandleScrape_MissingModel
 async fn scrape_without_model_is_bad_request() {
