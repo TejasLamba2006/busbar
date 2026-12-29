@@ -8,6 +8,7 @@ members = [
     "crates/busbar-core",
     "crates/busbar-db",
     "crates/busbar-executor",
+    "crates/busbar-mem",
     "crates/busbar-oauth",
     "crates/busbar-policy",
     "crates/busbar-providers",
@@ -83,6 +84,11 @@ panic = "unwind"
 # Dev builds: line tables only keeps backtraces but cuts test-binary size ~4x.
 [profile.dev]
 debug = "line-tables-only"
+
+# memcpy itself: unoptimized, it would call memcpy.
+[profile.dev.package.busbar-mem]
+opt-level = 3
+debug-assertions = false
 
 [profile.test]
 debug = "line-tables-only"

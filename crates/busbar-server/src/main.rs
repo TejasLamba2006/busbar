@@ -2,6 +2,9 @@
 mod allocator;
 mod go_json_log;
 
+// Linked for the memcpy it defines.
+#[cfg(all(target_env = "musl", target_arch = "x86_64"))]
+use busbar_mem as _;
 use tracing_subscriber::prelude::*;
 
 use go_json_log::GoJsonFormat;

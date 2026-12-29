@@ -808,6 +808,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "busbar-mem"
+version = "2.0.0-beta.7"
+
+[[package]]
 name = "busbar-oauth"
 version = "2.0.0-beta.8"
 dependencies = [
@@ -932,6 +936,7 @@ dependencies = [
  "busbar-core",
  "busbar-db",
  "busbar-executor",
+ "busbar-mem",
  "busbar-oauth",
  "busbar-policy",
  "busbar-providers",
