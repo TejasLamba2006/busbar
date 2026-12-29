@@ -305,7 +305,8 @@ async fn forward(
         }
         return error(StatusCode::NOT_FOUND, "no active connections for provider: xquik");
     }
-    let config = match registry::get(&target.provider) {
+    let custom_node = (kind == "embedding").then(|| super::embeddings::custom_node(&target.provider)).flatten();
+    let config = match registry::get(&target.provider).or(custom_node) {
         Some(config) => config,
         None => {
             // Go selects a connection before it needs the provider config: no connection is a 404.
@@ -326,7 +327,9 @@ async fn forward(
         "systemone" => base_lane_url(config, "/v1/systemone"),
         _ => None,
     };
-    let Some((configured_url, method)) = endpoint(&target.provider, config).or(lane_fallback)
+    // A custom node's address is on its connection.
+    let node_url = custom_node.map(|_| (std::borrow::Cow::Borrowed(""), "POST"));
+    let Some((configured_url, method)) = endpoint(&target.provider, config).or(lane_fallback).or(node_url)
     else {
         return super::forward::error(
             StatusCode::BAD_REQUEST,

@@ -42,7 +42,8 @@ pub(super) async fn attempt(
     method: &str,
     client_headers: &HeaderMap,
 ) -> (Response, bool, Option<(String, i64, i64)>) {
-    let Some(config) = registry::get(&connection.provider) else {
+    let custom_node = (kind == "embedding").then(|| super::embeddings::custom_node(&connection.provider)).flatten();
+    let Some(config) = registry::get(&connection.provider).or(custom_node) else {
         return (error(StatusCode::BAD_REQUEST, "unknown provider"), false, None);
     };
     let data = refreshed_data(state, connection, false).await;
@@ -126,7 +127,13 @@ pub(super) async fn attempt(
     if kind == "systemone" {
         body = rewrite_systemone_model(state, &body, &connection.provider, model);
     }
-    target_url = if kind == "embedding"
+    target_url = if custom_node.is_some() {
+        let base = data.pointer("/providerSpecificData/baseUrl").and_then(Value::as_str).unwrap_or(override_base);
+        if base.trim().is_empty() {
+            return (error(StatusCode::BAD_REQUEST, "this provider has no base URL"), false, None);
+        }
+        super::embeddings::custom_node_url(base)
+    } else if kind == "embedding"
         && busbar_providers::models::resolve_provider_alias(&connection.provider) == "gemini"
     {
         // Gemini serves embeddings only on its OpenAI-compatible surface; the generic lane

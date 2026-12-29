@@ -1,3 +1,4 @@
+use busbar_providers::registry::{AuthScheme, ProviderConfig};
 use serde_json::Value;
 use url::Url;
 
@@ -97,6 +98,31 @@ pub(crate) fn forward_nvidia_input_type(body: &[u8]) -> Vec<u8> {
     };
     object.insert("input_type".into(), Value::String(input_type));
     serde_json::to_vec(&payload).unwrap_or_else(|_| body.to_vec())
+}
+
+/// How to call a provider the user added for embeddings; the registry only knows built-in ones.
+/// Its server may be on the local network, as for chat.
+pub(super) fn custom_node(provider: &str) -> Option<&'static ProviderConfig> {
+    static NODE: ProviderConfig = ProviderConfig {
+        auth_header: Some("Authorization"),
+        auth_scheme: Some(AuthScheme::Bearer),
+        local_by_design: true,
+        ..ProviderConfig::EMPTY
+    };
+    ["openai-compatible-", "custom-embedding-"]
+        .iter()
+        .any(|prefix| provider.starts_with(prefix))
+        .then_some(&NODE)
+}
+
+/// The embeddings address under a base URL, which may name the chat or embeddings route itself.
+pub(super) fn custom_node_url(base: &str) -> String {
+    let base = base.trim().trim_end_matches('/');
+    if base.ends_with("/embeddings") {
+        return base.to_owned();
+    }
+    let has_path = url::Url::parse(base).is_ok_and(|url| url.path() != "/");
+    embedding_url(&if has_path { base.to_owned() } else { format!("{base}/v1") })
 }
 
 pub(crate) fn embedding_url(base: &str) -> String {

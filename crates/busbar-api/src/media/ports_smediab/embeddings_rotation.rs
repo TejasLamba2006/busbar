@@ -96,3 +96,31 @@ async fn embeddings_connection_rotation_matches_go_subtests() {
     assert_eq!(post(&state, &[], false).await.0, StatusCode::OK);
     assert_eq!((count(&hits, keys[0]), count(&hits, keys[1])), (2, 2));
 }
+
+/// A provider the user added, of either type, is called at the address saved on its connection.
+#[tokio::test]
+async fn embeddings_reach_a_custom_provider() {
+    for (kind, model) in [("custom-embedding", "mine/embed-1"), ("openai-compatible", "mine/embed-1")] {
+        let (router, hits) = scripted(vec![("sk-mine", 200, JSON, OK_PAYLOAD.as_bytes().to_vec())], None);
+        let base = format!("http://{}/v1", serve(router).await);
+        let (_dir, state) = crate::media::test_support::state();
+        let node = format!("{kind}-1");
+        let data = serde_json::json!({"prefix": "mine", "baseUrl": base});
+        state.repo.create_provider_node(&node, Some(kind), Some("Mine"), data.as_object().unwrap()).unwrap();
+        let data = serde_json::json!({"apiKey": "sk-mine", "providerSpecificData": data});
+        crate::media::test_support::seed_connection(&state, "mine-1", &node, "apikey", 1, data);
+        let body = format!(r#"{{"model":"{model}","input":"hello"}}"#);
+        let (status, _, body) = post_media(&state, crate::media::engine_routes(), "/embeddings", &body, &[], false).await;
+        assert_eq!((status, body_text(&body)), (StatusCode::OK, OK_PAYLOAD.to_owned()), "{kind}");
+        assert_eq!(count(&hits, "sk-mine"), 1, "{kind}");
+    }
+}
+
+#[test]
+fn a_custom_base_url_keeps_its_path() {
+    use crate::media::embeddings::custom_node_url as url;
+    assert_eq!(url("http://a.test"), "http://a.test/v1/embeddings");
+    assert_eq!(url("http://a.test/openai/v4/"), "http://a.test/openai/v4/embeddings");
+    assert_eq!(url("http://a.test/v1/chat/completions"), "http://a.test/v1/embeddings");
+    assert_eq!(url("http://a.test/v1/embeddings"), "http://a.test/v1/embeddings");
+}
