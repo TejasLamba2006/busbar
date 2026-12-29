@@ -664,11 +664,11 @@ pub async fn require_api_key(
     }
     // Usage accounting runs after every check that can reject, so a refused request is never
     // counted. Best effort: bookkeeping must not fail a served request.
-    if !row.id.is_empty() {
+    if let Ok(Some(uses)) = state.repo.count_api_key_use(&row.id) {
         let repo = state.repo.clone();
         let id = row.id.clone();
         task::spawn_blocking(move || {
-            let _ = repo.record_api_key_usage(&id);
+            let _ = repo.store_api_key_uses(&id, uses);
         });
     }
     request.extensions_mut().insert(AuthenticatedApiKey(row));

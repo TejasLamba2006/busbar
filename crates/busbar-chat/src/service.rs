@@ -1905,7 +1905,7 @@ pub(crate) async fn dial_connection_inner(
     model: &str,
     connection: ProviderConnection,
 ) -> busbar_core::Result<ExecResponse> {
-    let node = provider_node_route(state, provider).await?;
+    let node = provider_node_route(state, provider)?;
     // Boxed here and below: steps few requests need, whose room each request would hold until its end.
     let connection = Box::pin(refresh_expiring_connection(state, connection)).await;
     // The wire model is the resolved id, never the client's alias or prefixed spelling.
@@ -2385,18 +2385,15 @@ async fn antigravity_quota_feedback(
 }
 
 /// Node-row routing for a provider id that is not in the registry (a custom node).
-async fn provider_node_route(
+fn provider_node_route(
     state: &ChatState,
     provider: &str,
 ) -> busbar_core::Result<Option<crate::attempt::NodeRoute>> {
     if busbar_providers::registry::get(provider).is_some() {
         return Ok(None);
     }
-    let repo = state.repo.clone();
-    let id = provider.to_owned();
-    let node = tokio::task::spawn_blocking(move || repo.get_provider_node_by_id(&id))
-        .await
-        .map_err(|error| busbar_core::Error::internal(error.to_string()))??;
+    // One row by its key, a few microseconds: handing it to a blocking thread took ten times longer.
+    let node = state.repo.get_provider_node_by_id(provider)?;
     Ok(node.map(|node| {
         let data = busbar_db::repo::ProviderNodeData::from_json(&node.data.to_string());
         crate::attempt::NodeRoute {
