@@ -1,23 +1,22 @@
-//! Usage persistence for served and failed requests: the request-detail row, the daily
-//! aggregate with its TTL memo, and tail sampling (Go `usage.go`, `usage_detail.go`,
+//! Usage persistence for served and failed requests: the request-detail row and tail sampling; the
+//! daily aggregate lives in `busbar_db::usage` (Go `usage.go`, `usage_detail.go`,
 //! `usage_daily.go`, `tail_sampling.go`, `request_detail_row.go`).
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::sync::LazyLock;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
-
 use chrono::{DateTime, SecondsFormat, Utc};
-use busbar_db::repo::Repo;
 use busbar_db::settings::SettingsData;
 use busbar_db::usage::{
     DetailRow as StoredDetail, NewActivity, RequestDetailWrite, UsageBundleWrite,
     UsageHistoryWrite, first_in_window, push_request_error,
 };
-use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
+pub use busbar_db::usage::{
+    DailyApiKeyBucket, DailyBucket, DailyIncrement, DailyModel, DailyModelBucket,
+    DailyProviderBlock, DailyUsageRow, daily_usage_db_reads, drop_daily_usage_memo,
+    read_daily_usage_for_update, set_daily_usage_memo_ttl, upsert_daily_usage,
+    upsert_daily_usage_error,
+};
 
 use crate::ChatState;
 use crate::attempt_recorder::{
@@ -334,349 +333,6 @@ pub fn request_detail_row(input: &DetailRowInput) -> DetailRow<'_> {
     }
 }
 
-// ---- daily aggregate ------------------------------------------------------------------
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct DailyBucket {
-    pub requests: i64,
-    pub prompt_tokens: i64,
-    pub completion_tokens: i64,
-    pub cached_tokens: i64,
-    pub cost: f64,
-    #[serde(skip_serializing_if = "is_zero")]
-    pub errors: i64,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub endpoint: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub raw_model: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub provider: String,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct DailyModelBucket {
-    pub requests: i64,
-    pub prompt_tokens: i64,
-    pub completion_tokens: i64,
-    pub cached_tokens: i64,
-    pub cost: f64,
-    #[serde(skip_serializing_if = "is_zero")]
-    pub errors: i64,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub raw_model: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub provider: String,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct DailyApiKeyBucket {
-    pub requests: i64,
-    pub prompt_tokens: i64,
-    pub completion_tokens: i64,
-    pub cached_tokens: i64,
-    pub cost: f64,
-    pub raw_model: String,
-    pub provider: String,
-    pub api_key: String,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct DailyModel {
-    pub prompt_tokens: i64,
-    pub completion_tokens: i64,
-    pub requests: i64,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct DailyProviderBlock {
-    pub prompt_tokens: i64,
-    pub completion_tokens: i64,
-    pub requests: i64,
-    pub models: BTreeMap<String, DailyModel>,
-}
-
-/// The stored daily aggregate; the members and their presence are what the dashboard reads.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct DailyUsageRow {
-    pub requests: i64,
-    pub prompt_tokens: i64,
-    pub completion_tokens: i64,
-    pub cached_tokens: i64,
-    pub cost: f64,
-    pub total_prompt_tokens: i64,
-    pub total_completion_tokens: i64,
-    pub total_requests: i64,
-    #[serde(skip_serializing_if = "is_zero")]
-    pub errors: i64,
-    pub by_provider: BTreeMap<String, DailyBucket>,
-    pub by_model: BTreeMap<String, DailyModelBucket>,
-    pub by_api_key: BTreeMap<String, DailyApiKeyBucket>,
-    pub by_endpoint: BTreeMap<String, DailyBucket>,
-    pub by_account: BTreeMap<String, DailyBucket>,
-    pub providers: BTreeMap<String, DailyProviderBlock>,
-}
-
-struct MemoState {
-    db_path: Option<PathBuf>,
-    date_key: String,
-    data: Option<DailyUsageRow>,
-    at: Option<Instant>,
-}
-
-/// Cache of the parsed daily aggregate for the day this process is writing. It is a cache, not
-/// the source of truth: every write goes through to the database, a write failure drops it, it
-/// expires after the TTL, and it is valid only for the database it was read from.
-static MEMO: LazyLock<Mutex<MemoState>> = LazyLock::new(|| {
-    Mutex::new(MemoState {
-        db_path: None,
-        date_key: String::new(),
-        data: None,
-        at: None,
-    })
-});
-static MEMO_TTL_MS: AtomicU64 = AtomicU64::new(1000);
-static DB_READS: AtomicUsize = AtomicUsize::new(0);
-
-/// Bounds how long the memo may answer before the row is re-read (default 1s).
-pub fn set_daily_usage_memo_ttl(ttl: Duration) {
-    MEMO_TTL_MS.store(ttl.as_millis() as u64, Ordering::Relaxed);
-}
-
-/// Count of daily-row database reads (memo misses).
-pub fn daily_usage_db_reads() -> usize {
-    DB_READS.load(Ordering::Relaxed)
-}
-
-/// Forces the next read to hit the database.
-pub fn drop_daily_usage_memo() {
-    let mut memo = MEMO.lock();
-    *memo = MemoState {
-        db_path: None,
-        date_key: String::new(),
-        data: None,
-        at: None,
-    };
-}
-
-fn parse_daily_data(raw: &str) -> DailyUsageRow {
-    serde_json::from_str(raw).unwrap_or_default()
-}
-
-fn read_for_update(memo: &mut MemoState, repo: &Repo, date_key: &str) -> DailyUsageRow {
-    let path = repo.db().path().to_path_buf();
-    let ttl = Duration::from_millis(MEMO_TTL_MS.load(Ordering::Relaxed));
-    if memo.db_path.as_ref() == Some(&path)
-        && memo.date_key == date_key
-        && memo.at.is_some_and(|at| at.elapsed() < ttl)
-        && let Some(data) = &memo.data
-    {
-        return data.clone();
-    }
-    DB_READS.fetch_add(1, Ordering::Relaxed);
-    // An unreadable row starts the merge empty and is not memoized: a transient read failure
-    // must not cache an empty day.
-    let Ok(existing) = repo.get_usage_daily(date_key) else {
-        return DailyUsageRow::default();
-    };
-    let row = parse_daily_data(existing.as_deref().unwrap_or(""));
-    *memo = MemoState {
-        db_path: Some(path),
-        date_key: date_key.to_owned(),
-        data: Some(row.clone()),
-        at: Some(Instant::now()),
-    };
-    row
-}
-
-/// The daily row to merge increments into: from the memo when fresh, from the database otherwise.
-pub fn read_daily_usage_for_update(repo: &Repo, date_key: &str) -> DailyUsageRow {
-    read_for_update(&mut MEMO.lock(), repo, date_key)
-}
-
-fn write_for_update(memo: &mut MemoState, repo: &Repo, date_key: &str, data: DailyUsageRow) {
-    let Ok(json) = serde_json::to_string(&data) else {
-        return;
-    };
-    if repo.upsert_usage_daily(date_key, &json).is_err() {
-        *memo = MemoState {
-            db_path: None,
-            date_key: String::new(),
-            data: None,
-            at: None,
-        };
-        return;
-    }
-    *memo = MemoState {
-        db_path: Some(repo.db().path().to_path_buf()),
-        date_key: date_key.to_owned(),
-        data: Some(data),
-        at: Some(Instant::now()),
-    };
-}
-
-fn today() -> String {
-    Utc::now().format("%Y-%m-%d").to_string()
-}
-
-/// Counters of one successful request merged into the day's aggregate.
-#[derive(Clone, Debug, Default)]
-pub struct DailyIncrement<'a> {
-    pub provider: &'a str,
-    pub model: &'a str,
-    pub endpoint: &'a str,
-    pub connection_id: &'a str,
-    pub api_key: &'a str,
-    pub prompt_tokens: i64,
-    pub completion_tokens: i64,
-    pub cached_tokens: i64,
-    pub cost: f64,
-}
-
-/// Reads the existing daily aggregate, merges one successful request, and upserts.
-pub fn upsert_daily_usage(repo: &Repo, inc: &DailyIncrement<'_>) {
-    let mut memo = MEMO.lock();
-    let date_key = today();
-    let mut data = read_for_update(&mut memo, repo, &date_key);
-    let (p, c, k, cost) = (
-        inc.prompt_tokens,
-        inc.completion_tokens,
-        inc.cached_tokens,
-        inc.cost,
-    );
-    data.requests += 1;
-    data.prompt_tokens += p;
-    data.completion_tokens += c;
-    data.cached_tokens += k;
-    data.cost += cost;
-    data.total_prompt_tokens += p;
-    data.total_completion_tokens += c;
-    data.total_requests += 1;
-    let (provider, model) = (inc.provider, inc.model);
-
-    let bucket = data.by_provider.entry(provider.to_owned()).or_default();
-    bucket.requests += 1;
-    bucket.prompt_tokens += p;
-    bucket.completion_tokens += c;
-    bucket.cached_tokens += k;
-    bucket.cost += cost;
-
-    let model_bucket = data
-        .by_model
-        .entry(format!("{model}|{provider}"))
-        .or_default();
-    model_bucket.requests += 1;
-    model_bucket.prompt_tokens += p;
-    model_bucket.completion_tokens += c;
-    model_bucket.cached_tokens += k;
-    model_bucket.cost += cost;
-    if model_bucket.raw_model.is_empty() {
-        model_bucket.raw_model = model.to_owned();
-    }
-    if model_bucket.provider.is_empty() {
-        model_bucket.provider = provider.to_owned();
-    }
-
-    let masked = match mask_api_key(inc.api_key).as_str() {
-        "" => "local-no-key".to_owned(),
-        masked => masked.to_owned(),
-    };
-    let key_bucket = data
-        .by_api_key
-        .entry(format!("{masked}|{model}|{provider}"))
-        .or_default();
-    key_bucket.requests += 1;
-    key_bucket.prompt_tokens += p;
-    key_bucket.completion_tokens += c;
-    key_bucket.cached_tokens += k;
-    key_bucket.cost += cost;
-    key_bucket.raw_model = model.to_owned();
-    key_bucket.provider = provider.to_owned();
-    key_bucket.api_key = masked;
-
-    let endpoint = data
-        .by_endpoint
-        .entry(format!("{}|{model}|{provider}", inc.endpoint))
-        .or_default();
-    endpoint.requests += 1;
-    endpoint.prompt_tokens += p;
-    endpoint.completion_tokens += c;
-    endpoint.cached_tokens += k;
-    endpoint.cost += cost;
-    if endpoint.endpoint.is_empty() {
-        endpoint.endpoint = inc.endpoint.to_owned();
-    }
-    if endpoint.raw_model.is_empty() {
-        endpoint.raw_model = model.to_owned();
-    }
-    if endpoint.provider.is_empty() {
-        endpoint.provider = provider.to_owned();
-    }
-
-    if !inc.connection_id.is_empty() {
-        let account = data
-            .by_account
-            .entry(inc.connection_id.to_owned())
-            .or_default();
-        account.requests += 1;
-        account.prompt_tokens += p;
-        account.completion_tokens += c;
-        account.cached_tokens += k;
-        account.cost += cost;
-        if account.raw_model.is_empty() {
-            account.raw_model = model.to_owned();
-        }
-        if account.provider.is_empty() {
-            account.provider = provider.to_owned();
-        }
-    }
-
-    let block = data.providers.entry(provider.to_owned()).or_default();
-    block.prompt_tokens += p;
-    block.completion_tokens += c;
-    block.requests += 1;
-    let model_entry = block.models.entry(model.to_owned()).or_default();
-    model_entry.prompt_tokens += p;
-    model_entry.completion_tokens += c;
-    model_entry.requests += 1;
-
-    write_for_update(&mut memo, repo, &date_key, data);
-}
-
-/// Merges one failed request into the day's aggregate (`canceled` requests count nothing).
-pub fn upsert_daily_usage_error(repo: &Repo, provider: &str, model: &str, status: &str) {
-    if status == "canceled" {
-        return;
-    }
-    let mut memo = MEMO.lock();
-    let date_key = today();
-    let mut data = read_for_update(&mut memo, repo, &date_key);
-    data.requests += 1;
-    data.total_requests += 1;
-    data.errors += 1;
-    let bucket = data.by_provider.entry(provider.to_owned()).or_default();
-    bucket.requests += 1;
-    bucket.errors += 1;
-    let model_bucket = data
-        .by_model
-        .entry(format!("{model}|{provider}"))
-        .or_default();
-    model_bucket.requests += 1;
-    model_bucket.errors += 1;
-    if model_bucket.raw_model.is_empty() {
-        model_bucket.raw_model = model.to_owned();
-    }
-    if model_bucket.provider.is_empty() {
-        model_bucket.provider = provider.to_owned();
-    }
-    write_for_update(&mut memo, repo, &date_key, data);
-}
-
 // ---- request logging --------------------------------------------------------------------
 
 fn iso_millis(at: DateTime<Utc>) -> String {
@@ -969,6 +625,22 @@ impl ChatState {
                 ),
             });
         }
+        bundle.session = Some(busbar_db::repo::AgentSessionUpsert {
+            client_key: client_key.clone(),
+            client_session_id: ctx.session_id.clone(),
+            provider: info.provider.clone(),
+            model: info.model.clone(),
+            connection_id: info.connection_id.clone(),
+            cost,
+            success: true,
+            tokens: busbar_db::repo::AgentSessionTokens {
+                input: usage.prompt_tokens as i64,
+                output: usage.completion_tokens as i64,
+                cache_read: usage.cached_tokens as i64,
+                cache_creation: usage.cache_creation_tokens as i64,
+                reasoning: usage.reasoning_tokens as i64,
+            },
+        });
         self.usage_writer.enqueue(bundle);
         if ctx.charge_session {
             busbar_policy::budget::session::charge_session(
@@ -1007,53 +679,6 @@ impl ChatState {
                 }),
             );
         }
-        let session = busbar_db::repo::AgentSessionUpsert {
-            client_key,
-            client_session_id: ctx.session_id.clone(),
-            provider: info.provider.clone(),
-            model: info.model.clone(),
-            connection_id: info.connection_id.clone(),
-            cost,
-            success: true,
-            tokens: busbar_db::repo::AgentSessionTokens {
-                input: usage.prompt_tokens as i64,
-                output: usage.completion_tokens as i64,
-                cache_read: usage.cached_tokens as i64,
-                cache_creation: usage.cache_creation_tokens as i64,
-                reasoning: usage.reasoning_tokens as i64,
-            },
-        };
-        self.usage_writer.defer(move |repo| {
-            if let Err(error) = repo.upsert_agent_session(&session) {
-                tracing::warn!(%error, "agent session upsert failed");
-            }
-        });
-        let daily = (
-            info.provider.clone(),
-            info.model.clone(),
-            info.endpoint.clone(),
-            info.connection_id.clone(),
-            info.api_key.clone(),
-            usage.prompt_tokens as i64,
-            usage.completion_tokens as i64,
-            usage.cached_tokens as i64,
-        );
-        self.usage_writer.defer(move |repo| {
-            upsert_daily_usage(
-                repo,
-                &DailyIncrement {
-                    provider: &daily.0,
-                    model: &daily.1,
-                    endpoint: &daily.2,
-                    connection_id: &daily.3,
-                    api_key: &daily.4,
-                    prompt_tokens: daily.5,
-                    completion_tokens: daily.6,
-                    cached_tokens: daily.7,
-                    cost,
-                },
-            );
-        });
         let loop_warning = row_input
             .anomalies
             .as_ref()

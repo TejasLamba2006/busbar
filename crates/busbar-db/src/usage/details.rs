@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 
 use crate::{CachedSql, SqlExt};
 use crate::repo::Repo;
+use super::read::store_request_perf;
 use crate::settings::{RequestDetailPolicy, settings_from_raw};
 
 /// One request-detail row waiting to be written.
@@ -135,14 +136,19 @@ impl Repo {
                     params![row.id, row.timestamp, row.provider, row.model, row.connection_id, row.status, data],
                 )
                 .db()?;
+                // The next read of the speed views fills what is missing here.
+                if let Err(error) = store_request_perf(&tx, &row.id) {
+                    tracing::warn!(%error, "request speed numbers not stored");
+                }
             }
             if let Some(max) = policy.max_records {
-                // A negative LIMIT is no limit in SQLite, hence the MAX.
-                tx.execute(
-                    "DELETE FROM requestDetails WHERE id IN (SELECT id FROM requestDetails ORDER BY timestamp ASC LIMIT MAX((SELECT COUNT(*) FROM requestDetails) - ?, 0))",
-                    [max],
-                )
-                .db()?;
+                let stored: i64 = tx.query_row_cached("SELECT COUNT(*) FROM requestDetails", [], |r| r.get(0)).db()?;
+                if stored > max {
+                    const OLDEST: &str = "(SELECT id FROM requestDetails ORDER BY timestamp ASC LIMIT ?)";
+                    for table in ["requestPerf", "requestDetails"] {
+                        tx.execute_cached(&format!("DELETE FROM {table} WHERE id IN {OLDEST}"), [stored - max]).db()?;
+                    }
+                }
             }
             tx.commit().db()
         })

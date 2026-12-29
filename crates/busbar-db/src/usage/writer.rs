@@ -13,7 +13,7 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
-use super::{DetailRow, UsageBundleWrite, now_millis};
+use super::{DailyIncrement, DetailRow, UsageBundleWrite, now_millis, upsert_daily_usage};
 use crate::repo::Repo;
 use crate::settings::RequestDetailPolicy;
 
@@ -207,19 +207,23 @@ fn write_details(repo: &Repo, details: &mut Vec<DetailRow>, policy: &RequestDeta
     if let Err(error) = repo.write_request_details(std::mem::take(details), policy) {
         tracing::warn!(%error, "request detail write failed");
     }
-    // One batch: working off an old database here would hold up the usage rows behind it.
-    if let Err(error) = repo.fill_request_perf_step() {
-        tracing::warn!(%error, "request speed numbers not stored");
-    }
 }
 
-/// One transaction for the whole batch; if it fails, retry row by row so one
-/// bad bundle cannot discard its neighbours.
+/// One transaction for the whole batch; if it fails, retry each write on its own so one
+/// that cannot land discards neither its neighbours nor the rest of its own request.
 fn write_batch(repo: &Repo, batch: &mut Vec<UsageBundleWrite>) {
     if repo.write_usage_bundles(batch).is_err() {
         for bundle in batch.iter() {
             if let Err(error) = repo.write_usage_bundle(bundle) {
                 tracing::warn!(%error, "usage write failed");
+            }
+            if let Some(session) = &bundle.session
+                && let Err(error) = repo.upsert_agent_session(session)
+            {
+                tracing::warn!(%error, "agent session upsert failed");
+            }
+            if let Some(increment) = DailyIncrement::of(bundle) {
+                upsert_daily_usage(repo, &increment);
             }
         }
     }

@@ -1,4 +1,6 @@
 use super::*;
+use std::sync::LazyLock;
+
 use crate::{CachedSql, SqlExt};
 use crate::repo::Repo;
 use busbar_core::Result;
@@ -40,6 +42,20 @@ pub struct UsageOwner {
 
 /// Rows one [`Repo::fill_request_perf_step`] reads.
 const PERF_BATCH: usize = 25;
+/// Reads the `requestPerf` numbers out of stored requests; the caller adds the `WHERE` and closes
+/// the parenthesis. One json_extract with four paths parses a row once instead of four times.
+const PERF_PICK: &str = "WITH picked AS MATERIALIZED (SELECT id,CASE WHEN json_valid(data) THEN json_extract(data,'$.latency.ttft','$.latency.total','$.tokens.completion_tokens','$.tokens.output_tokens') ELSE '[]' END AS n FROM requestDetails";
+const PERF_NUMBERS: &str = "SELECT id,COALESCE(CAST(n->>0 AS INTEGER),0),COALESCE(CAST(n->>1 AS INTEGER),0),COALESCE(CAST(n->>2 AS INTEGER),0),COALESCE(CAST(n->>3 AS INTEGER),0) FROM picked";
+
+static STORE_PERF: LazyLock<String> = LazyLock::new(|| {
+    format!("INSERT OR IGNORE INTO requestPerf(id,ttftMs,totalMs,completionTokens,outputTokens) {PERF_PICK} WHERE id=?) {PERF_NUMBERS}")
+});
+
+/// Stores the speed numbers of a request detail just written, in its transaction.
+pub(super) fn store_request_perf(conn: &rusqlite::Connection, id: &str) -> Result<()> {
+    conn.execute_cached(&STORE_PERF, [id]).db()?;
+    Ok(())
+}
 
 impl Repo {
     pub fn usage_by_model_since(&self, since: &str) -> Result<HashMap<String, UsageRank>> {
@@ -273,14 +289,12 @@ impl Repo {
 
     /// One batch. The stored requests are read and parsed before the write lock is taken: a first
     /// run over gigabytes takes a minute, and usage rows must still be written meanwhile.
-    pub(super) fn fill_request_perf_step(&self) -> Result<usize> {
+    fn fill_request_perf_step(&self) -> Result<usize> {
         self.db().with(|c| {
             const STALE: &str = "id NOT IN (SELECT id FROM requestDetails)";
-            // One json_extract with four paths parses a row once instead of four times.
             let rows = c
                 .prepare(&format!(
-                    "WITH picked AS MATERIALIZED (SELECT id,CASE WHEN json_valid(data) THEN json_extract(data,'$.latency.ttft','$.latency.total','$.tokens.completion_tokens','$.tokens.output_tokens') ELSE '[]' END AS n FROM requestDetails WHERE id NOT IN (SELECT id FROM requestPerf) LIMIT {PERF_BATCH}) \
-                     SELECT id,COALESCE(CAST(n->>0 AS INTEGER),0),COALESCE(CAST(n->>1 AS INTEGER),0),COALESCE(CAST(n->>2 AS INTEGER),0),COALESCE(CAST(n->>3 AS INTEGER),0) FROM picked"
+                    "{PERF_PICK} WHERE id NOT IN (SELECT id FROM requestPerf) LIMIT {PERF_BATCH}) {PERF_NUMBERS}"
                 ))
                 .db()?
                 .query_map([], |row| Ok((row.get(0)?, [row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?])))

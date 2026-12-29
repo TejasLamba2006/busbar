@@ -72,18 +72,30 @@ pub struct RequestDetailListRow {
 }
 
 /// Busbar keeps the lifetime request count in `_meta` and shows it on its dashboard.
-fn count_lifetime_request(conn: &rusqlite::Connection) -> Result<()> {
+fn count_lifetime_requests(conn: &rusqlite::Connection, requests: usize) -> Result<()> {
     conn.execute_cached(
-        "INSERT INTO _meta(key,value) VALUES('totalRequestsLifetime','1') ON CONFLICT(key) DO UPDATE SET value=CAST(COALESCE(CAST(value AS INTEGER),0)+1 AS TEXT)",
-        [],
+        "INSERT INTO _meta(key,value) VALUES('totalRequestsLifetime',CAST(?1 AS TEXT)) ON CONFLICT(key) DO UPDATE SET value=CAST(COALESCE(CAST(value AS INTEGER),0)+?1 AS TEXT)",
+        [requests as i64],
     )
     .db()?;
     Ok(())
 }
 
+pub(super) fn read_day(conn: &rusqlite::Connection, date_key: &str) -> Result<Option<String>> {
+    conn.query_row_cached("SELECT data FROM usageDaily WHERE dateKey=?", [date_key], |r| r.get(0))
+        .optional()
+        .db()
+}
+
+pub(super) fn write_day(conn: &rusqlite::Connection, date_key: &str, data: &str) -> Result<()> {
+    conn.execute_cached("INSERT INTO usageDaily(dateKey,data) VALUES(?,?) ON CONFLICT(dateKey) DO UPDATE SET data=excluded.data", params![date_key, data])
+        .db()?;
+    Ok(())
+}
+
 impl Repo {
     pub fn insert_usage_history(&self, row: &UsageHistoryWrite) -> Result<i64> {
-        self.db().with(|c|{let tx=c.unchecked_transaction().db()?;tx.execute_cached("INSERT INTO usageHistory(timestamp,provider,model,connectionId,apiKey,clientKey,endpoint,promptTokens,completionTokens,cost,status,tokens,meta,sessionTag,tags,apiKeyId) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",params![now_rfc3339(),row.provider,row.model,row.connection_id,row.api_key,row.client_key,row.endpoint,row.prompt_tokens,row.completion_tokens,row.cost,row.status,row.tokens,row.meta,row.session_tag,row.tags,row.api_key_id]).db()?;let id=tx.last_insert_rowid();count_lifetime_request(&tx)?;tx.commit().db()?;Ok(id)})
+        self.db().with(|c|{let tx=c.unchecked_transaction().db()?;tx.execute_cached("INSERT INTO usageHistory(timestamp,provider,model,connectionId,apiKey,clientKey,endpoint,promptTokens,completionTokens,cost,status,tokens,meta,sessionTag,tags,apiKeyId) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",params![now_rfc3339(),row.provider,row.model,row.connection_id,row.api_key,row.client_key,row.endpoint,row.prompt_tokens,row.completion_tokens,row.cost,row.status,row.tokens,row.meta,row.session_tag,row.tags,row.api_key_id]).db()?;let id=tx.last_insert_rowid();count_lifetime_requests(&tx,1)?;tx.commit().db()?;Ok(id)})
     }
     pub fn write_usage_bundle(&self, bundle: &UsageBundleWrite) -> Result<i64> {
         self.write_usage_bundle_with_session(bundle, None)
@@ -97,6 +109,7 @@ impl Repo {
         self.db().with(|c| {
             let tx = c.unchecked_transaction().db()?;
             let id = Self::insert_usage_bundle(&tx, bundle)?;
+            count_lifetime_requests(&tx, 1)?;
             if let Some(session) = session {
                 upsert_agent_session_on(&tx, session)?;
             }
@@ -104,26 +117,35 @@ impl Repo {
             Ok(id)
         })
     }
-    /// Writes many bundles in one transaction (one WAL commit); all land or none do.
+    /// Writes many bundles in one transaction (one WAL commit), with their session and daily
+    /// totals; all land or none do.
     pub fn write_usage_bundles(&self, bundles: &[UsageBundleWrite]) -> Result<()> {
-        self.db().with(|c| {
+        let mut memo = super::daily::lock_memo();
+        let day = self.db().with(|c| {
             let tx = c.unchecked_transaction().db()?;
             for bundle in bundles {
                 Self::insert_usage_bundle(&tx, bundle)?;
             }
-            tx.commit().db()
-        })
+            count_lifetime_requests(&tx, bundles.len())?;
+            for session in bundles.iter().filter_map(|bundle| bundle.session.as_ref()) {
+                upsert_agent_session_on(&tx, session)?;
+            }
+            let day = memo.add_served(&tx, self.db().path(), bundles)?;
+            tx.commit().db()?;
+            Ok(day)
+        })?;
+        memo.landed(self.db().path(), day);
+        Ok(())
     }
     fn insert_usage_bundle(tx: &rusqlite::Connection, bundle: &UsageBundleWrite) -> Result<i64> {
         let row = &bundle.history;
         tx.execute_cached("INSERT INTO usageHistory(timestamp,provider,model,connectionId,apiKey,clientKey,endpoint,promptTokens,completionTokens,cost,status,tokens,meta,sessionTag,tags,apiKeyId) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",params![now_rfc3339(),row.provider,row.model,row.connection_id,row.api_key,row.client_key,row.endpoint,row.prompt_tokens,row.completion_tokens,row.cost,row.status,row.tokens,row.meta,row.session_tag,row.tags,row.api_key_id]).db()?;
         let id = tx.last_insert_rowid();
-        count_lifetime_request(tx)?;
         if let Some(d) = &bundle.detail {
             tx.execute_cached("INSERT INTO requestDetails(id,timestamp,provider,model,connectionId,status,data) VALUES(?,?,?,?,?,?,CAST(? AS TEXT)) ON CONFLICT(id) DO NOTHING",params![d.id,now_millis(),row.provider,row.model,row.connection_id,row.status,&d.data]).db()?;
         }
         if let Some(d) = &bundle.daily {
-            tx.execute_cached("INSERT INTO usageDaily(dateKey,data) VALUES(?,?) ON CONFLICT(dateKey) DO UPDATE SET data=excluded.data",params![d.date_key,d.data]).db()?;
+            write_day(tx, &d.date_key, &d.data)?;
         }
         if let Some(a) = &bundle.compression {
             super::compression::insert_compression_row(tx, a, &super::compression::table_input_price)?;
@@ -131,18 +153,10 @@ impl Repo {
         Ok(id)
     }
     pub fn get_usage_daily(&self, date_key: &str) -> Result<Option<String>> {
-        self.db().with(|c| {
-            c.query_row_cached(
-                "SELECT data FROM usageDaily WHERE dateKey=?",
-                [date_key],
-                |r| r.get(0),
-            )
-            .optional()
-            .db()
-        })
+        self.db().with(|c| read_day(c, date_key))
     }
     pub fn upsert_usage_daily(&self, date_key: &str, data: &str) -> Result<()> {
-        self.db().with(|c|c.execute_cached("INSERT INTO usageDaily(dateKey,data) VALUES(?,?) ON CONFLICT(dateKey) DO UPDATE SET data=excluded.data",params![date_key,data]).db().map(|_|()))
+        self.db().with(|c| write_day(c, date_key, data))
     }
     pub fn insert_request_detail(
         &self,
@@ -206,6 +220,9 @@ pub struct UsageBundleWrite {
     pub daily: Option<DailyUsageWrite>,
     pub detail: Option<RequestDetailWrite>,
     pub compression: Option<CompressionAnalyticsRecord>,
+    /// Set for a served chat request: the usage writer adds it to this agent session and to the
+    /// day's totals in the transaction of the row itself.
+    pub session: Option<AgentSessionUpsert>,
 }
 #[derive(Clone, Debug, Default)]
 pub struct DailyUsageWrite {
