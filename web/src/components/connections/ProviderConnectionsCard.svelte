@@ -783,7 +783,7 @@ let supportsReconnect = $derived(
 
     <!-- Connection tabs: Active / Error / Banned. Every connection belongs to
          exactly one tab; banned connections are excluded from Error. -->
-    <div class="flex gap-1 border border-border rounded-lg bg-surface px-1 py-1 sm:px-2">
+    <div class="flex gap-1 sm:gap-2 border border-border rounded-lg bg-surface p-1 sm:p-2">
       <button
         type="button"
         onclick={() => (connTab = 'active')}
