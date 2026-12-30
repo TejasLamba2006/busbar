@@ -33,7 +33,7 @@
 
   // Access flags for the endpoint card. The key list owns its own state in
   // ApiKeysTable (issue #199); nothing here mirrors it any more.
-  let requireApiKey = $state(false)
+  let requireApiKey = $state(true)
   let requireLogin = $state(true)
   let hasPassword = $state(true)
 
@@ -63,7 +63,8 @@
 
   $effect(() => {
     if (settings) {
-      requireApiKey = !!settings.requireApiKey
+      // Not stored on a new install, where a key is required.
+      requireApiKey = settings.requireApiKey !== false
       if (typeof settings.requireLogin === 'boolean') requireLogin = settings.requireLogin
       if (typeof settings.hasPassword === 'boolean') hasPassword = settings.hasPassword
     }
@@ -74,7 +75,7 @@
     try {
       const settingsRes = await api.getSettings().catch(() => null)
       if (!settingsRes) return
-      requireApiKey = !!settingsRes.requireApiKey
+      requireApiKey = settingsRes.requireApiKey !== false
       if (typeof settingsRes.requireLogin === 'boolean') requireLogin = settingsRes.requireLogin
       if (typeof settingsRes.hasPassword === 'boolean') hasPassword = settingsRes.hasPassword
     } catch {

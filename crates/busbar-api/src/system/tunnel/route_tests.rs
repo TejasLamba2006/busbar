@@ -342,6 +342,8 @@ async fn enable_route_error_statuses() {
         body["error"],
         "security required: enable \"Require API key\" before activating the tunnel"
     );
+    // Without a stored value a key is required, so nothing has to be switched on first.
+    assert!(super::handlers::safety_gate(&serde_json::Map::new()).is_none());
     set_settings(&gw.state, json!({"requireApiKey": true, "requireLogin": false}));
     let (status, body) = call(&gw.state, "POST", "/api/tunnel/enable", None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -390,7 +392,8 @@ async fn go_handle_tunnel_endpoints() {
     assert_eq!(body["tunnel"]["running"], false);
     assert_eq!(body["tunnel"]["tunnelUrl"], "https://test.trycloudflare.com");
 
-    // TunnelEnable_ReturnsCleanError: the default settings fail the safety gate.
+    // TunnelEnable_ReturnsCleanError: serving without a key fails the safety gate.
+    set_settings(&state, json!({"requireApiKey": false}));
     let (status, body) = call(&state, "POST", "/api/tunnel/enable", None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(!body["error"].as_str().unwrap_or_default().is_empty());

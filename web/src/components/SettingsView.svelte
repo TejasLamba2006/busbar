@@ -24,7 +24,9 @@
   async function handleSave() {
     try {
       isSaving = true
-      await api.updateSettings(formData)
+      // Sent only when changed: a stored `false` serves this machine without a key.
+      const { requireApiKey, ...rest } = formData
+      await api.updateSettings(requireApiKey === settings.requireApiKey ? rest : formData)
       onRefresh()
       alert('System configuration and token savers updated successfully!')
     } catch (err) {
@@ -194,10 +196,10 @@
           <h3 class="font-headline text-sm font-bold text-text-main">Security & Master Access</h3>
         </div>
         <div class="flex items-center gap-2 font-code text-xs">
-          <span class="text-text-muted">Require Login:</span>
+          <span class="text-text-muted">Require API key:</span>
           <input
             type="checkbox"
-            checked={!!formData.requireApiKey}
+            checked={formData.requireApiKey !== false}
             onchange={(e) => (formData.requireApiKey = e.currentTarget.checked)}
             class="w-4 h-4 accent-brand-500 cursor-pointer"
           />

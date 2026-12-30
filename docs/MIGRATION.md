@@ -40,6 +40,10 @@ Keys with a model access list or a client account reach only the routes that app
 access list or client account. Independently of key rules, gateway-wide usage, files, Headroom, MCP, CLI
 tool-status and model-catalog-sync routes reject all API keys, including unrestricted ones; dashboard sessions or the
 CLI token are required. A key therefore cannot read shared usage or another caller's files.
+With "Require API key" off (a stored `requireApiKey: false`), programs on the same machine are served without a key, as in
+Busbar 1; a key that is valid keeps its limits. Requests from other machines, through a proxy or through a tunnel still need a
+valid key. Busbar knows a proxy by the headers it adds or the host name it passes on, so leave the rule on behind one that
+does neither, such as a plain TCP forward.
 `/v1/batches` answers `501 batches_not_supported`: Busbar 2 does not run batches.
 A client account's key uses only the connections it owns (`ownerKeyId`, unless its owner switched them off with
 `clientActive`), the operator's keys never use those, and the client's own disabled models apply. Differences from

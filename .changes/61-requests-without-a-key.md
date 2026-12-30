@@ -1,0 +1,1 @@
+The "Require API key" setting works again. If you turned it off in Busbar 1, programs on the same machine are served without a key; requests from other machines, through a proxy or through a tunnel still need one. A new install asks for a key. While the setting is off, the Endpoint page says so and the log warns at start.

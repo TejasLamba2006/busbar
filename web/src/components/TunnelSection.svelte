@@ -22,7 +22,7 @@
 
   let {
     settings,
-    requireApiKey = $bindable(false),
+    requireApiKey = $bindable(true),
     requireLogin,
     hasPassword,
     navigate,
@@ -774,14 +774,15 @@
         </a>
       </div>
     {/if}
-    <!-- Security warnings when tunnel or tailscale is active -->
-    {#if (tunnelEnabled || tailscaleEnabled) && (!requireApiKey || isLoginUnsafe)}
+    <!-- Security warnings: the API key rule always, the login when tunnel or tailscale is active -->
+    {#if !requireApiKey || ((tunnelEnabled || tailscaleEnabled) && isLoginUnsafe)}
       <div class="mt-4 flex flex-col gap-2">
         {#if !requireApiKey}
           <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs">
             <span class="material-symbols-outlined text-[18px] shrink-0 text-amber-500" aria-hidden="true">warning</span>
             <p class="flex-1 leading-relaxed">
-              Require API key is off. Your endpoint is public and needs no authentication.
+              Require API key is off. Every program on this machine can use the gateway without a key. Requests from
+              elsewhere still need one, and the Cloudflare tunnel does not start.
             </p>
             <button
               type="button"
@@ -792,7 +793,7 @@
             </button>
           </div>
         {/if}
-        {#if isLoginUnsafe}
+        {#if isLoginUnsafe && (tunnelEnabled || tailscaleEnabled)}
           <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs">
             <span class="material-symbols-outlined text-[18px] shrink-0 text-amber-500" aria-hidden="true">warning</span>
             <p class="flex-1 leading-relaxed">

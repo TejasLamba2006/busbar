@@ -112,13 +112,13 @@ fn mode_of(req: &EnableRequest) -> &'static str {
 
 /// Refuses to expose the gateway while login or the API key is unconfigured: an
 /// internet-reachable dashboard on its default password must never happen by accident.
-fn safety_gate(settings: &Map<String, Value>) -> Option<&'static str> {
+pub(super) fn safety_gate(settings: &Map<String, Value>) -> Option<&'static str> {
     if !flag(settings, "requireLogin").unwrap_or(true) {
         return Some(
             "security required: enable \"Require login\" and set a custom password before activating the tunnel",
         );
     }
-    if !flag(settings, "requireApiKey").unwrap_or(false) {
+    if busbar_auth::api_key_optional(settings) {
         return Some("security required: enable \"Require API key\" before activating the tunnel");
     }
     None

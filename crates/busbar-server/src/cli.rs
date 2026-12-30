@@ -628,6 +628,9 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     busbar_api::system::start_auto_update(api_state.clone());
     tokio::spawn(busbar_api::system::spawn_health(api_state));
     crate::background::start(&state);
+    if state.repo.get_settings_raw().is_ok_and(|settings| busbar_auth::api_key_optional(&settings)) {
+        tracing::warn!("requireApiKey is off: every program on this machine can use the gateway without an API key");
+    }
     crate::jobs::start_all(&state);
     // Go `startCLIVersionRefresh`: the claude-cli version is looked up at start and every 10 min.
     busbar_chat::lanes::claude_version::spawn_refresher();

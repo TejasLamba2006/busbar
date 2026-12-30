@@ -2,7 +2,7 @@ use axum::{
     Json,
     body::Body,
     extract::State,
-    http::{HeaderMap, Method, Request, StatusCode, header, uri::Authority},
+    http::{HeaderMap, Method, Request, StatusCode, Version, header, uri::Authority},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -608,6 +608,9 @@ pub async fn require_api_key(
     next: Next,
 ) -> Response {
     let Some(key) = api_key_from_request(&request) else {
+        if serves_without_key(&state, &request).await {
+            return next.run(request).await;
+        }
         return json_error(
             StatusCode::UNAUTHORIZED,
             "Authentication required. Provide an API key via Authorization: Bearer <key> header or ?key=<key> query parameter.",
@@ -622,6 +625,8 @@ pub async fn require_api_key(
                 cache_api_key(&lookup, &row);
                 row
             }
+            // Many clients cannot leave the key out, so 1.x takes a key that is no good for none.
+            Ok(None) if serves_without_key(&state, &request).await => return next.run(request).await,
             Ok(None) => return json_error(StatusCode::UNAUTHORIZED, "Invalid API key."),
             Err(error) => {
                 tracing::error!(%error, "API key lookup failed");
@@ -629,10 +634,14 @@ pub async fn require_api_key(
             }
         },
     };
+    let expired = api_key_expired(&row);
+    if (row.is_active != 1 || expired) && serves_without_key(&state, &request).await {
+        return next.run(request).await;
+    }
     if row.is_active != 1 {
         return json_error(StatusCode::UNAUTHORIZED, "Invalid or inactive API key.");
     }
-    if api_key_expired(&row) {
+    if expired {
         return json_error(StatusCode::UNAUTHORIZED, "API key expired.");
     }
     if let Some(rule) = row.refused_rule() {
@@ -671,6 +680,31 @@ pub async fn require_api_key(
     }
     request.extensions_mut().insert(AuthenticatedApiKey(row));
     next.run(request).await
+}
+
+/// Whether the owner turned the API key rule off. Only a stored `false` does: a new install has no
+/// such setting and asks for a key.
+pub fn api_key_optional(settings: &serde_json::Map<String, Value>) -> bool {
+    settings.get("requireApiKey") == Some(&Value::Bool(false))
+}
+
+/// With the rule off, programs on this machine are served without a key, as in Busbar 1.x; a
+/// request through a proxy or a tunnel still needs a valid one. Only the routes a client uses
+/// open up, so a route added later stays closed. Local clients speak HTTP/1.1 or later, and an
+/// nginx that passes on neither the client's address nor its host name asks in HTTP/1.0.
+fn serves_without_key(state: &AuthState, request: &Request<Body>) -> impl Future<Output = bool> + use<> {
+    let path = request.uri().path();
+    let client_on_this_machine = key_routes::enforces_key_rules(path)
+        && !key_routes::is_operator_route(path)
+        && is_local_request(request)
+        && request.version() >= Version::HTTP_11;
+    let repo = state.repo.clone();
+    async move {
+        client_on_this_machine
+            && task::spawn_blocking(move || repo.get_settings_raw().is_ok_and(|settings| api_key_optional(&settings)))
+                .await
+                .unwrap_or(false)
+    }
 }
 
 async fn require_login(state: &AuthState) -> bool {
