@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use busbar_core::{Error, Result};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -1822,17 +1822,52 @@ fn provider_keyed(scope: &str) -> bool {
     scope == "disabledModels" || scope.starts_with("disabledModels:")
 }
 
+/// Whether two keys of a [`provider_keyed`] scope name one provider: `brx` and `bedrock-xai`.
+fn same_provider(a: &str, b: &str) -> bool {
+    let id = |key| busbar_providers::registry::resolve_alias(crate::repo::canonical_provider(key));
+    a == b || id(a) == id(b)
+}
+
+/// The rows of one provider, whichever of its names they were written under.
+fn provider_rows(conn: &Connection, scope: &str, provider: &str) -> Result<Vec<(String, String)>> {
+    let mut statement = conn
+        .prepare_cached("SELECT key,value FROM kv WHERE scope=?1 ORDER BY key")
+        .db()?;
+    let rows = statement
+        .query_map([scope], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+        .db()?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .db()?;
+    Ok(rows.into_iter().filter(|(key, _)| same_provider(key, provider)).collect())
+}
+
+/// The model lists of one provider as one list; a single row is returned as stored.
+fn merge_model_lists<'a>(values: impl IntoIterator<Item = &'a str>) -> String {
+    let values: Vec<_> = values.into_iter().collect();
+    if let [] | [_] = values[..] {
+        return values.concat();
+    }
+    let mut merged = Vec::<String>::new();
+    for value in values {
+        for model in serde_json::from_str::<Vec<String>>(value).unwrap_or_default() {
+            if !merged.contains(&model) {
+                merged.push(model);
+            }
+        }
+    }
+    serde_json::json!(merged).to_string()
+}
+
 /// Get one scoped KV value; missing keys return empty string.
 pub fn get_kv(db: &Db, scope: &str, key: &str) -> Result<String> {
-    let [ours, busbar] = if provider_keyed(scope) {
-        crate::repo::stored_provider_ids(key)
-    } else {
-        [key, key]
-    };
     db.with(|conn| {
+        if provider_keyed(scope) {
+            let rows = provider_rows(conn, scope, key)?;
+            return Ok(merge_model_lists(rows.iter().map(|(_, value)| value.as_str())));
+        }
         conn.query_row(
-            "SELECT value FROM kv WHERE scope=?1 AND key IN (?2,?3) ORDER BY key=?2 DESC LIMIT 1",
-            params![scope, ours, busbar],
+            "SELECT value FROM kv WHERE scope=?1 AND key=?2",
+            params![scope, key],
             |row| row.get(0),
         )
         .optional()
@@ -1841,72 +1876,65 @@ pub fn get_kv(db: &Db, scope: &str, key: &str) -> Result<String> {
     })
 }
 
-/// Insert or replace one scoped KV value. A provider row Busbar stored under its own id stays there.
+/// Insert or replace one scoped KV value. A provider row Busbar stored under its own id stays there,
+/// and rows under the provider's other names go: they would keep a model off that was switched on.
 pub fn set_kv(db: &Db, scope: &str, key: &str, value: &str) -> Result<()> {
+    const UPSERT: &str = "INSERT INTO kv(scope,key,value) VALUES(?1,?2,?3) ON CONFLICT(scope,key) DO UPDATE SET value=excluded.value";
     db.with(|conn| {
-        let mut key = key;
-        if provider_keyed(scope) {
-            let [ours, busbar] = crate::repo::stored_provider_ids(key);
-            let stored: Vec<String> = {
-                let mut statement = conn
-                    .prepare("SELECT key FROM kv WHERE scope=?1 AND key IN (?2,?3)")
-                    .db()?;
-                let rows = statement.query_map(params![scope, ours, busbar], |row| row.get(0)).db()?;
-                rows.collect::<rusqlite::Result<_>>().db()?
-            };
-            key = if stored.iter().any(|stored| stored == ours) || !stored.iter().any(|stored| stored == busbar) {
-                ours
-            } else {
-                busbar
-            };
-            return conn.execute("INSERT INTO kv(scope,key,value) VALUES(?1,?2,?3) ON CONFLICT(scope,key) DO UPDATE SET value=excluded.value", params![scope,key,value]).db().map(|_| ());
+        if !provider_keyed(scope) {
+            return conn.execute(UPSERT, params![scope, key, value]).db().map(|_| ());
         }
-        conn.execute("INSERT INTO kv(scope,key,value) VALUES(?1,?2,?3) ON CONFLICT(scope,key) DO UPDATE SET value=excluded.value", params![scope,key,value]).db().map(|_| ())
+        let tx = conn.unchecked_transaction().db()?;
+        let stored = provider_rows(&tx, scope, key)?;
+        let [ours, busbar] = crate::repo::stored_provider_ids(key);
+        let has = |name: &str| stored.iter().any(|(key, _)| key == name);
+        let key = if has(busbar) && !has(ours) { busbar } else { ours };
+        for (other, _) in stored.iter().filter(|(stored, _)| stored != key) {
+            tx.execute("DELETE FROM kv WHERE scope=?1 AND key=?2", params![scope, other]).db()?;
+        }
+        tx.execute(UPSERT, params![scope, key, value]).db()?;
+        tx.commit().db()
     })
 }
 
 /// Remove one scoped KV value.
 pub fn delete_kv(db: &Db, scope: &str, key: &str) -> Result<()> {
-    let [ours, busbar] = if provider_keyed(scope) {
-        crate::repo::stored_provider_ids(key)
-    } else {
-        [key, key]
-    };
     db.with(|conn| {
-        conn.execute(
-            "DELETE FROM kv WHERE scope=?1 AND key IN (?2,?3)",
-            params![scope, ours, busbar],
-        )
-        .db()
-        .map(|_| ())
+        let delete = |key: &str| {
+            conn.execute("DELETE FROM kv WHERE scope=?1 AND key=?2", params![scope, key]).db().map(|_| ())
+        };
+        if !provider_keyed(scope) {
+            return delete(key);
+        }
+        provider_rows(conn, scope, key)?.iter().try_for_each(|(key, _)| delete(key))
     })
 }
 
-/// List every key/value pair in one scope.
+/// List every key/value pair in one scope. Rows of one provider under several names all carry the
+/// whole list, so a reader that knows one name misses nothing.
 pub fn list_kv(db: &Db, scope: &str) -> Result<BTreeMap<String, String>> {
-    db.with(|conn| {
+    let rows = db.with(|conn| {
         let mut statement = conn
             .prepare_cached("SELECT key,value FROM kv WHERE scope=?1 ORDER BY key")
             .db()?;
         let rows = statement
             .query_map([scope], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
             .db()?;
-        let mut listed = BTreeMap::new();
-        for row in rows {
-            let (key, value) = row.db()?;
-            if !provider_keyed(scope) {
-                listed.insert(key, value);
-                continue;
-            }
-            let ours = crate::repo::canonical_provider(&key).to_owned();
-            if ours == key {
-                listed.insert(ours, value);
-            } else {
-                listed.entry(ours).or_insert(value);
-            }
-        }
-        Ok(listed)
-    })
+        rows.collect::<rusqlite::Result<BTreeMap<_, _>>>().db()
+    })?;
+    if !provider_keyed(scope) {
+        return Ok(rows);
+    }
+    Ok(rows
+        .keys()
+        .map(|key| {
+            let same = rows.iter().filter(|(other, _)| same_provider(key, other));
+            (
+                crate::repo::canonical_provider(key).to_owned(),
+                merge_model_lists(same.map(|(_, value)| value.as_str())),
+            )
+        })
+        .collect())
 }
 
 /// One cross-process upstream lease; expired records are treated as absent.

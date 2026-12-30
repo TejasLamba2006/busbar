@@ -857,8 +857,8 @@ async fn auto_disable_models(
         .map(|id| id.trim().to_owned())
         .filter(|id| !id.is_empty())
         .collect::<std::collections::BTreeSet<_>>();
-    let current_raw = match state.repo.get_kv_scope("disabledModels") {
-        Ok(rows) => rows.get(provider).cloned().unwrap_or_default(),
+    let current_raw = match state.repo.get_kv("disabledModels", provider) {
+        Ok(raw) => raw,
         Err(err) => return error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
     };
     let mut current = serde_json::from_str::<Vec<String>>(&current_raw)

@@ -560,6 +560,24 @@ mod tests {
     }
 
     #[test]
+    fn switching_models_on_reaches_the_list_under_the_providers_other_name() {
+        let (_file, repo) = fixtures::repo().expect("schema fixture");
+        let old_rows = "INSERT INTO kv(scope,key,value) VALUES('disabledModels','bedrock-xai','[\"a\",\"b\"]'),('disabledModels','brx','[\"b\",\"c\"]'),('disabledModels','groq','[\"g\"]')";
+        repo.db().with(|conn| conn.execute(old_rows, []).db().map(|_| ())).expect("rows");
+        assert_eq!(repo.get_kv("disabledModels", "brx").expect("one name"), r#"["a","b","c"]"#);
+        let scope = repo.get_kv_scope("disabledModels").expect("scope");
+        assert_eq!(scope["brx"], scope["bedrock-xai"]);
+
+        repo.set_kv("disabledModels", "brx", r#"["c"]"#).expect("switch a and b on");
+        let scope = repo.get_kv_scope("disabledModels").expect("scope");
+        let left: Vec<_> = scope.iter().map(|(key, value)| (key.as_str(), value.as_str())).collect();
+        assert_eq!(left, [("brx", r#"["c"]"#), ("groq", r#"["g"]"#)]);
+
+        repo.delete_kv("disabledModels", "bedrock-xai").expect("delete");
+        assert_eq!(repo.get_kv("disabledModels", "brx").expect("gone"), "");
+    }
+
+    #[test]
     fn email_in_the_payload_fills_the_column_busbar_reads() {
         let (_file, repo) = fixtures::repo().expect("schema fixture");
         let email = |id: &str| {
