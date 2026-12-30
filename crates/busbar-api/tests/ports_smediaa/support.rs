@@ -23,7 +23,7 @@ pub fn state() -> (tempfile::TempDir, ApiState) {
     let db = busbar_db::Db::open(dir.path().join("media.sqlite")).unwrap();
     busbar_db::schema::ensure_core_schema(&db).unwrap();
     let repo = Arc::new(busbar_db::repo::Repo::new(db.clone()));
-    let state = ApiState {
+    let state = ApiState::from(busbar_api::ApiParts {
         config: Arc::new(busbar_core::config::Config::isolated()),
         db: db.clone(),
         repo: repo.clone(),
@@ -40,7 +40,7 @@ pub fn state() -> (tempfile::TempDir, ApiState) {
         console_log: busbar_api::system::install_console_log(),
         shutdown: tokio::sync::broadcast::channel(1).0,
         draining: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    };
+    });
     (dir, state)
 }
 

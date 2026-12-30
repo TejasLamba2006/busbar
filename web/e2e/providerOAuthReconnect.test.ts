@@ -122,7 +122,7 @@ describe('Gemini CLI reconnect', () => {
     async () => {
       const id = await seedConnection(app.baseURL)
       await page.reload()
-      await page.getByText(CONN_NAME, { exact: true }).first().waitFor({ timeout: SLOW })
+      await page.getByText(CONN_NAME, { exact: true }).filter({ visible: true }).first().waitFor({ timeout: SLOW })
 
       const authorizePromise = nextAuthorizeUrl()
       const exchange = nextExchangeBody()
@@ -158,9 +158,9 @@ describe('Gemini CLI reconnect', () => {
     async () => {
       await seedConnection(app.baseURL)
       await page.reload()
-      await page.getByText(CONN_NAME, { exact: true }).last().waitFor({ timeout: SLOW })
+      await page.getByText(CONN_NAME, { exact: true }).filter({ visible: true }).last().waitFor({ timeout: SLOW })
 
-      const row = page.getByText(CONN_NAME, { exact: true }).last().locator('xpath=ancestor::div[contains(@class,"group")][1]')
+      const row = page.getByText(CONN_NAME, { exact: true }).filter({ visible: true }).last().locator('xpath=ancestor::div[contains(@class,"group")][1]')
       await row.getByRole('button', { name: 'Actions for this connection' }).click()
       await page.getByRole('menuitem', { name: 'Reconnect' }).click()
 
@@ -176,7 +176,7 @@ describe('Gemini CLI reconnect', () => {
       // The reconnect id is single-use: dismissal clears it, and the next
       // ordinary Connect on this page must carry no reconnectConnectionId.
       await page.reload()
-      await page.getByText(CONN_NAME, { exact: true }).first().waitFor({ timeout: SLOW })
+      await page.getByText(CONN_NAME, { exact: true }).filter({ visible: true }).first().waitFor({ timeout: SLOW })
       const connectButton = page.getByRole('button', { name: 'add Add' }).first()
       await connectButton.waitFor({ timeout: SLOW })
       const ordinaryExchange = nextExchangeBody()

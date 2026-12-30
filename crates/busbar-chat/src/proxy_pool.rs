@@ -586,8 +586,9 @@ impl ProxyWalk {
     }
 
     /// Runs `future` with this walk as the current one.
-    pub async fn scope<F: std::future::Future>(self: &Arc<Self>, future: F) -> F::Output {
-        WALK.scope(self.clone(), future).await
+    // Not an `async fn`: that would hold `future` twice, as its argument and inside the scope.
+    pub fn scope<F: std::future::Future>(self: &Arc<Self>, future: F) -> impl Future<Output = F::Output> + use<F> {
+        WALK.scope(self.clone(), future)
     }
 
     /// Runs `body` with this walk as the current one.

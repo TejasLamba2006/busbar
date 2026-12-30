@@ -3,7 +3,7 @@
   // the gateway (the server refuses every other route).
   import { api, type ProviderConnection } from '../../api/client'
   import { request } from '../../api/runtime'
-  import { PROVIDER_CATALOG } from '../../lib/providers'
+  import { providerCatalog } from '../../lib/providers'
   import Badge from '../../lib/ui/Badge.svelte'
   import Button from '../../lib/ui/Button.svelte'
   import Card from '../../lib/ui/Card.svelte'
@@ -29,9 +29,9 @@
   let hideModel = $state('')
 
   const options = $derived(
-    PROVIDER_CATALOG.filter((p) => KEYED.includes(p.category) && !p.noAuth && !LOCAL.includes(p.id)),
+    providerCatalog().filter((p) => KEYED.includes(p.category) && !p.noAuth && !LOCAL.includes(p.id)),
   )
-  const label = (id: string) => PROVIDER_CATALOG.find((p) => p.id === id)?.name || id
+  const label = (id: string) => providerCatalog().find((p) => p.id === id)?.name || id
   const hidden = $derived(Object.entries(disabled).flatMap(([p, ids]) => ids.map((id) => ({ p, id }))))
 
   const fail = (err: unknown) => (error = err instanceof Error ? err.message : String(err))

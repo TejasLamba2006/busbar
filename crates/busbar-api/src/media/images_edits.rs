@@ -69,7 +69,7 @@ async fn image_edits(State(state): State<ApiState>, request: axum::extract::Requ
     {
         return response;
     }
-    forward_edit(&state, &payload, &parts.headers).await
+    forward_edit(&state, &payload, &body, &parts.headers).await
 }
 
 fn json_edit(body: &[u8]) -> Result<Vec<u8>, String> {
@@ -287,7 +287,8 @@ fn multipart_edit(body: &[u8], content_type: &str) -> Result<Vec<u8>, String> {
     serde_json::to_vec(&Value::Object(fields)).map_err(|error| format!("marshal request: {error}"))
 }
 
-async fn forward_edit(state: &ApiState, body: &[u8], headers: &HeaderMap) -> Response {
+/// `body` is the edit as JSON, `sent` what the client sent.
+async fn forward_edit(state: &ApiState, body: &[u8], sent: &[u8], headers: &HeaderMap) -> Response {
     let payload: Value = match serde_json::from_slice(body) {
         Ok(value) => value,
         Err(error) => return edit_error(StatusCode::BAD_REQUEST, error.to_string()),
@@ -349,26 +350,50 @@ async fn forward_edit(state: &ApiState, body: &[u8], headers: &HeaderMap) -> Res
             ),
         );
     };
+    // OpenAI takes an upload only as the form the client sent; the other providers take JSON.
+    let is_form = |value: &header::HeaderValue| {
+        value.to_str().is_ok_and(|value| value.to_ascii_lowercase().starts_with("multipart/form-data"))
+    };
+    let form = headers.get(header::CONTENT_TYPE).filter(|value| target.provider == "openai" && is_form(value));
+    let upload = form.and_then(|value| value.to_str().ok()).map(|value| form_with_model(sent, value, requested_model));
     let request = axum::http::Request::builder()
         .method(method)
         .uri(url.as_ref())
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(axum::body::Body::from(body.to_vec()));
+        .body(axum::body::Body::from(upload.unwrap_or_else(|| body.to_vec())));
     let mut request = match request {
         Ok(request) => request,
         Err(error) => return edit_error(StatusCode::BAD_REQUEST, error.to_string()),
     };
     let mut request_headers = headers.clone();
-    request_headers.insert(
-        header::CONTENT_TYPE,
-        axum::http::HeaderValue::from_static("application/json"),
-    );
+    if form.is_none() {
+        request_headers.insert(
+            header::CONTENT_TYPE,
+            axum::http::HeaderValue::from_static("application/json"),
+        );
+    }
     *request.headers_mut() = request_headers;
     request.extensions_mut().insert(memo);
     crate::media::forward::forward_request(state, request, "image", |_, _| {
         Some((std::borrow::Cow::Owned(url.to_string()), method))
     })
     .await
+}
+
+/// The form as sent, with a `model` part in front when it names none: the forwarder routes by it.
+fn form_with_model(sent: &[u8], content_type: &str, model: &str) -> Vec<u8> {
+    let named = crate::media::forward::multipart_model(sent, content_type).is_some_and(|model| !model.is_empty());
+    let boundary = content_type.split(';').find_map(|part| {
+        let (key, value) = part.trim().split_once('=')?;
+        key.trim().eq_ignore_ascii_case("boundary").then(|| value.trim().trim_matches('"'))
+    });
+    let mut form = match boundary {
+        Some(boundary) if !named => {
+            format!("--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n{model}\r\n").into_bytes()
+        }
+        _ => Vec::new(),
+    };
+    form.extend_from_slice(sent);
+    form
 }
 
 fn edit_endpoint(image_url: &str) -> Option<(std::borrow::Cow<'static, str>, &'static str)> {
@@ -402,6 +427,30 @@ fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 mod tests {
     use super::{edit_endpoint, json_edit, multipart_edit};
     use serde_json::Value;
+
+    #[tokio::test]
+    async fn openai_gets_an_uploaded_edit_as_the_form_the_client_sent() {
+        use crate::media::test_support;
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = seen.clone();
+        let app = axum::Router::new().fallback(move |headers: axum::http::HeaderMap, body: axum::body::Bytes| {
+            log.lock().unwrap().push((headers["content-type"].clone(), body));
+            async { r#"{"data":[]}"# }
+        });
+        let base = format!("http://{}/v1", test_support::serve(app).await);
+        let (_dir, state) = test_support::state();
+        let data = serde_json::json!({"apiKey": "sk-1", "baseUrl": base, "allowPrivateNetworking": true});
+        test_support::seed_connection(&state, "conn-1", "openai", "apikey", 1, data);
+        let form = |model: &str| {
+            test_support::multipart(&[("model", None, model.as_bytes()), ("prompt", None, b"edit"), ("image", Some("a.png"), b"\x89PNG\0\xff")])
+        };
+        let (content_type, body) = form("openai/gpt-image-1");
+        let (status, _, answer) = test_support::post(super::routes(), &state, "/images/edits", &content_type, body, &[]).await;
+        assert_eq!(status, 200, "{}", String::from_utf8_lossy(&answer));
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen[0].0, content_type.as_str());
+        assert_eq!(seen[0].1, form("gpt-image-1").1);
+    }
 
     #[test]
     fn json_image_edit_requires_prompt_and_image_and_preserves_options() {

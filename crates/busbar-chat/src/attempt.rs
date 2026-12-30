@@ -188,11 +188,11 @@ impl ModelAttempt for ExecutorAttempt {
         if self.connection.provider == crate::lanes::acp::AGY_ACP_PROVIDER
             && let Some(state) = &self.state
         {
-            let credentials = crate::lanes::acp::resolve_acp_credentials(
+            let credentials = Box::pin(crate::lanes::acp::resolve_acp_credentials(
                 state,
                 &data,
                 &self.connection.id,
-            )
+            ))
             .await
             // Go `acpError`: a credential failure is a bad gateway, not a bad request.
             .map_err(|message| Error::Upstream {
@@ -731,6 +731,9 @@ impl ModelAttempt for ExecutorAttempt {
                 conn_data.remove(busbar_executor::relay::RELAY_KEY);
             }
         }
+        if provider == "codex" && self.client_fingerprint.codex_lite {
+            conn_data.insert("responsesLite".into(), Value::Bool(true));
+        }
         if let Some(bound) = self.upstream_timeout {
             // The executors' stall watchdog reads this key; it resets on every chunk.
             conn_data.insert("stallTimeoutMs".into(), Value::from(bound.as_millis() as u64));
@@ -759,7 +762,7 @@ impl ModelAttempt for ExecutorAttempt {
             &exec_request.upstream.url,
         );
         // The hosted web tools of an OpenCode lane run on behalf of this request's key.
-        let dispatch = crate::request_key::scope(self.api_key_id.clone(), async {
+        let dispatch = Box::pin(crate::request_key::scope(self.api_key_id.clone(), async {
         if long_decode_stream {
             let initial = busbar_executor::gemini_stream_hop(exec_request.clone(), None).await?;
             let hop_request = exec_request.clone();
@@ -796,7 +799,7 @@ impl ModelAttempt for ExecutorAttempt {
         } else {
             executor_for(provider).execute(exec_request).await
         }
-        });
+        }));
         let response = busbar_executor::proxy_log::attempt(route, &self.connection.id, dispatch).await?;
         let mut response = busbar_executor::fit_client_wire(response, request_client_format, provider, &request.model)?;
         if request_client_format == ClientFormat::Claude && format != ProviderFormat::Claude {

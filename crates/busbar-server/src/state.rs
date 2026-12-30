@@ -15,8 +15,33 @@ use tokio::sync::broadcast;
 
 pub use busbar_core::config::Config;
 
+/// A clone copies one pointer, as with [`ChatState`].
 #[derive(Clone)]
-pub struct AppState {
+pub struct AppState(Arc<AppParts>);
+
+impl From<AppParts> for AppState {
+    fn from(parts: AppParts) -> Self {
+        Self(Arc::new(parts))
+    }
+}
+
+impl std::ops::Deref for AppState {
+    type Target = AppParts;
+
+    fn deref(&self) -> &AppParts {
+        &self.0
+    }
+}
+
+/// Changing a shared state changes this copy only.
+impl std::ops::DerefMut for AppState {
+    fn deref_mut(&mut self) -> &mut AppParts {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+#[derive(Clone)]
+pub struct AppParts {
     pub config: Arc<busbar_core::config::Config>,
     pub db: Db,
     pub repo: Arc<Repo>,
@@ -32,7 +57,7 @@ pub struct AppState {
 
 impl FromRef<AppState> for ApiState {
     fn from_ref(state: &AppState) -> Self {
-        ApiState {
+        ApiState::from(busbar_api::ApiParts {
             config: state.config.clone(),
             db: state.db.clone(),
             repo: state.repo.clone(),
@@ -44,7 +69,7 @@ impl FromRef<AppState> for ApiState {
             shutdown: state.shutdown.clone(),
             draining: state.draining.clone(),
             process_runner: busbar_api::system::process::default_runner(),
-        }
+        })
     }
 }
 
@@ -75,15 +100,31 @@ fn back_up_before_first_open(config: &busbar_core::config::Config) -> anyhow::Re
     if db.exists() {
         let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S-%f");
         let target = db.with_file_name(format!("pre-busbar-{stamp}.sqlite"));
-        rusqlite::Connection::open(&db)
-            .and_then(|conn| conn.execute("VACUUM INTO ?1", [target.to_string_lossy().as_ref()]))
-            .with_context(|| format!("back up {} to {}", db.display(), target.display()))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600))?;
+        // Under this name until it is complete: half a copy must not pass for a backup, nor stay
+        // behind on a disk it filled.
+        let partial = db.with_file_name("pre-busbar.partial");
+        let clear = || {
+            for name in ["pre-busbar.partial", "pre-busbar.partial-journal"] {
+                let _ = std::fs::remove_file(db.with_file_name(name));
+            }
+        };
+        clear();
+        let copied = (|| {
+            rusqlite::Connection::open(&db)
+                .and_then(|conn| conn.execute("VACUUM INTO ?1", [partial.to_string_lossy().as_ref()]))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o600))?;
+            }
+            busbar_core::platform::restrict_to_user(&partial);
+            std::fs::rename(&partial, &target)?;
+            anyhow::Ok(())
+        })();
+        if copied.is_err() {
+            clear();
         }
-        busbar_core::platform::restrict_to_user(&target);
+        copied.with_context(|| format!("back up {} to {}", db.display(), target.display()))?;
         tracing::info!(backup = %target.display(), "database copied before its first open");
     }
     if let Some(dir) = marker.parent() {
@@ -162,7 +203,7 @@ impl AppState {
         };
         let token_refresher: Arc<dyn busbar_auth::token_refresh::TokenRefresher> =
             Arc::new(busbar_oauth::OauthRefresher::new(http.clone()).with_db(db.clone()));
-        Ok(Self {
+        Ok(Self::from(AppParts {
             config: Arc::new(config),
             db: db.clone(),
             repo: repo.clone(),
@@ -180,7 +221,7 @@ impl AppState {
                 chat
             },
             console_log,
-        })
+        }))
     }
 
     pub fn cancel(&self) {
@@ -281,5 +322,38 @@ mod backup_tests {
             .query_row("SELECT v FROM marker", [], |r| r.get(0))
             .unwrap();
         assert_eq!(v, 7);
+    }
+
+    #[test]
+    fn a_copy_that_fails_or_was_killed_leaves_no_half_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = busbar_core::config::Config { data_dir: dir.path().into(), ..Default::default() };
+        let folder = config.db_path().parent().unwrap().to_owned();
+        std::fs::create_dir_all(&folder).unwrap();
+        let names = || {
+            let mut names: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+            names.sort();
+            names
+        };
+        // Page 2 is damaged, so the copy starts and then stops, as it does on a full disk.
+        let conn = rusqlite::Connection::open(config.db_path()).unwrap();
+        conn.execute_batch("CREATE TABLE a(v); CREATE TABLE b(v); INSERT INTO a VALUES (7)").unwrap();
+        drop(conn);
+        let good = std::fs::read(config.db_path()).unwrap();
+        let mut bad = good.clone();
+        bad[4096..4196].fill(0xff);
+        std::fs::write(config.db_path(), bad).unwrap();
+        let error = format!("{:#}", back_up_before_first_open(&config).unwrap_err());
+        assert!(error.contains("malformed"), "{error}");
+        assert_eq!(names(), ["data.sqlite"]);
+
+        // What a killed start leaves is no obstacle and does not stay.
+        std::fs::write(config.db_path(), good).unwrap();
+        std::fs::write(folder.join("pre-busbar.partial"), "half").unwrap();
+        std::fs::write(folder.join("pre-busbar.partial-journal"), "half").unwrap();
+        back_up_before_first_open(&config).unwrap();
+        let names = names();
+        assert_eq!(names.len(), 3, "{names:?}");
+        assert!(names[2].starts_with("pre-busbar-") && names[2].ends_with(".sqlite"), "{names:?}");
     }
 }

@@ -42,18 +42,14 @@ tracing-subscriber.workspace = true
 clap.workspace = true
 rust-embed = { version = "8", features = ["include-exclude"] }
 mime_guess.workspace = true
-uuid.workspace = true
 chrono.workspace = true
 bcrypt.workspace = true
 base64.workspace = true
-sha2.workspace = true
 hex.workspace = true
 rand.workspace = true
 libc = "0.2"
 tempfile = "3"
 flate2 = "1"
-tar = "0.4"
-zip = { version = "2", default-features = false, features = ["deflate"] }
 rcgen = { version = "0.13", default-features = false, features = ["pem", "ring", "x509-parser"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 hyper = { workspace = true, features = ["server", "http1"] }
@@ -61,7 +57,6 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 time = "0.3"
 x509-parser = "0.16"
-urlencoding.workspace = true
 bytes.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 
@@ -70,7 +65,12 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 mimalloc = { version = "=0.1.52", default-features = false, features = ["override", "no_thp"] }
 libmimalloc-sys = { version = "=0.1.49", default-features = false, features = ["extended"] }
 
+[target.'cfg(all(target_env = "musl", target_arch = "x86_64"))'.dependencies]
+busbar-mem = { path = "../busbar-mem" }
+
 [dev-dependencies]
+urlencoding.workspace = true
+sha2.workspace = true
 futures.workspace = true
 hmac.workspace = true
 async-stream = "0.3"

@@ -29,4 +29,4 @@ pub use routes::{
     try_build_router,
 };
 pub use serve::{ConnectionLimits, serve, serve_with_limits};
-pub use state::{AppState, Config};
+pub use state::{AppParts, AppState, Config};

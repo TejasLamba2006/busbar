@@ -1,0 +1,1 @@
+`busbar mitm enable` keeps running until Ctrl+C and then restores the hosts file. It exited at once, so nothing answered for the redirected tools. `busbar mitm disable` now really removes the redirects of ChatGPT, Copilot, Cursor, Antigravity and Kiro; it left them in the hosts file.

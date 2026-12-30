@@ -22,6 +22,7 @@ use std::{
 use tokio::process::Command;
 
 use crate::ApiState;
+use busbar_core::config::NPM_PACKAGE;
 
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 const PACKAGE: &str = "busbar-ai";
@@ -137,7 +138,7 @@ impl NpmInstall {
 
     fn of_this_process() -> Result<Self, String> {
         if cfg!(windows) {
-            return Err("Windows cannot replace a running Busbar. Run busbar stop, then npm install -g busbar-ai@beta.".into());
+            return Err(format!("Windows cannot replace a running Busbar. Run busbar stop, then npm install -g {NPM_PACKAGE}."));
         }
         let exe = busbar_core::platform::self_executable().map_err(|error| error.to_string())?;
         let install = Self::of(&exe).ok_or(
@@ -145,7 +146,7 @@ impl NpmInstall {
         )?;
         let writable = |dir: PathBuf| tempfile::tempfile_in(dir).is_ok();
         if !writable(install.prefix.join("lib/node_modules")) || !writable(install.prefix.join("bin")) {
-            return Err("Busbar may not write to the npm folder. Run sudo npm install -g busbar-ai@beta, then restart Busbar.".into());
+            return Err(format!("Busbar may not write to the npm folder. Run sudo npm install -g {NPM_PACKAGE}, then restart Busbar."));
         }
         Ok(install)
     }

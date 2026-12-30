@@ -604,7 +604,7 @@ fn event(out: &mut String, name: &str, data: Value) {
 }
 
 /// A finished Claude message as the event stream a streaming client expects.
-fn claude_sse(mut message: Value) -> String {
+pub(crate) fn claude_sse(mut message: Value) -> String {
     let mut out = String::new();
     let content = message["content"].take();
     let usage = message["usage"].clone();

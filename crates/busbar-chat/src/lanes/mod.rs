@@ -26,6 +26,7 @@ pub mod gemini_http;
 pub mod guardrails;
 pub mod lease;
 pub mod response_cache;
+pub(crate) mod thinking_signature;
 
 #[cfg(test)]
 mod tests {

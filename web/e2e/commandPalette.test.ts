@@ -85,14 +85,14 @@ describe('Search palette', () => {
     const rows = page.locator('ul[role="listbox"] li')
     expect(await rows.count()).toBeGreaterThan(0)
     // The first row is a model, because no page or settings row matches.
-    expect(await rows.first().innerText()).toContain('MODELS')
+    expect(await rows.first().innerText()).toContain('Models')
 
     await queryInput().fill('quota tracker')
     await page.keyboard.press('Enter')
     await page.waitForTimeout(500)
     // A page outranks a model, so the row an operator wants is the first one.
     expect(await rows.first().innerText()).toContain('Quota Tracker')
-    expect(await rows.first().innerText()).toContain('PAGES')
+    expect(await rows.first().innerText()).toContain('Pages')
   }, SLOW)
 
   test('a result navigates and closes the palette', async () => {

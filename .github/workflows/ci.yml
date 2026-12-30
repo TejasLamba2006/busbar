@@ -9,6 +9,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # .cargo/config.toml allows 2 jobs, for a shared laptop; a runner has 4 cores to itself.
+  CARGO_BUILD_JOBS: 4
   # Nobody attaches a debugger here; without debug info the few hundred test binaries link faster.
   CARGO_PROFILE_DEV_DEBUG: 0
   CARGO_PROFILE_TEST_DEBUG: 0

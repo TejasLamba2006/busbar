@@ -489,13 +489,11 @@ fn api_key_from_request(request: &Request<Body>) -> Option<String> {
     {
         return Some(key.trim().to_owned());
     }
-    if let Some(key) = request
-        .headers()
-        .get("x-api-key")
-        .and_then(|v| v.to_str().ok())
-        .filter(|v| !v.is_empty())
-    {
-        return Some(key.to_owned());
+    // The second is what Google's SDK and Gemini CLI send.
+    for name in ["x-api-key", "x-goog-api-key"] {
+        if let Some(key) = request.headers().get(name).and_then(|v| v.to_str().ok()).filter(|v| !v.is_empty()) {
+            return Some(key.to_owned());
+        }
     }
     if request.uri().path().ends_with("/stream") {
         for (name, value) in request
@@ -664,11 +662,11 @@ pub async fn require_api_key(
     }
     // Usage accounting runs after every check that can reject, so a refused request is never
     // counted. Best effort: bookkeeping must not fail a served request.
-    if !row.id.is_empty() {
+    if let Ok(Some(uses)) = state.repo.count_api_key_use(&row.id) {
         let repo = state.repo.clone();
         let id = row.id.clone();
         task::spawn_blocking(move || {
-            let _ = repo.record_api_key_usage(&id);
+            let _ = repo.store_api_key_uses(&id, uses);
         });
     }
     request.extensions_mut().insert(AuthenticatedApiKey(row));

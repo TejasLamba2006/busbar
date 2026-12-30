@@ -293,6 +293,23 @@ async fn resolve_smart_choice_cases() {
     );
 }
 
+/// Busbar `routerModel` lists: the next router is asked when one gives no decision.
+#[tokio::test]
+async fn a_list_of_router_models_falls_through_to_the_next_one() {
+    let hits = Arc::new(AtomicUsize::new(0));
+    let url = systemone(Some(r#"{"answers":{"route":{"choice":"p/deepseek","confidence":0.95}}}"#), hits.clone()).await;
+    let f = router_fixture(&url);
+    let choice = resolve_smart_choice(
+        &f.state,
+        br#"{"messages":[{"role":"user","content":"write sql"}]}"#,
+        &v(&["p/glm", "p/deepseek"]),
+        "no-such-provider/router, oc/jev-1.13-free",
+    )
+    .await;
+    assert_eq!(choice.expect("a choice").choice, "p/deepseek");
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+}
+
 // go: internal/handlers/chat/smart_router_test.go::TestApplySmartRouting
 #[tokio::test]
 async fn apply_smart_routing_cases() {

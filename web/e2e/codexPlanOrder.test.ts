@@ -78,7 +78,7 @@ describe('codex plan order settings', () => {
   test('the documented tier labels are the ones the router accepts', async () => {
     // The help text is the operator's only list of what may be typed, so it has
     // to name every rankable tier — a missing one silently ranks last.
-    const help = page.locator('#codex-plan-order-tiers').locator('xpath=following-sibling::p[1]')
+    const help = page.locator('label[for="codex-plan-order-tiers"]').locator('xpath=following-sibling::p[1]')
     const text = await help.innerText()
     for (const tier of ['free', 'plus', 'pro', 'team', 'enterprise', 'edu', 'go']) {
       expect(text).toContain(tier)

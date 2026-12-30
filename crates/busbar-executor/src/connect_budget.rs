@@ -1,14 +1,15 @@
 use std::{future::Future, time::Duration};
 
 /// Bounds response establishment only; caller must begin body consumption after completion.
-pub(crate) async fn until_headers<F, T>(
+// Not an `async fn`: that would hold `future` twice, as its argument and inside the scope.
+pub(crate) fn until_headers<F, T>(
     timeout: Duration,
     future: F,
-) -> Result<T, tokio::time::error::Elapsed>
+) -> tokio::time::Timeout<F>
 where
     F: Future<Output = T>,
 {
-    tokio::time::timeout(timeout, future).await
+    tokio::time::timeout(timeout, future)
 }
 
 #[cfg(test)]

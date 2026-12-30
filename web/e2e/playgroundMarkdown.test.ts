@@ -136,9 +136,9 @@ describe('playground markdown', () => {
         timeout: SLOW,
       })
 
-      await page.getByLabel('Model to chat with').waitFor({ timeout: SLOW })
-      await page.getByLabel('Model to chat with').fill(WIRE_MODEL)
-      await page.getByLabel('Prompt to send').fill('Who was Al-Khwarizmi?')
+      await page.getByLabel('Model', { exact: true }).waitFor({ timeout: SLOW })
+      await page.getByLabel('Model', { exact: true }).fill(WIRE_MODEL)
+      await page.getByLabel('Prompt', { exact: true }).fill('Who was Al-Khwarizmi?')
 
       await page.getByRole('button', { name: 'Send' }).click()
 
@@ -163,12 +163,12 @@ describe('playground markdown', () => {
 
       // The raw view shows the source, so the operator can copy exactly what
       // the model wrote.
-      await page.getByRole('button', { name: 'Raw' }).click()
+      await page.getByRole('button', { name: 'Show raw' }).click()
       await log.getByText('**Al-Khwarizmi**', { exact: false }).first().waitFor({ timeout: SLOW })
       expect(await log.locator('strong').count()).toBe(0)
 
       // And back to the rendered form.
-      await page.getByRole('button', { name: 'Markdown' }).click()
+      await page.getByRole('button', { name: 'Show formatted' }).click()
       await log.locator('strong', { hasText: 'Al-Khwarizmi' }).waitFor({ timeout: SLOW })
 
       if (CAPTURE) {

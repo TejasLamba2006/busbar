@@ -14,7 +14,9 @@ function fail(message, code = 1) {
 
 // What the Node CLI of busbar-ai 1.x accepted before the command word and the Rust binary does not.
 // "stop" prints the replacement and exits; "drop" notes it and runs on without the flag.
-const UPDATE = ["stop", "update is done with npm: npm install -g busbar-ai@beta, then 'busbar restart'"];
+// A beta follows the npm tag beta; for a stable version that tag may name an older beta.
+const TAG = pkg.version.split("+")[0].includes("-") ? "beta" : "latest";
+const UPDATE = ["stop", `update is done with npm: npm install -g busbar-ai@${TAG}, then 'busbar restart'`];
 const SKIP_UPDATE = ["drop", "--skip-update was ignored: automatic updates stay off until you turn them on"];
 const RETIRED_FLAGS = Object.setPrototypeOf({
   "--update": UPDATE, "--skip-update": SKIP_UPDATE,
@@ -48,7 +50,11 @@ function applyRetired(args) {
   return kept.concat(args.slice(i));
 }
 
-const args = applyRetired(process.argv.slice(2));
+const argv = process.argv.slice(2);
+// How the updater of busbar-ai 1.x starts the version it installed: detached, with no terminal. As a
+// foreground server nothing could stop it, so it goes to the background, where 'busbar stop' finds it.
+const updated = process.execArgv.includes("--dns-result-order=ipv4first") && argv.slice(0, 2).join() === "--no-browser,--skip-update";
+const args = applyRetired(updated ? [...argv, "--tray"] : argv);
 
 const key = `${process.platform}-${process.arch}`;
 const name = `busbar-ai-native-${key}`;

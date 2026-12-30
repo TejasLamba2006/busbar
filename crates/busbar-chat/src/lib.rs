@@ -6,6 +6,7 @@ pub mod attempt;
 pub mod attempt_recorder;
 pub mod balancer;
 pub(crate) mod budget_gate;
+pub(crate) mod classifier_compat;
 pub mod claude_windows;
 pub mod codex_quota_block;
 pub mod codexquota;

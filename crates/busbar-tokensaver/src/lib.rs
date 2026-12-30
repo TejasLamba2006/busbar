@@ -1035,6 +1035,7 @@ pub struct TokenSaverSettings {
     pub headroom_url: String,
     pub headroom_engine: String,
     pub headroom_timeout_ms: i64,
+    pub headroom_compress_user_messages: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -1071,6 +1072,7 @@ struct TokenSaverState {
     headroom_url: String,
     headroom_engine: String,
     headroom_timeout_ms: usize,
+    headroom_compress_user_messages: bool,
 }
 
 impl TokenSaverState {
@@ -1108,6 +1110,7 @@ impl TokenSaverState {
             headroom_url: String::new(),
             headroom_engine: "builtin".into(),
             headroom_timeout_ms: 0,
+            headroom_compress_user_messages: false,
         }
     }
 }
@@ -1235,6 +1238,7 @@ impl TokenSaverConfig {
             } else {
                 "builtin".into()
             };
+        state.headroom_compress_user_messages = settings.headroom_compress_user_messages;
         if settings.headroom_timeout_ms > 0 {
             state.headroom_timeout_ms = settings.headroom_timeout_ms as usize;
         }
@@ -1390,6 +1394,13 @@ impl TokenSaverConfig {
     pub fn headroom_endpoint(&self) -> (String, usize) {
         let state = self.state.read().expect("token saver lock poisoned");
         (state.headroom_url.clone(), state.headroom_timeout_ms)
+    }
+    /// Whether the external proxy may compress user messages too.
+    pub fn headroom_compress_user_messages(&self) -> bool {
+        self.state
+            .read()
+            .expect("token saver lock poisoned")
+            .headroom_compress_user_messages
     }
     pub fn headroom_engine_name(&self) -> &'static str {
         if self

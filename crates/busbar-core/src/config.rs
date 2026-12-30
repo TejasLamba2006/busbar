@@ -12,7 +12,25 @@ use crate::atomicfile;
 
 pub const DEFAULT_PORT: u16 = 20128;
 /// How to update by hand.
-pub const NPM_UPDATE_MESSAGE: &str = "this installation is updated with npm: npm install -g busbar-ai@beta, then 'busbar restart'";
+/// What npm installs to update this build. A beta follows the `beta` tag; for a stable version that
+/// tag may name an older beta.
+pub const NPM_PACKAGE: &str = npm_package(env!("CARGO_PKG_VERSION"));
+
+const fn npm_package(version: &str) -> &'static str {
+    let version = version.as_bytes();
+    let mut i = 0;
+    while i < version.len() && version[i] != b'+' {
+        if version[i] == b'-' {
+            return "busbar-ai@beta";
+        }
+        i += 1;
+    }
+    "busbar-ai@latest"
+}
+
+pub fn npm_update_message() -> String {
+    format!("this installation is updated with npm: npm install -g {NPM_PACKAGE}, then 'busbar restart'")
+}
 
 /// `port.json` in the data dir, written when `serverPort` is saved and read at the next start.
 pub fn write_port_file(data_dir: &Path, port: u16) -> std::io::Result<()> {
@@ -547,4 +565,16 @@ fn home_dir() -> PathBuf {
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."))
+}
+
+#[cfg(test)]
+mod npm_tests {
+    use super::npm_package;
+
+    #[test]
+    fn an_update_hint_names_the_tag_the_version_is_published_under() {
+        assert_eq!(npm_package("2.0.0"), "busbar-ai@latest");
+        assert_eq!(npm_package("2.0.0+build-5"), "busbar-ai@latest");
+        assert_eq!(npm_package("2.1.0-beta.1"), "busbar-ai@beta");
+    }
 }

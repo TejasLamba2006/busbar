@@ -69,7 +69,7 @@ async fn valid_request() {
     seed_connection(
         &state,
         "conn-1",
-        "openai",
+        "xai",
         "apikey",
         1,
         json!({"apiKey": "sk-test", "baseUrl": base}),
@@ -78,7 +78,7 @@ async fn valid_request() {
         &state,
         &[
             Part::Field("prompt", "make it blue"),
-            Part::Field("model", "dall-e-2"),
+            Part::Field("model", "xai/grok-2-image-1212"),
             Part::Field("size", "1024x1024"),
             Part::Field("response_format", "b64_json"),
             Part::Field("background", "transparent"),
@@ -105,7 +105,7 @@ async fn valid_request() {
     assert_eq!(images.len(), 1);
     assert!(images[0].as_str().unwrap().starts_with("data:image/"));
     assert!(body["mask"].as_str().unwrap().starts_with("data:image/"));
-    assert_eq!(body["model"], "dall-e-2");
+    assert_eq!(body["model"], "grok-2-image-1212");
     assert_eq!(body["size"], "1024x1024");
     assert_eq!(body["response_format"], "b64_json");
     assert_eq!(body["background"], "transparent");
@@ -138,11 +138,10 @@ async fn without_optional_fields() {
     )
     .await;
     assert_eq!(out.0, 200, "{}", text(&out));
-    let body = log.first().json();
-    assert_eq!(body["prompt"], "edit this");
-    assert!(body["image"].as_str().unwrap().starts_with("data:image/"));
-    assert!(body["model"].is_null() || body["model"] == "dall-e-2");
-    assert!(body["n"].is_null() || body["n"] == 0, "n = {}", body["n"]);
+    let form = log.first().text();
+    assert!(form.contains("name=\"model\"\r\n\r\ndall-e-2\r\n"), "{form}");
+    assert!(form.contains("edit this") && form.contains("image data"), "{form}");
+    assert!(!form.contains("name=\"n\""), "{form}");
 }
 
 // go: internal/handlers/media/image_edits_test.go::TestHandleImageEdits_MultipleMasksUsesFirst
@@ -153,7 +152,7 @@ async fn multiple_masks_uses_first() {
     seed_connection(
         &state,
         "conn-1",
-        "openai",
+        "xai",
         "apikey",
         1,
         json!({"apiKey": "sk-test", "baseUrl": base}),
@@ -162,6 +161,7 @@ async fn multiple_masks_uses_first() {
         &state,
         &[
             Part::Field("prompt", "test"),
+            Part::Field("model", "xai/grok-2-image-1212"),
             Part::File("image", "test.png", OCTET, b"image data"),
             Part::File("mask", "mask1.png", OCTET, b"first mask"),
             Part::File("mask", "mask2.png", OCTET, b"second mask"),
@@ -193,7 +193,7 @@ async fn file_to_data_uri() {
         seed_connection(
             &state,
             "conn-1",
-            "openai",
+            "xai",
             "apikey",
             1,
             json!({"apiKey": "sk-test", "baseUrl": base}),
@@ -202,6 +202,7 @@ async fn file_to_data_uri() {
             &state,
             &[
                 Part::Field("prompt", "p"),
+                Part::Field("model", "xai/grok-2-image-1212"),
                 Part::File("image", "test.bin", content_type, content),
             ],
         )
@@ -233,9 +234,8 @@ async fn whitespace_prompt() {
 #[tokio::test]
 async fn table_driven() {
     let (base, log) = mock(|seen| {
-        let body = seen.json();
-        assert_eq!(body["prompt"], "make it purple");
-        assert!(!body["image"].as_str().unwrap_or_default().is_empty());
+        let body = seen.text();
+        assert!(body.contains("make it purple") && body.contains("image"), "{body}");
         json_reply(200, OK_IMAGE)
     })
     .await;
@@ -380,7 +380,7 @@ async fn detects_content_type() {
         seed_connection(
             &state,
             "conn-1",
-            "openai",
+            "xai",
             "apikey",
             1,
             json!({"apiKey": "sk-test", "baseUrl": base}),
@@ -389,6 +389,7 @@ async fn detects_content_type() {
             &state,
             &[
                 Part::Field("prompt", "p"),
+                Part::Field("model", "xai/grok-2-image-1212"),
                 Part::File("image", "test.img", content_type, data),
             ],
         )

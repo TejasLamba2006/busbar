@@ -26,7 +26,7 @@ use super::{
     handlers::{self, Inbound, MAX_BODY_BYTES, Router},
 };
 
-pub const LISTEN_ADDR: &str = "127.0.0.1:443";
+pub const LISTEN_ADDR: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 443);
 
 /// Resolves a leaf certificate for intercepted SNI names only.
 struct LeafResolver {
@@ -96,7 +96,7 @@ impl Server {
     /// Binds loopback only: an open proxy on every interface would let any LAN
     /// client use it unauthenticated.
     pub async fn start(&self) -> Result<(), String> {
-        self.start_on(LISTEN_ADDR.parse().map_err(|e| format!("{e}"))?)
+        self.start_on(LISTEN_ADDR)
             .await
             .map(drop)
     }

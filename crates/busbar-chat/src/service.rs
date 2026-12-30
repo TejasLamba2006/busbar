@@ -548,6 +548,13 @@ async fn handle_chat(
             "malformed request: model name contains invalid characters",
         );
     }
+    if client_format == busbar_core::ClientFormat::Claude
+        && let Some(answer) = settings.as_ref().and_then(|settings| {
+            crate::classifier_compat::answer(&settings.claude_classifier_compat, &body, &model, stream)
+        })
+    {
+        return answer;
+    }
     let mut session_id = request_session_id(&request_headers, &body);
     let tags = crate::budget_gate::effective_tags(&body, caller.as_ref());
     if let Some(refusal) = crate::budget_gate::enforce_tags_and_session_with_memo(
@@ -1234,11 +1241,11 @@ async fn dispatch_inner(state: ChatState, mut request: ChatRequest) -> Response 
         let mut members = request.target.combo_models.clone();
         let use_fusion = strategy.strategy == "fusion";
         let judge_model = strategy.judge_model.clone();
-        let intent_model = if strategy.router_model.trim().is_empty() {
-            strategy.intent_model.as_str()
-        } else {
-            strategy.router_model.as_str()
-        };
+        let intent_model =
+            busbar_db::settings::parse_router_models(&strategy.router_model)
+                .first()
+                .copied()
+                .unwrap_or(strategy.intent_model.as_str());
         // A model the combo's settings name (judge, intent, router) or a fallback combo is used
         // only when it is one of the members or the key's Busbar model list grants it. A key
         // without such a list is not asked.
@@ -1249,12 +1256,10 @@ async fn dispatch_inner(state: ChatState, mut request: ChatRequest) -> Response 
                     || members.iter().any(|member| member == model)
                     || may_use(model)
             };
-            let router_of = |configured: &str| -> String {
-                if configured.trim().is_empty() {
-                    crate::smart_router::SMART_ROUTER_DEFAULT_MODEL.to_owned()
-                } else {
-                    configured.to_owned()
-                }
+            let routers_usable = |configured: &str, members: &[String]| {
+                crate::smart_router::router_models(configured)
+                    .iter()
+                    .all(|router| usable(router, members))
             };
             let settings = state.repo.settings_for_request(&request.request_memo);
             let lists_models = request
@@ -1294,8 +1299,8 @@ async fn dispatch_inner(state: ChatState, mut request: ChatRequest) -> Response 
                         |configured| configured.strategy.as_str(),
                     );
                     kind == "smart"
-                        && !usable(
-                            &router_of(configured.map_or("", |configured| configured.router_model.as_str())),
+                        && !routers_usable(
+                            configured.map_or("", |configured| configured.router_model.as_str()),
                             &crate::combo::fallback_combos::member_names(&combo.models),
                         )
                 })
@@ -1305,7 +1310,7 @@ async fn dispatch_inner(state: ChatState, mut request: ChatRequest) -> Response 
                 usable(&judge_model, &members),
                 usable(intent_model, &members),
                 strategy.strategy != "smart"
-                    || usable(&router_of(&strategy.router_model), &members),
+                    || routers_usable(&strategy.router_model, &members),
                 refused_fallbacks,
                 refused_routers,
             )
@@ -1430,7 +1435,7 @@ async fn dispatch_inner(state: ChatState, mut request: ChatRequest) -> Response 
                 crate::combo::hedge::HEDGE_DELAY,
             )
         {
-            let (model, response) = match crate::combo::hedge::race_first_bytes(
+            let (model, response) = match Box::pin(crate::combo::hedge::race_first_bytes(
                 &attempt,
                 &members[0],
                 &members[1],
@@ -1439,7 +1444,7 @@ async fn dispatch_inner(state: ChatState, mut request: ChatRequest) -> Response 
                 request.client_format,
                 crate::combo::hedge::HEDGE_DELAY,
                 std::time::Duration::from_secs(60),
-            )
+            ))
             .await
             {
                 Ok(result) => result,
@@ -1905,8 +1910,9 @@ pub(crate) async fn dial_connection_inner(
     model: &str,
     connection: ProviderConnection,
 ) -> busbar_core::Result<ExecResponse> {
-    let node = provider_node_route(state, provider).await?;
-    let connection = refresh_expiring_connection(state, connection).await;
+    let node = provider_node_route(state, provider)?;
+    // Boxed here and below: steps few requests need, whose room each request would hold until its end.
+    let connection = Box::pin(refresh_expiring_connection(state, connection)).await;
     // The wire model is the resolved id, never the client's alias or prefixed spelling.
     let mut body = request.body.clone();
     if let Some(object) = body.as_object_mut() {
@@ -2007,11 +2013,11 @@ pub(crate) async fn dial_connection_inner(
             .egress_client(&route, "https://cloudcode-pa.googleapis.com", false)
             .await
             .inspect_err(|_| usage_log.abandon())?;
-        let probe = crate::lanes::antigravity_project::fetch_project_id(
+        let probe = Box::pin(crate::lanes::antigravity_project::fetch_project_id(
             &client,
             &credential,
             Some(&serde_json::from_str::<Value>(&connection.data).unwrap_or(Value::Null)),
-        )
+        ))
         .await;
         if let Some(project_id) = probe.project_id {
             let repo = state.repo.clone();
@@ -2048,7 +2054,7 @@ pub(crate) async fn dial_connection_inner(
     // chunk of a stream, and the whole call of a non-streaming request.
     let upstream_timeout = state.provider_upstream_timeout(&request.request_memo, provider);
     let call_bound = upstream_timeout.filter(|_| !request.stream);
-    let attempt = crate::attempt::ExecutorAttempt {
+    let mut attempt = crate::attempt::ExecutorAttempt {
         upstream_timeout,
         state: Some(state.clone()),
         thinking: thinking.clone(),
@@ -2157,7 +2163,7 @@ pub(crate) async fn dial_connection_inner(
         && rejected
         && connection.auth_type == "oauth"
         && !parked_for_reauth(state, &connection.id).await
-        && let Some(refreshed) = forced_refresh(state, &connection).await
+        && let Some(refreshed) = Box::pin(forced_refresh(state, &connection)).await
     {
         served = Some(refreshed.clone());
         let retry = crate::attempt::ExecutorAttempt {
@@ -2190,7 +2196,7 @@ pub(crate) async fn dial_connection_inner(
         };
         let second = crate::deadline::within_attempt_bound(
             call_bound,
-            crate::ModelAttempt::attempt(&retry, attempt_request),
+            crate::ModelAttempt::attempt(&retry, attempt_request.clone()),
         )
         .await;
         if let Some(status) = crate::resilience_admit::attempt_status(&second) {
@@ -2206,6 +2212,26 @@ pub(crate) async fn dial_connection_inner(
         if !crate::probe::is_probe() {
             crate::fallback::capture_header_quota(provider, &connection, &response.headers);
         }
+        attempt = retry;
+    }
+    // Another account wrote a thinking block of this conversation: ask once more without them.
+    if let ExecBody::Buffered(body) = &response.body
+        && crate::lanes::thinking_signature::rejected(provider, response.status, body)
+        && let Some(body) = crate::lanes::thinking_signature::without_past_thinking(&attempt_request.body)
+    {
+        tracing::warn!(tag = "chat", provider, model, "thinking signature refused, retrying without past thinking");
+        let retry = crate::deadline::within_attempt_bound(
+            call_bound,
+            crate::ModelAttempt::attempt(&attempt, crate::AttemptRequest { body, ..attempt_request }),
+        )
+        .await;
+        if let Some(status) = crate::resilience_admit::attempt_status(&retry) {
+            crate::resilience_admit::resilience_report(controller, provider, &gate, status);
+        }
+        // A retry that never got an answer leaves the first one standing.
+        if let Ok(retry) = retry {
+            response = retry;
+        }
     }
     // The attempt was admitted: a node serving past its spend budget's alert threshold labels the
     // response with the same warning the per-key budget sets (Go `writeProviderBudgetAlert`).
@@ -2215,7 +2241,7 @@ pub(crate) async fn dial_connection_inner(
         provider,
     );
     if provider == "antigravity" && !crate::probe::is_probe() {
-        antigravity_quota_feedback(
+        Box::pin(antigravity_quota_feedback(
             state,
             model,
             served.as_ref().unwrap_or(&connection),
@@ -2225,7 +2251,7 @@ pub(crate) async fn dial_connection_inner(
                 ExecBody::Buffered(body) => Some(body.clone()),
                 ExecBody::Stream(_) => None,
             },
-        )
+        ))
         .await;
     }
     // Codex answers an exhausted 5h/7d window with a 429 naming the reset: caching it lets the
@@ -2249,12 +2275,12 @@ pub(crate) async fn dial_connection_inner(
                 )
                 .await
             {
-                let _ = crate::codex_quota_block::refresh_codex_quota(
+                let _ = Box::pin(crate::codex_quota_block::refresh_codex_quota(
                     &client,
                     &state.codex_quota_endpoints,
                     &connection.id,
                     &token,
-                )
+                ))
                 .await;
             }
         }
@@ -2384,18 +2410,15 @@ async fn antigravity_quota_feedback(
 }
 
 /// Node-row routing for a provider id that is not in the registry (a custom node).
-async fn provider_node_route(
+fn provider_node_route(
     state: &ChatState,
     provider: &str,
 ) -> busbar_core::Result<Option<crate::attempt::NodeRoute>> {
     if busbar_providers::registry::get(provider).is_some() {
         return Ok(None);
     }
-    let repo = state.repo.clone();
-    let id = provider.to_owned();
-    let node = tokio::task::spawn_blocking(move || repo.get_provider_node_by_id(&id))
-        .await
-        .map_err(|error| busbar_core::Error::internal(error.to_string()))??;
+    // One row by its key, a few microseconds: handing it to a blocking thread took ten times longer.
+    let node = state.repo.get_provider_node_by_id(provider)?;
     Ok(node.map(|node| {
         let data = busbar_db::repo::ProviderNodeData::from_json(&node.data.to_string());
         crate::attempt::NodeRoute {

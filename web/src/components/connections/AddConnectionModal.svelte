@@ -6,7 +6,7 @@
   import Button from '../../lib/ui/Button.svelte'
   import { pushEscapeHandler } from '../../lib/ui/escapeStack'
   import { api, type CreateConnectionPayload, type ProxyPool } from '../../api/client'
-  import { PROVIDER_CATALOG } from '../../lib/providers'
+  import { providerCatalog } from '../../lib/providers'
   import { planBulkAdd } from '../../lib/bulk-add'
   import { singleConnectionName } from '../../lib/connection-name'
 
@@ -59,7 +59,7 @@
     'w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 border border-transparent rounded-control appearance-none focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40 transition duration-150'
 
   // Provider-specific branches (upstream AddApiKeyModal).
-  let catalogItem = $derived(PROVIDER_CATALOG.find((p) => p.id === providerId))
+  let catalogItem = $derived(providerCatalog().find((p) => p.id === providerId))
   let providerAuthType = $derived(catalogItem?.authType || '')
   let providerAuthHint = $derived(catalogItem?.authHint || '')
   let providerWebsite = $derived(catalogItem?.website || '')

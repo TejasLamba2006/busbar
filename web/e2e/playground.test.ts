@@ -138,7 +138,7 @@ afterAll(async () => {
 
 describe('playground', () => {
   test(
-    'streams a turn without an engine key and keeps no conversation in storage',
+    'streams a turn without an engine key and keeps the conversation in this browser',
     async () => {
       upstreamBodies = []
 
@@ -152,9 +152,9 @@ describe('playground', () => {
         timeout: SLOW,
       })
 
-      await page.getByLabel('Model to chat with').waitFor({ timeout: SLOW })
-      await page.getByLabel('Model to chat with').fill(WIRE_MODEL)
-      await page.getByLabel('Prompt to send').fill('Summarize the Go memory model.')
+      await page.getByLabel('Model', { exact: true }).waitFor({ timeout: SLOW })
+      await page.getByLabel('Model', { exact: true }).fill(WIRE_MODEL)
+      await page.getByLabel('Prompt', { exact: true }).fill('Summarize the Go memory model.')
 
       const resPromise = page.waitForResponse(
         (res) => res.url().endsWith('/api/playground/chat') && res.request().method() === 'POST',
@@ -176,11 +176,10 @@ describe('playground', () => {
       expect(sent.stream).toBe(true)
       expect(Array.isArray(sent.messages)).toBe(true)
 
-      // The streamed reply, the resolved model and the finish reason, rendered.
+      // The streamed reply, the resolved model and the token count, rendered.
       await page.getByText(UPSTREAM_REPLY, { exact: true }).waitFor({ timeout: SLOW })
       const panel = await page.evaluate(() => document.body.innerText)
       expect(panel).toContain('deepseek-chat')
-      expect(panel).toContain('stop')
       expect(panel).toContain('11 tok')
       // Reasoning the provider emitted is kept, in its own collapsible block.
       expect(panel).toContain('Reasoning')
@@ -189,7 +188,7 @@ describe('playground', () => {
       expect(upstreamBodies.at(-1)?.stream).toBe(true)
 
       // A follow-up turn must carry the earlier conversation to the model.
-      await page.getByLabel('Prompt to send').fill('And now in one sentence.')
+      await page.getByLabel('Prompt', { exact: true }).fill('And now in one sentence.')
       const secondPromise = page.waitForResponse(
         (r) => r.url().endsWith('/api/playground/chat') && r.request().method() === 'POST',
         { timeout: SLOW },
@@ -213,21 +212,11 @@ describe('playground', () => {
         await page.locator('main').screenshot({ path: join(SHOTS, '1466-playground-after.png') })
       }
 
-      // Nothing about the conversation is persisted.
-      const stored = await page.evaluate(() => ({
-        local: Object.keys(localStorage),
-        session: Object.keys(sessionStorage),
-      }))
-      const storageKeys = [...stored.local, ...stored.session].join(' ').toLowerCase()
-      expect(storageKeys).not.toContain('playground')
-      expect(storageKeys).not.toContain('conversation')
-      expect(storageKeys).not.toContain('message')
-
-      // A reload starts from an empty page: the conversation lived in memory.
+      // The conversation is kept in this browser's IndexedDB only, so a reload brings it back.
+      const keys = await page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].join(' '))
+      expect(keys.toLowerCase()).not.toMatch(/conversation|message/)
       await page.reload({ waitUntil: 'domcontentloaded', timeout: SLOW })
-      await page.getByLabel('Model to chat with').waitFor({ timeout: SLOW })
-      const afterReload = await page.evaluate(() => document.body.innerText)
-      expect(afterReload).not.toContain('Summarize the Go memory model.')
+      await page.getByText('Summarize the Go memory model.').filter({ visible: true }).first().waitFor({ timeout: SLOW })
     },
     SLOW,
   )

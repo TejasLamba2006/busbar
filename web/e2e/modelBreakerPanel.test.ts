@@ -115,8 +115,8 @@ beforeAll(async () => {
       headers: { Authorization: `Bearer ${token}` },
       data: { model: WIRE_MODEL, messages: [{ role: 'user', content: 'hi' }] },
     })
-    // A 404 is the charge, not an error in the harness: the breaker counts it.
-    if (res.status() !== 404) {
+    // The first 404 is the provider's own answer; after it the account rests for this model.
+    if (res.status() !== 404 && res.status() !== 503) {
       throw new Error(`attempt ${i + 1} returned ${res.status()}: ${await res.text()}`)
     }
   }

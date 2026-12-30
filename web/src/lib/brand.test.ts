@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BRAND } from './brand'
+import { BRAND, updateCommand } from './brand'
 
 const WEB = join(import.meta.dirname, '..', '..')
 
@@ -36,5 +36,13 @@ describe('product name', () => {
     )
     expect(hits).toEqual([])
     expect(JSON.stringify(BRAND)).not.toMatch(/9router/i)
+  })
+})
+
+describe('update command', () => {
+  it('names the npm tag that holds the newest version of this kind', () => {
+    expect(updateCommand('2.0.0')).toBe('npm install -g busbar-ai@latest && busbar restart')
+    expect(updateCommand('2.0.0+build-1')).toContain('@latest')
+    expect(updateCommand('2.1.0-beta.1')).toBe('npm install -g busbar-ai@beta && busbar restart')
   })
 })

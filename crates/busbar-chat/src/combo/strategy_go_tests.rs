@@ -515,7 +515,7 @@ fn combo_order_strategies_usage_based_ranks_by_measured_consumption() {
     };
     let rank = |models: &[String], combo: &str| {
         let since = (chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339();
-        let usage = repo.usage_by_model_since(&since).unwrap_or_default();
+        let usage = crate::combo::dispatch::member_usage(&repo, models, &since);
         ComboState::default().order_with_usage(
             "usage-based",
             models,
@@ -535,6 +535,17 @@ fn combo_order_strategies_usage_based_ranks_by_measured_consumption() {
     seed("p", "x", 100, 0, 0.50);
     seed("p", "y", 100, 0, 0.01);
     assert_eq!(rank(&strings(&["p/x", "p/y"]), "ub-tie"), ["p/y", "p/x"]);
+
+    let mut node = serde_json::Map::new();
+    node.insert("prefix".into(), "mine".into());
+    repo.create_provider_node("custom-1", None, None, &node)
+        .expect("node");
+    seed("custom-1", "m", 900, 0, 0.0);
+    seed("claude", "c", 800, 0, 0.0);
+    assert_eq!(
+        rank(&strings(&["mine/m", "cc/c", "p/a"]), "ub-prefix"),
+        ["p/a", "cc/c", "mine/m"]
+    );
 
     let bare = ComboState::default().order_with_usage(
         "usage-based",

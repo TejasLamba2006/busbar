@@ -19,7 +19,7 @@ pub(super) fn state() -> (tempfile::TempDir, ApiState) {
         cli_token: std::sync::Arc::from("test-cli-token"),
         initial_password: None,
     };
-    let state = ApiState {
+    let state = ApiState::from(crate::ApiParts {
         config: std::sync::Arc::new(busbar_core::config::Config::isolated()),
         db: db.clone(),
         repo: repo.clone(),
@@ -31,7 +31,7 @@ pub(super) fn state() -> (tempfile::TempDir, ApiState) {
         console_log: crate::system::install_console_log(),
         shutdown: tokio::sync::broadcast::channel(1).0,
         draining: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    };
+    });
     (dir, state)
 }
 

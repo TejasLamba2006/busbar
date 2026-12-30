@@ -149,6 +149,17 @@ fn size(body: &Value) -> usize {
 
 /// Maps stored settings onto the saver config. `update_from_settings` is a full-state refresh.
 pub fn saver_settings(settings: &SettingsData) -> TokenSaverSettings {
+    // Busbar 1's custom prompt goes where the system prompt suffix goes: the end of the system
+    // message. The prefix and the presets stay off unless the system prompt itself is on.
+    let own = settings.system_prompt_enabled;
+    let custom = settings.custom_prompt.trim();
+    let custom = if settings.custom_prompt_enabled { custom } else { "" };
+    let suffix = if own { settings.system_prompt_suffix.as_str() } else { "" };
+    let suffix = match (suffix.trim().is_empty(), custom.is_empty()) {
+        (false, false) => format!("{suffix}\n\n{custom}"),
+        (true, false) => custom.to_owned(),
+        _ => suffix.to_owned(),
+    };
     TokenSaverSettings {
         rtk_enabled: settings.rtk_enabled,
         rtk_mode: settings.rtk_mode.clone(),
@@ -183,10 +194,10 @@ pub fn saver_settings(settings: &SettingsData) -> TokenSaverSettings {
         ponytail_level: settings.ponytail_level.clone(),
         adhd_enabled: settings.adhd_enabled,
         adhd_level: settings.adhd_level.clone(),
-        system_prompt_enabled: settings.system_prompt_enabled,
-        system_prompt_prefix: settings.system_prompt_prefix.clone(),
-        system_prompt_suffix: settings.system_prompt_suffix.clone(),
-        system_prompt_presets: settings.system_prompt_presets.as_ref().map(|config| {
+        system_prompt_enabled: own || !custom.is_empty(),
+        system_prompt_prefix: if own { settings.system_prompt_prefix.clone() } else { String::new() },
+        system_prompt_suffix: suffix,
+        system_prompt_presets: settings.system_prompt_presets.as_ref().filter(|_| own).map(|config| {
             busbar_tokensaver::SystemPromptPresetConfig {
                 active: config.active.clone(),
                 presets: config
@@ -225,6 +236,7 @@ pub fn saver_settings(settings: &SettingsData) -> TokenSaverSettings {
         headroom_url: settings.headroom_url.clone(),
         headroom_engine: settings.headroom_engine.clone(),
         headroom_timeout_ms: settings.headroom_timeout_ms,
+        headroom_compress_user_messages: settings.headroom_compress_user_messages,
     }
 }
 
@@ -399,7 +411,8 @@ pub async fn apply_token_savers(
         let engine = headroom_process::normalize_engine(config.headroom_engine_name());
         if !url.is_empty() || engine == "builtin" {
             let before = size(body);
-            if compress_headroom(body, &url, engine, timeout_ms, request.session_id).await {
+            let user_messages = config.headroom_compress_user_messages();
+            if compress_headroom(body, &url, engine, timeout_ms, user_messages, request.session_id).await {
                 outcome.stack(before / 4, size(body) / 4);
             }
         }
@@ -428,6 +441,7 @@ async fn compress_headroom(
     url: &str,
     engine: &str,
     timeout_ms: usize,
+    user_messages: bool,
     session_id: &str,
 ) -> bool {
     static IN_PROCESS: std::sync::LazyLock<reqwest::Client> =
@@ -444,7 +458,8 @@ async fn compress_headroom(
     } else {
         IN_PROCESS.clone()
     };
-    let client = HeadroomClient::with_http(url, "", engine, busbar_tokensaver::RTKConfig::default(), http);
+    let client = HeadroomClient::with_http(url, "", engine, busbar_tokensaver::RTKConfig::default(), http)
+        .compress_user_messages(user_messages);
     let Ok(raw) = serde_json::to_vec(body) else {
         return false;
     };

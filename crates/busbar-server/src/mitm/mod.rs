@@ -50,6 +50,8 @@ impl Manager {
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
         }
+        // One that was killed left its entries behind.
+        let _ = remove_hosts_entries();
         add_hosts_entries().map_err(|e| {
             format!(
                 "DNS entries: {e} (try: sudo {})",
@@ -93,12 +95,16 @@ impl Manager {
     }
 
     pub fn status(&self) -> Status {
+        let dns = check_dns_status();
+        // The proxy lives in the process of `mitm enable`, which is usually another one.
+        let answers = || std::net::TcpStream::connect_timeout(&server::LISTEN_ADDR, std::time::Duration::from_secs(1)).is_ok();
         let running = self
             .server
             .lock()
             .ok()
             .and_then(|s| s.as_ref().map(Server::is_running))
-            .unwrap_or(false);
+            .unwrap_or(false)
+            || (dns.values().any(|redirected| *redirected) && answers());
         let (cert_path, _) = cert::root_ca_paths(&self.base_dir);
         let ca_installed = cert_path.exists();
         Status {
@@ -107,7 +113,7 @@ impl Manager {
             ca_path: ca_installed.then_some(cert_path),
             mitm_dir: mitm_dir(&self.base_dir),
             cert_dir: cert_dir(&self.base_dir),
-            dns: check_dns_status(),
+            dns,
         }
     }
 }

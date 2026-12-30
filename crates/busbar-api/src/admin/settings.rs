@@ -19,7 +19,8 @@ use super::settings_validate::{
     validate_numeric_settings, validate_provider_thinking,
 };
 
-const PROTECTED_KEYS: [&str; 5] = [
+const PROTECTED_KEYS: [&str; 6] = [
+    "audit_chain_key",
     "password",
     "tokenVersion",
     "mitmSudoEncrypted",
@@ -27,6 +28,16 @@ const PROTECTED_KEYS: [&str; 5] = [
     "hasPassword",
 ];
 const SECRET_KEYS: [&str; 3] = ["password", "oidcClientSecret", "webhookSecret"];
+/// Written by the server or another endpoint, so no settings answer needs them.
+const INTERNAL_SECRETS: [&str; 7] = [
+    "audit_chain_key",
+    "jwtSecret",
+    "mitmSudoEncrypted",
+    "outboundProxyPassword",
+    "tailscaleAuthKey",
+    "tunnelCfApiToken",
+    "tunnelToken",
+];
 const WEBHOOK_FLAGS: [&str; 4] = ["usage", "quota", "error", "maskCredentials"];
 
 pub(super) fn routes() -> Router<ApiState> {
@@ -90,7 +101,7 @@ pub(super) fn sanitize_settings(raw: &Map<String, Value>) -> Map<String, Value> 
         .get("password")
         .and_then(Value::as_str)
         .is_some_and(|v| !v.is_empty());
-    for key in SECRET_KEYS {
+    for key in SECRET_KEYS.into_iter().chain(INTERNAL_SECRETS) {
         out.remove(key);
     }
     out.remove("ssoLastTestOk");
@@ -498,5 +509,25 @@ mod busbar_port_tests {
         let (status, _) = call(&state, "PUT", "/api/settings", Some(r#"{"serverPort":4321}"#)).await;
         assert_eq!(status, 200);
         assert_eq!(std::fs::read_to_string(saved).unwrap(), r#"{"port":4321}"#);
+    }
+
+    #[tokio::test]
+    async fn settings_answers_hold_no_secret_and_cannot_replace_the_audit_key() {
+        let (_file, state) = test_state();
+        state.repo.set_audit_chain_key(&[7; 32]).unwrap();
+        let mut raw = state.repo.get_settings_raw().unwrap();
+        for key in super::SECRET_KEYS.into_iter().chain(super::INTERNAL_SECRETS).filter(|key| *key != "audit_chain_key") {
+            raw.insert(key.into(), format!("secret-{key}").into());
+        }
+        state.repo.update_settings_raw(&raw).unwrap();
+        let (_, read) = call(&state, "GET", "/api/settings", None).await;
+        let (status, saved) = call(&state, "PATCH", "/api/settings", Some(r#"{"theme":"dark"}"#)).await;
+        assert_eq!(status, 200);
+        let (status, _) = call(&state, "PATCH", "/api/settings", Some(r#"{"audit_chain_key":"AAAA"}"#)).await;
+        assert_eq!(status, 400);
+        for answer in [read.to_string(), saved.to_string()] {
+            assert!(!answer.contains("secret-") && !answer.contains("audit_chain_key"), "{answer}");
+        }
+        assert_eq!(state.repo.audit_chain_key().unwrap(), Some(vec![7; 32]));
     }
 }

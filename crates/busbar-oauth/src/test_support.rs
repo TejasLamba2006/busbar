@@ -15,7 +15,7 @@ pub(crate) fn test_state() -> (ApiState, tempfile::TempDir) {
     let chat_repo = repo.clone();
     let chat_db = db.clone();
     (
-        ApiState {
+        ApiState::from(busbar_api::ApiParts {
             config: Arc::new(busbar_core::config::Config::isolated()),
             db,
             repo,
@@ -32,7 +32,7 @@ pub(crate) fn test_state() -> (ApiState, tempfile::TempDir) {
             shutdown: tokio::sync::broadcast::channel(1).0,
             draining: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             process_runner: busbar_api::system::process::default_runner(),
-        },
+        }),
         dir,
     )
 }

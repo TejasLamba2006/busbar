@@ -1,6 +1,6 @@
 //! Admission: stamp windows, concurrency slots and the FIFO wait queue.
 
-use super::{DEFAULT_MAX_QUEUE_DEPTH, Inner, RateLimiter, Span, spans_for};
+use super::{DEFAULT_MAX_QUEUE_DEPTH, Inner, Limits, RateLimiter, Span, spans_for};
 use std::{
     future::{Future, poll_fn},
     pin::pin,
@@ -45,6 +45,16 @@ impl RateLimiter {
             return Err((self.tpm_retry_after(key, tpm, prompt_tokens), "tpm"));
         }
         Ok(())
+    }
+
+    /// Seconds until a request refused over a window can pass; `None` when a held slot refused it.
+    pub(crate) fn refused_retry_after(&self, key: &str, limits: &Limits) -> Option<i64> {
+        if limits.concurrency > 0 && self.concurrency_full(key, limits.concurrency) {
+            return None;
+        }
+        let spans = spans_for(limits.rpm, limits.rph, limits.rpd, self.window);
+        let axis = self.lock().first_blocked_axis(key, &spans, Instant::now())?;
+        Some(self.window_retry_after(key, &spans, axis))
     }
 
     fn blocked_axis(&self, key: &str, spans: &[Span]) -> &'static str {

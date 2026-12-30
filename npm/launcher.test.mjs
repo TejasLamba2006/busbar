@@ -1,7 +1,7 @@
 // Packs the packages built from a stub binary, installs the tarballs offline and drives the launcher.
 //   node --test npm/
 import assert from "node:assert/strict";
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -32,6 +32,8 @@ else if (mode === "wait") {
 }
 `;
 
+after(() => rmSync(work, { recursive: true, force: true }));
+
 const npm = (args, cwd) =>
   execFileSync("npm", [...args, "--cache", join(work, "cache"), "--no-audit", "--no-fund", "--ignore-scripts"], { cwd, encoding: "utf8" });
 
@@ -54,6 +56,29 @@ const alive = (pid) => {
 
 const launch = (bin, args) => spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
 const exited = (child) => new Promise((done) => child.on("close", (code, signal) => done({ code, signal })));
+
+describe("npm workflow", { skip: process.platform === "win32" && "the publish step runs in bash" }, () => {
+  // Runs the workflow's own publish script with an `npm` that only notes what it was asked.
+  const publish = (version) => {
+    const dir = mkdtempSync(join(work, "publish-"));
+    for (const name of ["tarballs", "bin", "package"]) mkdirSync(join(dir, name));
+    for (const name of ["busbar-ai-native-linux-x64", "busbar-ai"]) {
+      writeFileSync(join(dir, "package/package.json"), JSON.stringify({ name, version }));
+      execFileSync("tar", ["-czf", `tarballs/${name}-${version}.tgz`, "package"], { cwd: dir });
+    }
+    writeFileSync(join(dir, "bin/npm"), '#!/bin/sh\n[ "$1" = publish ] || exit 1\necho "$@" >> npm.log\n', { mode: 0o755 });
+    const workflow = readFileSync(join(root, ".github/workflows/npm.yml"), "utf8");
+    const script = /- name: Publish\n[\s\S]*?run: \|\n([\s\S]*)$/.exec(workflow)[1].replace(/^ {10}/gm, "");
+    execFileSync("bash", ["-e", "-c", script], { cwd: dir, env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
+    return readFileSync(join(dir, "npm.log"), "utf8").trim().split("\n").map((line) => [/busbar-ai\S*?(?=-\d)/.exec(line)[0], /--tag (\S+)/.exec(line)[1]]);
+  };
+
+  for (const [version, tag] of [["2.0.0", "latest"], ["2.1.0-beta.1", "beta"], ["2.0.1+build-5", "latest"]]) {
+    test(`${version} is published under ${tag}, the launcher last`, () => {
+      assert.deepEqual(publish(version), [["busbar-ai-native-linux-x64", tag], ["busbar-ai", tag]]);
+    });
+  }
+});
 
 describe("busbar-ai launcher", { skip: !RUNNABLE.includes(key) && `the stub binary cannot run on ${key}` }, () => {
   let full;
@@ -82,8 +107,6 @@ describe("busbar-ai launcher", { skip: !RUNNABLE.includes(key) && `the stub bina
     npm(["install", "--offline"], full);
     npm(["install", "--offline", "--omit=optional"], omitted);
   });
-
-  after(() => rmSync(work, { recursive: true, force: true }));
 
   const busbar = (dir) => join(dir, "node_modules/.bin/busbar");
 
@@ -135,6 +158,17 @@ describe("busbar-ai launcher", { skip: !RUNNABLE.includes(key) && `the stub bina
     });
   });
 
+  test("the update hint names the npm tag this version is published under", () => {
+    const dir = join(work, "hint");
+    mkdirSync(dir);
+    writeFileSync(join(dir, "cli.js"), readFileSync(join(root, "npm/launcher/cli.js")));
+    for (const [version, tag] of [["2.0.0", "latest"], ["2.1.0-beta.1", "beta"]]) {
+      writeFileSync(join(dir, "package.json"), JSON.stringify({ version }));
+      const { stderr } = spawnSync("node", [join(dir, "cli.js"), "update"], { encoding: "utf8" });
+      assert.match(stderr, new RegExp(`busbar-ai@${tag},`));
+    }
+  });
+
   test("the old CLI's flags reach the binary", async () => {
     const args = ["-p", "3000", "--save-port", "--host", "127.0.0.1", "-n", "-l", "-t", "flags"];
     const { stdout } = await run(busbar(full), args);
@@ -145,6 +179,15 @@ describe("busbar-ai launcher", { skip: !RUNNABLE.includes(key) && `the stub bina
     const { stdout, stderr } = await run(busbar(full), ["--skip-update", "args", "x"]);
     assert.deepEqual(JSON.parse(stdout), ["x"]);
     assert.match(stderr, /--skip-update was ignored/);
+  });
+
+  test("a server started by the updater of busbar-ai 1.x goes to the background", async () => {
+    const cli = join(full, "node_modules/busbar-ai/cli.js");
+    const args = ["--no-browser", "--skip-update", "--port", "3000", "flags"];
+    const { stdout } = await run("node", ["--dns-result-order=ipv4first", cli, ...args]);
+    assert.deepEqual(JSON.parse(stdout).argv, ["--no-browser", "--port", "3000", "flags", "--tray"]);
+    const { stdout: byHand } = await run("node", [cli, ...args]);
+    assert.deepEqual(JSON.parse(byHand).argv, ["--no-browser", "--port", "3000", "flags"]);
   });
 
   test("SIGTERM reaches the child, which exits with its own code", async () => {

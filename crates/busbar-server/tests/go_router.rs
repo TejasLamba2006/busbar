@@ -32,7 +32,7 @@ fn state() -> (TempDir, AppState) {
         initial_password: Some("initial-test-password".into()),
     };
     let (shutdown, _) = tokio::sync::broadcast::channel(1);
-    let state = AppState {
+    let state = AppState::from(busbar_server::AppParts {
         config: Arc::new(config),
         db: db.clone(),
         repo: repo.clone(),
@@ -44,7 +44,7 @@ fn state() -> (TempDir, AppState) {
         draining: Arc::default(),
         chat: busbar_chat::ChatState::new(db, repo),
         console_log: busbar_api::system::install_console_log(),
-    };
+    });
     (dir, state)
 }
 

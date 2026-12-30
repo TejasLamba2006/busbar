@@ -3,7 +3,7 @@ use std::time::SystemTime;
 use axum::{
     extract::FromRef,
     body::{Body, to_bytes},
-    http::{HeaderValue, Request, StatusCode, header},
+    http::{HeaderValue, Method, Request, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use busbar_auth::{
@@ -430,7 +430,7 @@ pub(crate) async fn totp_post(
                 .into_response();
         }
     };
-    busbar_auth::handle_totp(state.auth, action).await
+    busbar_auth::handle_totp(state.auth.clone(), action).await
 }
 
 pub(crate) async fn logout(
@@ -526,6 +526,28 @@ pub(crate) async fn require_login_status(
         .into_response()
 }
 
+/// What no route took: a page of the dashboard, or an API address that Busbar doesn't have.
+pub(crate) async fn unrouted(
+    method: Method,
+    asked: Option<axum::Extension<crate::middleware::AskedUri>>,
+    uri: axum::http::Uri,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    let path = asked.as_ref().map_or(uri.path(), |asked| asked.0.0.path());
+    // `/v1/add#...` is the first form of a provider share link.
+    let page = matches!(method, Method::GET | Method::HEAD)
+        && (path == "/v1/add" || !["/api/", "/v1/", "/v1beta/"].iter().any(|prefix| path.starts_with(prefix)));
+    if page {
+        return static_asset(uri, headers).await;
+    }
+    busbar_auth::errors::json_error_type(
+        StatusCode::NOT_FOUND,
+        "invalid_request_error",
+        "unknown_url",
+        &format!("Unknown request URL: {method} {path}"),
+    )
+}
+
 pub(crate) async fn static_asset(uri: axum::http::Uri, headers: axum::http::HeaderMap) -> Response {
     if Dashboard::get("dist/index.html").is_some() {
         return crate::dist::serve(
@@ -534,7 +556,7 @@ pub(crate) async fn static_asset(uri: axum::http::Uri, headers: axum::http::Head
             &headers,
         );
     }
-    let page = ASSETS_MISSING_PAGE;
+    let page = ASSETS_MISSING_PAGE.replace("{npm_package}", busbar_core::config::NPM_PACKAGE);
     let mut response = (StatusCode::SERVICE_UNAVAILABLE, page).into_response();
     response.headers_mut().insert(
         header::CONTENT_TYPE,
@@ -548,7 +570,7 @@ pub(crate) async fn static_asset(uri: axum::http::Uri, headers: axum::http::Head
 
 /// Served when the binary carries no dashboard build. The files are embedded at compile time, so
 /// a restart cannot help.
-const ASSETS_MISSING_PAGE: &str = "<!doctype html><html><head><title>Busbar dashboard unavailable</title></head><body><h1>Dashboard assets unavailable</h1><p>Built from source: build the dashboard (<code>cd web &amp;&amp; bun install &amp;&amp; bun run build</code>), then build the server again (<code>cargo build --release -p busbar-server</code>).</p><p>Installed with npm: reinstall with <code>npm install -g busbar-ai@beta</code>, then run <code>busbar restart</code>.</p></body></html>";
+const ASSETS_MISSING_PAGE: &str = "<!doctype html><html><head><title>Busbar dashboard unavailable</title></head><body><h1>Dashboard assets unavailable</h1><p>Built from source: build the dashboard (<code>cd web &amp;&amp; bun install &amp;&amp; bun run build</code>), then build the server again (<code>cargo build --release -p busbar-server</code>).</p><p>Installed with npm: reinstall with <code>npm install -g {npm_package}</code>, then run <code>busbar restart</code>.</p></body></html>";
 
 pub fn dashboard_page_routes(state: AppState) -> axum::Router<AppState> {
     use axum::{middleware, routing::get};

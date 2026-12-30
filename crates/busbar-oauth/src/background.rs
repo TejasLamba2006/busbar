@@ -201,13 +201,13 @@ mod tests {
             }),
         });
         let chat = busbar_chat::ChatState::new(db.clone(), repo.clone()).with_token_refresher(refresher.clone());
-        let state = ApiState {
+        let state = ApiState::from(busbar_api::ApiParts {
             config: Arc::new(busbar_core::config::Config::isolated()), db, repo: repo.clone(),
             auth: busbar_auth::AuthState { repo, jwt_secret: Arc::from("test"), cli_token: Arc::from("test"), initial_password: None },
             http: reqwest::Client::new(), token_refresher: Arc::new(busbar_auth::token_refresh::NoRefresher), chat,
             console_log: busbar_api::system::install_console_log(), shutdown: tokio::sync::broadcast::channel(1).0,
             draining: Arc::new(std::sync::atomic::AtomicBool::new(false)), process_runner: busbar_api::system::process::default_runner(),
-        };
+        });
         (state, dir, refresher, id)
     }
 

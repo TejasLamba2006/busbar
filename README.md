@@ -1,55 +1,36 @@
-<img src="docs/images/banner.png" alt="Busbar" width="100%">
+<img src="docs/images/banner.png" alt="Busbar. One /v1 endpoint in front of your LLM providers. Self-hosted." width="100%">
 
-One /v1 endpoint in front of your LLM providers, on your own machine.
+Busbar is an LLM gateway you run yourself. Your apps talk to one address, and Busbar picks one of your provider accounts for each request. When an account fails or hits its limit, Busbar sends the same request to the next one.
 
-Busbar serves OpenAI-compatible chat and model APIs, picks the provider account for each request, and falls back to
-the next one when an account fails. It includes account management, streaming, token-saver tools and a web dashboard.
-It listens on port `20128` and keeps its data in `~/.busbar`.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/request-path-dark.svg">
+  <img src="docs/images/request-path-light.svg" alt="A request goes from your app to Busbar. Account 1 is rate limited and returns 429, so Busbar sends the same request to account 2, which answers. Account 3 is not needed." width="720">
+</picture>
 
-This branch is Busbar 2, the Rust version. Read the [migration guide](docs/MIGRATION.md) when moving from an older release.
+## Install
 
-## What Busbar does
-
-Busbar runs an AI gateway on your machine. It routes compatible requests to configured provider connections and exposes a dashboard for managing connections, API keys, settings, model combos, and usage.
-
-- Supports OpenAI Chat Completions and Anthropic Messages requests, including streaming.
-- Routes requests through provider accounts and records usage for the dashboard.
-- Includes RTK input compression, optional Caveman, Ponytail, and ADHD response styles, and an enabled-by-default prompt-injection guard.
-- Provides CLI commands for running and managing the server, checking status, diagnosing connection problems, and configuring Claude Code and Codex to use the gateway.
-- Uses SQLite. Outbound HTTP proxy settings can be supplied through standard proxy environment variables.
-
-## Install and start
-
-Busbar 2 is published under the npm `beta` tag (a plain `npm install -g busbar-ai` installs version 1):
+You need Node.js 18 or newer. Busbar 2 is in beta, and a plain `npm install -g busbar-ai` still installs version 1.
 
 ```sh
 npm install -g busbar-ai@beta
-```
-
-Start Busbar with the interactive launcher or run it in the background:
-
-```sh
-busbar
 busbar start
 ```
 
-Open the dashboard at [http://localhost:20128](http://localhost:20128). The OpenAI-compatible API base URL is [http://localhost:20128/v1](http://localhost:20128/v1).
+Open [http://localhost:20128](http://localhost:20128). The first visit asks you to set a password. Then add a provider account and create an API key. Your apps use that key with `http://localhost:20128/v1`.
 
-To open the dashboard in its own app window, run:
+Busbar accepts connections from other machines by default. Set `HOST=127.0.0.1` to keep it on this one, and read [what to do before others can reach the server](docs/INSTALL.md#before-others-can-reach-the-server).
 
-```sh
-busbar --app
-busbar --app --remote   # connect to a Busbar server elsewhere, without starting a local one
-busbar --app --switch-server   # enter another server address and password
-```
+The npm packages cover Linux (x64, arm64), macOS (Intel, Apple silicon) and Windows (x64). Docker, systemd and other ways to install are in the [install guide](docs/INSTALL.md).
 
-The npm packages cover Linux (x64, arm64), macOS (Intel, Apple silicon) and Windows (x64). The app window uses
-WebKitGTK 4.1 on Linux, WebView2 on Windows and the system WebKit on macOS; see the [install guide](docs/INSTALL.md).
-On a first start without Busbar data, an existing `~/.9router` is copied over and left unchanged.
+## What a failed account looks like
 
-## Use with Claude Code
+<img src="docs/images/failover.gif" alt="The Timeline page of the Busbar dashboard. Two requests to the account named main turn red. Right after each one, a request to the account named backup starts and turns green." width="720">
 
-Create or choose an API key in the dashboard, then set Claude Code to use Busbar:
+This is the Timeline page of the dashboard. The account `main` refuses two requests (red), and `backup` answers both (green). The next request goes straight to `backup`, because `main` is still cooling down. Both accounts are fake, and the recording repeats one 10-second run. It redraws more often than the live page, which updates about twice a second.
+
+## Connect your tools
+
+### Claude Code
 
 ```sh
 export ANTHROPIC_BASE_URL=http://localhost:20128
@@ -57,15 +38,18 @@ export ANTHROPIC_AUTH_TOKEN='your-busbar-api-key'
 claude
 ```
 
-## Use with Codex and the OpenAI SDK
+### Codex
 
-Configure Codex to use Busbar with its connection command:
+This writes Busbar into `~/.codex/config.toml`:
 
 ```sh
-busbar connect http://localhost:20128 --tools codex --api-key 'your-busbar-api-key'
+busbar connect http://localhost:20128 --tools codex --api-key 'your-busbar-api-key' \
+  --model '<provider/model-or-combo>' --allow-insecure
 ```
 
-The OpenAI SDK accepts the same base URL and key:
+`--allow-insecure` permits plain HTTP, and only to this machine. Add `--dry-run` to see the changes without making them. `busbar connect --help` lists all options.
+
+### OpenAI SDK
 
 ```python
 from openai import OpenAI
@@ -77,9 +61,52 @@ response = client.chat.completions.create(
 )
 ```
 
+## What it does
+
+- **API formats.** Clients can use OpenAI Chat Completions, OpenAI Responses, Anthropic Messages or Gemini `generateContent`. Busbar translates between the client's format and the provider's, including streams.
+- **Combos.** A combo is a list of models under one name. By default Busbar tries them in order. It can also rotate through them, start with the cheapest, or start with the least used.
+- **API keys.** Each key can have its own rate limits, budget and list of allowed models.
+- **Usage.** The dashboard shows requests, tokens and cost by provider, model, account and key.
+- **Token saving.** RTK shortens long tool results before they go to the provider. It is on by default. The Caveman, Ponytail and ADHD response styles are off by default.
+- **Guardrails.** You write policies that block a request or mask parts of it. A separate prompt-injection check is on by default. It only writes a warning to the log.
+
+## Everyday commands
+
+| Command | What it does |
+| --- | --- |
+| `busbar` | Opens the interactive launcher. |
+| `busbar start`, `stop`, `restart`, `status` | Control the server in the background. |
+| `busbar logs` | Prints the end of the background log. |
+| `busbar doctor` | Finds out why the server cannot be reached. |
+| `busbar service install` | Starts Busbar when the machine starts. |
+| `busbar --app` | Opens the dashboard in its own window. |
+| `busbar --app --remote` | Opens a Busbar server elsewhere, without starting a local one. |
+| `busbar --app --switch-server` | Asks for another server address and password. |
+
+The app window uses WebKitGTK 4.1 on Linux, WebView2 on Windows and the system WebKit on macOS.
+
+## Speed
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.svg">
+  <img src="docs/images/speed-light.svg" alt="Bar chart of 9router-go 1.9.22 and Busbar with 100 parallel streams. Requests per second: 2,460 and 11,320. p99: 69.0 ms and 14.9 ms. CPU time per request: 1.08 ms and 0.81 ms. Memory when idle: 59 MB and 40 MB. With one request at a time, p50 is 7.45 ms for both." width="720">
+</picture>
+
+| 100 parallel streams | 9router-go 1.9.22 | Busbar |
+| --- | ---: | ---: |
+| Requests per second | 2,460 | 11,320 |
+| p50 / p99 | 38.3 / 69.0 ms | 8.4 / 14.9 ms |
+| CPU time per request | 1.08 ms | 0.81 ms |
+| Memory when idle | 59 MB | 40 MB |
+| Usage rows saved, of 20,000 requests | 10,046 | 20,000 |
+
+With one request at a time the two are equal, at a p50 of 7.45 ms each. A real provider takes far longer to answer than either gateway adds, so you will notice the difference only with many requests at once.
+
+Measured on 29 December 2026 on one laptop with 20 threads. A mock provider on the same laptop answered after 5 ms. The two took turns for 4 rounds with request details off, and the table shows medians. No request failed. Busbar is the Linux x64 build of the code that becomes 2.0.0-beta.9. An older run that includes 9Router (Node) is in [`docs/BENCHMARK.json`](docs/BENCHMARK.json).
+
 ## Configuration
 
-Busbar reads non-empty process environment variables before values from `.env` in the working directory. `DATA_DIR` is also read from a `.env` beside the executable.
+Busbar reads environment variables first, then a `.env` file in the working directory. Empty values count as unset. `DATA_DIR` is also read from a `.env` beside the executable.
 
 | Variable | Meaning | Default |
 | --- | --- | --- |
@@ -87,50 +114,34 @@ Busbar reads non-empty process environment variables before values from `.env` i
 | `HOST` | Bind address. `BIND_ADDR` is used when `HOST` is empty. | All interfaces |
 | `DATA_DIR` | Application data directory. | `~/.busbar`, or `%APPDATA%\busbar` on Windows |
 | `DB_PATH` | SQLite file or directory. | `DATA_DIR/db/data.sqlite` |
-| `DATABASE_URL` | SQLite file path. Takes precedence over `DB_PATH`; PostgreSQL DSNs are rejected. | Unset |
+| `DATABASE_URL` | SQLite file path. Takes precedence over `DB_PATH`. PostgreSQL addresses are rejected. | Unset |
 | `INITIAL_PASSWORD` | Initial dashboard password. | Unset |
-| `MACHINE_ID_SALT` | Salt used to derive the machine ID. | Built-in default |
-| `INJECTION_GUARD_DISABLED` | Disable the prompt-injection guard. | `false` |
-| `SEAT_ATTEMPT_BUDGET_MS` | Seat-attempt budget in milliseconds. | `0` |
-| `JWT_SECRET` | Dashboard session signing secret. When unset, Busbar loads or creates `DATA_DIR/jwt-secret`. | Unset |
-| `API_KEY_SECRET` | Secret used to sign API keys. | Built-in default |
-| `RTK_ENABLED` | Enable RTK input compression. | `true` |
-| `CAVEMAN_ENABLED` | Enable Caveman response style. | `false` |
-| `PONYTAIL_ENABLED` | Enable Ponytail response style. | `false` |
-| `ADHD_ENABLED` | Enable action-first response style. | `false` |
+| `JWT_SECRET` | Signs dashboard sessions. When unset, Busbar loads or creates `DATA_DIR/jwt-secret`. | Unset |
+| `RTK_ENABLED` | Shorten long tool results. | `true` |
+| `CAVEMAN_ENABLED` | Caveman response style. | `false` |
+| `PONYTAIL_ENABLED` | Ponytail response style. | `false` |
+| `ADHD_ENABLED` | Action-first response style. | `false` |
+| `INJECTION_GUARD_DISABLED` | Turn off the prompt-injection warnings in the log. | `false` |
 | `AUTO_UPDATE` | Install new versions by itself, on Linux and macOS with `npm install -g`. Same as the switch in the dashboard settings. | `false` |
-| `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` | Outbound proxy settings. Lowercase names are also read. | Unset |
-| `STRICT_SSL`, `FORCE_FALLBACK_ON_ALL_UNAVAILABLE`, `MAX_JSON_BODY_SIZE_MB` | HTTP stack settings used by outbound requests. | Unset |
-| `FETCH_CONNECT_TIMEOUT_MS`, `MINIMAX_CODE_RESPONSE_HEADERS_TIMEOUT_MS` | Outbound fetch timeout settings. | Unset |
+| `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` | Outbound proxy. Lowercase names are also read. | Unset |
+| `STRICT_SSL` | With `true`, a provider certificate that fails the check is an error. Otherwise Busbar tries once more without the check. | Unset |
+| `FORCE_FALLBACK_ON_ALL_UNAVAILABLE` | With `true`, Busbar keeps using accounts that are cooling down when no other is left. | Unset |
+| `MAX_JSON_BODY_SIZE_MB` | Largest JSON request body, from 1 to 1024 MiB. | `10` |
+| `FETCH_CONNECT_TIMEOUT_MS` | How long to wait for a provider's response headers. | 2 minutes |
+| `MINIMAX_CODE_RESPONSE_HEADERS_TIMEOUT_MS` | The same wait, for MiniMax Code only. | Same as `FETCH_CONNECT_TIMEOUT_MS` |
+| `SEAT_ATTEMPT_BUDGET_MS` | Time limit for retries on one account. `0` means no limit. | `0` |
 
-The `--port <port>` and `--host <host>` options override configuration for a run. `--save-port` saves the selected port for later Busbar starts. All three go before the command: `busbar --port 3000 start`.
+`--port <port>` and `--host <host>` override these for one run, and `--save-port` keeps the port for later starts. All three go before the command: `busbar --port 3000 start`.
 
-## Data directory
+## Data directory and migration
 
-Busbar stores its SQLite database and runtime files in `~/.busbar` by default. On Windows it uses `%APPDATA%\busbar`. Set `DATA_DIR` to use another directory. The database defaults to `db/data.sqlite` inside that directory. Keep the directory private because it contains credentials and application state.
+Busbar keeps its SQLite database and runtime files in `~/.busbar`, or `%APPDATA%\busbar` on Windows. Keep this directory private, because it contains your provider credentials.
 
-## Performance
-
-One machine, 20 threads, 16 GB, Linux 6.18; mock upstream replied after 5 ms. Routers took turns for 5 rounds. Values are medians; all rounds and ranges are in [`docs/BENCHMARK.json`](docs/BENCHMARK.json). No request failed.
-
-| Measurement | 9Router 0.6.3 (Node) | 9router-go 1.9.20-exp.6 | Busbar 2 beta |
-| --- | ---: | ---: | ---: |
-| Start to first reply | 326 ms | 102 ms | 62 ms |
-| Memory, idle after 30 s | 116 MiB | 63 MiB | 34 MiB |
-| Memory, peak under load | 567 MiB | 116 MiB | 75 MiB |
-| Requests/s, 100 parallel streams | 468 | 2,975 | 6,599 |
-| p50 / p99, 100 parallel streams | 207 / 622 ms | 32 / 54 ms | 15 / 21 ms |
-| p50 / p99, one request at a time | 8.6 / 20.5 ms | 7.2 / 8.3 ms | 7.7 / 8.5 ms |
-| CPU per request, 100 parallel streams | 2.13 ms | 0.84 ms | 1.57 ms |
-| Size on disk | 92.5 MiB | 53.9 MiB | 61.1 MiB |
-
-9router-go is slightly faster for a single request and uses about half the CPU per request; Busbar 2 beta uses less memory and keeps latency lower under parallel load. With a real provider the model's own response time dominates these measurements.
-
-At full speed all three drop part of the usage history. Of 30,201 rows, 9Router kept 21,254, 9router-go kept 16,689, and Busbar 2 beta kept 20,202; Busbar 2 beta kept every row up to 4,100 requests/s.
+Busbar 2 uses the same directory as version 1. Back it up and read the [migration guide](docs/MIGRATION.md) before the first start. If there is no Busbar data yet, the first start copies an existing `~/.9router` and leaves the original unchanged.
 
 ## Build from source
 
-Build the dashboard (needs Bun), then the server, from the repository root:
+You need Rust and Bun. Build the dashboard first, then the server, from the repository root:
 
 ```sh
 (cd web && bun install && bun run build)
@@ -138,14 +149,6 @@ cargo build --release -p busbar-server
 ./target/release/busbar serve
 ```
 
-The release binary is `target/release/busbar`.
-
-## Install and migration
-
-- [Install Busbar 2](docs/INSTALL.md)
-- [Move from Busbar 1.x or import data from 9Router](docs/MIGRATION.md)
-
 ## License and credits
 
-Busbar 2 is MIT licensed. It began as a fork of [9router-go](https://github.com/luqman-v1/9router-go) by Luqmanul Hakim, itself a port of [9router](https://github.com/decolua/9router) by decolua and contributors. Both upstream projects are MIT licensed; credits remain in [LICENSE](LICENSE).
-
+Busbar 2 is MIT licensed. It began as a fork of [9router-go](https://github.com/luqman-v1/9router-go) by Luqmanul Hakim, itself a port of [9router](https://github.com/decolua/9router) by decolua and contributors. Both projects are MIT licensed, and their credits remain in [LICENSE](LICENSE).

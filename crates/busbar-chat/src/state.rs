@@ -16,8 +16,28 @@ use crate::{
     session_affinity::SessionAffinityStore, smart_router::SmartSticky,
 };
 
+/// What every part of a chat request may touch. A clone copies one pointer: the router clones its
+/// state for each layer a request passes.
 #[derive(Clone)]
-pub struct ChatState {
+pub struct ChatState(Arc<ChatParts>);
+
+impl std::ops::Deref for ChatState {
+    type Target = ChatParts;
+
+    fn deref(&self) -> &ChatParts {
+        &self.0
+    }
+}
+
+/// Changing a shared state changes this copy only, as if each held its own fields.
+impl std::ops::DerefMut for ChatState {
+    fn deref_mut(&mut self) -> &mut ChatParts {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+#[derive(Clone)]
+pub struct ChatParts {
     pub db: Db,
     pub repo: Arc<Repo>,
     pub http_pool: Arc<HttpPool>,
@@ -70,11 +90,15 @@ impl ChatState {
     /// that account's connections everywhere the state resolves, selects or lists them; any
     /// other key never reaches a client's connection. Call it once, where the key is known.
     pub fn scoped(&self, key: Option<&busbar_db::repo::ApiKey>) -> Self {
-        Self {
-            client: key.and_then(busbar_db::repo::ApiKey::client_scope),
-            model_rule: key.is_some_and(|key| key.model_access().is_some()),
-            ..self.clone()
+        let client = key.and_then(busbar_db::repo::ApiKey::client_scope);
+        let model_rule = key.is_some_and(|key| key.model_access().is_some());
+        let mut scoped = self.clone();
+        // The operator's own keys change nothing, so they need no copy of the parts.
+        if client.is_some() || self.client.is_some() || model_rule != self.model_rule {
+            scoped.client = client;
+            scoped.model_rule = model_rule;
         }
+        scoped
     }
 
     /// A fresh request memo confined like this state.
@@ -127,7 +151,7 @@ impl ChatState {
                 ..Default::default()
             },
         )));
-        Self {
+        Self(Arc::new(ChatParts {
             semantic_cache,
             prompt_cache,
             codex_quota_endpoints: Arc::new(crate::codexquota::Endpoints::default()),
@@ -166,7 +190,7 @@ impl ChatState {
             client: None,
             model_rule: false,
             after_claude_served: None,
-        }
+        }))
     }
 
     pub fn with_codex_quota_endpoints(mut self, endpoints: crate::codexquota::Endpoints) -> Self {

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::{
     body::Body,
     extract::State,
-    http::{HeaderName, HeaderValue, Request, StatusCode},
+    http::{HeaderName, HeaderValue, Request, StatusCode, Uri},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -15,6 +15,10 @@ use busbar_auth::{
 use busbar_db::repo::Repo;
 
 use crate::AppState;
+
+/// The address as the client wrote it, on a request whose `/v1/` was stripped.
+#[derive(Clone)]
+pub(crate) struct AskedUri(pub Uri);
 
 /// Go `RequestLogger`: strip every repeated leading `/v1/` before routing, so
 /// `/v1/chat/completions` and `/v1/v1/chat/completions` hit `/chat/completions`. Node also serves
@@ -36,7 +40,8 @@ pub(crate) fn normalize_v1(mut request: Request<Body>) -> Request<Body> {
             None => rest.to_owned(),
         };
         if let Ok(uri) = rewritten.parse() {
-            *request.uri_mut() = uri;
+            let asked = std::mem::replace(request.uri_mut(), uri);
+            request.extensions_mut().insert(AskedUri(asked));
         }
     }
     request
@@ -47,7 +52,7 @@ pub(crate) async fn api_key_gate(
     request: Request<Body>,
     next: Next,
 ) -> Response {
-    busbar_auth::require_api_key(State(state.auth), request, next).await
+    busbar_auth::require_api_key(State(state.auth.clone()), request, next).await
 }
 
 /// A playground turn spends a key (a client's own, or the one the operator picked with
@@ -134,7 +139,7 @@ pub(crate) async fn admin_gate(
     request: Request<Body>,
     next: Next,
 ) -> Response {
-    busbar_auth::require_admin_auth(State(state.auth), request, next).await
+    busbar_auth::require_admin_auth(State(state.auth.clone()), request, next).await
 }
 
 pub(crate) async fn dashboard_page_gate(
@@ -142,7 +147,7 @@ pub(crate) async fn dashboard_page_gate(
     request: Request<Body>,
     next: Next,
 ) -> Response {
-    busbar_auth::require_dashboard_page(State(state.auth), request, next).await
+    busbar_auth::require_dashboard_page(State(state.auth.clone()), request, next).await
 }
 
 /// Request headers a client set up for a 9Router build still work: each is read under its Busbar

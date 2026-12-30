@@ -82,6 +82,9 @@ async fn a_busbar_database_stores_no_prompts_until_told_to() {
     assert_eq!(env.request_details().await.len(), 0);
     assert_eq!(env.usage_rows().await.len(), 1, "usage itself is still counted");
 
+    // The Settings page has a mode of its own, which must not keep them off.
+    let off = json!({"enableObservability": false, "observabilityMode": "off"});
+    env.state.repo.update_settings_raw(off.as_object().unwrap()).unwrap();
     let on = env.post("/api/usage/request-log", &json!({"enabled": true})).await;
     assert_eq!(on.json()["enabled"], true, "{}", on.text());
     assert_eq!(on.json()["maxRecords"], 1000);

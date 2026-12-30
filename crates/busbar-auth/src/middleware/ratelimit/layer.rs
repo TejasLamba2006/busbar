@@ -223,7 +223,9 @@ pub async fn require_rate_limit(
         return reject_rate_limited(
             &key.id,
             &limits,
-            queue_retry_after(&limits),
+            limiter
+                .refused_retry_after(&key.id, &limits)
+                .unwrap_or_else(|| queue_retry_after(&limits)),
             queue_scope(&limits),
         );
     }

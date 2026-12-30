@@ -13,7 +13,12 @@ export const BRAND = {
   changelogRawUrl: `https://raw.githubusercontent.com/${repository}/rust-rewrite/CHANGELOG.md`,
   databasePath: '~/.busbar/db/data.sqlite (Windows: %APPDATA%\\busbar\\db\\data.sqlite)',
   port: 20128,
-  updateCommand: 'npm install -g busbar-ai@beta && busbar restart',
+}
+
+/** What to run in a terminal to get from `current` to the newest version. A beta follows the npm tag `beta`; for a stable version that tag may name an older beta. */
+export function updateCommand(current: string): string {
+  const tag = current.split('+')[0].includes('-') ? 'beta' : 'latest'
+  return `npm install -g busbar-ai@${tag} && busbar restart`
 }
 
 /** The projects Busbar is built on, credited in the support dialog. */

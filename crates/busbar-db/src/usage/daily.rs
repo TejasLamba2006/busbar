@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use super::write::{read_day, write_day};
 use super::{UsageBundleWrite, mask_api_key};
-use crate::Result;
+use crate::{Result, SqlExt};
 use crate::repo::Repo;
 
 fn is_zero(value: &i64) -> bool {
@@ -205,14 +205,21 @@ pub fn read_daily_usage_for_update(repo: &Repo, date_key: &str) -> DailyUsageRow
     row
 }
 
-fn update_today(repo: &Repo, change: impl FnOnce(&mut DailyUsageRow)) {
+fn update_today(
+    repo: &Repo,
+    also: impl FnOnce(&Connection) -> Result<()>,
+    change: impl FnOnce(&mut DailyUsageRow),
+) {
     let mut memo = MEMO.lock();
     let path = repo.db().path();
     let date_key = today();
     let written = repo.db().with(|conn| {
-        let mut data = memo.take(conn, path, &date_key)?;
+        let tx = conn.unchecked_transaction().db()?;
+        let mut data = memo.take(&tx, path, &date_key)?;
         change(&mut data);
-        write_day(conn, &date_key, &serde_json::to_string(&data)?)?;
+        write_day(&tx, &date_key, &serde_json::to_string(&data)?)?;
+        also(&tx)?;
+        tx.commit().db()?;
         Ok(data)
     });
     match written {
@@ -366,15 +373,17 @@ impl DailyUsageRow {
 
 /// Reads the existing daily aggregate, merges one successful request, and upserts.
 pub fn upsert_daily_usage(repo: &Repo, inc: &DailyIncrement<'_>) {
-    update_today(repo, |data| data.add(inc));
+    update_today(repo, |_| Ok(()), |data| data.add(inc));
 }
 
-/// Merges one failed request into the day's aggregate (`canceled` requests count nothing).
-pub fn upsert_daily_usage_error(repo: &Repo, provider: &str, model: &str, status: &str) {
+/// Merges one failed request into the day's aggregate (`canceled` requests count nothing). One
+/// without a `usageHistory` row is also kept per minute: "today" and "24h" start inside a day.
+pub fn upsert_daily_usage_error(repo: &Repo, provider: &str, model: &str, status: &str, has_row: bool) {
     if status == "canceled" {
         return;
     }
-    update_today(repo, |data| {
+    let keep_minute = |conn: &Connection| if has_row { Ok(()) } else { add_failure(conn, provider, model) };
+    update_today(repo, keep_minute, |data| {
         data.requests += 1;
         data.total_requests += 1;
         data.errors += 1;
@@ -394,4 +403,53 @@ pub fn upsert_daily_usage_error(repo: &Repo, provider: &str, model: &str, status
             model_bucket.provider = provider.to_owned();
         }
     });
+}
+
+/// Longer than a month, the longest window that is not read from the daily totals.
+const FAILURE_DAYS: i64 = 32;
+
+fn add_failure(conn: &Connection, provider: &str, model: &str) -> Result<()> {
+    let now = Utc::now();
+    let minute = |at: chrono::DateTime<Utc>| at.format("%Y-%m-%dT%H:%M:00Z").to_string();
+    conn.execute(
+        "INSERT INTO usageFailures(minute,provider,model,requests) VALUES(?,?,?,1) \
+         ON CONFLICT(minute,provider,model) DO UPDATE SET requests=requests+1",
+        [minute(now).as_str(), provider, model],
+    )
+    .db()?;
+    conn.execute("DELETE FROM usageFailures WHERE minute<?", [minute(now - chrono::Duration::days(FAILURE_DAYS))])
+        .db()?;
+    Ok(())
+}
+
+/// The failed calls of one model that have no `usageHistory` row.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FailedCalls {
+    pub provider: String,
+    pub model: String,
+    pub requests: i64,
+    pub last: String,
+}
+
+impl Repo {
+    /// Failed calls without a usage row since `since`, an RFC 3339 UTC time.
+    pub fn failed_calls_since(&self, since: &str) -> Result<Vec<FailedCalls>> {
+        self.db().with(|conn| {
+            // `since` counts from the start of its minute.
+            let sql = "SELECT provider,model,SUM(requests),MAX(minute) FROM usageFailures \
+                       WHERE minute>=substr(?,1,16) GROUP BY provider,model";
+            let mut stmt = conn.prepare(sql).db()?;
+            let rows = stmt
+                .query_map([since], |r| {
+                    Ok(FailedCalls {
+                        provider: r.get(0)?,
+                        model: r.get(1)?,
+                        requests: r.get(2)?,
+                        last: r.get(3)?,
+                    })
+                })
+                .db()?;
+            rows.collect::<rusqlite::Result<_>>().db()
+        })
+    }
 }

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the packages to npm under the next tag (platform packages first, busbar-ai last)
+        description: Publish the packages to npm (platform packages first, busbar-ai last). A version like 2.1.0-beta.1 gets the tag beta, any other the tag latest
         type: boolean
         default: false
   push:
@@ -20,6 +20,10 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # .cargo/config.toml allows 2 jobs, for a shared laptop; a runner has more to itself.
+  CARGO_BUILD_JOBS: 4
 
 jobs:
   # The dashboard is embedded into the binary from web/dist, which is not committed.
@@ -180,5 +184,8 @@ jobs:
           for tarball in ./tarballs/busbar-ai-native-*.tgz ./tarballs/busbar-ai-[0-9]*.tgz; do
             spec=$(tar -xzOf "$tarball" package/package.json | node -p 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); `${p.name}@${p.version}`')
             if npm view "$spec" version > /dev/null 2>&1; then echo "$spec is already published"; continue; fi
-            npm publish "$tarball" --provenance --access public --tag beta
+            # Only a version with a prerelease part (2.1.0-beta.1) is a beta; build metadata (+a-b) is not one.
+            version=${spec##*@}
+            case ${version%%+*} in *-*) tag=beta ;; *) tag=latest ;; esac
+            npm publish "$tarball" --provenance --access public --tag "$tag"
           done

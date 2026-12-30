@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api, type ProviderConnection, type ProviderNode } from '../../api/client'
   import Button from '../../lib/ui/Button.svelte'
-  import { PROVIDER_CATALOG } from '../../lib/providers'
+  import { providerCatalog } from '../../lib/providers'
   import { BUILTIN_MODELS_BY_PROVIDER } from '../../lib/models'
   import ProviderCard from './ProviderCard.svelte'
   import ConnectionBatchTestModal from './ConnectionBatchTestModal.svelte'
@@ -130,7 +130,7 @@
         section: 'custom',
       }
     })
-    const catalog = PROVIDER_CATALOG.filter((p) => !p.hidden && p.category !== 'custom').map((p) => {
+    const catalog = providerCatalog().filter((p) => !p.hidden && p.category !== 'custom').map((p) => {
       const group = p.category as ProviderGroup
       const authTypes =
         group === 'oauth'

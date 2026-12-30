@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BRAND } from '../lib/brand'
+  import { BRAND, updateCommand } from '../lib/brand'
   import { api, type SystemVersionInfo } from '../api/client'
   import { marked } from 'marked'
   import { copyToClipboard } from '../lib/clipboard'
@@ -32,7 +32,7 @@
   // operation was cancelled and must not act.
   let shutdownToken = 0
 
-  const INSTALL_CMD = BRAND.updateCommand
+  const INSTALL_CMD = $derived(updateCommand(updateInfo?.currentVersion || __APP_VERSION__))
 
   marked.setOptions({ gfm: true, breaks: true })
 

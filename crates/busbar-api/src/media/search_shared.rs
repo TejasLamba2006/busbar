@@ -14,6 +14,8 @@ pub(super) struct SearchInput {
     pub search_type: Option<String>,
     pub speed: Option<String>,
     pub domain_filter: Option<Vec<String>>,
+    pub time_range: Option<String>,
+    pub offset: Option<i64>,
 }
 
 pub(super) fn sanitize_query(query: &str) -> Option<String> {

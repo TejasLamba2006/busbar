@@ -329,7 +329,7 @@ fn daily_usage_update_still_accumulates_into_the_row() {
                 0.01,
             ),
         );
-        upsert_daily_usage_error(&f.state.repo, "probe-provider", "gpt-probe", "500");
+        upsert_daily_usage_error(&f.state.repo, "probe-provider", "gpt-probe", "500", false);
     }
     let row = f.daily_row();
     assert_eq!(row["requests"], 6);
@@ -446,7 +446,7 @@ fn driven_row() -> Value {
             ),
         );
     }
-    upsert_daily_usage_error(&f.state.repo, "probe-provider", "gpt-probe", "500");
+    upsert_daily_usage_error(&f.state.repo, "probe-provider", "gpt-probe", "500", false);
     let row = f.daily_row();
     set_daily_usage_memo_ttl(Duration::from_secs(1));
     drop_daily_usage_memo();

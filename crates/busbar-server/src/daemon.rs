@@ -215,8 +215,58 @@ pub enum StartError {
     Other(#[from] anyhow::Error),
 }
 
+/// What the launcher of Busbar 1.x (Node) records about itself, in `~/.9router/launcher.pid`.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NodeLauncher {
+    cli_pid: i64,
+    server_pid: Option<i64>,
+    port: Option<u16>,
+    exe: String,
+}
+
+/// Stops a Busbar 1.x that listens on `port`, as its own launcher does on every start: after an
+/// npm update it still runs, holds the port and writes to the same database. `None`: there is none.
+pub fn stop_node_version(port: u16) -> anyhow::Result<Option<u32>> {
+    let record = busbar_core::config::legacy_data_dir().join("launcher.pid");
+    let Some(node) = fs::read(&record)
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<NodeLauncher>(&raw).ok())
+        .filter(|node| node.port == Some(port))
+    else {
+        return Ok(None);
+    };
+    let program = |name: &str| name.trim_end_matches(".exe").to_owned();
+    // A recycled pid must not cost another program its life.
+    let runs = |pid: i64| {
+        proc::alive(pid)
+            && proc::executable(pid).is_ok_and(|exe| {
+                exe.file_name().is_some_and(|name| program(&name.to_string_lossy().to_lowercase()) == program(&node.exe.to_lowercase()))
+            })
+    };
+    // The launcher first: it would start its server again.
+    let running: Vec<i64> = [Some(node.cli_pid), node.server_pid].into_iter().flatten().filter(|pid| runs(*pid)).collect();
+    let listens = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(1500)).is_ok();
+    let (true, Some(first)) = (listens, running.first()) else {
+        return Ok(None);
+    };
+    for pid in &running {
+        if !proc::terminate(*pid, STOP_GRACE_MS) {
+            anyhow::bail!("Busbar 1.x (pid {pid}) holds port {port} and could not be stopped");
+        }
+    }
+    let _ = fs::remove_file(&record);
+    Ok(u32::try_from(*first).ok())
+}
+
 /// Spawns a detached daemon, records its PID and waits for it to become healthy.
 pub fn start(paths: &Paths, url: &str, extra_args: &[String]) -> Result<StartResult, StartError> {
+    if running_pid(paths).is_none()
+        && let Some(port) = split_host_port(url).and_then(|(_, port)| port.parse().ok())
+        && stop_node_version(port)?.is_some()
+    {
+        wait_port_free(paths, url)?;
+    }
     if let Some(who) = port_busy(paths, url) {
         return Err(match running_pid(paths) {
             Some(pid) => StartError::AlreadyRunning {
@@ -314,9 +364,11 @@ fn wait_healthy(paths: &Paths, url: &str, pid: u32) -> anyhow::Result<()> {
 /// Terminates the daemon: graceful shutdown endpoint first, then signals, then kill.
 pub fn stop(paths: &Paths, port: u16) -> anyhow::Result<StopResult> {
     let Some(pid) = running_pid(paths) else {
+        let node = stop_node_version(port)?;
         return Ok(StopResult {
-            reason: "not_running",
-            ..Default::default()
+            stopped: node.is_some(),
+            pid: node.unwrap_or_default(),
+            reason: if node.is_some() { "" } else { "not_running" },
         });
     };
     let port = running_port(paths).unwrap_or(port);
@@ -514,6 +566,17 @@ pub fn trim_if_oversized(paths: &Paths) -> std::io::Result<()> {
     let keep = read_tail(paths, RUN_LOG_MAX_BYTES)?;
     busbar_core::atomicfile::write_file(&paths.log, &keep, 0o644)
         .map_err(|e| std::io::Error::other(format!("rewrite trimmed {}: {e}", paths.log.display())))
+}
+
+/// The same limit for the server that writes the log now. It keeps its open handle, so the file is
+/// copied aside and emptied instead of replaced.
+pub fn rotate_run_log(paths: &Paths) -> std::io::Result<()> {
+    let size = log_size(paths)?;
+    if size <= RUN_LOG_MAX_BYTES {
+        return Ok(());
+    }
+    move_head_aside(paths, size)?;
+    OpenOptions::new().write(true).open(&paths.log)?.set_len(0)
 }
 
 fn move_head_aside(paths: &Paths, head_bytes: u64) -> std::io::Result<()> {

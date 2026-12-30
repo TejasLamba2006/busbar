@@ -284,6 +284,11 @@ fn extract_api_key_sources() {
         Some("header-key")
     );
     assert_eq!(
+        request("/", &[("x-goog-api-key", "google-key")]).as_deref(),
+        Some("google-key"),
+        "Google's SDK sends this header"
+    );
+    assert_eq!(
         request(
             "/",
             &[

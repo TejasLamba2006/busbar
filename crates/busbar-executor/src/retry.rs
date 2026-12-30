@@ -50,13 +50,14 @@ tokio::task_local! {
 }
 
 /// Runs `future` with a provider's configured retry policy in scope.
-pub async fn with_retry_policy<F: Future>(policy: RetryPolicyOverride, future: F) -> F::Output {
-    RETRY_POLICY.scope(policy, future).await
+// Not an `async fn`: that would hold `future` twice, as its argument and inside the scope.
+pub fn with_retry_policy<F: Future>(policy: RetryPolicyOverride, future: F) -> impl Future<Output = F::Output> {
+    RETRY_POLICY.scope(policy, future)
 }
 
 /// Runs `future` with a seat attempt budget (milliseconds) in scope.
-pub async fn with_seat_budget<F: Future>(ms: u64, future: F) -> F::Output {
-    SEAT_BUDGET_MS.scope(ms, future).await
+pub fn with_seat_budget<F: Future>(ms: u64, future: F) -> impl Future<Output = F::Output> {
+    SEAT_BUDGET_MS.scope(ms, future)
 }
 
 pub(crate) fn resolve_retry_policy() -> RetryPolicyOverride {

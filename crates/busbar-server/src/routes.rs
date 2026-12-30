@@ -20,7 +20,7 @@ use crate::{
         admin_gate, api_key_gate, cors_go_compatible, normalize_v1,
     },
     pages::{
-        auth_status, health_with_state, hello, login, logout, require_login_status, static_asset,
+        auth_status, health_with_state, hello, login, logout, require_login_status, static_asset, unrouted,
         totp_post, totp_status,
     },
 };
@@ -203,7 +203,7 @@ fn build_inner_router(state: AppState, json_limit: i64) -> Router {
         .merge(engine)
         .merge(dashboard)
         .merge(admin)
-        .fallback(static_asset)
+        .fallback(unrouted)
         .layer(middleware::from_fn(crate::middleware::adopt_old_headers))
         .layer(middleware::from_fn_with_state(
             state.auth.clone(),

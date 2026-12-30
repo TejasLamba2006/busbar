@@ -7,6 +7,7 @@ use crate::r#override::{
     apply as apply_override, apply_detail as apply_override_detail, replace as replace_overrides,
 };
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
@@ -367,14 +368,31 @@ pub fn matches_deny_entry(term: &str, candidate: &str) -> bool {
         && (match_allow_pattern(term, candidate)
             || candidate.to_lowercase().contains(&term.to_lowercase()))
 }
+/// Borrowed when nothing changes, which holds for every row of the pattern table.
+fn ascii_lowercase(text: &str) -> Cow<'_, str> {
+    if text.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        Cow::Owned(text.to_ascii_lowercase())
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+/// `str::find` without its search tables, which cost more than these short names are worth.
+fn find_short(text: &str, part: &str) -> Option<usize> {
+    let Some(&first) = part.as_bytes().first() else {
+        return Some(0);
+    };
+    let text = text.as_bytes();
+    (0..(text.len() + 1).saturating_sub(part.len()))
+        .find(|&at| text[at] == first && text[at..].starts_with(part.as_bytes()))
+}
 fn glob_matches(pattern: &str, value: &str) -> bool {
-    let lower = value.to_ascii_lowercase();
-    let pattern_lower = pattern.to_ascii_lowercase();
+    let lower = ascii_lowercase(value);
+    let pattern_lower = ascii_lowercase(pattern);
     if pattern_lower.contains('/') {
         if pattern_lower == "*" {
             return true;
         }
-        let mut rest = lower.as_str();
+        let mut rest = lower.as_ref();
         let mut parts = pattern_lower.split('*').peekable();
         if let Some(prefix) = parts.next() {
             if !rest.starts_with(prefix) {
@@ -414,7 +432,7 @@ fn simple_glob_matches(pattern: &str, value: &str) -> bool {
         if parts.peek().is_none() {
             return rest.ends_with(part);
         }
-        let Some(i) = rest.find(part) else {
+        let Some(i) = find_short(rest, part) else {
             return false;
         };
         rest = &rest[i + part.len()..]
@@ -654,7 +672,7 @@ fn capabilities_with(provider: &str, model: &str, literal_ids: bool) -> Capabili
         }
     } else if let Some(row) = PATTERN_CAPABILITIES
         .iter()
-        .find(|row| glob_matches(&row.pattern, &lower) || glob_matches(&row.pattern, &dashed))
+        .find(|row| glob_matches(&row.pattern, &lower) || (dashed != lower && glob_matches(&row.pattern, &dashed)))
     {
         caps = merge_capabilities(caps, row.caps.clone());
     }

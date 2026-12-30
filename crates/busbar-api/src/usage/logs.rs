@@ -457,6 +457,10 @@ async fn set_request_log(State(state): State<ApiState>, body: Bytes) -> Response
     let mut updates = Map::new();
     if let Some(enabled) = body["enabled"].as_bool() {
         updates.insert("enableObservability".into(), enabled.into());
+        // The mode of the Settings page would keep them off.
+        if enabled && state.repo.get_settings_raw().is_ok_and(|raw| raw.get("observabilityMode").is_some_and(|mode| mode == "off")) {
+            updates.insert("observabilityMode".into(), "full".into());
+        }
     }
     if let Some(kb) = clamp("maxJsonKB", 4.0, 1024.0) {
         updates.insert("observabilityMaxJsonSize".into(), kb.into());
@@ -469,7 +473,7 @@ async fn set_request_log(State(state): State<ApiState>, body: Bytes) -> Response
             return failed("Failed to update request logging", error);
         }
         let what = match updates.get("enableObservability").and_then(Value::as_bool) {
-            Some(true) if updates.len() == 1 => "enabled",
+            Some(true) if updates.keys().all(|key| key != "observabilityMaxJsonSize" && key != "observabilityMaxRecords") => "enabled",
             Some(false) if updates.len() == 1 => "disabled",
             _ => "limits changed",
         };

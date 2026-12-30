@@ -13,7 +13,7 @@ pub(super) fn test_state() -> (tempfile::NamedTempFile, ApiState) {
     let db = Db::open(file.path()).unwrap();
     ensure_core_schema(&db).unwrap();
     let repo = std::sync::Arc::new(Repo::new(db.clone()));
-    let state = ApiState {
+    let state = ApiState::from(crate::ApiParts {
         config: std::sync::Arc::new(busbar_core::config::Config::isolated()),
         db: db.clone(),
         repo: repo.clone(),
@@ -30,7 +30,7 @@ pub(super) fn test_state() -> (tempfile::NamedTempFile, ApiState) {
         console_log: crate::system::install_console_log(),
         shutdown: tokio::sync::broadcast::channel(1).0,
         draining: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    };
+    });
     (file, state)
 }
 

@@ -25,7 +25,7 @@ const SLOW = 90_000
 
 const COMBO_NAME = 'e2e-expiry-first'
 const OPTION_VALUE = 'expiry-first'
-const OPTION_LABEL = 'Expiry First — burn soonest-resetting quota'
+const OPTION_LABEL = 'Expiry First: spend the quota that resets soonest'
 
 let app: Dashboard
 let page: Page

@@ -97,7 +97,7 @@ pub(super) fn state_with(refresher: Option<Arc<StubRefresher>>) -> (tempfile::Te
         Some(stub) => stub,
         None => Arc::new(busbar_auth::token_refresh::NoRefresher),
     };
-    let state = ApiState {
+    let state = ApiState::from(crate::ApiParts {
         config: Arc::new(busbar_core::config::Config::isolated()),
         db: db.clone(),
         repo: repo.clone(),
@@ -111,7 +111,7 @@ pub(super) fn state_with(refresher: Option<Arc<StubRefresher>>) -> (tempfile::Te
         shutdown: tokio::sync::broadcast::channel(1).0,
         draining: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         process_runner: crate::system::process::default_runner(),
-    };
+    });
     (dir, state)
 }
 

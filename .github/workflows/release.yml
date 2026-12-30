@@ -5,6 +5,10 @@ on:
     tags:
       - 'v*'
 
+env:
+  # .cargo/config.toml allows 2 jobs, for a shared laptop; a runner has more to itself.
+  CARGO_BUILD_JOBS: 4
+
 jobs:
   linux-amd64:
     runs-on: ubuntu-latest

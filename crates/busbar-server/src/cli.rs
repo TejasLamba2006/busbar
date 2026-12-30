@@ -180,9 +180,9 @@ enum DbCommand {
 
 #[derive(Debug, Subcommand)]
 enum MitmCommand {
-    /// Start MITM proxy (DNS redirect + TLS intercept on :443)
+    /// Run the MITM proxy (DNS redirect + TLS intercept on :443) until Ctrl+C
     Enable,
-    /// Stop MITM proxy and remove DNS entries
+    /// Remove the DNS entries of a MITM proxy that was killed
     Disable,
     /// Show MITM proxy status
     Status,
@@ -252,7 +252,7 @@ pub async fn run(args: Vec<String>) -> i32 {
         Err(e) => {
             let _ = out.flush();
             // Go's log.Fatal: a timestamped line on stderr, exit 1.
-            eprintln!("{} {e}", chrono::Local::now().format("%Y/%m/%d %H:%M:%S"));
+            eprintln!("{} {e:#}", chrono::Local::now().format("%Y/%m/%d %H:%M:%S"));
             1
         }
     }
@@ -337,6 +337,12 @@ fn old_args() -> [Arg; 6] {
     ]
 }
 
+/// What clap reports, on one line and without the usage text after it.
+fn usage_problem(error: &str) -> String {
+    let problem = error.trim_start_matches("error: ").split("\n\n").next().unwrap_or_default();
+    problem.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn parse(args: Vec<String>) -> Result<(Cli, OldFlags), anyhow::Error> {
     let name = cmd::binary_name();
     let command = Cli::command().name(name).bin_name(name).args(old_args());
@@ -379,11 +385,7 @@ fn parse(args: Vec<String>) -> Result<(Cli, OldFlags), anyhow::Error> {
             }
             _ => anyhow::bail!(
                 "{}",
-                e.to_string()
-                    .trim_start_matches("error: ")
-                    .lines()
-                    .next()
-                    .unwrap_or("usage error")
+                usage_problem(&e.to_string())
             ),
         },
     };
@@ -528,14 +530,14 @@ pub async fn execute(args: Vec<String>, out: &mut dyn Write) -> anyhow::Result<(
         Some(Commands::Connect { args }) => crate::connect::run(out, &args).await,
         Some(Commands::Version) => updater::print_version(out),
         Some(Commands::Update) => updater::run_update(out),
-        Some(Commands::Mitm { command }) => mitm_command(out, command, &config.data_dir),
+        Some(Commands::Mitm { command }) => mitm_command(out, command, &config.data_dir).await,
         Some(Commands::Service { command }) => {
             service_command(out, command, &paths, &url, config.port, &forward)
         }
     }
 }
 
-fn mitm_command(
+async fn mitm_command(
     out: &mut dyn Write,
     command: MitmCommand,
     data_dir: &std::path::Path,
@@ -549,8 +551,14 @@ fn mitm_command(
                 .map_err(|e| anyhow::anyhow!("MITM enable failed: {e}"))?;
             writeln!(
                 out,
-                "MITM proxy enabled. Intercepted traffic on :443 → Busbar proxy."
+                "MITM proxy enabled. Intercepted traffic on :443 → Busbar proxy.\nIt works while this command runs. Press Ctrl+C to stop it."
             )?;
+            out.flush()?;
+            wait_for_signal().await;
+            manager
+                .disable()
+                .map_err(|e| anyhow::anyhow!("MITM disable failed: {e}"))?;
+            writeln!(out, "MITM proxy disabled.")?;
         }
         MitmCommand::Disable => {
             manager
@@ -616,6 +624,7 @@ fn service_command(
 
 /// Runs the server in this terminal until a signal or an operator stop request.
 pub async fn serve(config: Config) -> anyhow::Result<()> {
+    crate::import::refuse_to_start_empty(&config)?;
     if let Ok(path) = std::env::var("LOG_FILE")
         && !path.is_empty()
         && let Err(e) = busbar_core::log::open_app_log_file(std::path::Path::new(&path))
@@ -627,6 +636,9 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     }
     let paths = daemon::Paths::new(&config.data_dir);
     let port = config.port;
+    if let Some(pid) = tokio::task::spawn_blocking(move || daemon::stop_node_version(port)).await?? {
+        tracing::info!(pid, "stopped Busbar 1.x, which held the port");
+    }
     busbar_api::system::register_restart_hook(Arc::new(RestartAfterDrain));
     let console_log = busbar_api::system::install_console_log();
     let mut state = AppState::open_with_console_log(config, console_log)?;
@@ -770,6 +782,13 @@ impl busbar_api::system::RestartHook for RestartAfterDrain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_argument_is_named() {
+        let argv = ["busbar", "db", "export", "--out", "x"].map(str::to_owned).to_vec();
+        let error = parse(argv).expect_err("--from is required").to_string();
+        assert_eq!(error, "the following required arguments were not provided: --from <FROM>");
+    }
 
     #[test]
     fn the_node_cli_flags_are_taken() {

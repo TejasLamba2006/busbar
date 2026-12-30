@@ -165,3 +165,16 @@ async fn backup_preserves_api_key_period_budget() {
     assert_eq!(key.extra["alertPct"], json!(75));
     assert_eq!(key.extra["hardCutoff"], json!(true));
 }
+
+#[tokio::test]
+async fn a_backup_neither_holds_nor_replaces_the_audit_log_key() {
+    let (_dir, state) = test_state();
+    state.repo.set_audit_chain_key(&[7; 32]).unwrap();
+    let (_, mut backup) = backup_call(&state, "GET", "/api/settings/database", None).await;
+    assert!(backup["settings"].get("audit_chain_key").is_none(), "{backup}");
+    // Backups made by an earlier version hold the key of the installation they came from.
+    backup["settings"]["audit_chain_key"] = json!("AAAA");
+    let (status, restored) = backup_call(&state, "POST", "/api/settings/database", Some(backup.to_string())).await;
+    assert_eq!(status, StatusCode::OK, "{restored}");
+    assert_eq!(state.repo.audit_chain_key().unwrap(), Some(vec![7; 32]));
+}

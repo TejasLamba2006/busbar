@@ -123,6 +123,10 @@ impl LiveTracker {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let result = f(&mut tracker);
+            // Nobody has the live page open: the copy would go nowhere.
+            if self.updates.receiver_count() == 0 {
+                return result;
+            }
             let (pending, recent) = tracker.snapshot();
             (result, pending, recent.to_vec())
         };

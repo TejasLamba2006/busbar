@@ -414,6 +414,23 @@ fn go_open_run_log_replaces_older_generation() {
     );
 }
 
+#[test]
+fn a_running_server_does_not_outgrow_its_log() {
+    use std::io::Write as _;
+    let (_d, paths) = isolate();
+    let mut server = daemon::open_run_log(&paths).expect("open");
+    let filler = "x".repeat(daemon::RUN_LOG_MAX_BYTES as usize) + "\n";
+    server.write_all(filler.as_bytes()).expect("append");
+    daemon::rotate_run_log(&paths).expect("rotate");
+    server.write_all(b"after\n").expect("append");
+    assert_eq!(fs::read(&paths.log).expect("log"), b"after\n");
+    let previous = format!("{}.1", paths.log.display());
+    assert_eq!(
+        fs::metadata(previous).expect("previous").len(),
+        filler.len() as u64
+    );
+}
+
 // go: internal/daemon/runlog_test.go::TestBindFailureSeenReadsOnlyTheTail
 #[test]
 fn go_bind_failure_seen_reads_only_the_tail() {

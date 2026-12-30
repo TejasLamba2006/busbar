@@ -39,6 +39,10 @@ beforeAll(async () => {
       data: { accessToken: 'ya29.e2e-rejected-token', providerSpecificData: { projectId: 'e2e-proj' } },
     },
   })
+  // The gateway's answer to a 401 from Google, without calling Google: `ports_pool_c04.rs` covers it.
+  await page.route('**/api/providers/*/models', (route) =>
+    route.fulfill({ status: 502, json: { error: 'failed to fetch models: 401' } }),
+  )
   if (!res.ok()) throw new Error(`seed antigravity: ${res.status()} ${await res.text()}`)
 }, SLOW)
 

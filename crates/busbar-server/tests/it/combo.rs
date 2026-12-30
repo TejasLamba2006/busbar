@@ -159,9 +159,10 @@ async fn combo_falls_back_on_zero_content_response() {
 
 // go: internal/integration/combo_zero_content_test.go::TestComboSingleMemberZeroContentServedVerbatim
 #[tokio::test]
-#[ignore = "blocked: a served turn without upstream usage writes no usageHistory/requestDetails row (busbar-chat service.rs record_usage returns early; usage_log.rs log_usage is not wired into dial_connection_inner)"]
 async fn combo_single_member_zero_content_served_verbatim() {
     let env = Env::new();
+    // Request details are stored only while `enableObservability` is on, as in Busbar 1.
+    env.patch_settings(json!({"enableObservability": true}));
     let zero = env
         .upstream(|_| Reply::json(200, zero_content_json()))
         .await;
@@ -329,9 +330,10 @@ async fn combo_falls_back_on_array_reasoning_content() {
 
 // go: internal/integration/combo_zero_content_test.go::TestMessagesComboLastMemberZeroContentInClaudeShape
 #[tokio::test]
-#[ignore = "blocked: no requestDetails row is written for a served turn (busbar-chat usage_log.rs log_usage not wired into dial_connection_inner)"]
 async fn messages_combo_last_member_zero_content_in_claude_shape() {
     let env = Env::new();
+    // Request details are stored only while `enableObservability` is on, as in Busbar 1.
+    env.patch_settings(json!({"enableObservability": true}));
     let zero = env
         .upstream(|_| Reply::json(200, zero_content_json()))
         .await;
@@ -612,7 +614,6 @@ async fn assert_combo_skips_inband_error_on_retry(timeout_ms: i64) {
 
 // go: internal/integration/combo_inband_test.go::TestComboSkipsInbandErrorOnRetry
 #[tokio::test]
-#[ignore = "blocked: Go answers the first streamed turn with a gateway `upstream_error` frame and locks the sick connection; Rust silently rotates to the next member (busbar-chat combo stream commit path, Go combo_fallback_chat.go + sse_inband.go)"]
 async fn combo_skips_inband_error_on_retry() {
     assert_combo_skips_inband_error_on_retry(0).await;
     assert_combo_skips_inband_error_on_retry(30000).await;

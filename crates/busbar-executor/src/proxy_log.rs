@@ -31,10 +31,11 @@ pub fn route(relay: Option<&str>, proxy_url: Option<&str>, target: &str) -> Opti
 
 /// Runs one upstream attempt of `connection_id`: rows written inside carry that id, and an
 /// executor that sends on its own client, so writes none, gets one row here.
-pub async fn attempt<F>(route: Option<Route>, connection_id: &str, run: F) -> Result<ExecResponse>
-where
-    F: Future<Output = Result<ExecResponse>>,
-{
+pub async fn attempt(
+    route: Option<Route>,
+    connection_id: &str,
+    run: std::pin::Pin<Box<dyn Future<Output = Result<ExecResponse>> + Send + '_>>,
+) -> Result<ExecResponse> {
     let Some(route) = route else {
         return run.await;
     };

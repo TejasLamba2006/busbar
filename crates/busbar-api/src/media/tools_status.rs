@@ -91,8 +91,14 @@ static TOOLS: LazyLock<Vec<ToolDef>> = LazyLock::new(|| {
             presence: Presence::AlwaysOn,
             ..tool("copilot", "")
         },
-        tool("cline", "cline"),
-        tool("kilo", "kilo"),
+        ToolDef {
+            has_busbar: Some(cline_has_busbar),
+            ..tool("cline", "cline")
+        },
+        ToolDef {
+            has_busbar: Some(kilo_has_busbar),
+            ..tool("kilo", "kilo")
+        },
         tool("deepseek-tui", "deepseek"),
         tool("jcode", "jcode"),
         tool("grok-build", "grok"),
@@ -180,6 +186,19 @@ fn droid_has_busbar() -> bool {
 
 fn crush_has_busbar() -> bool {
     mentions(".config/crush/crush.json", ["\"busbar\"", "\"9router\""])
+}
+
+/// Cline and Kilo have one unnamed slot for an OpenAI-compatible server.
+fn cline_has_busbar() -> bool {
+    let state: Value = serde_json::from_slice(&read(".cline/data/globalState.json")).unwrap_or_default();
+    ["actModeApiProvider", "planModeApiProvider"].iter().any(|mode| state[mode] == "openai")
+        && state["openAiBaseUrl"].as_str().is_some_and(|url| !url.trim().is_empty())
+}
+
+fn kilo_has_busbar() -> bool {
+    let state: Value = serde_json::from_slice(&read(".local/share/kilo/auth.json")).unwrap_or_default();
+    let auth = &state["auth"];
+    auth["9router"].is_object() || auth["openai-compatible"]["baseUrl"].as_str().is_some_and(|url| !url.trim().is_empty())
 }
 
 fn omp_has_busbar() -> bool {

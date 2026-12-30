@@ -22,11 +22,12 @@ tokio::task_local! {
 
 /// Arms the Claude subscription finalizer for one attempt (the task-local pattern of
 /// `with_zero_content_probe`).
-pub async fn with_claude_finalizer<F: Future>(
+// Not an `async fn`: that would hold `future` twice, as its argument and inside the scope.
+pub fn with_claude_finalizer<F: Future>(
     finalizer: ClaudeFinalizer,
     future: F,
-) -> F::Output {
-    CLAUDE_FINALIZER.scope(finalizer, future).await
+) -> impl Future<Output = F::Output> {
+    CLAUDE_FINALIZER.scope(finalizer, future)
 }
 
 pub(crate) fn claude_finalizer() -> Option<ClaudeFinalizer> {

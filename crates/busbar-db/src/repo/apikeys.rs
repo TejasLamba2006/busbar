@@ -346,14 +346,19 @@ impl Repo {
 
     /// Queue one use and flush accumulated usage at most once per minute.
     pub fn record_api_key_usage(&self, id: &str) -> Result<()> {
-        self.record_api_key_usage_at(id, chrono::Utc::now())
+        match self.count_api_key_use(id)? {
+            Some(uses) => self.store_api_key_uses(id, uses),
+            None => Ok(()),
+        }
     }
 
-    fn record_api_key_usage_at(&self, id: &str, now: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    /// Counts one use in memory. Once a minute it returns the uses to store with
+    /// [`Self::store_api_key_uses`]; only that touches the database.
+    pub fn count_api_key_use(&self, id: &str) -> Result<Option<(u64, String)>> {
         if id.is_empty() {
-            return Ok(());
+            return Ok(None);
         }
-        let stamp = now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let stamp = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
         let due = {
             let mut pending = self
                 .api_key_usage
@@ -375,9 +380,11 @@ impl Repo {
                 None
             }
         };
-        if let Some((count, last_used)) = due
-            && let Err(error) = self.flush_api_key_usage_with(id, count as i64, &last_used)
-        {
+        Ok(due)
+    }
+
+    pub fn store_api_key_uses(&self, id: &str, (count, last_used): (u64, String)) -> Result<()> {
+        if let Err(error) = self.flush_api_key_usage_with(id, count as i64, &last_used) {
             self.restore_api_key_usage(id, count, last_used)?;
             return Err(error);
         }

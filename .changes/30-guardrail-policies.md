@@ -1,0 +1,1 @@
+Guardrail policies saved on the Security page work: they mask, warn or block. They were stored in a form the check could not read and did nothing. Policies saved by an earlier beta start to apply with this version.

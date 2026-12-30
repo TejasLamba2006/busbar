@@ -9,6 +9,7 @@ use crate::AppState;
 
 const RETENTION_INITIAL_DELAY: Duration = Duration::from_secs(60);
 const RETENTION_INTERVAL: Duration = Duration::from_secs(6 * 3600);
+const RUN_LOG_INTERVAL: Duration = Duration::from_secs(60);
 /// Go `retentionMaxRows`: the row ceiling when the operator set none.
 const DEFAULT_MAX_REQUEST_RECORDS: usize = 5000;
 const KEY_HOURS_INTERVAL: Duration = Duration::from_secs(60);
@@ -44,6 +45,9 @@ pub(crate) fn start(state: &AppState) {
     start_retention(state, &stop);
     start_key_hours(state, &stop);
     start_uptime_heartbeat(state, &stop);
+    if crate::daemon::is_background_process() {
+        start_run_log_rotation(&stop);
+    }
     // Go `executor.StartGeminiWebRotation`: renews the Gemini Web session cookies.
     busbar_executor::gemini_web_rotation::start(state.repo.clone(), stop.clone());
 }
@@ -54,6 +58,22 @@ fn push_boot_pricing(state: &AppState) {
         Ok(settings) => busbar_api::admin::push_user_pricing(&settings),
         Err(error) => tracing::warn!(%error, "user pricing overlay not loaded"),
     }
+}
+
+/// Only `busbar start` trims the log, and a busy server that never restarts would fill the disk.
+fn start_run_log_rotation(stop: &CancellationToken) {
+    let stop = stop.clone();
+    let paths = crate::daemon::Paths::resolve();
+    tokio::spawn(async move {
+        while !cancelled_after(&stop, RUN_LOG_INTERVAL).await {
+            let paths = paths.clone();
+            if let Ok(Err(error)) =
+                tokio::task::spawn_blocking(move || crate::daemon::rotate_run_log(&paths)).await
+            {
+                tracing::warn!(%error, "background log not rotated");
+            }
+        }
+    });
 }
 
 /// Go `db.StartRetentionLoop`: prunes `requestDetails` every 6h (and the usage ledger when the

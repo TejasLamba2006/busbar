@@ -212,6 +212,7 @@ async fn translate_gemini_stream(
     let mut stream = body.into_data_stream();
     let output = async_stream::stream! {
         let mut parser = SseParser::new();
+        let mut chat = busbar_translator::gemini::client::ChatStreamToGemini::default();
         let timer = tokio::time::sleep(keepalive);
         tokio::pin!(timer);
         loop {
@@ -227,7 +228,7 @@ async fn translate_gemini_stream(
             match chunk {
                 Ok(bytes) => {
                     for event in parser.push(&bytes) {
-                        match translate_gemini_event(event, &model) {
+                        match translate_gemini_event(event, &mut chat, &model) {
                             GeminiFrame::Chunk(frame) => yield Ok::<Bytes, std::io::Error>(frame),
                             GeminiFrame::Skip => {}
                             // The envelope is the last frame: nothing after it is written.
@@ -244,11 +245,14 @@ async fn translate_gemini_stream(
             }
         }
         for event in parser.finish() {
-            match translate_gemini_event(event, &model) {
+            match translate_gemini_event(event, &mut chat, &model) {
                 GeminiFrame::Chunk(frame) => yield Ok::<Bytes, std::io::Error>(frame),
                 GeminiFrame::Skip => {}
                 GeminiFrame::Terminal(frame) => { yield Ok(frame); return; }
             }
+        }
+        if let Some(chunk) = chat.finish(&model) {
+            yield Ok(Bytes::from(format!("data: {chunk}\n\n")));
         }
     };
     let mut result = Response::from_parts(parts, Body::from_stream(output));
@@ -267,7 +271,11 @@ enum GeminiFrame {
     Terminal(bytes::Bytes),
 }
 
-fn translate_gemini_event(event: SseEvent, model: &str) -> GeminiFrame {
+fn translate_gemini_event(
+    event: SseEvent,
+    chat: &mut busbar_translator::gemini::client::ChatStreamToGemini,
+    model: &str,
+) -> GeminiFrame {
     // The OpenAI sentinel is dropped: the envelope or the end of the stream is the only terminal.
     if event.is_done() {
         return GeminiFrame::Skip;
@@ -280,7 +288,7 @@ fn translate_gemini_event(event: SseEvent, model: &str) -> GeminiFrame {
         ));
     }
     if let Ok(value) = serde_json::from_str::<Value>(&event.data)
-        && let Some(chunk) = busbar_translator::gemini::client::chat_chunk_to_gemini(&value, model)
+        && let Some(chunk) = chat.chunk(&value, model)
     {
         return GeminiFrame::Chunk(bytes::Bytes::from(format!("data: {chunk}\n\n")));
     }
@@ -320,5 +328,31 @@ mod tests {
             .expect("stream stays open")
             .expect("stream chunk");
         assert_eq!(&frame[..], b"\n\n");
+    }
+
+    /// OpenAI streams a call's arguments in pieces; a Gemini client gets one whole call, also from
+    /// a provider that ends the stream without a finish reason.
+    #[tokio::test]
+    async fn a_streamed_tool_call_reaches_a_gemini_client_whole() {
+        let pieces = [
+            r#"{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"weather","arguments":""}}]}}]}"#,
+            r#"{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"city\":"}},{"index":1,"id":"call_2","function":{"name":"time","arguments":"{}"}}]}}]}"#,
+            r#"{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"Paris\"}"}}]}}]}"#,
+        ];
+        for end in [r#"data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}"#, "data: [DONE]"] {
+            let body: String = pieces.iter().map(|piece| format!("data: {piece}\n\n")).chain([format!("{end}\n\n")]).collect();
+            let response = translate_gemini_stream(Response::new(Body::from(body)), "m".into(), Duration::from_secs(9)).await;
+            let answer = axum::body::to_bytes(response.into_body(), 9999).await.expect("stream");
+            let frames: Vec<Value> = std::str::from_utf8(&answer).expect("text").lines()
+                .filter_map(|line| line.strip_prefix("data: "))
+                .map(|data| serde_json::from_str(data).expect("frame"))
+                .collect();
+            assert_eq!(frames.len(), 1, "{frames:?}");
+            assert_eq!(frames[0]["candidates"][0]["content"]["parts"], serde_json::json!([
+                {"functionCall": {"id": "call_1", "name": "weather", "args": {"city": "Paris"}}},
+                {"functionCall": {"id": "call_2", "name": "time", "args": {}}},
+            ]));
+            assert_eq!(frames[0]["candidates"][0]["finishReason"], "STOP");
+        }
     }
 }

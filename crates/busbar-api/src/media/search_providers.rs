@@ -1,12 +1,13 @@
 use std::fmt;
 
 use serde::Deserialize;
+use serde_json::{Value, json};
 use url::Url;
 
 use super::search_shared::{SearchInput, sanitize_query};
 
 #[derive(Debug)]
-pub(crate) struct SearchBuildError(&'static str);
+pub(crate) struct SearchBuildError(pub &'static str);
 
 impl fmt::Display for SearchBuildError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -33,6 +34,141 @@ pub(crate) fn get_search_url(
         "specstream" => specstream_url(target, body),
         _ => Ok(target.to_owned()),
     }
+}
+
+/// The request of a provider whose search API uses other names than the client's; `None` for one
+/// that takes the client's body, or that `get_search_url` maps. The URL is for a `GET`, the body
+/// for a `POST`.
+pub(crate) fn mapped_search(
+    provider: &str,
+    target: &str,
+    credential: &str,
+    settings: &Value,
+    body: &[u8],
+) -> Result<Option<(String, Vec<u8>)>, SearchBuildError> {
+    if !matches!(
+        provider,
+        "exa" | "google-pse" | "linkup" | "searchapi" | "searxng" | "serper" | "tinyfish" | "xquik" | "youcom"
+    ) {
+        return Ok(None);
+    }
+    let input: SearchInput = parse(body)?;
+    let q = query(&input)?;
+    let text = |value: &Option<String>| value.clone().filter(|value| !value.trim().is_empty());
+    let (country, language, time) = (text(&input.country), text(&input.language), text(&input.time_range));
+    let gl = country.as_deref().map(str::to_lowercase);
+    let time = time.filter(|time| time != "any");
+    let news = input.search_type.as_deref() == Some("news");
+    let count = input.max_results(super::search_shared::MAX_SEARCH_RESULTS);
+    let offset = input.offset.unwrap_or(0).max(0);
+    let (without, only): (Vec<_>, Vec<_>) =
+        input.domain_filter.iter().flatten().map(String::as_str).partition(|domain| domain.starts_with('-'));
+    let without: Vec<_> = without.iter().map(|domain| &domain[1..]).collect();
+    let setting = |key: &str| {
+        settings.pointer(&format!("/providerSpecificData/{key}")).and_then(Value::as_str).map(str::trim).filter(|value| !value.is_empty())
+    };
+
+    let mut json = serde_json::Map::new();
+    let mut params: Vec<(&str, String)> = Vec::new();
+    let mut target = target.to_owned();
+    match provider {
+        "serper" => {
+            if news && let Some(base) = target.strip_suffix("/search") {
+                target = format!("{base}/news");
+            }
+            json.insert("q".into(), q.into());
+            json.insert("num".into(), count.into());
+            json.extend(gl.map(|value| ("gl".into(), value.into())));
+            json.extend(language.map(|value| ("hl".into(), value.into())));
+        }
+        "exa" | "linkup" => {
+            if provider == "exa" {
+                json.insert("query".into(), q.into());
+                json.insert("numResults".into(), count.into());
+                json.insert("contents".into(), json!({"text": true, "highlights": true}));
+                if news {
+                    json.insert("category".into(), "news".into());
+                }
+            } else {
+                json.insert("q".into(), q.into());
+                json.insert("maxResults".into(), count.into());
+                json.insert("depth".into(), setting("depth").unwrap_or("standard").into());
+                json.insert("outputType".into(), "searchResults".into());
+            }
+            for (key, domains) in [("includeDomains", only), ("excludeDomains", without)] {
+                if !domains.is_empty() {
+                    json.insert(key.into(), json!(domains));
+                }
+            }
+        }
+        "google-pse" => {
+            let cx = setting("cx").ok_or(SearchBuildError("this connection has no search engine ID (cx)"))?;
+            params.extend([("key", credential.to_owned()), ("cx", cx.to_owned()), ("q", q), ("num", count.min(10).to_string())]);
+            params.extend(gl.map(|value| ("gl", value)));
+            params.extend(language.map(|value| ("hl", value)));
+            if let Some(range) = time.as_deref().and_then(|time| time.get(..1)).filter(|first| "dwmy".contains(first)) {
+                params.push(("dateRestrict", format!("{range}1")));
+            }
+            if offset > 0 {
+                params.push(("start", (offset + 1).min(91).to_string()));
+            }
+        }
+        "searchapi" => {
+            params.extend([("engine", if news { "google_news" } else { "google" }.to_owned()), ("q", q)]);
+            params.extend(gl.map(|value| ("gl", value)));
+            params.extend(language.map(|value| ("hl", value)));
+            if offset > 0 {
+                params.push(("page", (offset / i64::from(count) + 1).to_string()));
+            }
+        }
+        "searxng" => {
+            if !target.trim_end_matches('/').ends_with("/search") {
+                target = format!("{}/search", target.trim_end_matches('/'));
+            }
+            params.extend([("q", q), ("format", "json".to_owned()), ("categories", if news { "news" } else { "general" }.to_owned())]);
+            params.extend(language.map(|value| ("language", value)));
+            params.extend(time.map(|value| ("time_range", value)));
+            if offset > 0 {
+                params.push(("pageno", (offset / i64::from(count) + 1).to_string()));
+            }
+        }
+        "tinyfish" => {
+            params.push(("query", q));
+            if let Some(kind) = input.search_type.filter(|kind| matches!(kind.as_str(), "news" | "research_paper")) {
+                params.push(("domain_type", kind));
+            }
+            params.extend(country.map(|value| ("location", value)));
+            params.extend(language.map(|value| ("language", value)));
+            if offset > 0 {
+                params.push(("page", (offset / 10).to_string()));
+            }
+        }
+        "xquik" => {
+            params.extend([("q", q), ("limit", count.to_string())]);
+            params.extend(setting("queryType").map(|value| ("queryType", value.to_owned())));
+            params.extend(language.map(|value| ("language", value)));
+        }
+        _ => {
+            params.extend([("query", q), ("count", count.to_string())]);
+            params.extend(time.map(|value| ("freshness", value)));
+            params.extend(country.map(|value| ("country", value)));
+            params.extend(language.map(|value| ("language", value)));
+            if offset > 0 {
+                params.push(("offset", (offset / i64::from(count)).min(9).to_string()));
+            }
+            for (key, domains) in [("include_domains", only), ("exclude_domains", without)] {
+                if !domains.is_empty() {
+                    params.push((key, domains.join(",")));
+                }
+            }
+        }
+    }
+    let mut url = Url::parse(&target).map_err(|_| SearchBuildError("invalid search URL"))?;
+    if !params.is_empty() {
+        url.query_pairs_mut().extend_pairs(params);
+    }
+    let body = if json.is_empty() { Vec::new() } else { Value::Object(json).to_string().into_bytes() };
+    Ok(Some((url.into(), body)))
 }
 
 /// Search lane URL for a connection (Go `resolveSearchURL`): a per-connection `baseUrl` override

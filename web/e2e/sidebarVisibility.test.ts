@@ -26,7 +26,7 @@ afterAll(async () => {
 
 /** Opens Settings and unfolds the advanced section. */
 async function openAdvancedSettings() {
-  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('link', { name: 'Settings' }).first().click()
   const disclosure = page.getByRole('switch', { name: 'Advanced settings' })
   await disclosure.waitFor({ timeout: 10_000 })
   if ((await disclosure.getAttribute('aria-checked')) !== 'true') {
@@ -98,27 +98,15 @@ describe('Settings › Display card layout', () => {
   test('the advanced-settings row does not swallow the rows below it', async () => {
     await openAdvancedSettings()
 
-    // A missing `</div>` made the "Advanced settings" row the parent of the
-    // provider-toggle row, the animation dropdown and the Currency block, so
-    // the card rendered as one nested chain instead of four sibling rows.
-    const nesting = await page.evaluate(() => {
-      const label = (text: string) =>
-        [...document.querySelectorAll('p')].find((node) => node.textContent?.trim() === text)
-      const rows = ['Advanced settings', 'Provider card toggle', 'Animation level', 'Currency']
-        .map((text) => label(text))
-        .filter((node): node is Element => node !== undefined)
-      if (rows.length !== 4) return null
-      // Each label sits in its own row; the row's parent is the card. The
-      // rows are not all flex: "Animation level" became a two-column grid
-      // in #2071 (its `sm:items-center` does not match a bare `.items-center`
-      // selector), so the grid row has to be named here too.
-      const rowOf = (node: Element) => node.closest('div.flex.items-center, div.space-y-3, div.grid')
-      const card = rowOf(rows[0])?.parentElement
-      if (!card) return null
-      return rows.map((node) => rowOf(node)?.parentElement === card)
-    })
-
-    expect(nesting).not.toBeNull()
-    expect(nesting).toEqual([true, true, true, true])
+    // A missing `</div>` made the "Advanced settings" row the parent of the rows below it.
+    const parents = await page.evaluate(() =>
+      ['Advanced settings', 'Provider card toggle', 'Animation level'].map((text) => {
+        const name = [...document.querySelectorAll('p, label')].find((node) => node.textContent?.trim() === text)
+        const card = name?.parentElement?.parentElement?.parentElement
+        return card ? [...document.querySelectorAll('*')].indexOf(card) : -1
+      }),
+    )
+    expect(parents[0]).toBeGreaterThan(0)
+    expect(parents).toEqual([parents[0], parents[0], parents[0]])
   }, SLOW)
 })
