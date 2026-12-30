@@ -777,7 +777,7 @@
                       class="{inputCls} pr-24 font-mono"
                     />
                     <Button
-                      variant="secondary"
+                      variant="primary"
                       class="absolute inset-y-0 right-0 !h-full rounded-l-none"
                       onclick={handleValidate}
                       disabled={!formApiKey || validating || saving}
@@ -785,6 +785,22 @@
                       {validating ? 'Checking...' : 'Check'}
                     </Button>
                   </div>
+                  {#if validation === 'success' || validation === 'failed'}
+                    <div class="mt-1.5 flex items-center gap-2">
+                      <span
+                        class="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold {validation === 'success'
+                          ? 'bg-green-500/10 text-green-600 dark:text-green-400'
+                          : 'bg-red-500/10 text-red-600 dark:text-red-400'}"
+                      >
+                        {validation === 'success' ? 'Valid' : 'Invalid'}
+                      </span>
+                      {#if validationNote}
+                        <span class="text-xs {validation === 'success' ? 'text-text-muted' : 'text-red-500'} break-words">{validationNote}</span>
+                      {/if}
+                    </div>
+                  {:else if validationNote}
+                    <p class="mt-1.5 text-xs text-text-muted break-words">{validationNote}</p>
+                  {/if}
                 </div>
               </div>
             {/if}
@@ -878,22 +894,6 @@
               </div>
             {/if}
 
-            {#if validation === 'success' || validation === 'failed'}
-              <div class="flex items-center gap-2 -mt-2">
-                <span
-                  class="inline-flex items-center gap-1.5 rounded font-semibold px-2.5 py-1 text-xs {validation === 'success'
-                    ? 'bg-green-500/10 text-green-600 dark:text-green-400'
-                    : 'bg-red-500/10 text-red-600 dark:text-red-400'}"
-                >
-                  {validation === 'success' ? 'Valid' : 'Invalid'}
-                </span>
-                {#if validationNote}
-                  <span class="text-xs {validation === 'success' ? 'text-text-muted' : 'text-red-500'} break-words">{validationNote}</span>
-                {/if}
-              </div>
-            {:else if validationNote}
-              <p class="text-xs text-text-muted break-words -mt-2">{validationNote}</p>
-            {/if}
             {#if isXaiApiKey}
               <p class="text-xs text-text-muted">
                 Use a direct xAI API key from console.x.ai. This is separate from Grok Build OAuth.
