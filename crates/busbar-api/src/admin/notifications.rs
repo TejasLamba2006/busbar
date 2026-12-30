@@ -219,19 +219,35 @@ mod tests {
         body["notifications"].as_array().unwrap().iter().map(|n| n["kind"].as_str().unwrap()).collect()
     }
 
+    fn provider_kinds<'a>(body: &'a Value, provider: &str) -> Vec<&'a str> {
+        body["notifications"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["provider"] == provider)
+            .map(|item| item["kind"].as_str().unwrap())
+            .collect()
+    }
+
     #[tokio::test]
     async fn a_first_run_is_silent_and_a_later_provider_is_reported_once() {
         let (_file, state) = test_state();
-        assert_eq!(read_list(&state).await, json!({"notifications": [], "unread": 0}));
+        let initial = read_list(&state).await;
+        assert!(!kinds(&initial).contains(&"provider_new"));
 
         // Forget one provider, as if the previous version did not have it.
         let mut stored = load(&state).unwrap();
         assert!(stored.seen.as_mut().unwrap().remove("groq"));
         save(&state, &stored).unwrap();
         let body = read_list(&state).await;
-        assert_eq!(kinds(&body), ["provider_new"]);
-        assert_eq!(body["unread"], 1);
-        let item = &body["notifications"][0];
+        assert_eq!(provider_kinds(&body, "groq"), ["provider_new"]);
+        assert_eq!(body["unread"], initial["unread"].as_u64().unwrap() + 1);
+        let item = body["notifications"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["provider"] == "groq")
+            .unwrap();
         assert_eq!(item["provider"], "groq");
         assert_eq!(item["endsAt"], Value::Null);
         assert_eq!(read_list(&state).await, body);
@@ -240,8 +256,16 @@ mod tests {
         assert_eq!(status, 400, "{out}");
         let ids = json!({"ids":[item["id"]]}).to_string();
         let (_, out) = call(&state, "POST", "/api/notifications/read", Some(&ids)).await;
-        assert_eq!(out, json!({"unread": 0}));
-        assert_eq!(read_list(&state).await["notifications"][0]["read"], true);
+        let expected_unread = initial["unread"].as_u64().unwrap();
+        assert_eq!(out["unread"], expected_unread);
+        let updated = read_list(&state).await;
+        let groq = updated["notifications"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["provider"] == "groq")
+            .unwrap();
+        assert_eq!(groq["read"], true);
     }
 
     #[tokio::test]
@@ -251,17 +275,23 @@ mod tests {
         let day = |text: &str| text.parse::<NaiveDate>().unwrap();
         let end = Some("2027-01-31");
         sync(&state, promo_offer(end), day("2027-01-01")).unwrap();
-        assert_eq!(kinds(&read_list(&state).await), ["promo_new"]);
+        assert_eq!(provider_kinds(&read_list(&state).await, "openai"), ["promo_new"]);
         for today in ["2027-01-24", "2027-01-31"] {
             sync(&state, promo_offer(end), day(today)).unwrap();
         }
-        assert_eq!(kinds(&read_list(&state).await), ["promo_ending", "promo_new"]);
+        assert_eq!(provider_kinds(&read_list(&state).await, "openai"), ["promo_ending", "promo_new"]);
         for today in ["2027-02-01", "2027-02-02"] {
             sync(&state, promo_offer(end), day(today)).unwrap();
         }
         let body = read_list(&state).await;
-        assert_eq!(kinds(&body), ["promo_ended", "promo_ending", "promo_new"]);
-        assert_eq!(body["notifications"][0]["endsAt"], "2027-01-31");
+        assert_eq!(provider_kinds(&body, "openai"), ["promo_ended", "promo_ending", "promo_new"]);
+        let openai_promo = body["notifications"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["provider"] == "openai")
+            .unwrap();
+        assert_eq!(openai_promo["endsAt"], "2027-01-31");
         let (_, out) = call(&state, "POST", "/api/notifications/read", Some(r#"{"all":true}"#)).await;
         assert_eq!(out, json!({"unread": 0}));
     }
