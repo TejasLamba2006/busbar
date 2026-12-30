@@ -483,10 +483,7 @@
                     : 'The hostname you routed to this tunnel in Cloudflare Zero Trust. It must be listed as a Public Hostname on the tunnel, and its DNS must resolve through Cloudflare.'}
                 </p>
               </div>
-            {#if tunnelMode === 'named'}
-
-            {/if}
-
+              {#if tunnelMode === 'named'}
               <div class="space-y-1.5">
                 <label for="tunnel-token" class="text-xs font-semibold text-text-main">Tunnel Token <span class="text-red-500">*</span></label>
                 <div class="flex items-center gap-2">
@@ -517,6 +514,7 @@
                   command. The token is picked out of it.
                 </p>
               </div>
+              {/if}
             {/if}
             {#if tunnelMode === 'auto'}
               <div class="space-y-3 rounded-xl border border-border bg-surface-2/50 p-3">
