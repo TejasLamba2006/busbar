@@ -1485,6 +1485,7 @@ fn live_models_url(provider: &str) -> Option<&'static str> {
         "free-pi" => "https://api.freepi.ai/client-version",
         "tokenharbor" => "https://tokenharbor.ai/v1/models",
         "dahl" => "https://inference.dahl.global/v1/models",
+        "directionally-local" => "https://api.dl.new/v1/models",
         "atria" => "https://api.atria-asi.ai/v1/models",
         "agnes" => "https://apihub.agnes-ai.com/v1/models",
         "bai" => "https://api.b.ai/v1/models",

@@ -1183,6 +1183,7 @@
     'sumopod',
     'helbi',
     'dahl',
+    'directionally-local',
     'atria',
     'agnes',
     'bai',
@@ -1204,6 +1205,7 @@
     'ollama',
     'openrouter',
     'wellflow',
+    'workbuddy',
   ])
 
   // canListLiveModels mirrors the backend's list of providers with a live
@@ -1932,9 +1934,9 @@
           Add Model
         </Button>
         <Menu label="Model actions" triggerIcon="more_vert" hideLabel iconOnly compact>
-          {#if (providerId === 'cline' || providerId === 'clinepass' || providerId === 'qoder' || providerId === 'qoder-cn' || providerId === 'qoder-team' || providerId === 'commandcode' || providerId === 'commandcode-goat' || providerId === 'vercel-ai-gateway' || providerId === 'chutes' || providerId === 'nvidia' || providerId === 'ollama' || providerId === 'openrouter') && providerConnections.some((c) => c.isActive !== 0)}
+           {#if (providerId === 'cline' || providerId === 'clinepass' || providerId === 'qoder' || providerId === 'qoder-cn' || providerId === 'qoder-team' || providerId === 'commandcode' || providerId === 'commandcode-goat' || providerId === 'vercel-ai-gateway' || providerId === 'chutes' || providerId === 'nvidia' || providerId === 'ollama' || providerId === 'openrouter' || providerId === 'workbuddy') && providerConnections.some((c) => c.isActive !== 0)}
             <MenuItem
-              label={(providerId === 'qoder' || providerId === 'qoder-cn' || providerId === 'qoder-team') ? 'Fetch Qoder Models' : 'Import from /models'}
+              label={(providerId === 'qoder' || providerId === 'qoder-cn' || providerId === 'qoder-team') ? 'Fetch Qoder Models' : providerId === 'workbuddy' ? 'Refresh WorkBuddy Models' : 'Import from /models'}
               icon="download"
               disabled={isImportingLiveCatalogModels}
               onSelect={handleImportLiveCatalogModels}
