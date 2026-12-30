@@ -705,7 +705,7 @@ mod tests {
         let go_models: BTreeMap<String, Vec<String>> =
             serde_json::from_str(include_str!("provider_models.json")).unwrap();
         assert_eq!(go_models.len(), 206);
-        assert_eq!(go_models.values().map(Vec::len).sum::<usize>(), 2895);
+        assert_eq!(go_models.values().map(Vec::len).sum::<usize>(), 2893);
         let busbar_rows = crate::registry::BUSBAR_MODELS
             .iter()
             .filter(|(provider, _)| !go_models.contains_key(*provider))

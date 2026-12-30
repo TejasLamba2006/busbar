@@ -363,10 +363,6 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   ],
   "brx": [
     {
-      "id": "us.xai.grok-4.6",
-      "name": "Grok 4.6"
-    },
-    {
       "id": "global.xai.grok-4.6",
       "name": "Grok 4.6 (global)"
     }

@@ -60,7 +60,7 @@ fn model_family(provider: &str, model: &str) -> std::result::Result<(), &'static
             Err(r#"an Anthropic model, e.g. "us.anthropic.claude-sonnet-5""#)
         }
         "bedrock-xai" if !has(&["xai", "moonshotai", "openai", "zai"]) => {
-            Err(r#"an OpenAI-compatible Bedrock model, e.g. "us.xai.grok-4.6""#)
+            Err(r#"an OpenAI-compatible Bedrock model, e.g. "global.xai.grok-4.6""#)
         }
         _ => Ok(()),
     }
