@@ -30,9 +30,9 @@ mod elevenlabs_stt_tests {
             ("ass", "", "", false),
             ("text", "", "", false),
             ("srt", "srt", "srt", true),
-            ("vtt", "vtt", "vtt", true),
+            ("vtt", "srt", "srt", true),
             ("SRT", "srt", "srt", true),
-            ("verbose_json", "seg_json", "seg_json", false),
+            ("verbose_json", "segmented_json", "segmented_json", false),
         ];
         for (input, want_wire, want_format, want_raw) in cases {
             let (format, raw) = elevenlabs_additional_format(input);
@@ -55,10 +55,10 @@ mod elevenlabs_stt_tests {
     async fn elevenlabs_stt_formats_serve_real_renders_or_transcript_fallback() {
         let transcript = r#"{"text":"hello from scribe","language_code":"eng","language_probability":0.99,"words":[{"text":"hello"}]}"#;
         let cases = [
-            ("srt", r#"{"additional_formats":[{"format":"srt","content":"SUB"}]}"#, "text/plain", "SUB", false),
+            ("srt", r#"{"additional_formats":[{"requested_format":"srt","content":"SUB"}]}"#, "text/plain", "SUB", false),
             ("srt", "{}", "text/plain", "hello from scribe", false),
-            ("vtt", r#"{"additional_formats":[{"format":"vtt","content":"WEBVTT"}]}"#, "text/plain", "WEBVTT", false),
-            ("verbose_json", r#"{"additional_formats":[{"format":"seg_json","content":"[{\"id\":0,\"text\":\"hello from scribe\"}]"}]}"#, "application/json", "hello from scribe", true),
+            ("vtt", r#"{"additional_formats":[{"requested_format":"srt","content":"1\n00:00:00,100 --> 00:00:00,400\nhello, you\n"}]}"#, "text/plain", "WEBVTT\n\n1\n00:00:00.100 --> 00:00:00.400\nhello, you\n", false),
+            ("verbose_json", r#"{"additional_formats":[{"requested_format":"segmented_json","content":"{\"segments\":[{\"text\":\"hello from scribe\",\"words\":[]}]}"}]}"#, "application/json", "hello from scribe", true),
             ("verbose_json", "{}", "application/json", "hello from scribe", false),
             ("text", "{}", "text/plain", "hello from scribe", false),
             ("json", "{}", "application/json", "hello from scribe", false),
@@ -91,11 +91,15 @@ mod elevenlabs_stt_tests {
     fn elevenlabs_additional_format_extraction_matches_vendor_payloads() {
         for (body, format, expected) in [
             (r#"{}"#, "srt", None),
-            (r#"{"additional_formats":[{"format":"srt","content":"x"}]}"#, "", None),
-            (r#"{"additional_formats":[{"format":"srt","content":"SUB"}]}"#, "srt", Some(json!("SUB"))),
-            (r#"{"additional_formats":[{"format":"seg_json","content":"[{\"id\":0,\"text\":\"hi\"}]"}]}"#, "seg_json", Some(json!([{"id":0,"text":"hi"}]))),
-            (r#"{"additional_formats":[{"format":"seg_json","content":"{oops"}]}"#, "seg_json", None),
-            (r#"{"additional_formats":[{"format":"srt","content":5}]}"#, "srt", None),
+            (r#"{"additional_formats":[{"requested_format":"srt","content":"x"}]}"#, "", None),
+            (r#"{"additional_formats":[{"requested_format":"srt","content":"SUB"}]}"#, "srt", Some(json!("SUB"))),
+            (
+                r#"{"additional_formats":[{"requested_format":"segmented_json","content":"{\"segments\":[{\"text\":\"hi you\",\"words\":[{\"text\":\"hi\",\"start\":0.1,\"end\":0.4},{\"text\":\"you\",\"start\":0.5,\"end\":0.9}]}]}"}]}"#,
+                "segmented_json",
+                Some(json!([{"id":0,"text":"hi you","start":0.1,"end":0.9}])),
+            ),
+            (r#"{"additional_formats":[{"requested_format":"segmented_json","content":"{oops"}]}"#, "segmented_json", None),
+            (r#"{"additional_formats":[{"requested_format":"srt","content":5}]}"#, "srt", None),
         ] {
             let upstream: Value = serde_json::from_str(body).unwrap();
             assert_eq!(extract_elevenlabs_additional_format(&upstream, format), expected, "{body}");
@@ -540,11 +544,12 @@ fn elevenlabs_additional_formats(response_format: &str) -> Option<String> {
     (!format.is_empty()).then(|| json!([{"format":format}]).to_string())
 }
 
+/// The format to ask ElevenLabs for, and whether the client gets it as it is. It has no VTT, which
+/// is made from SRT.
 fn elevenlabs_additional_format(response_format: &str) -> (&'static str, bool) {
     match response_format.trim().to_ascii_lowercase().as_str() {
-        "srt" => ("srt", true),
-        "vtt" => ("vtt", true),
-        "verbose_json" => ("seg_json", false),
+        "srt" | "vtt" => ("srt", true),
+        "verbose_json" => ("segmented_json", false),
         _ => ("", false),
     }
 }
@@ -560,6 +565,8 @@ fn elevenlabs_num_speakers(raw: &str) -> String {
 }
 
 fn elevenlabs_stt_form(fields: &[(String, Vec<u8>)], model: &str, audio: reqwest::multipart::Part) -> reqwest::multipart::Form {
+    // ElevenLabs refuses an additional format without speakers and timestamps.
+    let formats = elevenlabs_stt_field(fields, "response_format").and_then(elevenlabs_additional_formats);
     let mut form = reqwest::multipart::Form::new()
         .part("file", audio)
         .text("model_id", model.to_owned());
@@ -567,7 +574,7 @@ fn elevenlabs_stt_form(fields: &[(String, Vec<u8>)], model: &str, audio: reqwest
         form = form.text("language_code", language.to_owned());
     }
     if let Some(granularity) = elevenlabs_stt_field(fields, "timestamps_granularity")
-        .filter(|value| matches!(*value, "word" | "character" | "none"))
+        .filter(|value| matches!(*value, "word" | "character") || (*value == "none" && formats.is_none()))
     {
         form = form.text("timestamps_granularity", granularity.to_owned());
     }
@@ -582,17 +589,16 @@ fn elevenlabs_stt_form(fields: &[(String, Vec<u8>)], model: &str, audio: reqwest
     for term in crate::media::stt::key_terms(elevenlabs_stt_field(fields, "keyterms").unwrap_or_default()) {
         form = form.text("keyterms", term.to_owned());
     }
-    if elevenlabs_stt_field(fields, "diarize") == Some("true") {
+    if formats.is_some() || elevenlabs_stt_field(fields, "diarize") == Some("true") {
         form = form.text("diarize", "true");
-    } else if let Some(speakers) = elevenlabs_stt_field(fields, "num_speakers")
+    }
+    if let Some(speakers) = elevenlabs_stt_field(fields, "num_speakers")
         .map(elevenlabs_num_speakers)
         .filter(|value| !value.is_empty())
     {
         form = form.text("num_speakers", speakers);
     }
-    if let Some(response_format) = elevenlabs_stt_field(fields, "response_format")
-        && let Some(formats) = elevenlabs_additional_formats(response_format)
-    {
+    if let Some(formats) = formats {
         form = form.text("additional_formats", formats);
     }
     form
@@ -606,16 +612,35 @@ fn extract_elevenlabs_additional_format(upstream: &Value, format: &str) -> Optio
         .get("additional_formats")?
         .as_array()?
         .iter()
-        .find(|entry| entry.get("format").and_then(Value::as_str) == Some(format))?
+        .find(|entry| entry.get("requested_format").and_then(Value::as_str) == Some(format))?
         .get("content")?
         .as_str()
         .and_then(|content| {
-            if format == "seg_json" {
-                serde_json::from_str(content).ok()
+            if format == "segmented_json" {
+                let parsed: Value = serde_json::from_str(content).ok()?;
+                let segments = parsed["segments"].as_array()?.iter().enumerate();
+                Some(segments.map(|(id, segment)| json!({
+                    "id": id, "text": segment["text"],
+                    "start": segment.pointer("/words/0/start"),
+                    "end": segment["words"].as_array().and_then(|words| words.last()).map(|word| &word["end"]),
+                })).collect())
             } else {
                 Some(Value::String(content.to_owned()))
             }
         })
+}
+
+fn srt_to_vtt(srt: &str) -> String {
+    let mut vtt = String::from("WEBVTT\n\n");
+    for line in srt.lines() {
+        if line.contains(" --> ") {
+            vtt.push_str(&line.replace(',', "."));
+        } else {
+            vtt.push_str(line);
+        }
+        vtt.push('\n');
+    }
+    vtt
 }
 
 fn elevenlabs_stt_response(bytes: &[u8], response_format: &str) -> Response {
@@ -632,11 +657,15 @@ fn elevenlabs_stt_response(bytes: &[u8], response_format: &str) -> Response {
     let (format, raw) = elevenlabs_additional_format(&normalized_format);
     let rendered = extract_elevenlabs_additional_format(&upstream, format);
     if raw {
-        let body = rendered.as_ref().and_then(Value::as_str).unwrap_or(text);
+        let body = match rendered.as_ref().and_then(Value::as_str) {
+            Some(srt) if normalized_format == "vtt" => srt_to_vtt(srt),
+            Some(srt) => srt.to_owned(),
+            None => text.to_owned(),
+        };
         return (
             StatusCode::OK,
             [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
-            body.to_owned(),
+            body,
         )
             .into_response();
     }

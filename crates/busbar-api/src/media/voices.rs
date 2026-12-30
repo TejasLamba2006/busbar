@@ -493,7 +493,12 @@ async fn elevenlabs_voices(
         ));
     }
     let data: Value = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
-    let voices = data.get("voices").and_then(Value::as_array).into_iter().flatten().map(|voice| {
+    // ElevenLabs refuses a professional voice that no model was trained for.
+    let speaks = |voice: &&Value| {
+        voice["category"] != "professional"
+            || voice.pointer("/fine_tuning/state").and_then(Value::as_object).is_none_or(|state| state.values().any(|state| state == "fine_tuned"))
+    };
+    let voices = data.get("voices").and_then(Value::as_array).into_iter().flatten().filter(speaks).map(|voice| {
         let labels = voice.get("labels").and_then(Value::as_object);
         let locale = labels.and_then(|labels| labels.get("language")).and_then(Value::as_str).filter(|lang| !lang.is_empty()).unwrap_or("en");
         let lang = locale.split('-').next().unwrap_or(locale);
@@ -922,7 +927,9 @@ mod tests {
             let capture = capture.clone();
             async move {
                 *capture.lock().unwrap() = headers.get("xi-api-key").and_then(|value| value.to_str().ok()).unwrap_or_default().to_owned();
-                ([ ("content-type", "application/json") ], r#"{"voices":[{"voice_id":"21m00Tcm4TlvDq8ikWAM","name":"Rachel"}]}"#)
+                ([ ("content-type", "application/json") ], r#"{"voices":[{"voice_id":"21m00Tcm4TlvDq8ikWAM","name":"Rachel"},
+                    {"voice_id":"tuned","category":"professional","fine_tuning":{"state":{"eleven_v4":"fine_tuned"}}},
+                    {"voice_id":"untuned","category":"professional","fine_tuning":{"state":{}}}]}"#)
             }
         }))).await;
         let _url = elevenlabs_url(format!("http://{address}/voices"));
@@ -932,7 +939,8 @@ mod tests {
         let body: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(*seen.lock().unwrap(), "key-c16");
-        assert!(body["voices"].as_array().unwrap().iter().any(|voice| voice["id"] == "21m00Tcm4TlvDq8ikWAM"));
+        let ids: Vec<_> = body["voices"].as_array().unwrap().iter().map(|voice| voice["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["21m00Tcm4TlvDq8ikWAM", "tuned"], "an untrained voice cannot speak");
     }
 
     // go: internal/handlers/media/voices_test.go::TestHandleAudioVoices_DeepgramNoConnection

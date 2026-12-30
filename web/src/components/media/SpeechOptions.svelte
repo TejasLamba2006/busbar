@@ -21,7 +21,6 @@
   {@const id = inputId(option)}
   {@const error = optionError(option, values)}
   {@const help = [range(option), option.help].filter(Boolean).join('. ')}
-  {@const off = !!option.unless && values[option.unless] === true}
   <FieldRow label={option.label} id={option.type === 'switch' ? undefined : id} {help} {error}>
     {#if option.type === 'switch'}
       <div class="flex h-10 items-center sm:h-9">
@@ -53,9 +52,8 @@
         min={option.min}
         max={option.max}
         step={option.step}
-        disabled={off}
         placeholder={option.placeholder}
-        class="field-control disabled:opacity-50"
+        class="field-control"
         aria-invalid={error ? true : undefined}
         aria-describedby={error || help ? `${id}-note` : undefined}
         value={values[option.field] ?? ''}

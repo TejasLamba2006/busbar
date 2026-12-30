@@ -129,6 +129,19 @@ async fn a_refusal_keeps_the_providers_status_and_words() {
     }
 }
 
+/// Sarvam streams FLAC as several files in a row; players stop after the first.
+#[tokio::test]
+async fn sarvam_flac_comes_as_one_file() {
+    let (base, log) = upstream(|_, _| (200, br#"{"audios":["U09VTkQ="]}"#.to_vec())).await;
+    let (_dir, state) = state();
+    account(&state, "sarvam", &base);
+    let (status, headers, audio) =
+        speak(&state, json!({"model": "sarvam/bulbul:v3", "input": "hi", "response_format": "flac"})).await;
+    assert_eq!((status, audio.as_slice()), (StatusCode::OK, b"SOUND".as_slice()));
+    assert_eq!(headers["content-type"], "audio/flac");
+    assert_eq!(log.lock().unwrap()[0].line, "POST /text-to-speech");
+}
+
 /// Sarvam streams a WAV whose lengths are unknown; a saved file needs them.
 #[tokio::test]
 async fn a_streamed_wav_gets_its_lengths() {

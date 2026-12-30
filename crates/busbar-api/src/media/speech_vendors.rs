@@ -209,6 +209,15 @@ fn complete_wav(audio: &mut [u8]) {
     audio[40..44].copy_from_slice(&(size - 44).to_le_bytes());
 }
 
+/// The one file in Sarvam's answer that is not streamed.
+fn whole_file(answer: &[u8]) -> Result<Vec<u8>, SttError> {
+    use base64::Engine;
+    parsed(answer)?["audios"][0]
+        .as_str()
+        .and_then(|audio| base64::engine::general_purpose::STANDARD.decode(audio).ok())
+        .ok_or_else(|| SttError::bad_gateway("the provider answered without audio"))
+}
+
 /// `model` may name the voice too: `tts-rt-v2/Adrian`.
 pub(super) async fn speech(
     state: &ApiState,
@@ -231,6 +240,8 @@ pub(super) async fn speech(
             // Every region has a second host for speech: `api.in.` and `tts-rt.in.`.
             "soniox" => format!("{}/tts", root.replacen("://api.", "://tts-rt.", 1)),
             "smallest" => format!("{root}/waves/v1/tts"),
+            // Streamed FLAC is several files in a row, of which players play only the first.
+            _ if call.ext == "flac" => format!("{root}/text-to-speech"),
             _ => format!("{root}/text-to-speech/stream"),
         };
         if credential(&data).is_empty() {
@@ -241,6 +252,7 @@ pub(super) async fn speech(
             .map_err(|message| attempt_error(502, message, true))?;
         let mut audio = answer(state, &connection, model, client.post(&url).json(&call.payload))
             .await
+            .and_then(|audio| if provider == "sarvam" && call.ext == "flac" { whole_file(&audio) } else { Ok(audio) })
             .map_err(|error| attempt_error(error.status.as_u16(), error.message, !error.stop))?;
         complete_wav(&mut audio);
         finish_success(state, &connection, model);

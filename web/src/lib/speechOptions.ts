@@ -23,8 +23,6 @@ export interface SpeechOption {
   common?: boolean
   /** Only for these audio formats. */
   formats?: string[]
-  /** Not sent while this switch is on. */
-  unless?: string
 }
 
 export type OptionValues = Record<string, string | boolean>
@@ -50,7 +48,6 @@ export function optionError(option: SpeechOption, values: OptionValues): string 
 
 /** The value to send, or undefined when the provider's default stays in place. */
 export function sentValue(option: SpeechOption, values: OptionValues): string | number | boolean | undefined {
-  if (option.unless && values[option.unless] === true) return undefined
   const raw = values[option.field]
   let value: string | number | boolean | undefined
   if (option.type === 'switch') {
@@ -136,7 +133,7 @@ const STT_OPTIONS: SpeechOption[] = [
   { field: 'prompt', label: 'Prompt', type: 'text', placeholder: 'Background that helps with names and terms', common: true },
   { field: 'keyterms', label: 'Key terms', type: 'text', help: 'Separate them with commas', common: true },
   { field: 'diarize', label: 'Label speakers', type: 'switch', common: true },
-  { field: 'num_speakers', label: 'Speaker count', type: 'number', min: 1, max: 32, step: 1, placeholder: 'Detected automatically', unless: 'diarize' },
+  { field: 'num_speakers', label: 'Speaker count', type: 'number', min: 1, max: 32, step: 1, placeholder: 'Detected automatically' },
   { field: 'temperature', label: 'Temperature', type: 'number', min: 0, max: 1, step: 0.1, placeholder: 'Provider decides' },
   {
     field: 'timestamps_granularity', label: 'Timestamps', type: 'select',
@@ -159,10 +156,7 @@ const STT_OPTIONS: SpeechOption[] = [
 
 /** Where a provider differs from the row above. */
 const STT_DIFFERENCES: Record<string, Record<string, Partial<SpeechOption>>> = {
-  elevenlabs: {
-    response_format: { choices: TRANSCRIPT_FORMATS },
-    temperature: { max: 2 },
-  },
+  elevenlabs: { temperature: { max: 2 } },
   soniox: {
     response_format: { choices: TRANSCRIPT_FORMATS },
     language: { help: 'One code or several, such as hi,en' },

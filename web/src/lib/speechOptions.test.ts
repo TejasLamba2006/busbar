@@ -38,10 +38,9 @@ describe('speech options', () => {
     expect(sttOptions('openai', ['temperature'])[0].max).toBe(1)
   })
 
-  test('leaves out the speaker count while speakers are detected', () => {
+  test('sends the speaker count together with speaker labels', () => {
     const options = sttOptions('elevenlabs', ['diarize', 'num_speakers'])
-    expect(optionFields(options, { num_speakers: '3', diarize: true })).toEqual([['diarize', 'true']])
-    expect(optionFields(options, { num_speakers: '3', diarize: false })).toEqual([['num_speakers', '3']])
+    expect(optionFields(options, { num_speakers: '3', diarize: true })).toEqual([['diarize', 'true'], ['num_speakers', '3']])
   })
 })
 

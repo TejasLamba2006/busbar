@@ -290,7 +290,8 @@ async fn elevenlabs_stt_normalizes_scribe_fields_and_credentials() {
         ("invalid granularity", &[("model", "elevenlabs/scribe_v1"), ("timestamps_granularity", "sentence")], &[], &["timestamps_granularity"]),
         ("false tag", &[("model", "elevenlabs/scribe_v1"), ("tag_audio_events", "false")], &[], &["tag_audio_events"]),
         ("speaker out of range", &[("model", "elevenlabs/scribe_v1"), ("num_speakers", "99")], &[], &["num_speakers"]),
-        ("diarize wins", &[("model", "elevenlabs/scribe_v1"), ("diarize", "true"), ("num_speakers", "3")], &[("model_id", "scribe_v1"), ("diarize", "true")], &["num_speakers"]),
+        // ElevenLabs takes both, which Go did not know.
+        ("diarize with a count", &[("model", "elevenlabs/scribe_v1"), ("diarize", "true"), ("num_speakers", "3")], &[("model_id", "scribe_v1"), ("diarize", "true"), ("num_speakers", "3")], &[]),
     ];
     for (index, (name, fields, expected, omitted)) in cases.into_iter().enumerate() {
         let (_file, state) = state();
@@ -321,10 +322,10 @@ async fn elevenlabs_stt_normalizes_scribe_fields_and_credentials() {
 async fn elevenlabs_stt_response_formats_request_expected_renders() {
     let cases = [
         ("srt", "srt", Some("1\n00:00:00,100 --> 00:00:00,400\nhello\n")),
-        ("vtt", "vtt", Some("WEBVTT\n\n00:00.100 --> 00:00.400\nhello\n")),
+        ("vtt", "srt", Some("1\n00:00:00,100 --> 00:00:00,400\nhello\n")),
         ("srt", "srt", None),
-        ("verbose_json", "seg_json", Some(r#"[{"id":0,"text":"hello from scribe","start":0.1,"end":1.2}]"#)),
-        ("verbose_json", "seg_json", None),
+        ("verbose_json", "segmented_json", Some(r#"{"segments":[{"text":"hello from scribe","words":[{"start":0.1,"end":1.2}]}]}"#)),
+        ("verbose_json", "segmented_json", None),
         ("text", "", None),
         ("json", "", None),
     ];
@@ -337,7 +338,7 @@ async fn elevenlabs_stt_response_formats_request_expected_renders() {
             "words":[{"text":"hello"}]
         });
         if let Some(content) = content {
-            response_body["additional_formats"] = json!([{"format":rendered,"content":content}]);
+            response_body["additional_formats"] = json!([{"requested_format":rendered,"content":content}]);
         }
         let (upstream, seen) = mock(move |_| (StatusCode::OK, response_body.to_string())).await;
         seed(&state, &format!("c15-stt-format-{index}"), "elevenlabs", &upstream, "sk-el", json!({}));
@@ -350,6 +351,7 @@ async fn elevenlabs_stt_response_formats_request_expected_renders() {
         } else {
             let expected = json!([{"format":rendered}]).to_string();
             assert!(wire.contains(&format!("name=\"additional_formats\"\r\n\r\n{expected}\r\n")), "{response_format}: {wire}");
+            assert!(wire.contains("name=\"diarize\"\r\n\r\ntrue\r\n"), "{response_format}: ElevenLabs refuses it otherwise");
         }
         let body = String::from_utf8(response).unwrap();
         if response_format == "text" {
@@ -357,7 +359,11 @@ async fn elevenlabs_stt_response_formats_request_expected_renders() {
             assert_eq!(body, "hello from scribe");
         } else if response_format == "srt" || response_format == "vtt" {
             assert!(headers["content-type"].to_str().unwrap().contains("text/plain"));
-            assert_eq!(body, content.unwrap_or("hello from scribe"));
+            let want = match content {
+                Some(srt) if response_format == "vtt" => format!("WEBVTT\n\n{}", srt.replace(',', ".")),
+                other => other.unwrap_or("hello from scribe").to_owned(),
+            };
+            assert_eq!(body, want);
         } else {
             let value: Value = serde_json::from_str(&body).unwrap();
             assert_eq!(value["text"], "hello from scribe");
