@@ -37,7 +37,7 @@ pub(crate) fn authorize(
 ) -> Response {
     let request_state = match query.get("state") {
         Some(value) if !value.is_empty() => value.clone(),
-        _ => random_string(32),
+        _ => random_b64(32),
     };
     let verifier = random_b64(64);
     let challenge = sha256_base64(&verifier);

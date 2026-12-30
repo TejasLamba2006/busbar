@@ -100,6 +100,39 @@ async fn sign_in_uses_a_loopback_callback_and_stores_the_exchanged_tokens() {
 }
 
 #[tokio::test]
+async fn sign_in_uses_base64url_pkce_state_in_the_callback() {
+    let (state, _dir) = test_state();
+    const CALLBACK_PORT: u16 = 20130;
+    let query = HashMap::from([
+        ("provider".to_owned(), "agentastic".to_owned()),
+        (
+            "redirect_uri".to_owned(),
+            format!("http://localhost:{CALLBACK_PORT}/callback"),
+        ),
+    ]);
+    let start = body_json(
+        pkce_core::authorize(&state, &pkce_core::pkce_lookup, &query, &HeaderMap::new()).await,
+    )
+    .await;
+    let url = url::Url::parse(start["authUrl"].as_str().unwrap()).unwrap();
+    assert_eq!(url.host_str(), Some("agentastic.com"));
+    assert_eq!(url.path(), "/signup");
+    let state_id = start["state"].as_str().unwrap();
+    assert!(
+        state_id.len() == 43
+            && state_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')),
+        "state must match the Go PKCE base64url state format"
+    );
+    let params: HashMap<_, _> = url.query_pairs().into_owned().collect();
+    assert_eq!(
+        params["agent_callback"],
+        format!("http://127.0.0.1:{CALLBACK_PORT}/callback?state={state_id}")
+    );
+}
+
+#[tokio::test]
 async fn refresh_rotates_the_token_and_a_spent_grant_is_dead() {
     let connection = Map::from_iter([("refreshToken".to_owned(), json!("rt-old"))]);
     let (base, seen) = upstream(200, r#"{"access_token":"at-2","refresh_token":"rt-2","expires_in":3600}"#).await;
