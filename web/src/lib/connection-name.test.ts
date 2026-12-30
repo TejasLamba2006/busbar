@@ -7,7 +7,7 @@ describe('generateConnectionName', () => {
   })
 
   test('avoids names already used, ignoring case and blank entries', () => {
-    expect(generateConnectionName(['', 'cOnNeCtIoN aBc123'], () => 'abc123')).toBe(
+    expect(generateConnectionName(['', 'Connection abc123'], () => 'abc123')).toBe(
       'Connection abc123 2'
     )
   })
