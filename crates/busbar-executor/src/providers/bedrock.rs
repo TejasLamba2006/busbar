@@ -24,7 +24,9 @@ use serde_json::{Map, Value, json};
 
 use crate::aws::{Credentials, ProfileInput, Resolver, SignOptions, sign_query_request};
 use crate::{
-    ByteStream, ExecBody, ExecMetrics, ExecRequest, ExecResponse, Executor, shared_http_pool,
+    ByteStream, ExecBody, ExecMetrics, ExecRequest, ExecResponse, Executor,
+    executors::{ExecutorMode, respond_prepared},
+    shared_http_pool,
 };
 
 const SERVICE: &str = "bedrock";
@@ -259,13 +261,43 @@ pub async fn list_inference_profiles(
 /// once here; the signer escapes it again for the canonical request.
 fn runtime_url(base_override: &str, region: &str, model: &str, stream: bool) -> String {
     let action = if stream { STREAM_PATH } else { INVOKE_PATH };
+    format!("{}/model/{}/{action}", runtime_base(base_override, region), urlencoding::encode(model))
+}
+
+fn runtime_base(base_override: &str, region: &str) -> String {
     let base_override = base_override.trim();
-    let base = if base_override.is_empty() || base_override.contains("{region}") {
+    if base_override.is_empty() || base_override.contains("{region}") {
         format!("https://bedrock-runtime.{region}.amazonaws.com")
     } else {
         base_override.trim_end_matches('/').to_owned()
+    }
+}
+
+/// GPT models refuse tools on the invoke address: "To use function tools, use /v1/responses".
+fn needs_responses(model: &str, body: &Value) -> bool {
+    crate::openai_normalize::uses_max_completion_tokens(model)
+        && body["tools"].as_array().is_some_and(|tools| !tools.is_empty())
+}
+
+/// The tool types Bedrock's Responses address takes; any other one fails the whole request.
+const RESPONSES_TOOLS: [&str; 7] =
+    ["function", "mcp", "custom", "apply_patch", "namespace", "tool_search", "computer"];
+
+fn responses_request(req: &ExecRequest, model: &str) -> Result<Vec<u8>> {
+    let mut body = if req.client_format == ClientFormat::Responses {
+        req.body.clone()
+    } else {
+        client_body(req, false)?
     };
-    format!("{base}/model/{}/{action}", urlencoding::encode(model))
+    // Without the region prefix, so that the bridge knows which efforts the model takes.
+    body["model"] = json!(model.rsplit("openai.").next());
+    let mut body = crate::chat_request_to_responses(&body);
+    if let Some(tools) = body.get_mut("tools").and_then(Value::as_array_mut) {
+        tools.retain(|tool| tool["type"].as_str().is_some_and(|kind| RESPONSES_TOOLS.contains(&kind)));
+    }
+    body["model"] = json!(model);
+    body["stream"] = json!(req.stream);
+    Ok(serde_json::to_vec(&body)?)
 }
 
 /// Bedrock rejects `model` (it lives in the URL) and `stream` (the endpoint chooses
@@ -657,12 +689,20 @@ impl Executor for BedrockExecutor {
             });
         }
 
-        let endpoint = runtime_url(base_override, &access.region, model, req.stream);
-        let payload = request_body(client_body(&req, claude_wire)?, claude_wire)?;
-        let accept = if req.stream {
-            "application/vnd.amazon.eventstream"
+        let responses_lane = !claude_wire && needs_responses(model, &req.body);
+        let (endpoint, payload) = if responses_lane {
+            let base = runtime_base(base_override, &access.region);
+            (format!("{base}/openai/v1/responses"), responses_request(&req, model)?)
         } else {
-            "application/json"
+            (
+                runtime_url(base_override, &access.region, model, req.stream),
+                request_body(client_body(&req, claude_wire)?, claude_wire)?,
+            )
+        };
+        let accept = match (req.stream, responses_lane) {
+            (true, true) => "text/event-stream",
+            (true, false) => "application/vnd.amazon.eventstream",
+            (false, _) => "application/json",
         };
         // Operator headers join the map before signing so SigV4 covers them; Bedrock
         // rejects a header it did not authenticate. Content-Length is left unsigned.
@@ -689,6 +729,11 @@ impl Executor for BedrockExecutor {
             .await
             .map_err(|_| Error::Transport("bedrock response header timeout".into()))?
             .map_err(|error| Error::Transport(format!("forward to {endpoint}: {error}")))?;
+        if responses_lane {
+            let mut req = req;
+            req.upstream.format = ProviderFormat::OpenAiResponses;
+            return respond_prepared(req, ExecutorMode::Responses, response).await;
+        }
         let status = response.status().as_u16();
         let mut headers = response.headers().clone();
         let metrics = Arc::new(ExecMetrics::default());
@@ -1090,6 +1135,86 @@ pub(crate) mod tests {
             BedrockExecutor.execute(req).await.unwrap();
             let sent: Value = serde_json::from_str(&wire.lock().body).unwrap();
             assert_eq!(sent, expected, "{model}");
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn a_gpt_model_with_tools_is_asked_on_the_responses_address() {
+        let answer = json!({"id":"resp_1","object":"response","status":"completed","output":[
+            {"type":"function_call","call_id":"call_1","name":"get_weather","arguments":"{\"city\":\"Delhi\"}"}],
+            "usage":{"input_tokens":9,"output_tokens":5}});
+        let reply: Reply = Arc::new(move || (200, "application/json", answer.to_string().into_bytes()));
+        let (base, wire, server) = upstream(reply).await;
+        let schema = json!({"type":"object","properties":{"city":{"type":"string"}}});
+        let chat = json!({"messages":[{"role":"user","content":"weather"}],"max_tokens":1,"temperature":0.5,"reasoning_effort":"max",
+            "tools":[{"type":"function","function":{"name":"get_weather","parameters":schema}}]});
+        let messages = json!({"messages":[{"role":"user","content":"weather"}],"max_tokens":400,
+            "tools":[{"name":"get_weather","input_schema":schema}]});
+        let responses = json!({"input":"weather","tools":[{"type":"web_search"},{"type":"custom","name":"get_weather"}]});
+        for (client, body, called) in [
+            (ClientFormat::Chat, chat, "/choices/0/message/tool_calls/0/function/name"),
+            (ClientFormat::Claude, messages, "/content/0/name"),
+            (ClientFormat::Responses, responses, "/output/0/name"),
+        ] {
+            let req = request(RequestOptions {
+                base: &base,
+                format: ProviderFormat::OpenAi,
+                model: "brx/global.openai.gpt-6-luna",
+                body,
+                stream: false,
+                client,
+                conn: json!({}),
+                secret: "secret",
+            });
+            let response = BedrockExecutor.execute(req).await.unwrap();
+            let seen = wire.lock().clone();
+            assert_eq!(seen.path, "/openai/v1/responses", "{client:?}");
+            assert!(seen.authz.starts_with("AWS4-HMAC-SHA256"), "{}", seen.authz);
+            let sent: Value = serde_json::from_str(&seen.body).unwrap();
+            assert_eq!(sent["model"], "global.openai.gpt-6-luna");
+            assert_eq!(sent["stream"], false);
+            assert_eq!(sent["tools"].as_array().unwrap().len(), 1, "{sent}");
+            assert_eq!(sent["tools"][0]["name"], "get_weather");
+            if client == ClientFormat::Chat {
+                assert_eq!(sent["max_output_tokens"], 16);
+                assert_eq!(sent["reasoning"]["effort"], "max");
+                assert!(sent.get("temperature").is_none(), "{sent}");
+            }
+            let ExecBody::Buffered(body) = response.body else { panic!("expected buffered body") };
+            let body: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(body.pointer(called), Some(&json!("get_weather")), "{client:?}: {body}");
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn a_streamed_gpt_tool_call_reaches_a_chat_client_as_chat_chunks() {
+        let events = [
+            json!({"type":"response.created","response":{"id":"resp_1","status":"in_progress"}}),
+            json!({"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"get_weather","arguments":""}}),
+            json!({"type":"response.function_call_arguments.delta","output_index":0,"item_id":"fc_1","delta":"{\"city\":\"Delhi\"}"}),
+            json!({"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"get_weather","arguments":"{\"city\":\"Delhi\"}"}}),
+            json!({"type":"response.completed","response":{"id":"resp_1","status":"completed","output":[],"usage":{"input_tokens":9,"output_tokens":5}}}),
+        ];
+        let body: String =
+            events.iter().map(|event| format!("event: {}\ndata: {event}\n\n", event["type"].as_str().unwrap())).collect();
+        let (base, _, server) = upstream(Arc::new(move || (200, "text/event-stream", body.clone().into_bytes()))).await;
+        let req = request(RequestOptions {
+            base: &base,
+            format: ProviderFormat::OpenAi,
+            model: "brx/global.openai.gpt-6.3-astra",
+            body: json!({"messages":[{"role":"user","content":"weather"}],"stream":true,
+                "tools":[{"type":"function","function":{"name":"get_weather","parameters":{"type":"object"}}}]}),
+            stream: true,
+            client: ClientFormat::Chat,
+            conn: json!({}),
+            secret: "secret",
+        });
+        let (out, error) = collect(BedrockExecutor.execute(req).await.unwrap()).await;
+        assert!(error.is_none(), "{error:?}");
+        for want in ["chat.completion.chunk", "get_weather", "Delhi", "\"finish_reason\":\"tool_calls\""] {
+            assert!(out.contains(want), "{want} missing: {out}");
         }
         server.abort();
     }

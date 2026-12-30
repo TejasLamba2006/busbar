@@ -58,7 +58,8 @@ pub(crate) fn drop_rejected_temperature(model: &str, body: &mut Value) {
     }
 }
 
-fn uses_max_completion_tokens(model: &str) -> bool {
+/// GPT-5 and newer and the o-series.
+pub(crate) fn uses_max_completion_tokens(model: &str) -> bool {
     names(&model.to_ascii_lowercase()).any(|part| {
         if let Some(version) = part.strip_prefix("gpt-") {
             let digits = version.bytes().take_while(u8::is_ascii_digit).count();
