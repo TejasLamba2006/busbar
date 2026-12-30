@@ -72,14 +72,14 @@ async function unmountBanner(): Promise<void> {
 }
 
 describe('Free Pi dashboard ad impression', () => {
-  it('compiles the component with a rendered-ad-only impression effect', () => {
+  it('compiles component with render-gated impression, without visibility gating', () => {
     expect(compiled).toContain('api.freePiImpression')
     expect(source).toContain('{#if ad}')
     expect(source).not.toContain('IntersectionObserver')
     expect(source).not.toContain('watchAdView')
   })
 
-  it('mounts component: reports exactly once after ad renders and never for no-ad or disposed fetch', async () => {
+  it('mounts component: reports once after ad renders; skips no-ad and disposed fetch', async () => {
     let impressions = 0
     let adPayload: unknown = { adId: 'rendered-ad', creative: { title: 'Runtime impression test' } }
     let holdNext = false
@@ -87,7 +87,6 @@ describe('Free Pi dashboard ad impression', () => {
     let signalHeld!: () => void
     let heldRequest = new Promise<void>((resolve) => { signalHeld = resolve })
     let holdResponse = new Promise<void>((resolve) => { release = resolve })
-
     await page.route('**/api/free-pi/ad?**', async (route) => {
       if (holdNext) {
         holdNext = false
@@ -100,20 +99,17 @@ describe('Free Pi dashboard ad impression', () => {
       impressions++
       await route.fulfill({ status: 200, contentType: 'application/json', body: '{"recorded":true}' })
     })
-
     await mountBanner()
     await page.getByText('Runtime impression test', { exact: true }).waitFor()
     await expect.poll(() => impressions).toBe(1)
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(impressions).toBe(1)
     await unmountBanner()
-
     adPayload = null
     await mountBanner()
     await page.waitForTimeout(100)
     expect(impressions).toBe(1)
     await unmountBanner()
-
     adPayload = { adId: 'disposed-ad', creative: { title: 'Runtime impression test' } }
     holdNext = true
     heldRequest = new Promise<void>((resolve) => { signalHeld = resolve })
