@@ -46,7 +46,7 @@ async function mountBanner(): Promise<void> {
   await page.evaluate(async () => {
     const [{ default: Banner }, { mount, unmount }, { api }] = await Promise.all([
       import('/src/components/connections/FreePiAdBanner.svelte'),
-      import('svelte'),
+      import('/@id/svelte'),
       import('/src/api/client.ts'),
     ])
     Object.assign(api, {
@@ -81,6 +81,8 @@ describe('Free Pi dashboard ad impression', () => {
 
   it('mounts component: reports once after ad renders; skips no-ad and disposed fetch', async () => {
     let impressions = 0
+    let resolveImpression!: () => void
+    const impressionReported = new Promise<void>((resolve) => { resolveImpression = resolve })
     let adPayload: { adId: string; creative: { title: string } } | null = {
       adId: 'rendered-ad',
       creative: { title: 'Runtime impression test' },
@@ -104,10 +106,12 @@ describe('Free Pi dashboard ad impression', () => {
       await page.getByText('Runtime impression test', { exact: true }).waitFor({ state: 'visible' })
       impressions++
       await route.fulfill({ status: 200, contentType: 'application/json', body: '{"recorded":true}' })
+      resolveImpression()
     })
     await mountBanner()
     await page.getByText('Runtime impression test', { exact: true }).waitFor()
-    await expect.poll(() => impressions).toBe(1)
+    await impressionReported
+    expect(impressions).toBe(1)
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(impressions).toBe(1)
     await unmountBanner()

@@ -546,7 +546,7 @@ async fn compatible_node_validation_uses_first_listed_model_without_assignment()
 
 #[tokio::test]
 async fn compatible_node_validation_probes_only_a_model_the_node_lists() {
-    let guard = with_probe_stub(|call, probe| {
+    let guard = with_probe_stub(|call, _probe| {
         if call == 0 {
             Ok((200, br#"{"data":[{"id":"custom-chat-v2"}]}"#.to_vec()))
         } else {
