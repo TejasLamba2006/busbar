@@ -1,0 +1,1 @@
+The speech pages of the dashboard have a voice picker with search, language and gender filters and previews, and every option a provider takes for speech or transcription. The curl example shows exactly what Run sends.
