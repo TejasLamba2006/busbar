@@ -215,9 +215,7 @@
     <div
       class="absolute inset-0 bg-black/40"
       onclick={() => (isDonateOpen = false)}
-      role="button"
-      tabindex="-1"
-      aria-label="Close background"
+      role="presentation"
     ></div>
 
     <div
@@ -287,9 +285,7 @@
     <div
       class="absolute inset-0 bg-black/40"
       onclick={() => (isLogoutNoticeOpen = false)}
-      role="button"
-      tabindex="-1"
-      aria-label="Close background"
+      role="presentation"
     ></div>
 
     <div

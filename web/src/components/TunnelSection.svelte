@@ -905,6 +905,7 @@
        backdrop — does not close the modal on its way out. -->
   <div
     class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
+    role="presentation"
     onclick={(e) => {
       if (e.target === e.currentTarget) showTunnelSettingsModal = false
     }}
@@ -1287,6 +1288,7 @@
 {#if showDisableTunnelModal}
   <div
     class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
+    role="presentation"
     onclick={(e) => {
       if (e.target === e.currentTarget) showDisableTunnelModal = false
     }}
@@ -1329,6 +1331,7 @@
 {#if showDisableTailscaleModal}
   <div
     class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
+    role="presentation"
     onclick={(e) => {
       if (e.target === e.currentTarget) showDisableTailscaleModal = false
     }}

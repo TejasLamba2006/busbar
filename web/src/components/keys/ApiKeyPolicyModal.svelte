@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { api, type APIKey, type ApiKeyBudget, type APIKeyPolicy, type Combo, type Plan, type ProviderConnection, type ProviderNode } from '../../api/client'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import { ENDPOINT_SCOPES } from './keyPresentation'
@@ -17,11 +18,11 @@
 
   // 0 means unlimited everywhere, so the initial value of an unset column is
   // 0 rather than blank: the operator sees "no limit" without guessing.
-  let rpm = $state(apiKey.rateLimitRpm ?? 0)
-  let tpm = $state(apiKey.rateLimitTpm ?? 0)
-  let rph = $state(apiKey.rateLimitRph ?? 0)
-  let rpd = $state(apiKey.rateLimitRpd ?? 0)
-  let concurrency = $state(apiKey.rateLimitConcurrency ?? 0)
+  let rpm = $state(untrack(() => apiKey.rateLimitRpm ?? 0))
+  let tpm = $state(untrack(() => apiKey.rateLimitTpm ?? 0))
+  let rph = $state(untrack(() => apiKey.rateLimitRph ?? 0))
+  let rpd = $state(untrack(() => apiKey.rateLimitRpd ?? 0))
+  let concurrency = $state(untrack(() => apiKey.rateLimitConcurrency ?? 0))
   // The lifetime budget and the concurrency wait are the two governance columns
   // the modal gained alongside the per-window rates. Both read 0 as "unset":
   // no quota, and the server's default queue timeout.
@@ -29,9 +30,9 @@
   // The two token amounts are text, not numbers: a budget of ten million is
   // written "10M", and a seven-digit number field is unreadable. The parser
   // is decimal, so 1M is a million tokens.
-  let tokenQuota = $state(formatTokenAmount(apiKey.tokenQuota ?? 0))
-  let contextLimit = $state(formatTokenAmount(apiKey.contextLimit ?? 0))
-  let queueTimeoutMs = $state(apiKey.queueTimeoutMs ?? 0)
+  let tokenQuota = $state(untrack(() => formatTokenAmount(apiKey.tokenQuota ?? 0)))
+  let contextLimit = $state(untrack(() => formatTokenAmount(apiKey.contextLimit ?? 0)))
+  let queueTimeoutMs = $state(untrack(() => apiKey.queueTimeoutMs ?? 0))
   // The per-period budget (F-2). Cost is a text dollar amount read into
   // integer micros on save; tokens reuse the lifetime shorthand parser. A
   // blank cost means "no cost limit", so 0 is the explicit clear and never a
@@ -39,18 +40,18 @@
   // only when the key already spends against a budget, else it keeps whatever
   // is stored.
   let budgetLimitUsd = $state(
-    apiKey.limitMicros ? String(Number((apiKey.limitMicros / 1e6).toFixed(6))) : '',
+    untrack(() => apiKey.limitMicros ? String(Number((apiKey.limitMicros / 1e6).toFixed(6))) : ''),
   )
-  let budgetLimitTokens = $state(formatTokenAmount(apiKey.limitTokens ?? 0))
-  let budgetPeriod = $state<string>(apiKey.budgetPeriod || 'monthly')
-  let alertPct = $state(apiKey.alertPct ?? 0)
+  let budgetLimitTokens = $state(untrack(() => formatTokenAmount(apiKey.limitTokens ?? 0)))
+  let budgetPeriod = $state<string>(untrack(() => apiKey.budgetPeriod || 'monthly'))
+  let alertPct = $state(untrack(() => apiKey.alertPct ?? 0))
   // hardCutoff initialises from the stored value, full stop: the list returns
   // the key's own hardCutoff, so forcing true here would silently flip a
   // warn-only key to refuse-at-ceiling the moment the operator pressed Save on
   // this dialog for any other reason. The `?? true` default only covers rows
   // minted before the column existed, which the server reads the same way.
   // A key with no budget yet starts armed: a new budget refuses, as Busbar's does.
-  let hardCutoff = $state(apiKey.limitMicros || apiKey.limitTokens ? (apiKey.hardCutoff ?? true) : true)
+  let hardCutoff = $state(untrack(() => apiKey.limitMicros || apiKey.limitTokens ? (apiKey.hardCutoff ?? true) : true))
   // The spend read is paid when the key could be budgeted: a column on the
   // key, or a plan assigned to it (a plan can arm the budget while every
   // column reads zero). The endpoint then resolves plan-then-key like the
@@ -64,12 +65,12 @@
   // expiresAt is stored as RFC3339. The input is a plain datetime-local because
   // the browser needs a local time and the server needs UTC; convert at the edge
   // instead of asking the operator to type a timezone.
-  let expiresLocal = $state(toLocalInput(apiKey.expiresAt))
-  let metadata = $state(apiKey.metadata ?? '')
+  let expiresLocal = $state(untrack(() => toLocalInput(apiKey.expiresAt)))
+  let metadata = $state(untrack(() => apiKey.metadata ?? ''))
   // Renaming lives here rather than in the table's row menu: the issue asked
   // for one dialog per key that edits the name and shows the policy, so
   // splitting it across two dialogs would undo that.
-  let name = $state(apiKey.name ?? '')
+  let name = $state(untrack(() => apiKey.name ?? ''))
   // The model list being edited. It is read from whichever store restricts the key and, when
   // edited, written back as `access`, which Busbar reads too. Only glob and deny syntax, which
   // Busbar has no word for, stays in the native pattern list.
@@ -78,8 +79,8 @@
   let loadedModels = $state('')
   let planOnly = $state(false)
   let nativeAlso = $state<string[]>([])
-  let endpoints = $state<string[]>([...(apiKey.allowedEndpoints ?? [])])
-  let clientEmail = $state(apiKey.clientEmail ?? '')
+  let endpoints = $state<string[]>(untrack(() => [...(apiKey.allowedEndpoints ?? [])]))
+  let clientEmail = $state(untrack(() => apiKey.clientEmail ?? ''))
   let modelDraft = $state('')
   let isModelPickerOpen = $state(false)
   // The picker lists what the gateway publishes, which is a question about the
@@ -101,7 +102,7 @@
   let hasLoadedModels = $state(false)
   // F-3 plan assignment. The plan is part of this same policy, so it is loaded
   // on open next to the allowlist rather than behind a second dialog.
-  let planId = $state(apiKey.planId ?? '')
+  let planId = $state(untrack(() => apiKey.planId ?? ''))
   let plans = $state<Plan[]>([])
   let isLoadingPlans = $state(false)
 
@@ -436,6 +437,7 @@
 
 <div
   class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+  role="presentation"
   onclick={(e) => {
     if (e.target === e.currentTarget) onClose()
   }}

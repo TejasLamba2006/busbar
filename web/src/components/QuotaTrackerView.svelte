@@ -109,8 +109,8 @@
   }: Props = $props()
 
   // ─── State ─────────────────────────────────────────────────────────────────
-  let connections = $state<ProviderConnection[]>(initialConns)
-  let hasLoadedConnections = $state(initialConns.length > 0)
+  let connections = $state<ProviderConnection[]>(untrack(() => initialConns))
+  let hasLoadedConnections = $state(untrack(() => initialConns.length > 0))
   $effect(() => {
     connections = initialConns
     if (initialConns.length > 0) hasLoadedConnections = true
@@ -1133,6 +1133,7 @@
             group.provider
               ? 'opacity-40'
               : ''}"
+            role="group"
             data-provider={group.provider}
             ondragover={(event) => trackProviderDrop(event, group.provider)}
             ondragleave={(event) => leaveProviderDrop(event, group.provider)}

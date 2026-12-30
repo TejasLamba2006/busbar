@@ -124,8 +124,9 @@
   </div>
 
   <div class="flex flex-col gap-1.5 mb-4">
-    <label class="text-sm font-medium text-text-main">Proxy Pool</label>
+    <label for="no-auth-proxy-pool" class="text-sm font-medium text-text-main">Proxy Pool</label>
     <select
+      id="no-auth-proxy-pool"
       value={proxyPoolId}
       onchange={(e) => handlePoolChange(e.currentTarget.value)}
       disabled={saving || loading || isRotation}
@@ -142,8 +143,9 @@
   </div>
 
   <div class="flex flex-col gap-2">
-    <label class="text-sm font-medium text-text-main">Rotation Strategy</label>
+    <label for="no-auth-rotation-strategy" class="text-sm font-medium text-text-main">Rotation Strategy</label>
     <select
+      id="no-auth-rotation-strategy"
       value={rotateStrategy}
       onchange={(e) => handleStrategyChange(e.currentTarget.value)}
       disabled={saving || loading}

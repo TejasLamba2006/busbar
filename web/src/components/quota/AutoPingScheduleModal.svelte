@@ -8,6 +8,7 @@
   // a radio group, and the Go handler merges whichever half arrives
   // (internal/handlers/dashboard/settings_autoping.go), so a modal that only
   // wrote `schedules` would leave the switch untouched and vice versa.
+  import { untrack } from 'svelte'
   import Modal from '../../lib/ui/Modal.svelte'
   import Input from '../../lib/ui/Input.svelte'
   import {
@@ -72,11 +73,11 @@
   // Seeded once per mount from the stored values, with the same defaults the Go
   // side applies so an empty schedule opens on a usable form rather than zeros.
   let mode = $state<Mode>(
-    schedule?.enabled === true ? 'schedule' : reactive === true ? 'reset' : 'off'
+    untrack(() => schedule?.enabled === true ? 'schedule' : reactive === true ? 'reset' : 'off')
   )
-  let anchor = $state(schedule?.anchor || PING_SCHEDULE_DEFAULTS.anchor)
-  let windowHours = $state(String(schedule?.windowHours ?? PING_SCHEDULE_DEFAULTS.windowHours))
-  let slotsPerDay = $state(String(schedule?.slotsPerDay ?? PING_SCHEDULE_DEFAULTS.slotsPerDay))
+  let anchor = $state(untrack(() => schedule?.anchor || PING_SCHEDULE_DEFAULTS.anchor))
+  let windowHours = $state(untrack(() => String(schedule?.windowHours ?? PING_SCHEDULE_DEFAULTS.windowHours)))
+  let slotsPerDay = $state(untrack(() => String(schedule?.slotsPerDay ?? PING_SCHEDULE_DEFAULTS.slotsPerDay)))
 
   const parsedWindow = $derived(Number(windowHours))
   const parsedSlots = $derived(Number(slotsPerDay))

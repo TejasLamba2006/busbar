@@ -234,6 +234,7 @@
         {#each stack as _point, i}
           <rect
             tabindex={i === focusedPoint ? 0 : -1}
+            role="button"
             aria-label="{stack[i].bucket.label}: {fmtTokens(stack[i].bucket.tokens)} tokens"
             x={xAt(i) - step / 2}
             y="0"

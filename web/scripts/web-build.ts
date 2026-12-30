@@ -48,6 +48,7 @@ const INPUT_FILES = [
   'package.json',
   'bun.lock',
   'vite.config.ts',
+  'svelte.config.js',
   'tsconfig.json',
   'tsconfig.app.json',
   'tsconfig.node.json',
