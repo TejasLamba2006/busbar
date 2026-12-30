@@ -655,7 +655,9 @@
                 One key per line. Format: <code>name|apiKey</code> or just <code>apiKey</code> (auto-named by index).
               {/if}
             </p>
-            <textarea
+              <label for="bulk-keys" class={labelCls}>Keys <span class="text-red-500">*</span></label>
+              <textarea
+                id="bulk-keys"
               class="w-full rounded border-accent/30 bg-sidebar p-2 text-sm font-mono resize-y min-h-[140px] text-text-main border border-field bg-surface"
               placeholder={bulkPlaceholder}
               bind:value={bulkText}
@@ -739,7 +741,7 @@
               <div class="flex gap-2">
                 <div class="flex-1">
                   <label for="connApiKey" class={labelCls}>
-                    {credentialLabel}{#if credentialIsOptional}<span class="text-text-muted text-xs font-normal"> (optional in profile mode)</span>{/if}
+                    {credentialLabel}{#if credentialIsOptional}<span class="text-text-muted text-xs font-normal"> (optional in profile mode)</span>{:else}<span class="text-red-500">*</span>{/if}
                   </label>
                   <input
                     id="connApiKey"
@@ -800,7 +802,9 @@
               <div class="bg-sidebar/50 p-4 rounded-lg border border-accent/20 flex flex-col gap-3">
                 <h3 class="font-semibold text-sm">AWS Bedrock Credentials</h3>
                 <div>
-                  <label for="awsAccessKeyId" class={labelCls}>Access Key ID</label>
+                  <label for="awsAccessKeyId" class={labelCls}>
+                    Access Key ID{#if !credentialIsOptional}<span class="text-red-500">*</span>{/if}
+                  </label>
                   <input
                     id="awsAccessKeyId"
                     type="text"
@@ -830,7 +834,7 @@
                   />
                 </div>
                 <div>
-                  <label for="awsRegion" class={labelCls}>Region</label>
+                  <label for="awsRegion" class={labelCls}>Region <span class="text-red-500">*</span></label>
                   <input
                     id="awsRegion"
                     type="text"
@@ -1138,7 +1142,7 @@
               <div class="bg-sidebar/50 p-4 rounded-lg border border-accent/20 flex flex-col gap-3">
                 <h3 class="font-semibold mb-3 text-sm">Cloudflare Workers AI</h3>
                 <div>
-                  <label for="cfAccountId" class={labelCls}>Account ID</label>
+                  <label for="cfAccountId" class={labelCls}>Account ID <span class="text-red-500">*</span></label>
                   <input
                     id="cfAccountId"
                     type="text"
@@ -1161,7 +1165,7 @@
                 <h3 class="font-semibold mb-3 text-sm">Azure OpenAI Configuration</h3>
                 <div class="flex flex-col gap-3">
                   <div>
-                    <label for="azureEndpoint" class={labelCls}>Azure Endpoint</label>
+                    <label for="azureEndpoint" class={labelCls}>Azure Endpoint <span class="text-red-500">*</span></label>
                     <input
                       id="azureEndpoint"
                       type="text"
@@ -1183,7 +1187,7 @@
                   </div>
                   {#if azureData.deploymentMode === 'pool'}
                     <div>
-                      <label for="azureDeploymentNames" class={labelCls}>Deployment Names</label>
+                      <label for="azureDeploymentNames" class={labelCls}>Deployment Names <span class="text-red-500">*</span></label>
                       <input
                         id="azureDeploymentNames"
                         type="text"
@@ -1195,7 +1199,7 @@
                     </div>
                   {:else}
                     <div>
-                      <label for="azureDeployment" class={labelCls}>Deployment Name</label>
+                      <label for="azureDeployment" class={labelCls}>Deployment Name <span class="text-red-500">*</span></label>
                       <input
                         id="azureDeployment"
                         type="text"
@@ -1216,7 +1220,7 @@
                     />
                   </div>
                   <div>
-                    <label for="azureOrganization" class={labelCls}>Organization</label>
+                    <label for="azureOrganization" class={labelCls}>Organization <span class="text-red-500">*</span></label>
                     <input
                       id="azureOrganization"
                       type="text"

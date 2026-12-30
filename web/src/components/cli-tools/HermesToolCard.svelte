@@ -345,8 +345,9 @@
         </div>
 
         <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
-          <span class="text-xs font-semibold text-text-main sm:w-32 sm:text-right sm:text-sm">Default Model</span>
+          <label for="hermes-default-model" class="text-xs font-semibold text-text-main sm:w-32 sm:text-right sm:text-sm">Default Model <span class="text-red-500">*</span></label>
           <input
+            id="hermes-default-model"
             type="text"
             bind:value={selectedModel}
             placeholder="provider/model-id"

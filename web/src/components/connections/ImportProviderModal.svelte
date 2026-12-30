@@ -100,7 +100,7 @@
       </p>
 
       <label class="flex flex-col gap-1.5">
-        <span class="text-sm font-medium text-text-main">Share link or file contents</span>
+        <span class="text-sm font-medium text-text-main">Share link or file contents <span class="text-red-500">*</span></span>
         <textarea
           bind:value={pasted}
           rows={5}

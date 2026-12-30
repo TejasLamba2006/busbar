@@ -469,7 +469,7 @@
             {/if}
             {#if tunnelMode !== 'quick'}
               <div class="space-y-1.5">
-                <label for="tunnel-domain" class="text-xs font-semibold text-text-main">Public Hostname</label>
+                <label for="tunnel-domain" class="text-xs font-semibold text-text-main">Public Hostname <span class="text-red-500">*</span></label>
                 <input
                   id="tunnel-domain"
                   type="text"
@@ -488,7 +488,7 @@
             {/if}
 
               <div class="space-y-1.5">
-                <label for="tunnel-token" class="text-xs font-semibold text-text-main">Tunnel Token</label>
+                <label for="tunnel-token" class="text-xs font-semibold text-text-main">Tunnel Token <span class="text-red-500">*</span></label>
                 <div class="flex items-center gap-2">
                   <input
                     id="tunnel-token"
@@ -521,7 +521,7 @@
             {#if tunnelMode === 'auto'}
               <div class="space-y-3 rounded-xl border border-border bg-surface-2/50 p-3">
                 <div class="space-y-1.5">
-                  <label for="tunnel-cf-token" class="text-xs font-semibold text-text-main">Cloudflare API Token</label>
+                  <label for="tunnel-cf-token" class="text-xs font-semibold text-text-main">Cloudflare API Token <span class="text-red-500">*</span></label>
                   <div class="flex items-center gap-2">
                     <input
                       id="tunnel-cf-token"
@@ -552,7 +552,7 @@
                   </p>
                 </div>
                 <div class="space-y-1.5">
-                  <label for="tunnel-cf-zone" class="text-xs font-semibold text-text-main">Zone</label>
+                  <label for="tunnel-cf-zone" class="text-xs font-semibold text-text-main">Zone <span class="text-red-500">*</span></label>
                   <input
                     id="tunnel-cf-zone"
                     type="text"

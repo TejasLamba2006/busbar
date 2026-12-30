@@ -336,7 +336,7 @@
             : 'Type one model, provider, or combo id exactly as the client sends it, then pick the preset it resolves to.'}
         </p>
         <label class="block space-y-1.5">
-          <span class="text-xs text-text-muted">Model / provider / combo id</span>
+          <span class="text-xs text-text-muted">Model / provider / combo id <span class="text-red-500">*</span></span>
           <input
             type="text"
             bind:value={bindModelId}

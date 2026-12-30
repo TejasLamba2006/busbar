@@ -376,10 +376,12 @@
     <!-- Name -->
     <div>
       <Input
+        id="combo-name"
         label="Combo Name"
         bind:value={modalName}
         placeholder="my-combo"
         error={modalNameError}
+        required
       />
       <p class="text-2xs text-text-muted mt-0.5">
         Only letters, numbers, -, _ and . allowed

@@ -739,8 +739,8 @@
 <!-- The one-pool form is shared by the Single tab and the edit dialog, so the
      fields live in one snippet rather than being written twice. -->
 {#snippet singleFields()}
-  <Input label="Name" bind:value={formData.name} placeholder="Office Proxy" />
-  <Input label="Proxy URL" bind:value={formData.proxyUrl} placeholder="http://127.0.0.1:7897" />
+  <Input id="proxy-pool-name" label="Name" bind:value={formData.name} placeholder="Office Proxy" required />
+  <Input id="proxy-pool-url" label="Proxy URL" bind:value={formData.proxyUrl} placeholder="http://127.0.0.1:7897" required />
   <Input
     label="No Proxy"
     bind:value={formData.noProxy}
@@ -1168,10 +1168,12 @@
         </div>
         <div>
           <Input
+            id="vercel-api-token"
             label="Vercel API Token"
             type="password"
             bind:value={vercelForm.vercelToken}
             placeholder="your-vercel-api-token"
+            required
           />
           <p class="text-xs text-text-muted mt-1">
             Token is used once for deployment and not stored.
@@ -1237,17 +1239,21 @@
           </div>
         </div>
         <Input
+          id="cloudflare-account-id"
           label="Account ID"
           bind:value={cloudflareForm.accountId}
           placeholder="your-cloudflare-account-id"
           hint="Found on the right side of the Cloudflare dashboard overview page."
+          required
         />
         <div>
           <Input
+            id="cloudflare-api-token"
             label="API Token"
             type="password"
             bind:value={cloudflareForm.apiToken}
             placeholder="your-cloudflare-api-token"
+            required
           />
           <p class="text-xs text-text-muted mt-1">
             Requires "Workers Scripts: Edit" permission.
@@ -1314,20 +1320,24 @@
         </div>
         <div>
           <Input
+            id="deno-api-token"
             label="Deno Deploy API Token"
             type="password"
             bind:value={denoForm.denoToken}
             placeholder="ddo_xxxxxxxxxxxxxxxx"
+            required
           />
           <p class="text-xs text-text-muted mt-1">
             Token is used once for deployment, not stored. Found in Organization Settings.
           </p>
         </div>
         <Input
+          id="deno-org-domain"
           label="Organization Domain"
           bind:value={denoForm.orgDomain}
           placeholder="your-org.deno.net"
           hint="Organization's default domain. Your relay URL will be in the format: https://my-relay.your-org.deno.net"
+          required
         />
         <Input
           label="App Name"
@@ -1385,10 +1395,12 @@
         </div>
         <div>
           <Input
+            id="netlify-api-token"
             label="Netlify API Token"
             type="password"
             bind:value={netlifyForm.netlifyToken}
             placeholder="nfp_xxxxxxxxxxxxxxxx"
+            required
           />
           <p class="text-xs text-text-muted mt-1">Token is used once for deployment, not stored.</p>
         </div>
@@ -1472,7 +1484,7 @@
           {:else}
             <div>
               <label for="bulk-proxies" class="text-sm font-medium text-text-main mb-1 block">
-                Paste Proxy List (One per line)
+                Paste Proxy List (One per line) <span class="text-red-500">*</span>
               </label>
               <textarea
                 id="bulk-proxies"

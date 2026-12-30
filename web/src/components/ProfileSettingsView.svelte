@@ -1248,10 +1248,12 @@
             : 'Download a full backup of the dashboard database (.json file)?'}
         </p>
         <Input
+          id="dashboard-password"
           type="password"
           label="Dashboard password"
           placeholder="Enter password to authorize"
           bind:value={dbPassword}
+          required
         />
       </div>
       {#snippet footer()}
