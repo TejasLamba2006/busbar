@@ -1395,16 +1395,9 @@ async fn free_pi_ads_required_fetches_reports_and_retries_once_with_ad_token() {
             assert_eq!(header(&req.headers, "x-ad-layout"), "2");
             assert!(!header(&req.headers, "x-client-os").is_empty());
             assert!(!header(&req.headers, "x-client-arch").is_empty());
-            let timezone = header(&req.headers, "x-client-timezone");
-            if !cfg!(windows) {
-                assert!(!timezone.is_empty());
-            }
-            assert!(timezone.is_empty() || !timezone.contains(".."));
-            let locale = header(&req.headers, "x-client-locale");
-            if !cfg!(windows) {
-                assert!(!locale.is_empty());
-            }
-            assert!(locale.is_empty() || !locale.contains(".."));
+            // A machine may name neither; the header is then left out.
+            assert_eq!(header(&req.headers, "x-client-timezone"), timezone().unwrap_or_default());
+            assert_eq!(header(&req.headers, "x-client-locale"), locale().unwrap_or_default());
             assert_eq!(header(&req.headers, "content-type"), "application/json");
             assert!(!header(&req.headers, "x-gravity-context").is_empty());
             assert!(!header(&req.headers, "authorization").is_empty());
