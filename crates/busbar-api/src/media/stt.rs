@@ -122,6 +122,11 @@ pub(super) async fn parse_form(body: &[u8], content_type: &str) -> Result<Form, 
     Ok(form)
 }
 
+/// The words of a comma separated `keyterms` field.
+pub(super) fn key_terms(field: &str) -> impl Iterator<Item = &str> {
+    field.split(',').map(str::trim).filter(|term| !term.is_empty())
+}
+
 pub(super) fn detect_audio_mime(filename: &str) -> &'static str {
     match Path::new(filename)
         .extension()
@@ -388,6 +393,9 @@ pub(super) async fn dispatch(
                 &super::stt_claude::Env::production(),
             )
             .await
+        }
+        "soniox" | "smallest" | "sarvam" => {
+            super::speech_vendors::transcribe(state, provider, body, content_type, &target.model, pinned).await
         }
         "gemini" => {
             let custom_live = || {

@@ -18,7 +18,6 @@ use serde_json::{Value, json};
 
 use crate::ApiState;
 
-const MODELS_URL: &str = "https://api.elevenlabs.io/v1/models";
 const CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_BODY: usize = 4 << 20;
 
@@ -67,9 +66,11 @@ pub(super) async fn fetch_models(
     let body = response.bytes().await.map_err(|error| error.to_string())?;
     let raw: Value = serde_json::from_slice(&body[..body.len().min(MAX_BODY)])
         .map_err(|error| error.to_string())?;
+    // ElevenLabs answers with a bare array.
     let models: Vec<Value> = raw
         .get("models")
-        .and_then(Value::as_array)
+        .unwrap_or(&raw)
+        .as_array()
         .into_iter()
         .flatten()
         // Only TTS-capable models; alpha-gated ones stay out until the account has access.
@@ -114,25 +115,13 @@ pub(super) fn static_models() -> Vec<Value> {
 }
 
 async fn handler(State(state): State<ApiState>, Query(query): Query<ModelsQuery>) -> Response {
-    let api_key = match query.api_key.filter(|key| !key.is_empty()) {
-        Some(key) => key,
-        None => state
-            .repo
-            .get_provider_connections_in_scope("elevenlabs", true, None)
-            .ok()
-            .and_then(|connections| {
-                connections.into_iter().find_map(|connection| {
-                    let data: Value = serde_json::from_str(&connection.data).ok()?;
-                    data.get("apiKey")
-                        .and_then(Value::as_str)
-                        .or_else(|| data.get("accessToken").and_then(Value::as_str))
-                        .filter(|key| !key.is_empty())
-                        .map(str::to_owned)
-                })
-            })
-            .unwrap_or_default(),
-    };
-    match fetch_models(&state.http, MODELS_URL, &api_key).await {
+    let wanted = query.api_key.filter(|key| !key.is_empty());
+    let (api_key, data) = super::voices::voice_account(&state, "elevenlabs", wanted.as_deref())
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| (wanted.unwrap_or_default(), Value::Null));
+    let url = format!("{}/v1/models", super::super::speech_vendors::root("elevenlabs", &data));
+    match fetch_models(&state.http, &url, &api_key).await {
         Ok(models) if !models.is_empty() => {
             Json(json!({"models": models, "source": "live"})).into_response()
         }

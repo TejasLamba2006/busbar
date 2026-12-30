@@ -140,7 +140,10 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "selfhosted-embedding": "selfhosted-embedding",
   "selfhosted-stt": "selfhosted-stt",
   "selfhosted-tts": "selfhosted-tts",
+  "sarvam": "sarvam",
   "siliconflow": "siliconflow",
+  "smallest": "smallest",
+  "soniox": "soniox",
   "sensenova": "sensenova",
   "sensenova-intl": "sensenova-intl",
   "synthetic": "syn",
@@ -8685,6 +8688,107 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "type": "tts"
     }
   ],
+  "smallest": [
+    {
+      "id": "lightning_v3.1_pro",
+      "name": "Lightning v3.1 Pro",
+      "kind": "tts"
+    },
+    {
+      "id": "lightning_v3.1_pro_10_26",
+      "name": "Lightning v3.1 Pro (October preview: English, Spanish, Hindi)",
+      "kind": "tts"
+    },
+    {
+      "id": "pulse",
+      "name": "Pulse (many languages)",
+      "params": [
+        "language",
+        "response_format",
+        "keyterms",
+        "word_timestamps",
+        "diarize",
+        "redact_pii",
+        "redact_pci",
+        "emotion_detection",
+        "gender_detection"
+      ],
+      "kind": "stt"
+    },
+    {
+      "id": "pulse-pro",
+      "name": "Pulse Pro (English)",
+      "params": [
+        "response_format",
+        "word_timestamps",
+        "diarize",
+        "emotion_detection",
+        "gender_detection"
+      ],
+      "kind": "stt"
+    }
+  ],
+  "soniox": [
+    {
+      "id": "tts-rt-v2",
+      "name": "TTS v2",
+      "kind": "tts"
+    },
+    {
+      "id": "stt-async-v6",
+      "name": "STT v6",
+      "params": [
+        "language",
+        "response_format",
+        "prompt",
+        "keyterms",
+        "diarize"
+      ],
+      "kind": "stt"
+    }
+  ],
+  "sarvam": [
+    {
+      "id": "sarvam-105b",
+      "name": "Sarvam 105B",
+      "kind": "llm"
+    },
+    {
+      "id": "sarvam-30b",
+      "name": "Sarvam 30B",
+      "kind": "llm"
+    },
+    {
+      "id": "bulbul:v4-flash",
+      "name": "Bulbul v4 Flash",
+      "kind": "tts"
+    },
+    {
+      "id": "bulbul:v3",
+      "name": "Bulbul v3",
+      "kind": "tts"
+    },
+    {
+      "id": "saaras:v4",
+      "name": "Saaras v4",
+      "params": [
+        "language",
+        "response_format",
+        "mode",
+        "keyterms"
+      ],
+      "kind": "stt"
+    },
+    {
+      "id": "saarika:v2.5",
+      "name": "Saarika v2.5 (old)",
+      "params": [
+        "language",
+        "response_format"
+      ],
+      "kind": "stt"
+    }
+  ],
   "elevenlabs": [
     {
       "id": "eleven_v4",
@@ -8738,7 +8842,12 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
         "timestamps_granularity",
         "tag_audio_events",
         "diarize",
-        "num_speakers"
+        "num_speakers",
+        "keyterms",
+        "no_verbatim",
+        "transcript_edit",
+        "temperature",
+        "seed"
       ],
       "kind": "stt"
     },
@@ -8751,7 +8860,13 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
         "timestamps_granularity",
         "tag_audio_events",
         "diarize",
-        "num_speakers"
+        "num_speakers",
+        "keyterms",
+        "no_verbatim",
+        "numbers_format",
+        "transcript_edit",
+        "temperature",
+        "seed"
       ],
       "kind": "stt"
     }

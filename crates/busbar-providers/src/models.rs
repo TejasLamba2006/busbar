@@ -704,13 +704,13 @@ mod tests {
         // The pins describe the Go-ported JSON; the rows generated from Busbar are checked on their own.
         let go_models: BTreeMap<String, Vec<String>> =
             serde_json::from_str(include_str!("provider_models.json")).unwrap();
-        assert_eq!(go_models.len(), 203);
-        assert_eq!(go_models.values().map(Vec::len).sum::<usize>(), 2883);
+        assert_eq!(go_models.len(), 206);
+        assert_eq!(go_models.values().map(Vec::len).sum::<usize>(), 2895);
         let busbar_rows = crate::registry::BUSBAR_MODELS
             .iter()
             .filter(|(provider, _)| !go_models.contains_key(*provider))
             .count();
-        assert_eq!(PROVIDER_MODELS.len(), 203 + busbar_rows);
+        assert_eq!(PROVIDER_MODELS.len(), 206 + busbar_rows);
         assert_eq!(PROVIDER_ALIASES.len(), 151);
         assert_eq!(resolve_provider_alias("ag"), "antigravity");
         assert_eq!(resolve_provider_alias("mmf"), "mimo-free");
@@ -721,9 +721,13 @@ mod tests {
         );
         let go_kinds: NestedStringMap =
             serde_json::from_str(include_str!("provider_model_kinds.json")).unwrap();
-        assert_eq!(go_kinds.len(), 74);
-        assert_eq!(go_kinds.values().map(BTreeMap::len).sum::<usize>(), 559);
-        assert_eq!(MODEL_KINDS.len(), 74 + crate::registry::BUSBAR_MODEL_KINDS.len());
+        assert_eq!(go_kinds.len(), 77);
+        assert_eq!(go_kinds.values().map(BTreeMap::len).sum::<usize>(), 569);
+        let busbar_kinds = crate::registry::BUSBAR_MODEL_KINDS
+            .iter()
+            .filter(|(provider, _)| !go_kinds.contains_key(*provider))
+            .count();
+        assert_eq!(MODEL_KINDS.len(), 77 + busbar_kinds);
         assert_eq!(PAYLOAD_SHAPES.len(), 2);
         assert_eq!(PAYLOAD_SHAPES.values().map(BTreeMap::len).sum::<usize>(), 2);
         assert_eq!(UPSTREAM_IDS.len(), 2 + crate::registry::BUSBAR_UPSTREAM_IDS.len());

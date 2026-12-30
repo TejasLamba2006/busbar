@@ -566,6 +566,8 @@
     "siliconflow",
     "siwc",
     "ska",
+    "smallest",
+    "soniox",
     "sp",
     "sparkdesk",
     "specstream",
@@ -4968,7 +4970,8 @@
           "priority": 0,
           "serviceKinds": [
             "llm",
-            "stt"
+            "stt",
+            "tts"
           ],
           "tier": "free",
           "usage": false,
@@ -6091,7 +6094,7 @@
       "providers": []
     },
     {
-      "count": 171,
+      "count": 173,
       "key": "apikey",
       "label": "API Key Providers",
       "providers": [
@@ -7133,6 +7136,7 @@
           "authType": "apikey",
           "category": "apikey",
           "color": "#6C47FF",
+          "defaultRegion": "global",
           "hidden": false,
           "icon": "record_voice_over",
           "id": "elevenlabs",
@@ -7145,8 +7149,23 @@
           },
           "passthroughModels": false,
           "priority": 0,
+          "regions": [
+            {
+              "id": "global",
+              "label": "Global"
+            },
+            {
+              "id": "eu",
+              "label": "European Union (residency)"
+            },
+            {
+              "id": "in",
+              "label": "India (residency)"
+            }
+          ],
           "serviceKinds": [
-            "tts"
+            "tts",
+            "stt"
           ],
           "tier": "standard",
           "usage": false,
@@ -8900,6 +8919,75 @@
           "tier": "standard",
           "usage": false,
           "website": "https://cloud.siliconflow.com"
+        },
+        {
+          "alias": "smallest",
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#111111",
+          "hidden": false,
+          "icon": "record_voice_over",
+          "id": "smallest",
+          "mediaPriority": 0,
+          "modelPrefix": "smallest",
+          "name": "Smallest AI",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://app.smallest.ai/dashboard/api-keys"
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "serviceKinds": [
+            "tts",
+            "stt"
+          ],
+          "tier": "standard",
+          "usage": false,
+          "website": "https://smallest.ai"
+        },
+        {
+          "alias": "soniox",
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#2563EB",
+          "defaultRegion": "us",
+          "hidden": false,
+          "icon": "record_voice_over",
+          "id": "soniox",
+          "mediaPriority": 0,
+          "modelPrefix": "soniox",
+          "name": "Soniox",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://console.soniox.com"
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "regions": [
+            {
+              "id": "us",
+              "label": "United States"
+            },
+            {
+              "id": "eu",
+              "label": "European Union"
+            },
+            {
+              "id": "in",
+              "label": "India"
+            },
+            {
+              "id": "jp",
+              "label": "Japan"
+            }
+          ],
+          "serviceKinds": [
+            "tts",
+            "stt"
+          ],
+          "tier": "standard",
+          "usage": false,
+          "website": "https://soniox.com"
         },
         {
           "alias": "stability",

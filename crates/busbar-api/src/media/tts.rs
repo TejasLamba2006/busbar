@@ -357,7 +357,7 @@ fn decode_google_batch(body: &str) -> Result<Vec<u8>, String> {
 // ------------------------------------------------------------------ shared
 
 /// The raw audio (or `{audio, format}` JSON for `response_format=json`).
-fn tts_response(
+pub(super) fn tts_response(
     query: Option<&str>,
     requested_format: &str,
     audio: Vec<u8>,
@@ -394,13 +394,13 @@ fn tts_response(
 }
 
 /// One failed account attempt; `retryable` lets the rotation try the next one.
-struct Attempt {
+pub(super) struct Attempt {
     status: StatusCode,
     message: String,
     retryable: bool,
 }
 
-fn attempt_error(status: u16, message: impl Into<String>, retryable: bool) -> Attempt {
+pub(super) fn attempt_error(status: u16, message: impl Into<String>, retryable: bool) -> Attempt {
     Attempt {
         status: StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY),
         message: message.into(),
@@ -411,7 +411,7 @@ fn attempt_error(status: u16, message: impl Into<String>, retryable: bool) -> At
 /// Rotates the provider's accounts: failures lock the account/model, a
 /// non-retryable failure (or a pinned connection) ends the request with that
 /// failure, and running out of accounts answers the last failure or 404.
-async fn rotate<F, Fut>(
+pub(super) async fn rotate<F, Fut>(
     state: &ApiState,
     provider: &str,
     lock_model: &str,
@@ -783,6 +783,9 @@ pub(super) async fn dispatch(
         }
         "nvidia" => {
             Some(nvidia_speech(state, &target.model, pinned, input, voice, query, format).await)
+        }
+        "soniox" | "smallest" | "sarvam" => {
+            Some(super::speech_vendors::speech(state, provider, &target.model, pinned, query, &request).await)
         }
         "xiaomi-mimo" => {
             let payload = mimo_payload(&request, &target.model);

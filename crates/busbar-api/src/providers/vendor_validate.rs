@@ -148,6 +148,9 @@ pub(super) fn provider_error_message(body: &[u8], fallback: &str) -> String {
         if let Some(message) = text(parsed.get("message")) {
             return message;
         }
+        if let Some(message) = text(parsed.get("detail").and_then(|detail| detail.get("message"))) {
+            return message;
+        }
         if let Some(message) = text(parsed.get("error")) {
             return message;
         }
@@ -362,6 +365,9 @@ pub(super) async fn validate_provider_key(
                 message,
             };
         }
+        "elevenlabs" | "sarvam" | "smallest" | "soniox" => {
+            return validate_speech(client, provider, cfg, api_key, psd).await;
+        }
         "nous" => return validate_nous(client, api_key).await,
         "fal-ai" => {
             // fal authenticates with "Key <key>", not the registry's bearer scheme.
@@ -527,6 +533,38 @@ async fn validate_generic(
     match probe_do(client, "POST", base_url, request_headers, payload).await {
         Err(message) => Outcome::fail(message),
         Ok((status, _)) => Outcome::from_status_not_auth(status),
+    }
+}
+
+/// Asks each speech provider something free that a wrong key cannot get. Sarvam's model list and
+/// Smallest's voice list are public, so those two are asked with an empty or tiny request.
+async fn validate_speech(
+    client: &reqwest::Client,
+    provider: &str,
+    cfg: &ProviderConfig,
+    api_key: &str,
+    psd: &Map<String, Value>,
+) -> Outcome {
+    let root = crate::media::speech_vendors::root(provider, &Value::Object(psd.clone()));
+    let mut request_headers = if provider == "sarvam" {
+        headers([("api-subscription-key", api_key)])
+    } else {
+        auth_headers(cfg, api_key)
+    };
+    request_headers.insert("Content-Type".into(), "application/json".into());
+    let (method, path, payload) = match provider {
+        "sarvam" => ("POST", "/text-lid", json_bytes(&json!({"input": "namaste"}))),
+        "smallest" => ("POST", "/waves/v1/tts", json_bytes(&json!({"text": "", "voice_id": "meher"}))),
+        _ => ("GET", "/v1/models", None),
+    };
+    match probe_do(client, method, &format!("{root}{path}"), request_headers, payload).await {
+        Err(message) => Outcome::fail(message),
+        // An ElevenLabs key may be good for speech only; then it says which permission it lacks.
+        Ok((status, body)) if is_auth_status(status) && !String::from_utf8_lossy(&body).contains("missing_permissions") => {
+            Outcome::fail(provider_error_message(&body, "Invalid API key"))
+        }
+        Ok((status, _)) if status >= 500 => Outcome::fail(format!("{provider} could not check the key ({status})")),
+        Ok(_) => Outcome::ok(),
     }
 }
 

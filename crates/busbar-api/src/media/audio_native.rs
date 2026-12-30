@@ -411,7 +411,7 @@ pub(super) fn speech_request(
                 (None, "pcm") => ("pcm_24000", "pcm", "audio/pcm"),
                 _ => ("mp3_44100_128", "mp3", "audio/mpeg"),
             };
-            let root = elevenlabs_audio::connection_root(data).unwrap_or("https://api.elevenlabs.io");
+            let root = crate::media::speech_vendors::root("elevenlabs", data);
             let base = format!("{root}/v1/text-to-speech");
             (
                 format!("{base}/{vid}?output_format={q}"),
@@ -514,6 +514,7 @@ fn format_mime(fmt: &str) -> &'static str {
 
 #[path = "elevenlabs_audio.rs"]
 mod elevenlabs_audio;
+pub(in crate::media) use elevenlabs_audio::connection_root;
 
 /// ElevenLabs music (`prompt`) and sound-generation (`text`) lanes (Go `HandleAudioMusic`,
 /// `HandleAudioSoundGeneration`); `None` leaves the request to the generic forwarder.
@@ -573,6 +574,14 @@ fn elevenlabs_stt_form(fields: &[(String, Vec<u8>)], model: &str, audio: reqwest
     if elevenlabs_stt_field(fields, "tag_audio_events") == Some("true") {
         form = form.text("tag_audio_events", "true");
     }
+    for name in ["no_verbatim", "numbers_format", "transcript_edit", "temperature", "seed"] {
+        if let Some(value) = elevenlabs_stt_field(fields, name).filter(|value| !value.is_empty()) {
+            form = form.text(name, value.to_owned());
+        }
+    }
+    for term in crate::media::stt::key_terms(elevenlabs_stt_field(fields, "keyterms").unwrap_or_default()) {
+        form = form.text("keyterms", term.to_owned());
+    }
     if elevenlabs_stt_field(fields, "diarize") == Some("true") {
         form = form.text("diarize", "true");
     } else if let Some(speakers) = elevenlabs_stt_field(fields, "num_speakers")
@@ -613,7 +622,12 @@ fn elevenlabs_stt_response(bytes: &[u8], response_format: &str) -> Response {
     let Ok(upstream) = serde_json::from_slice::<Value>(bytes) else {
         return media_error(StatusCode::BAD_GATEWAY, "invalid elevenlabs stt response");
     };
-    let text = upstream.get("text").and_then(Value::as_str).unwrap_or_default();
+    // `transcript_edit` leaves `text` as spoken and puts the edited text beside it.
+    let text = upstream
+        .pointer("/edited_transcript/edited_text")
+        .or_else(|| upstream.get("text"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     let normalized_format = response_format.trim().to_ascii_lowercase();
     let (format, raw) = elevenlabs_additional_format(&normalized_format);
     let rendered = extract_elevenlabs_additional_format(&upstream, format);
@@ -664,7 +678,7 @@ pub(super) async fn transcription(
     let model = if model.trim().is_empty() { "whisper-1" } else { model };
     let target = busbar_chat::resolution::resolve_model(&state.chat, model).ok()?;
     let provider = busbar_providers::models::resolve_provider_alias(&target.provider);
-    if !matches!(provider, "elevenlabs" | "xai" | "sarvam") || !path.ends_with("transcriptions") {
+    if !matches!(provider, "elevenlabs" | "xai") || !path.ends_with("transcriptions") {
         return None;
     }
     let config = busbar_providers::registry::get(provider)?;
@@ -712,16 +726,8 @@ pub(super) async fn transcription(
         }
         let filename = multipart_filename(body, content_type, "file").unwrap_or("audio.wav");
         let endpoint = if provider == "elevenlabs" {
-            let root = elevenlabs_audio::connection_root(&data).unwrap_or("https://api.elevenlabs.io");
+            let root = crate::media::speech_vendors::root("elevenlabs", &data);
             format!("{root}/v1/speech-to-text")
-        } else if provider == "sarvam" {
-            // A connection's base URL is the chat root; only an STT URL of its own overrides the registry's.
-            data.get("baseUrl")
-                .and_then(Value::as_str)
-                .filter(|url| url.contains("speech-to-text"))
-                .or(config.stt_url)
-                .unwrap_or("https://api.sarvam.ai/speech-to-text")
-                .to_owned()
         } else if provider == "xai" {
             data.get("baseUrl")
                 .and_then(Value::as_str)
@@ -746,17 +752,7 @@ pub(super) async fn transcription(
         if let Err(message) = forward::validate_target_url(&endpoint).await {
             return Some(media_error(StatusCode::FORBIDDEN, message));
         }
-        let form = if provider == "sarvam" {
-            // Sarvam wants `language_code`; a blank language is left out so it auto-detects.
-            let language = elevenlabs_stt_field(&fields, "language").filter(|value| !value.is_empty());
-            let form = reqwest::multipart::Form::new()
-                .part("file", audio_part(body, content_type, filename, audio))
-                .text("model", target.model.clone());
-            match language {
-                Some(language) => form.text("language_code", language.to_owned()),
-                None => form,
-            }
-        } else if provider == "elevenlabs" {
+        let form = if provider == "elevenlabs" {
             let mid = target.model.rsplit('/').next().unwrap_or(&target.model);
             elevenlabs_stt_form(&fields, mid, audio_part(body, content_type, filename, audio))
         } else {
@@ -786,9 +782,7 @@ pub(super) async fn transcription(
         };
         let mut request = client.post(endpoint).multipart(form);
         if !key.is_empty() {
-            request = if provider == "sarvam" {
-                request.header("api-subscription-key", key)
-            } else if provider == "elevenlabs" {
+            request = if provider == "elevenlabs" {
                 request.header(config.auth_header.unwrap_or("Authorization"), key)
             } else {
                 request.header(config.auth_header.unwrap_or("Authorization"), format!("Bearer {key}"))
@@ -839,17 +833,7 @@ pub(super) async fn transcription(
             }
             continue;
         }
-        let response = if provider == "sarvam" {
-            let Ok(upstream) = serde_json::from_slice::<Value>(&bytes) else {
-                last = Some(media_error(StatusCode::BAD_GATEWAY, "invalid sarvam stt response"));
-                continue;
-            };
-            let mut envelope = json!({"text": upstream.get("transcript").and_then(Value::as_str).unwrap_or_default()});
-            if let Some(language) = upstream.get("language_code").and_then(Value::as_str).filter(|code| !code.is_empty()) {
-                envelope["language"] = json!(language);
-            }
-            (StatusCode::OK, [(header::CONTENT_TYPE, "application/json")], Json(envelope)).into_response()
-        } else if provider == "elevenlabs" {
+        let response = if provider == "elevenlabs" {
             let response_format = elevenlabs_stt_field(&fields, "response_format").unwrap_or("json");
             elevenlabs_stt_response(&bytes, response_format)
         } else {

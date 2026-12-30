@@ -28,6 +28,7 @@ mod search_native;
 pub(crate) mod search_providers;
 #[path = "search_shared.rs"]
 pub(crate) mod search_shared;
+pub(crate) mod speech_vendors;
 mod stt;
 mod stt_antigravity;
 mod stt_claude;

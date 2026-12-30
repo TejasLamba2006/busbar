@@ -3249,7 +3249,7 @@ pub(super) static META: &[ProviderMeta] = &[
         color: Some("#0EA5E9"),
         icon: Some("public"),
         auth_modes: &[AuthMode::ApiKey],
-        service_kinds: &[ServiceKind::Llm, ServiceKind::Stt],
+        service_kinds: &[ServiceKind::Llm, ServiceKind::Stt, ServiceKind::Tts],
         website: Some("https://docs.sarvam.ai"),
         notice: Some(Notice { text: Some("₹1,000 in free signup credits, never expire"), api_key_url: Some("https://docs.sarvam.ai"), signup_url: None }),
         ..ProviderMeta::EMPTY

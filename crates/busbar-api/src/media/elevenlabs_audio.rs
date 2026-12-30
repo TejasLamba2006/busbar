@@ -18,7 +18,7 @@ use crate::ApiState;
 
 /// The API root a connection names for itself, without `/v1` or an endpoint path. The dashboard
 /// stores it in `providerSpecificData`; data-residency keys are rejected by the global host.
-pub(super) fn connection_root(data: &Value) -> Option<&str> {
+pub(in crate::media) fn connection_root(data: &Value) -> Option<&str> {
     let base = [data.get("baseUrl"), data.pointer("/providerSpecificData/baseUrl")]
         .into_iter()
         .flatten()
@@ -196,15 +196,7 @@ async fn attempt(
             true,
         ));
     }
-    let root = connection_root(&data)
-        .or_else(|| {
-            config
-                .base_url
-                .map(str::trim)
-                .filter(|base| !base.is_empty() && lane == Lane::Music)
-        })
-        .unwrap_or("https://api.elevenlabs.io");
-    let url = format!("{}{path}", root.trim_end_matches('/'));
+    let url = format!("{}{path}", crate::media::speech_vendors::root("elevenlabs", &data));
     if let Err(message) = crate::media::forward::validate_target_url(&url).await {
         return Err(fail(StatusCode::FORBIDDEN, message, false));
     }

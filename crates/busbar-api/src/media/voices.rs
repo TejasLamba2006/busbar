@@ -17,19 +17,19 @@ use serde_json::{Value, json};
 use crate::ApiState;
 
 const EDGE_VOICES_URL: &str = "https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/voices/list?trustedclienttoken=6A5AA1D4EAFF4E9FB37E23D68491D6F4";
-const ELEVENLABS_VOICES_URL: &str = "https://api.elevenlabs.io/v1/voices";
 
 #[cfg(test)]
 thread_local! {
     static ELEVENLABS_VOICES_URL_OVERRIDE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
-fn elevenlabs_voices_url() -> String {
+/// A data-residency key is refused by the global server, so the account's own address counts.
+fn elevenlabs_voices_url(data: &Value) -> String {
     #[cfg(test)]
     if let Some(url) = ELEVENLABS_VOICES_URL_OVERRIDE.with(|url| url.borrow().clone()) {
         return url;
     }
-    ELEVENLABS_VOICES_URL.to_owned()
+    format!("{}/v1/voices", super::super::speech_vendors::root("elevenlabs", data))
 }
 const MAX_VOICE_RESPONSE_BYTES: usize = 8 << 20;
 const VOICE_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
@@ -149,6 +149,8 @@ pub(super) async fn list_voices(
             .await
         }
         "elevenlabs" => elevenlabs_voices(&state, query.api_key.as_deref()).await,
+        "soniox" | "smallest" => vendor_voices(&state, provider).await,
+        "sarvam" => cached_static_voices("sarvam", super::super::speech_vendors::sarvam_voices),
         "gemini" => cached_static_voices("gemini", gemini_voices),
         "local-device" => Ok(local_voices()),
         _ => {
@@ -422,27 +424,51 @@ async fn minimax_voices(
     Ok(voices)
 }
 
+/// The key and data of the first account of `provider`, or of the one that holds `wanted`.
+pub(super) fn voice_account(state: &ApiState, provider: &str, wanted: Option<&str>) -> Result<Option<(String, Value)>, String> {
+    Ok(state
+        .repo
+        .get_provider_connections_in_scope(provider, true, state.client_id())
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .find_map(|connection| {
+            let data: Value = serde_json::from_str(&connection.data).ok()?;
+            let key = super::super::stt::credential(&data).to_owned();
+            (!key.is_empty() && wanted.is_none_or(|wanted| wanted == key)).then_some((key, data))
+        }))
+}
+
+async fn vendor_voices(state: &ApiState, provider: &str) -> Result<Vec<Value>, String> {
+    use super::super::{forward_conn::connection_client, speech_vendors};
+    let (key, data) = voice_account(state, provider, None)?.ok_or_else(|| format!("No {provider} connection found"))?;
+    let cache_key = format!("{provider}:{key}");
+    if let Some(voices) = cached_voices(&cache_key) {
+        return Ok(voices);
+    }
+    let url = speech_vendors::voices_url(provider, &data);
+    let request = connection_client(state, provider, &data, false, &url)?.get(&url);
+    let response = speech_vendors::authorized(provider, request, &key)
+        .send()
+        .await
+        .map_err(|error| error.without_url().to_string())?;
+    let status = response.status();
+    let body = response_bytes(response).await?;
+    if !status.is_success() {
+        return Err(format!("{provider} voices fetch failed: {}", status.as_u16()));
+    }
+    let answer: Value = serde_json::from_slice(&body).map_err(|error| error.to_string())?;
+    let voices = speech_vendors::voice_rows(provider, &answer);
+    cache_voices(cache_key, &voices);
+    Ok(voices)
+}
+
 async fn elevenlabs_voices(
     state: &ApiState,
     requested_key: Option<&str>,
 ) -> Result<Vec<Value>, String> {
-    let api_key = match requested_key.filter(|key| !key.is_empty()) {
-        Some(key) => key.to_owned(),
-        None => state
-            .repo
-            .get_provider_connections_in_scope("elevenlabs", true, state.client_id())
-            .map_err(|error| error.to_string())?
-            .into_iter()
-            .find_map(|connection| {
-                let data: Value = serde_json::from_str(&connection.data).ok()?;
-                data.get("apiKey")
-                    .and_then(Value::as_str)
-                    .or_else(|| data.get("accessToken").and_then(Value::as_str))
-                    .filter(|key| !key.is_empty())
-                    .map(str::to_owned)
-            })
-            .unwrap_or_default(),
-    };
+    let requested_key = requested_key.filter(|key| !key.is_empty());
+    let (api_key, data) = voice_account(state, "elevenlabs", requested_key)?
+        .unwrap_or_else(|| (requested_key.unwrap_or_default().to_owned(), Value::Null));
     if api_key.is_empty() {
         return Err("ElevenLabs API key required".into());
     }
@@ -452,7 +478,7 @@ async fn elevenlabs_voices(
     }
     let response = state
         .http
-        .get(elevenlabs_voices_url())
+        .get(elevenlabs_voices_url(&data))
         .header("xi-api-key", api_key)
         .header("content-type", "application/json")
         .send()
@@ -473,8 +499,15 @@ async fn elevenlabs_voices(
         let lang = locale.split('-').next().unwrap_or(locale);
         let mut normalized = json!({"id":voice.get("voice_id"),"name":voice.get("name"),"locale":locale,"lang":lang,
             "country":"","countryName":"","langName":language_name(lang),"gender":labels.and_then(|labels| labels.get("gender")).and_then(Value::as_str).unwrap_or("")});
-        if let (Some(category), Some(object)) = (voice.get("category"), normalized.as_object_mut()) {
-            object.insert("category".into(), category.clone());
+        for (name, value) in [
+            ("category", voice.get("category")),
+            ("description", voice.get("description")),
+            ("preview_url", voice.get("preview_url")),
+            ("accent", labels.and_then(|labels| labels.get("accent"))),
+        ] {
+            if let Some(value) = value.filter(|value| !value.is_null()) {
+                normalized[name] = value.clone();
+            }
         }
         normalized
     }).collect::<Vec<_>>();
@@ -575,8 +608,11 @@ pub(super) fn group_voices(voices: Vec<Value>) -> Value {
     json!({"voices":voices,"languages":languages,"byLang":groups})
 }
 
-pub(super) fn language_name(language: &str) -> &str {
+pub(in crate::media) fn language_name(language: &str) -> &str {
     match language {
+        "multi" => "Every language",
+        "or" => "Odia",
+        "as" => "Assamese",
         "en" => "English",
         "fr" => "French",
         "de" => "German",

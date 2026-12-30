@@ -1563,6 +1563,30 @@ pub(super) static KNOWN_PROVIDERS: &[(&str, ProviderConfig)] = &[
         },
     ),
     (
+        "smallest",
+        ProviderConfig {
+            base_url: Some("https://api.smallest.ai"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            tts_url: Some("https://api.smallest.ai/waves/v1/tts"),
+            stt_url: Some("https://api.smallest.ai/waves/v1/stt/"),
+            voices_url: Some("https://api.smallest.ai/waves/v1/lightning-v3.1-pro/get_voices"),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
+        "soniox",
+        ProviderConfig {
+            base_url: Some("https://api.soniox.com"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            tts_url: Some("https://tts-rt.soniox.com/tts"),
+            stt_url: Some("https://api.soniox.com/v1/transcriptions"),
+            voices_url: Some("https://api.soniox.com/v1/tts-models"),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
         "specstream",
         ProviderConfig {
             base_url: Some("https://api.specstream.ai/v1/web-search"),

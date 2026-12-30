@@ -1838,7 +1838,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         api_key_optional_with: None,
         passthrough_models: false,
         media_priority: 0,
-        service_kinds: &[ServiceKind::Tts],
+        service_kinds: &[ServiceKind::Tts, ServiceKind::Stt],
         hidden_kinds: &[],
         website: Some("https://elevenlabs.io"),
         notice: Some(Notice {
@@ -1847,8 +1847,21 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
             signup_url: None,
         }),
         models_fetcher: None,
-        regions: &[],
-        default_region: None,
+        regions: &[
+            Region {
+                id: "global",
+                label: "Global",
+            },
+            Region {
+                id: "eu",
+                label: "European Union (residency)",
+            },
+            Region {
+                id: "in",
+                label: "India (residency)",
+            },
+        ],
+        default_region: Some("global"),
         promo: None,
     },
     ProviderMeta {
@@ -4817,6 +4830,59 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         regions: &[],
         default_region: None,
         promo: None,
+    },
+    ProviderMeta {
+        id: "smallest",
+        name: "Smallest AI",
+        alias: "smallest",
+        category: Category::ApiKey,
+        auth_type: Some(AuthType::ApiKey),
+        color: Some("#111111"),
+        icon: Some("record_voice_over"),
+        service_kinds: &[ServiceKind::Tts, ServiceKind::Stt],
+        website: Some("https://smallest.ai"),
+        notice: Some(Notice {
+            text: None,
+            api_key_url: Some("https://app.smallest.ai/dashboard/api-keys"),
+            signup_url: None,
+        }),
+        ..ProviderMeta::EMPTY
+    },
+    ProviderMeta {
+        id: "soniox",
+        name: "Soniox",
+        alias: "soniox",
+        category: Category::ApiKey,
+        auth_type: Some(AuthType::ApiKey),
+        color: Some("#2563EB"),
+        icon: Some("record_voice_over"),
+        service_kinds: &[ServiceKind::Tts, ServiceKind::Stt],
+        website: Some("https://soniox.com"),
+        notice: Some(Notice {
+            text: None,
+            api_key_url: Some("https://console.soniox.com"),
+            signup_url: None,
+        }),
+        regions: &[
+            Region {
+                id: "us",
+                label: "United States",
+            },
+            Region {
+                id: "eu",
+                label: "European Union",
+            },
+            Region {
+                id: "in",
+                label: "India",
+            },
+            Region {
+                id: "jp",
+                label: "Japan",
+            },
+        ],
+        default_region: Some("us"),
+        ..ProviderMeta::EMPTY
     },
     ProviderMeta {
         id: "specstream",

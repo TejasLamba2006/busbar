@@ -249,7 +249,7 @@ function configRow({ entry, chat }) {
   if (chat?.headers.length) {
     add("static_headers", `&[\n${chat.headers.map(([name, value]) => `                (${lit(name)}, ${lit(value)}),`).join("\n")}\n            ]`);
   }
-  // busbar-api's Sarvam lane (media/audio_native.rs) sends the multipart request Busbar's `transcribeSarvam` does.
+  // busbar-api's Sarvam lane (media/speech_vendors.rs) sends the multipart request Busbar's `transcribeSarvam` does.
   add("stt_url", entry.sttConfig?.format === "sarvam-stt" ? opt(entry.sttConfig.baseUrl) : null);
   add("systemone_url", opt(systemone?.baseUrl));
   add("systemone_path", opt(systemone?.path));
@@ -270,6 +270,7 @@ function metaRow({ entry, published }) {
     if (SERVED_KINDS[kind]) kinds.push(`ServiceKind::${SERVED_KINDS[kind]}`);
     else drop(`serviceKinds[${kind}]`, entry.id);
   }
+  if (entry.id === "sarvam") kinds.push("ServiceKind::Tts"); // our own lane, media/speech_vendors.rs
   const notice = display.notice;
   const fetcher = entry.modelsFetcher;
   add("id", lit(entry.id));

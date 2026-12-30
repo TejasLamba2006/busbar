@@ -14,6 +14,7 @@ use crate::ApiState;
 
 #[path = "audio_native.rs"]
 mod audio_native;
+pub(super) use audio_native::connection_root;
 #[cfg(test)]
 #[path = "audio_test.rs"]
 mod audio_test;
@@ -24,6 +25,7 @@ mod busbar_audio_test;
 mod elevenlabs_models;
 #[path = "voices.rs"]
 mod voices;
+pub(super) use voices::language_name;
 
 pub fn routes() -> Router<ApiState> {
     Router::new()
