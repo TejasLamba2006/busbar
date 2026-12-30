@@ -221,8 +221,10 @@ function microsToUsd(micros: number): string {
 }
 
 function compactCount(value: number): string {
+  if (value >= 1_000_000_000_000) return `${Math.round(value / 10_000_000_000) / 100}T`.replace(/\.?0+T$/, 'T')
+  if (value >= 1_000_000_000) return `${Math.round(value / 10_000_000) / 100}B`.replace(/\.?0+B$/, 'B')
   if (value >= 1_000_000) return `${Math.round(value / 100_000) / 10}M`.replace('.0M', 'M')
-  if (value >= 1_000) return `${Math.round(value / 100) / 10}k`.replace('.0k', 'k')
+  if (value >= 1_000) return `${Math.round(value / 100) / 10}k`.replace(/\.0k$/, 'k')
   return String(value)
 }
 
