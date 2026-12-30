@@ -741,13 +741,16 @@ fn get_best_connection_strict_assignment_integration() {
         5,
         r#"{"apiKey":"key-b","providerSpecificData":{"assignedModel":"model-b"}}"#,
     );
+    f.insert_conn("test-strict", "conn-unassigned", 1, r#"{"apiKey":"key-unassigned"}"#);
     f.raw_settings(r#"{"providerStrategies":{"test-strict":{"strictModelAssignment":true}}}"#);
     assert_eq!(picked_id(&f, "test-strict", "model-a"), "conn-a");
     assert_eq!(picked_id(&f, "test-strict", "model-b"), "conn-b");
     let error = pick(&f, "test-strict", "", &[], "unassigned-model").expect_err("unassigned model");
     assert!(error.0.contains("no connection assigned to model unassigned-model for provider test-strict under strict assignment"), "{error}");
+    let error = pick(&f, "test-strict", "", &[], "model-c").expect_err("unassigned connection is not a strict assignment");
+    assert!(error.0.contains("no connection assigned to model model-c for provider test-strict under strict assignment"), "{error}");
     f.raw_settings(r#"{"providerStrategies":{"test-strict":{"strictModelAssignment":false}}}"#);
-    assert_eq!(picked_id(&f, "test-strict", "unassigned-model"), "conn-b");
+    assert_eq!(picked_id(&f, "test-strict", "model-c"), "conn-unassigned");
 }
 
 fn bypass_data(ignore: bool) -> String {

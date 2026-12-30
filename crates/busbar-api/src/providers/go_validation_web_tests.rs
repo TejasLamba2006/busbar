@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use super::{
-    go_validation_tests::{error_message, validate},
+    go_validation_tests::{create_node, error_message, post_to, validate},
     tests::test_state,
     validate_probe::stub::{static_probe_stub, with_probe_stub},
 };
@@ -28,7 +28,13 @@ fn quote(value: &str) -> String {
 // go: internal/handlers/dashboard/validate_web_providers_test.go::TestValidateDeepSeekWeb
 #[tokio::test]
 async fn validate_deep_seek_web() {
-    type Case<'a> = (&'a str, &'a str, Result<(u16, Vec<u8>), String>, bool, &'a str);
+    type Case<'a> = (
+        &'a str,
+        &'a str,
+        Result<(u16, Vec<u8>), String>,
+        bool,
+        &'a str,
+    );
     let cases: Vec<Case> = vec![
         (
             "valid token",
@@ -500,16 +506,375 @@ async fn validate_provider_node_openai_models404_falls_back_to_chat() {
     );
 }
 
+#[tokio::test]
+async fn compatible_node_validation_uses_first_listed_model_without_assignment() {
+    let guard = with_probe_stub(|call, _| {
+        if call == 0 {
+            Ok((200, br#"{"data":[{"id":"custom-chat-v2"}]}"#.to_vec()))
+        } else {
+            Ok((
+                200,
+                br#"{"choices":[{"message":{"content":"ok"}}]}"#.to_vec(),
+            ))
+        }
+    });
+    let (_file, state) = test_state();
+    create_node(
+        &state,
+        "openai-compatible-chat-unlisted",
+        "openai-compatible",
+        "Unlisted Model Node",
+        json!({"baseUrl":"https://api.example.com/v1","prefix":"unlisted"}),
+    );
+    let (status, out) = post_to(
+        &state,
+        "/api/providers/validate",
+        r#"{"provider":"openai-compatible-chat-unlisted","apiKey":"k"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(valid(&out), "{out}");
+    let calls = guard.calls();
+    assert_eq!(calls.len(), 2);
+    assert!(
+        calls[1].body.contains(r#""model":"custom-chat-v2""#),
+        "{}",
+        calls[1].body
+    );
+    assert!(!calls[1].body.contains("gpt-4o-mini"), "{}", calls[1].body);
+}
+
+#[tokio::test]
+async fn compatible_node_validation_probes_only_a_model_the_node_lists() {
+    let guard = with_probe_stub(|call, probe| {
+        if call == 0 {
+            Ok((200, br#"{"data":[{"id":"custom-chat-v2"}]}"#.to_vec()))
+        } else {
+            Ok((
+                200,
+                br#"{"choices":[{"message":{"content":"ok"}}]}"#.to_vec(),
+            ))
+        }
+    });
+    let (_file, state) = test_state();
+    create_node(
+        &state,
+        "openai-compatible-chat-listed",
+        "openai-compatible",
+        "Listed Model Node",
+        json!({"baseUrl":"https://api.example.com/v1","prefix":"listed"}),
+    );
+    let (status, out) = post_to(
+        &state,
+        "/api/providers/validate",
+        r#"{"provider":"openai-compatible-chat-listed","apiKey":"k"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(valid(&out), "{out}");
+    let calls = guard.calls();
+    assert_eq!(calls.len(), 2);
+    assert!(
+        calls[1].body.contains(r#""model":"custom-chat-v2""#),
+        "{}",
+        calls[1].body
+    );
+    assert!(!calls[1].body.contains("gpt-4o-mini"), "{}", calls[1].body);
+}
+
+#[tokio::test]
+async fn openai_compatible_listed_model_auth_failure_is_invalid() {
+    let guard = with_probe_stub(|call, _| {
+        if call == 0 {
+            Ok((200, br#"{"data":[{"id":"custom-chat-v2"}]}"#.to_vec()))
+        } else {
+            Ok((401, Vec::new()))
+        }
+    });
+    let (_file, state) = test_state();
+    create_node(
+        &state,
+        "openai-compatible-chat-listed-auth",
+        "openai-compatible",
+        "Listed Auth Node",
+        json!({"baseUrl":"https://api.example.com/v1","prefix":"listed-auth"}),
+    );
+    let (status, out) = post_to(
+        &state,
+        "/api/providers/validate",
+        r#"{"provider":"openai-compatible-chat-listed-auth","apiKey":"bad"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(out["valid"], false, "{out}");
+    assert_eq!(out["error"], "Invalid API key");
+    assert_eq!(guard.calls().len(), 2);
+}
+
+#[tokio::test]
+async fn compatible_node_with_no_listed_model_is_saved_as_unchecked() {
+    let guard = with_probe_stub(|_, _| Ok((200, br#"{"data":[]}"#.to_vec())));
+    let (_file, state) = test_state();
+    create_node(
+        &state,
+        "openai-compatible-chat-unlisted",
+        "openai-compatible",
+        "Unlisted Model Node",
+        json!({"baseUrl":"https://api.example.com/v1","prefix":"unlisted"}),
+    );
+    let (status, out) = post_to(
+        &state,
+        "/api/providers/validate",
+        r#"{"provider":"openai-compatible-chat-unlisted","apiKey":"k"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(out["supported"], false, "{out}");
+    assert_eq!(out["error"], "No model available for validation");
+    assert_eq!(guard.calls().len(), 1, "must not probe an invented model");
+}
+
+#[tokio::test]
+async fn openai_compatible_model_list_server_error_does_not_become_inconclusive() {
+    let guard = static_probe_stub(&[503]);
+    let (_file, state) = test_state();
+    create_node(
+        &state,
+        "openai-compatible-chat-models-down",
+        "openai-compatible",
+        "Models Down Node",
+        json!({"baseUrl":"https://api.example.com/v1","prefix":"down"}),
+    );
+    let (status, out) = post_to(
+        &state,
+        "/api/providers/validate",
+        r#"{"provider":"openai-compatible-chat-models-down","apiKey":"k"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(out["supported"], true, "{out}");
+    assert_eq!(out["valid"], false, "{out}");
+    assert_eq!(out["error"], "Unexpected status (503)");
+    assert_eq!(guard.calls().len(), 1);
+}
+
+#[tokio::test]
+async fn anthropic_compatible_model_list_rate_limit_does_not_become_inconclusive() {
+    let guard = static_probe_stub(&[429]);
+    let (_file, state) = test_state();
+    create_node(
+        &state,
+        "anthropic-compatible-chat-models-limited",
+        "anthropic-compatible",
+        "Models Limited Node",
+        json!({"baseUrl":"https://api.anthropic.com","prefix":"limited"}),
+    );
+    let (status, out) = post_to(
+        &state,
+        "/api/providers/validate",
+        r#"{"provider":"anthropic-compatible-chat-models-limited","apiKey":"k"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(out["supported"], true, "{out}");
+    assert_eq!(out["valid"], false, "{out}");
+    assert_eq!(out["error"], "Unexpected status (429)");
+    assert_eq!(guard.calls().len(), 1);
+}
+
+#[tokio::test]
+async fn openai_compatible_assigned_model_auth_failure_is_invalid() {
+    let guard = static_probe_stub(&[401]);
+    let (_file, state) = test_state();
+    create_node(
+        &state,
+        "openai-compatible-chat-auth-failure",
+        "openai-compatible",
+        "Assigned OpenAI Node",
+        json!({"baseUrl":"https://api.example.com/v1","prefix":"auth-failure"}),
+    );
+    let (status, out) = post_to(
+        &state,
+        "/api/providers/validate",
+        r#"{"provider":"openai-compatible-chat-auth-failure","apiKey":"bad","providerSpecificData":{"assignedModel":"gpt-test"}}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(out["valid"], false, "{out}");
+    assert_eq!(out["supported"], true, "{out}");
+    assert_eq!(out["error"], "Invalid API key");
+    assert_eq!(guard.calls().len(), 1);
+    assert_eq!(guard.calls()[0].method, "GET");
+}
+#[tokio::test]
+async fn anthropic_compatible_without_assignment_does_not_probe_models() {
+    let guard = with_probe_stub(|_, _| Ok((200, br#"{"data":[]}"#.to_vec())));
+    let (_file, state) = test_state();
+    create_node(
+        &state,
+        "anthropic-compatible-chat-unassigned",
+        "anthropic-compatible",
+        "Unassigned Anthropic Node",
+        json!({"baseUrl":"https://api.anthropic.com","prefix":"anthropic-unassigned"}),
+    );
+    let (status, out) = post_to(
+        &state,
+        "/api/providers/validate",
+        r#"{"provider":"anthropic-compatible-chat-unassigned","apiKey":"sk-ant-test"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(out["supported"], false, "{out}");
+    assert_eq!(out["error"], "No model available for validation");
+    let calls = guard.calls();
+    assert_eq!(calls.len(), 1, "listing cannot prove the key");
+    assert_eq!(calls[0].method, "GET");
+    assert_eq!(calls[0].url, "https://api.anthropic.com/v1/models");
+}
+#[tokio::test]
+async fn anthropic_compatible_without_assignment_tests_first_listed_model() {
+    let guard = with_probe_stub(|call, _| {
+        if call == 0 {
+            Ok((200, br#"{"data":[{"id":"claude-listed"}]}"#.to_vec()))
+        } else {
+            Ok((200, br#"{"content":[{"text":"ok"}]}"#.to_vec()))
+        }
+    });
+    let (_file, state) = test_state();
+    create_node(
+        &state,
+        "anthropic-compatible-chat-listed",
+        "anthropic-compatible",
+        "Listed Anthropic Node",
+        json!({"baseUrl":"https://api.anthropic.com","prefix":"anthropic-listed"}),
+    );
+    let (status, out) = post_to(
+        &state,
+        "/api/providers/validate",
+        r#"{"provider":"anthropic-compatible-chat-listed","apiKey":"sk-ant-test"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(out["valid"], true, "{out}");
+    let calls = guard.calls();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0].url, "https://api.anthropic.com/v1/models");
+    assert_eq!(calls[1].method, "POST");
+    assert_eq!(calls[1].url, "https://api.anthropic.com/v1/messages");
+    assert!(
+        calls[1].body.contains(r#""model":"claude-listed""#),
+        "{}",
+        calls[1].body
+    );
+}
+#[tokio::test]
+async fn anthropic_compatible_assigned_model_auth_failure_is_invalid() {
+    let guard = static_probe_stub(&[403]);
+    let (_file, state) = test_state();
+    create_node(
+        &state,
+        "anthropic-compatible-chat-assigned",
+        "anthropic-compatible",
+        "Assigned Anthropic Node",
+        json!({"baseUrl":"https://api.anthropic.com","prefix":"anthropic-assigned"}),
+    );
+    let (status, out) = post_to(
+        &state,
+        "/api/providers/validate",
+        r#"{"provider":"anthropic-compatible-chat-assigned","apiKey":"bad","providerSpecificData":{"assignedModel":"claude-test"}}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(out["valid"], false, "{out}");
+    assert_eq!(out["supported"], true, "{out}");
+    assert_eq!(out["error"], "Invalid API key");
+    assert_eq!(guard.calls().len(), 1);
+    assert_eq!(guard.calls()[0].method, "POST");
+    assert_eq!(
+        guard.calls()[0].url,
+        "https://api.anthropic.com/v1/messages"
+    );
+}
+
+#[tokio::test]
+async fn anthropic_compatible_listed_model_auth_failure_is_invalid() {
+    let guard = with_probe_stub(|call, _| {
+        if call == 0 {
+            Ok((200, br#"{"data":[{"id":"claude-listed"}]}"#.to_vec()))
+        } else {
+            Ok((403, Vec::new()))
+        }
+    });
+    let (_file, state) = test_state();
+    create_node(
+        &state,
+        "anthropic-compatible-chat-listed-auth",
+        "anthropic-compatible",
+        "Listed Anthropic Auth Node",
+        json!({"baseUrl":"https://api.anthropic.com","prefix":"anthropic-listed-auth"}),
+    );
+    let (status, out) = post_to(
+        &state,
+        "/api/providers/validate",
+        r#"{"provider":"anthropic-compatible-chat-listed-auth","apiKey":"bad"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(out["valid"], false, "{out}");
+    assert_eq!(out["error"], "Invalid API key");
+    assert_eq!(guard.calls().len(), 2);
+}
+
+#[tokio::test]
+async fn anthropic_assigned_model_transport_error_is_not_proved_by_public_models() {
+    let guard = with_probe_stub(|call, _| {
+        if call == 0 {
+            Err("connection reset".into())
+        } else {
+            Ok((200, br#"{"data":[{"id":"public-model"}]}"#.to_vec()))
+        }
+    });
+    let (_file, state) = test_state();
+    create_node(
+        &state,
+        "anthropic-compatible-chat-transport",
+        "anthropic-compatible",
+        "Transport Error Node",
+        json!({"baseUrl":"https://api.anthropic.com","prefix":"transport"}),
+    );
+    let (status, out) = post_to(
+        &state,
+        "/api/providers/validate",
+        r#"{"provider":"anthropic-compatible-chat-transport","apiKey":"sk-ant-test","providerSpecificData":{"assignedModel":"claude-test"}}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(out["valid"], false, "{out}");
+    assert_eq!(out["error"], "Connection refused - provider node offline or unreachable");
+    assert_eq!(guard.calls().len(), 1, "must not fall back to a public model list");
+}
+
 // go: internal/handlers/dashboard/provider_nodes_validate_test.go::TestValidateProviderNode_OpenAIModels404WithoutModelID
 #[tokio::test]
 async fn validate_provider_node_openai_models404_without_model_id() {
     let guard = static_probe_stub(&[404]);
-    let (_, out) = validate_node(
-        r#"{"baseUrl":"https://api.example.com/v1","apiKey":"k","type":"openai-compatible"}"#,
-        true,
+    let (_file, state) = test_state();
+    create_node(
+        &state,
+        "openai-compatible-chat-no-models",
+        "openai-compatible",
+        "No Models Node",
+        json!({"baseUrl":"https://api.example.com/v1","prefix":"nomodels"}),
+    );
+    let (status, out) = post_to(
+        &state,
+        "/api/providers/validate",
+        r#"{"provider":"openai-compatible-chat-no-models","apiKey":"k"}"#,
     )
     .await;
+    assert_eq!(status, StatusCode::OK);
     assert!(!valid(&out));
+    assert_eq!(out["supported"], true, "{out}");
     assert_eq!(
         out["error"],
         "/models endpoint not found - try chat validation with model ID"

@@ -525,7 +525,7 @@ async fn handle_validate_provider_iflow_uses_generic_probe() {
     assert_eq!(out["valid"], true);
 }
 
-fn create_node(state: &ApiState, id: &str, kind: &str, name: &str, data: Value) {
+pub(super) fn create_node(state: &ApiState, id: &str, kind: &str, name: &str, data: Value) {
     let data = data.as_object().cloned().unwrap();
     state
         .repo

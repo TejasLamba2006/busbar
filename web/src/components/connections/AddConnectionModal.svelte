@@ -9,6 +9,7 @@
   import { providerCatalog } from '../../lib/providers'
   import { planBulkAdd } from '../../lib/bulk-add'
   import { singleConnectionName } from '../../lib/connection-name'
+  import { canBulkAddCompatible, compatibleModelAllowed, connectionValidationStatus, savedTestStatus } from './validationStatus'
 
   interface Props {
     isOpen: boolean
@@ -16,6 +17,8 @@
     providerName?: string
     /** Custom OpenAI/Anthropic-compatible node — asks for a default model. */
     isCompatible?: boolean
+    /** Strict routing requires compatible connections to name their model assignment. */
+    requiresAssignedModel?: boolean
     isAnthropic?: boolean
     /** Names of saved connections, so generated single and bulk names never collide. */
     existingNames?: string[]
@@ -37,6 +40,7 @@
     providerId = '',
     providerName = '',
     isCompatible = false,
+    requiresAssignedModel = false,
     isAnthropic = false,
     existingNames = [],
     proxyPools = [],
@@ -294,27 +298,33 @@
     return { ...(base || {}), assignedModel }
   }
 
-  async function runValidation(): Promise<boolean> {
+  async function runValidation(): Promise<'active' | 'unknown' | 'invalid'> {
     validating = true
     validationNote = ''
     try {
       const res = await api.validateProvider({
         provider: providerId,
         apiKey: formApiKey,
-        providerSpecificData: buildProviderSpecificData(),
+        providerSpecificData: providerSpecificDataForSave(),
       })
+      const result = connectionValidationStatus(res, isCompatible)
+      if (isCompatible && result === 'unknown') {
+        validation = null
+        validationNote = 'No model is available to test this key. It will be saved unchecked; choose a model in each request.'
+        return 'unknown'
+      }
       if (!res.supported) {
         validation = null
         validationNote = 'Auto-check is not available for this provider. The key is saved as-is.'
-        return false
+        return result
       }
       validation = res.valid ? 'success' : 'failed'
       validationNote = res.valid ? '' : res.error || 'Invalid API key'
-      return res.valid
+      return result
     } catch (err) {
       validation = 'failed'
       validationNote = err instanceof Error ? err.message : String(err)
-      return false
+      return 'invalid'
     } finally {
       validating = false
     }
@@ -527,7 +537,7 @@
     saving ||
       openDesignSignIn === 'signed-in' ||
       (!credentialIsOptional && !formApiKey.trim()) ||
-      (isCompatible && !formDefaultModel.trim()) ||
+      !compatibleModelAllowed(formDefaultModel, isCompatible && requiresAssignedModel) ||
       (isAzure && (!azureData.azureEndpoint || !azureData.organization || (azureData.deploymentMode === 'pool' ? !azureData.deploymentNames.trim() : !azureData.deployment))) ||
       (isCloudflareAi && !cloudflareAccountId.trim()) ||
       // Static mode needs both halves of the key pair; profile mode needs a name to
@@ -544,7 +554,7 @@
     saving = true
     try {
       // Validate before saving so the connection gets a real test status.
-      const isValid = await runValidation()
+      const status = await runValidation()
       await onSubmit({
         provider: providerId,
         authType: connectionAuthType,
@@ -553,7 +563,7 @@
         priority: formPriority,
         proxyPoolId: formProxyPoolId === NONE_PROXY_POOL_VALUE ? null : formProxyPoolId,
         ignoreRateLimit: formIgnoreRateLimit,
-        testStatus: isValid ? 'active' : 'unknown',
+        testStatus: savedTestStatus(status),
         providerSpecificData: providerSpecificDataForSave(),
         ...(isCompatible ? { defaultModel: formDefaultModel.trim() } : {}),
       })
@@ -565,6 +575,10 @@
   async function handleBulkSubmit() {
     const plan = planBulkAdd(bulkText.split('\n'), existingNames, { isCloudflareAi })
     if (!plan.length) return
+    if (!canBulkAddCompatible(formDefaultModel, isCompatible && requiresAssignedModel, plan.length)) {
+      bulkResult = { success: 0, failed: plan.length }
+      return
+    }
     saving = true
     bulkResult = null
     let success = 0
@@ -585,7 +599,17 @@
           priority: 1,
           ignoreRateLimit: formIgnoreRateLimit,
           testStatus: res.supported && res.valid ? 'active' : 'unknown',
-          ...(entry.providerSpecificData ? { providerSpecificData: entry.providerSpecificData } : {}),
+          ...(isCompatible && formDefaultModel.trim() ? { defaultModel: formDefaultModel.trim() } : {}),
+          ...(entry.providerSpecificData || (isCompatible && formDefaultModel.trim())
+            ? {
+                providerSpecificData: {
+                  ...(entry.providerSpecificData || {}),
+                  ...(isCompatible && formDefaultModel.trim()
+                    ? { assignedModel: formDefaultModel.trim() }
+                    : {}),
+                },
+              }
+            : {}),
         })
         success += 1
       } catch {
@@ -1121,7 +1145,7 @@
             {#if isCompatible}
               <div>
                 <label for="connDefaultModel" class={labelCls}>
-                  Default Model <span class="text-red-500">*</span>
+                  Default Model{#if requiresAssignedModel}<span class="text-red-500">*</span>{/if}
                 </label>
                 <input
                   id="connDefaultModel"
@@ -1130,6 +1154,11 @@
                   placeholder={isAnthropic ? 'claude-3-5-sonnet-latest' : 'gpt-4o-mini'}
                   class="{inputCls} font-mono"
                 />
+                <p class="mt-1 text-xs text-text-muted">
+                  {requiresAssignedModel
+                    ? 'Required because strict model assignment is enabled for this provider.'
+                    : 'Optional. Leave blank to choose a model in each request.'}
+                </p>
               </div>
             {/if}
 

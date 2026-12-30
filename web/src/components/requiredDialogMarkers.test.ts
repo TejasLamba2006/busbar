@@ -18,6 +18,8 @@ test('required dialog fields show markers only for active required modes', () =>
   has('connections/AddConnectionModal.svelte', /\(!credentialIsOptional && !formApiKey\.trim\(\)\)/)
   has('connections/AddConnectionModal.svelte', /Region <span class="text-red-500">\*<\/span>/)
   has('connections/AddConnectionModal.svelte', /<label for="connName" class=\{labelCls\}>Name<\/label>/)
+  has('connections/AddConnectionModal.svelte', /Default Model\{#if requiresAssignedModel\}<span class="text-red-500">\*<\/span>\{\/if\}/)
+  lacks('connections/AddConnectionModal.svelte', /\(!formDefaultModel\.trim\(\) && requiresAssignedModel\)/)
   has('connections/AddConnectionModal.svelte', /<label for="bulk-keys" class=\{labelCls\}>Keys <span class="text-red-500">\*<\/span><\/label>/)
   has('connections/AddConnectionModal.svelte', /<textarea\s+id="bulk-keys"/)
   has('connections/AddConnectionModal.svelte', /Account ID <span class="text-red-500">\*<\/span>/)
@@ -52,6 +54,16 @@ test('required dialog fields show markers only for active required modes', () =>
   has('connections/oauth/KiroConnectPanel.svelte', /aria-label="IDC Start URL"/)
   lacks('connections/oauth/KiroConnectPanel.svelte', /AWS Region <span class="text-red-500">\*<\/span>/)
   lacks('connections/oauth/KiroConnectPanel.svelte', /API key region \(optional\)[^\n]*\n\s*<span class="text-red-500">\*<\/span>/)
+})
+
+test('compatible connection Default Model is conditional on strict assignment', () => {
+  has('connections/AddConnectionModal.svelte', /requiresAssignedModel\?: boolean/)
+  has('connections/ProviderDetailView.svelte', /strictModelAssignment === true/)
+  has('connections/ProviderDetailView.svelte', /requiresAssignedModel=\{strictModelAssignment\}/)
+  has('connections/AddConnectionModal.svelte', /Default Model\{#if requiresAssignedModel\}<span class="text-red-500">\*<\/span>\{\/if\}/)
+  has('connections/AddConnectionModal.svelte', /compatibleModelAllowed\(formDefaultModel, isCompatible && requiresAssignedModel\)/)
+  has('connections/AddConnectionModal.svelte', /canBulkAddCompatible\(formDefaultModel, isCompatible && requiresAssignedModel, plan\.length\)/)
+  has('connections/AddConnectionModal.svelte', /canBulkAddCompatible\(formDefaultModel, isCompatible && requiresAssignedModel, plan\.length\)/)
 })
 
 test('other dialog and modal required fields have visible markers', () => {
