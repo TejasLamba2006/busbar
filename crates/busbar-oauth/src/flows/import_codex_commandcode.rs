@@ -181,6 +181,7 @@ async fn exchange(State(state): State<ApiState>, body: Bytes) -> axum::response:
 async fn auto_import() -> axum::response::Response {
     auto_import_from(
         std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
             .map(std::path::PathBuf::from)
             .as_deref(),
     )
@@ -188,7 +189,7 @@ async fn auto_import() -> axum::response::Response {
 
 fn auto_import_from(home: Option<&std::path::Path>) -> axum::response::Response {
     let candidates = home
-        .map(|home| home.join(".commandcode/auth.json"))
+        .map(|home| home.join(".commandcode").join("auth.json"))
         .into_iter()
         .collect::<Vec<_>>();
     let Some((auth, path)) = candidates.iter().find_map(|path| {

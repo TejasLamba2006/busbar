@@ -42,6 +42,7 @@ async fn auto_import_reports_missing_auth_file() {
         body["error"]
             .as_str()
             .unwrap()
+            .replace('\\', "/")
             .contains(".commandcode/auth.json")
     );
 }

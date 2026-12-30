@@ -23,6 +23,7 @@ pub(super) fn routes(state: ApiState) -> Router {
 
 async fn auto_import() -> axum::response::Response {
     let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
         .map(std::path::PathBuf::from)
         .unwrap_or_default();
     let cache = home.join(".aws/sso/cache");
