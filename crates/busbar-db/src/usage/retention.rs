@@ -151,8 +151,47 @@ impl Repo {
         })
     }
 
-    /// Reclaim free SQLite pages.
+    /// Rewrites the database without its free pages and gives them back to the disk. Every other
+    /// write waits until it is done: call it where a wait costs nothing.
     pub fn vacuum_database(&self) -> Result<()> {
-        self.db().with(|c| c.execute_batch("VACUUM").db())
+        let folder = self.db().path().parent().filter(|parent| !parent.as_os_str().is_empty());
+        let folder = folder.unwrap_or(std::path::Path::new("."));
+        self.vacuum_with(folder, busbar_core::platform::free_disk_space(folder))
+    }
+
+    fn vacuum_with(&self, folder: &std::path::Path, free: Option<u64>) -> Result<()> {
+        let stats = self.get_database_stats()?;
+        // The rows are written twice before the old pages go: to a temporary file and to the log.
+        let needed = u64::try_from(stats.database_size_bytes - stats.reclaimable_bytes).unwrap_or(0) / 10 * 21;
+        if let Some(free) = free.filter(|free| *free < needed) {
+            const MB: u64 = 1024 * 1024;
+            return Err(Error::Db(format!(
+                "compacting needs {} MB of free disk space next to the database, and {} MB are free",
+                needed.div_ceil(MB),
+                free / MB
+            )));
+        }
+        // Its own connection: the pooled ones keep temporary data in memory, here a whole database.
+        let conn = rusqlite::Connection::open(self.db().path()).db()?;
+        conn.busy_timeout(Duration::from_secs(5)).db()?;
+        conn.pragma_update(None, "temp_store_directory", folder.to_string_lossy()).db()?;
+        conn.pragma_update(None, "temp_store", "FILE").db()?;
+        conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE)").db()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::repo::fixtures;
+
+    #[test]
+    fn a_vacuum_that_would_fill_the_disk_is_refused_before_it_starts() {
+        let (file, repo) = fixtures::repo().expect("fixture");
+        let folder = file.path().parent().expect("folder");
+        let error = repo.vacuum_with(folder, Some(1000)).expect_err("too little space").to_string();
+        assert!(error.contains("free disk space"), "{error}");
+        for enough in [Some(u64::MAX), None] {
+            repo.vacuum_with(folder, enough).expect("vacuum");
+        }
     }
 }

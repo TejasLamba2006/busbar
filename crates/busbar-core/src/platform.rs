@@ -64,6 +64,31 @@ pub fn canonicalize(path: &Path) -> std::io::Result<PathBuf> {
     Ok(resolved)
 }
 
+/// Bytes this process may still write to the disk that holds `path`; `None` where that is unknown
+/// (always on Windows).
+pub fn free_disk_space(path: &Path) -> Option<u64> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+        let mut disk = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+        // SAFETY: `path` ends in a NUL byte and `disk` is only read after the call filled it.
+        let disk = unsafe {
+            if libc::statvfs(path.as_ptr(), disk.as_mut_ptr()) != 0 {
+                return None;
+            }
+            disk.assume_init()
+        };
+        #[allow(clippy::unnecessary_cast)] // 32 bits wide on some systems
+        Some((disk.f_bavail as u64).saturating_mul(disk.f_frsize as u64))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        None
+    }
+}
+
 #[cfg(windows)]
 pub use win::*;
 
@@ -315,6 +340,14 @@ mod tests {
         std::fs::write(dir.path().join(file), "").expect("write");
         assert_eq!(executable_in(dir.path(), "tool"), Some(dir.path().join(file)));
         assert_eq!(executable_in(dir.path(), "absent"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn free_disk_space_is_known_for_a_real_path_only() {
+        let dir = tempfile::tempdir().expect("dir");
+        assert!(free_disk_space(dir.path()).is_some_and(|free| free > 0));
+        assert_eq!(free_disk_space(&dir.path().join("absent")), None);
     }
 
     #[cfg(windows)]

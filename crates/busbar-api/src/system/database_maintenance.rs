@@ -205,8 +205,13 @@ async fn prune_usage(
 }
 
 async fn vacuum(State(state): State<ApiState>) -> axum::response::Response {
-    let repo = state.repo.clone();
-    match tokio::task::spawn_blocking(move || repo.vacuum_database()).await {
+    // On the usage writer's thread: rows that requests add meanwhile wait in its queue, instead of
+    // giving up on a database that stays locked for longer than their patience.
+    let (done, compacted) = tokio::sync::oneshot::channel();
+    state.chat.usage_writer.defer(move |repo| {
+        let _ = done.send(repo.vacuum_database());
+    });
+    match compacted.await {
         Ok(Ok(())) => {
             let repo = state.repo.clone();
             let stats = tokio::task::spawn_blocking(move || repo.get_database_stats())

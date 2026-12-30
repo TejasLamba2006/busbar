@@ -670,7 +670,7 @@
     }
   }
   async function handleVacuum() {
-    if (!confirm('Compact SQLite database (VACUUM)? This will return unallocated pages back to disk.')) return
+    if (!confirm('Compact SQLite database (VACUUM)? This gives the reclaimable space back to the disk. On a large database it takes a while, and requests can pause until it is done.')) return
     try {
       isVacuuming = true
       await api.vacuumDatabase()

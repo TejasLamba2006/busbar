@@ -46,3 +46,19 @@ async fn api2_database_maintenance() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid}");
 }
+
+#[tokio::test]
+async fn a_vacuum_takes_its_turn_behind_the_queued_usage_writes() {
+    let (_file, state) = test_state();
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    state.chat.usage_writer.defer(move |_| {
+        let _ = wait.recv();
+    });
+    let vacuum = call(&state, "POST", "/api/settings/database/vacuum", None);
+    tokio::pin!(vacuum);
+    let early = tokio::time::timeout(std::time::Duration::from_millis(300), &mut vacuum).await;
+    assert!(early.is_err(), "it ran beside a usage write: {early:?}");
+    go.send(()).expect("writer");
+    let (status, body) = vacuum.await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
