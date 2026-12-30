@@ -2,7 +2,7 @@ use std::{
     collections::HashMap,
     net::{IpAddr, SocketAddr},
     sync::{Arc, OnceLock},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use busbar_resilience::netguard::{Resolver, validate_url};
@@ -126,16 +126,58 @@ struct ClientKey {
     tls_profile: String,
     ambient_proxy: Option<String>,
     host: String,
-    addresses: Vec<IpAddr>,
+    /// Part of the key: a client that may dial private addresses is never lent to a request that may not.
+    allow_private: bool,
     insecure: bool,
     ambient: bool,
     follow_redirects: bool,
 }
 
-/// Reuses rustls clients by egress proxy and TLS profile.
+/// How long a client nobody asks for stays: far longer than its idle connections do.
+const UNUSED_CLIENT_LIFE: Duration = Duration::from_secs(10 * 60);
+
+/// The last validated addresses of the host a client serves. The client dials these and nothing
+/// else for that host, so a name cannot change between the check and the dial.
+struct Pinned {
+    host: String,
+    addresses: parking_lot::Mutex<Vec<IpAddr>>,
+}
+
+impl reqwest::dns::Resolve for Pinned {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let pinned = if name.as_str().eq_ignore_ascii_case(&self.host) {
+            self.addresses.lock().clone()
+        } else {
+            Vec::new()
+        };
+        Box::pin(async move {
+            // A proxy, a redirect to another host, or a target its proxy resolves.
+            let addresses: Vec<SocketAddr> = if pinned.is_empty() {
+                lookup_host((name.as_str(), 0)).await?.collect()
+            } else {
+                pinned.into_iter().map(|address| SocketAddr::new(address, 0)).collect()
+            };
+            Ok(Box::new(addresses.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
+struct PooledClient {
+    client: Arc<Client>,
+    pinned: Arc<Pinned>,
+    used: Instant,
+}
+
+/// Lets go of the clients nobody asked for lately. A request still running on one keeps its connection.
+fn drop_unused(clients: &mut HashMap<ClientKey, PooledClient>, now: Instant) {
+    clients.retain(|_, pooled| now.saturating_duration_since(pooled.used) < UNUSED_CLIENT_LIFE);
+}
+
+/// Reuses rustls clients by egress proxy, TLS profile and host. The addresses of a host are not
+/// part of the key: many names answer with other addresses, or another order, on every lookup.
 #[derive(Default)]
 pub struct HttpPool {
-    clients: parking_lot::Mutex<HashMap<ClientKey, Arc<Client>>>,
+    clients: parking_lot::Mutex<HashMap<ClientKey, PooledClient>>,
 }
 
 /// Environment lookup, injectable so proxy resolution can be tested without mutating the process.
@@ -315,7 +357,7 @@ impl HttpPool {
         // A proxied request never dials the target itself, so its name is not resolved here:
         // the proxy resolves it (a sandbox may have no DNS of its own).
         let via_proxy = proxy_url.is_some() || ambient_proxy.is_some();
-        let (host, port, mut addresses) = self
+        let (host, mut addresses) = self
             .validated_target(spec.target_url, allow_private, via_proxy)
             .await?;
         if spec.tls_profile == IPV4_ONLY_PROFILE && !addresses.is_empty() {
@@ -328,18 +370,30 @@ impl HttpPool {
             proxy_url: proxy_url.map(str::to_owned),
             tls_profile: spec.tls_profile.to_owned(),
             ambient_proxy: ambient_proxy.clone(),
-            host: host.clone(),
-            addresses: addresses.clone(),
+            host,
+            allow_private,
             insecure: spec.insecure,
             ambient: spec.ambient,
             follow_redirects: spec.follow_redirects,
         };
-        if let Some(client) = self.clients.lock().get(&key) {
-            return Ok(client.clone());
+        self.client_for(key, addresses)
+    }
+
+    /// The one client of `key`, dialing `addresses` from now on.
+    fn client_for(&self, key: ClientKey, addresses: Vec<IpAddr>) -> busbar_core::Result<Arc<Client>> {
+        if let Some(pooled) = self.clients.lock().get_mut(&key) {
+            pooled.used = Instant::now();
+            *pooled.pinned.addresses.lock() = addresses;
+            return Ok(pooled.client.clone());
         }
         install_tls_curves();
         let settings = transport_settings();
+        let pinned = Arc::new(Pinned {
+            host: key.host.clone(),
+            addresses: parking_lot::Mutex::new(addresses),
+        });
         let mut builder = Client::builder()
+            .dns_resolver(pinned.clone())
             .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
             .pool_idle_timeout(settings.idle_conn_timeout)
             .read_timeout(settings.response_header_timeout)
@@ -347,36 +401,35 @@ impl HttpPool {
             .http2_keep_alive_timeout(settings.http2_ping.map_or(Duration::ZERO, |ping| ping.ping_timeout))
             .gzip(true)
             .brotli(true)
-            .danger_accept_invalid_certs(spec.insecure);
-        if !spec.follow_redirects {
+            .danger_accept_invalid_certs(key.insecure);
+        if !key.follow_redirects {
             builder = builder.redirect(reqwest::redirect::Policy::none());
         }
-        if !spec.ambient && proxy_url.is_none() {
+        if !key.ambient && key.proxy_url.is_none() {
             builder = builder.no_proxy();
         }
-        if let Some(ambient_proxy) = ambient_proxy {
+        if let Some(ambient_proxy) = &key.ambient_proxy {
             builder = builder.proxy(Proxy::all(ambient_proxy).map_err(|error| {
                 busbar_core::Error::Transport(format!("invalid environment proxy: {error}"))
             })?);
         }
-        if let Some(url) = proxy_url {
+        if let Some(url) = &key.proxy_url {
             let proxy = Proxy::all(url)
                 .map_err(|e| busbar_core::Error::Transport(format!("invalid egress proxy: {e}")))?;
             builder = builder.proxy(proxy);
-        }
-        if !addresses.is_empty() {
-            let pinned: Vec<SocketAddr> = addresses
-                .into_iter()
-                .map(|address| SocketAddr::new(address, port))
-                .collect();
-            builder = builder.resolve_to_addrs(&host, &pinned);
         }
         let client = builder
             .build()
             .map_err(|e| busbar_core::Error::Transport(e.to_string()))?;
         let mut clients = self.clients.lock();
-        let shared = clients.entry(key).or_insert_with(|| Arc::new(client));
-        Ok(shared.clone())
+        let now = Instant::now();
+        drop_unused(&mut clients, now);
+        let pooled = clients.entry(key).or_insert_with(|| PooledClient {
+            client: Arc::new(client),
+            pinned,
+            used: now,
+        });
+        Ok(pooled.client.clone())
     }
 
     /// The guard alone, without the process-wide `ALLOW_PRIVATE_NETWORKING` override.
@@ -396,7 +449,7 @@ impl HttpPool {
         url: &str,
         allow_private: bool,
         via_proxy: bool,
-    ) -> busbar_core::Result<(String, u16, Vec<IpAddr>)> {
+    ) -> busbar_core::Result<(String, Vec<IpAddr>)> {
         let parsed = url::Url::parse(url).map_err(|e| busbar_core::Error::Transport(e.to_string()))?;
         // An IPv6 literal arrives bracketed; the guard parses the bare address.
         let host = parsed
@@ -443,10 +496,10 @@ impl HttpPool {
         } else {
             validate_url(url, &Fixed(addresses.clone())).map_err(busbar_core::Error::Transport)?
         };
-        let port = validated
+        validated
             .port_or_known_default()
             .ok_or_else(|| busbar_core::Error::Transport("URL port is missing".into()))?;
-        Ok((host, port, addresses))
+        Ok((host, addresses))
     }
 }
 
@@ -467,6 +520,60 @@ mod tests {
                 .find(|(key, _)| *key == name)
                 .map_or_else(String::new, |(_, value)| (*value).to_owned())
         }
+    }
+
+    fn key(allow_private: bool) -> ClientKey {
+        ClientKey {
+            proxy_url: None,
+            tls_profile: "rustls-default".into(),
+            ambient_proxy: None,
+            host: "upstream.test".into(),
+            allow_private,
+            insecure: false,
+            ambient: false,
+            follow_redirects: true,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_host_keeps_one_client_whatever_addresses_its_name_answers_with() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let app = axum::Router::new().route("/", axum::routing::get(|| async { "here" }));
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let pool = HttpPool::new();
+        let (a, b): (IpAddr, IpAddr) = ("192.0.2.1".parse().unwrap(), "192.0.2.2".parse().unwrap());
+        let first = pool.client_for(key(true), vec![a, b]).unwrap();
+        for answer in [vec![b, a], vec![b], vec!["127.0.0.1".parse().unwrap()]] {
+            assert!(Arc::ptr_eq(&first, &pool.client_for(key(true), answer).unwrap()));
+        }
+        assert_eq!(pool.clients.lock().len(), 1);
+        // It dials the last answer, and looks other names up as usual (a redirect, a proxy).
+        for host in ["upstream.test", "localhost"] {
+            let reply = first.get(format!("http://{host}:{port}/")).send().await.unwrap();
+            assert_eq!(reply.text().await.unwrap(), "here", "{host}");
+        }
+    }
+
+    #[test]
+    fn a_client_that_may_dial_private_addresses_is_not_shared_with_one_that_may_not() {
+        let pool = HttpPool::new();
+        let private = pool.client_for(key(true), vec!["10.0.0.1".parse().unwrap()]).unwrap();
+        let public = pool.client_for(key(false), vec!["192.0.2.1".parse().unwrap()]).unwrap();
+        assert!(!Arc::ptr_eq(&private, &public));
+    }
+
+    #[test]
+    fn an_unused_client_leaves_the_pool() {
+        let pool = HttpPool::new();
+        pool.client_for(key(true), Vec::new()).unwrap();
+        let mut clients = pool.clients.lock();
+        let used = clients[&key(true)].used;
+        drop_unused(&mut clients, used + UNUSED_CLIENT_LIFE / 2);
+        assert_eq!(clients.len(), 1);
+        drop_unused(&mut clients, used + UNUSED_CLIENT_LIFE);
+        assert!(clients.is_empty());
     }
 
     #[test]
