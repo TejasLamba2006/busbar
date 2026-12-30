@@ -2,8 +2,8 @@ use super::*;
 use crate::lease::fake::FakeLeaseStore;
 use crate::providers::test_support::{MockReq, MockResp, header, spawn_mock};
 use serde_json::json;
-use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
+use std::sync::atomic::AtomicUsize;
 
 const JSON_COMPLETION: &str = r#"{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"deepseek/deepseek-v4-flash","choices":[{"index":0,"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}"#;
 const SSE_STREAM: &str = "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"},\"finish_reason\":null}]}\n\ndata: [DONE]\n\n";
@@ -260,11 +260,7 @@ fn free_pi_session_ids_never_cross_accounts() {
     let mut seen = std::collections::HashSet::new();
     for token in &accounts {
         let id = free_pi_session_id(token);
-        assert!(
-            seen.insert(id),
-            "collision for {}",
-            free_pi_account_key(token)
-        );
+        assert!(seen.insert(id), "collision for {}", free_pi_account_key(token));
     }
     // A stored value in connection data must not let one account borrow another's id.
     let beta = free_pi_session_id(&token_for("user_beta_v7"));
@@ -295,10 +291,7 @@ async fn free_pi_409_is_returned_without_a_reset() {
     let out = run(&executor(Some(Arc::default())), req).await;
     assert_eq!(out.status, 409);
     assert!(out.body.contains(CODE_CONCURRENT_SESSION));
-    assert_eq!(
-        (calls.load(Ordering::SeqCst), resets.load(Ordering::SeqCst)),
-        (1, 0)
-    );
+    assert_eq!((calls.load(Ordering::SeqCst), resets.load(Ordering::SeqCst)), (1, 0));
 }
 
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiForward_ResetOnceThenRetry
@@ -557,15 +550,8 @@ async fn go_free_pi_forward_rotates_session_on_conversation_lock() {
     let sessions = sessions.lock();
     assert_eq!(sessions.len(), 3, "refusal, reset, rotated retry");
     assert_ne!(sessions[1], sessions[2]);
-    assert_ne!(
-        sessions[2], sessions[0],
-        "rotated session must differ from original"
-    );
-    assert!(
-        is_valid_uuidv7(&sessions[2]),
-        "rotated session must be a valid UUIDv7: {}",
-        sessions[2]
-    );
+    assert_ne!(sessions[2], sessions[0], "rotated session must differ from original");
+    assert!(is_valid_uuidv7(&sessions[2]), "rotated session must be a valid UUIDv7: {}", sessions[2]);
 }
 
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiForward_DoesNotRotateOnUnrelatedRefusal
@@ -763,11 +749,7 @@ async fn go_free_pi_ownership_refusal_rotates_session_and_succeeds() {
     assert_eq!(sessions.len(), 3, "refusal, reset, rotated retry");
     assert_ne!(sessions[1], sessions[2]);
     assert_ne!(sessions[2], sessions[0], "rotated differs from original");
-    assert!(
-        is_valid_uuidv7(&sessions[2]),
-        "rotated is UUIDv7: {}",
-        sessions[2]
-    );
+    assert!(is_valid_uuidv7(&sessions[2]), "rotated is UUIDv7: {}", sessions[2]);
 }
 
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiOwnershipRefusalTwiceStillFails
@@ -822,15 +804,8 @@ async fn go_free_pi_stream_ownership_refusal_rotates_session_and_succeeds() {
     assert!(out.body.contains("chat.completion.chunk") && out.body.contains("[DONE]"));
     let sessions = sessions.lock();
     assert_eq!(sessions.len(), 3, "refusal stream, reset, rotated retry");
-    assert_ne!(
-        sessions[0], sessions[2],
-        "rotated session differs from original"
-    );
-    assert!(
-        is_valid_uuidv7(&sessions[2]),
-        "rotated is UUIDv7: {}",
-        sessions[2]
-    );
+    assert_ne!(sessions[0], sessions[2], "rotated session differs from original");
+    assert!(is_valid_uuidv7(&sessions[2]), "rotated is UUIDv7: {}", sessions[2]);
 }
 
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiStreamOwnershipRecoveryRebindsClientCacheKey

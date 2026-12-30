@@ -256,10 +256,7 @@ async fn free_pi_ads_required_recovers_once() {
         assert_eq!(hits.load(Ordering::SeqCst), request * 2);
     }
     let requests = up.requests();
-    let next = requests
-        .iter()
-        .find(|req| req.path == "/ads/next")
-        .unwrap();
+    let next = requests.iter().find(|req| req.path == "/ads/next").unwrap();
     let chat = requests
         .iter()
         .filter(|req| req.path == "/v1/chat/completions")

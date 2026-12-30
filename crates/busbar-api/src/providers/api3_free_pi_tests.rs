@@ -422,13 +422,7 @@ async fn free_pi_ad_requests_identify_the_client_and_opt_out_of_ad_context() {
     );
     seed(&state, "pi-identity", &base, &token);
     let app = providers::dashboard_routes().with_state(state);
-    call(
-        &app,
-        "GET",
-        "/api/free-pi/ad?connectionId=pi-identity",
-        None,
-    )
-    .await;
+    call(&app, "GET", "/api/free-pi/ad?connectionId=pi-identity", None).await;
     let body = json!({"connectionId":"pi-identity","adId":"ad-1"}).to_string();
     call(&app, "POST", "/api/free-pi/ad/impression", Some(body)).await;
     let seen = seen.lock().unwrap();
@@ -480,10 +474,7 @@ fn connection_masks_preserve_valid_utf8() {
     assert_eq!(secret, "sk-abc•••••••••••op😀z");
     assert_eq!(name, "日本語の接続名a***");
     for masked in [&secret, &name] {
-        assert!(
-            serde_json::to_vec(masked).is_ok(),
-            "mask is not JSON-safe: {masked:?}"
-        );
+        assert!(serde_json::to_vec(masked).is_ok(), "mask is not JSON-safe: {masked:?}");
     }
 }
 
@@ -514,11 +505,7 @@ fn cline_free_tier_merge_preserves_existing_and_appends_new_ids() {
         (
             vec!["deepseek-v4.1-flash"],
             vec!["cline-free/deepseek-v4.1-flash", "cline-free/grok-4.5"],
-            vec![
-                "deepseek-v4.1-flash",
-                "cline-free/deepseek-v4.1-flash",
-                "cline-free/grok-4.5",
-            ],
+            vec!["deepseek-v4.1-flash", "cline-free/deepseek-v4.1-flash", "cline-free/grok-4.5"],
         ),
         (
             vec!["cline-free/grok-4.5"],
@@ -530,11 +517,7 @@ fn cline_free_tier_merge_preserves_existing_and_appends_new_ids() {
             vec![],
             vec!["deepseek-v4.1-flash"],
         ),
-        (
-            vec![],
-            vec!["cline-free/grok-4.5"],
-            vec!["cline-free/grok-4.5"],
-        ),
+        (vec![], vec!["cline-free/grok-4.5"], vec!["cline-free/grok-4.5"]),
     ];
     for (catalogue, free, expected) in cases {
         let mut ids = catalogue

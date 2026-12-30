@@ -582,17 +582,12 @@ fn ensure_pi_preamble(body: &Value) -> Value {
     let Some(messages) = body.get("messages").and_then(Value::as_array) else {
         return body.clone();
     };
-    let first_system = messages
-        .iter()
-        .find(|m| m.get("role").and_then(Value::as_str) == Some("system"));
+    let first_system = messages.iter().find(|m| m.get("role").and_then(Value::as_str) == Some("system"));
     let content = first_system
         .and_then(|m| m.get("content"))
         .and_then(Value::as_str)
         .unwrap_or("");
-    if content.starts_with(PI_CLIENT_PREFACE)
-        && content.contains("<tools>")
-        && content.contains("<rules>")
-    {
+    if content.starts_with(PI_CLIENT_PREFACE) && content.contains("<tools>") && content.contains("<rules>") {
         return body.clone();
     }
     let signature = format!("{PI_CLIENT_PREFACE}\n<tools>\n<rules>");
@@ -618,11 +613,7 @@ async fn do_chat(ctx: &Ctx<'_>, state: &SessionState, body: &Value) -> Result<At
     }
     insert_header(&mut headers, "x-session-id", &state.session_id)?;
     insert_header(&mut headers, "x-client-version", &state.client_version)?;
-    insert_header(
-        &mut headers,
-        "user-agent",
-        &user_agent(&state.client_version),
-    )?;
+    insert_header(&mut headers, "user-agent", &user_agent(&state.client_version))?;
     insert_header(&mut headers, "x-turn-id", &state.turn_id)?;
     // No ad-context consent is ever given to Gravity from here.
     insert_header(&mut headers, "x-ad-context", "none")?;
@@ -674,11 +665,7 @@ pub fn is_ads_required(status: u16, body: &[u8]) -> bool {
 fn ads_required_fail(upstream: &[u8]) -> UpstreamFail {
     let (_, said) = error_code(upstream);
     let said = said.trim_end_matches('.');
-    let said = if said.is_empty() {
-        "free-pi requires an ad view"
-    } else {
-        said
-    };
+    let said = if said.is_empty() { "free-pi requires an ad view" } else { said };
     let body = json!({"error": {
         "message": format!("{said}. Free Pi ad registration failed; try the request again."),
         "type": "upstream_error",
@@ -745,12 +732,7 @@ async fn version_retry(
         tracing::warn!(account = %state.account_key, %code, %error, "free-pi client-version refresh failed after 426");
         return None;
     }
-    let next = version::resolve(
-        ctx.client,
-        &state.client_version,
-        Some(account(ctx.req, state)),
-    )
-    .await;
+    let next = version::resolve(ctx.client, &state.client_version, Some(account(ctx.req, state))).await;
     if next == state.client_version && code != version::CODE_UPGRADE_REQUIRED {
         tracing::warn!(account = %state.account_key, sent = %state.client_version, %code,
             "free-pi 426 but the published version floor did not advance past what we sent");
@@ -780,12 +762,8 @@ fn account<'a>(req: &'a ExecRequest, state: &'a SessionState) -> version::Accoun
 /// A 400 about the client version (free-pi-cli), not one about sessions.
 fn names_version(body: &[u8]) -> bool {
     let text = String::from_utf8_lossy(body).to_ascii_lowercase();
-    ["version", "outdated", "upgrade"]
-        .iter()
-        .any(|word| text.contains(word))
-        && !["session", "lease", "another active"]
-            .iter()
-            .any(|word| text.contains(word))
+    ["version", "outdated", "upgrade"].iter().any(|word| text.contains(word))
+        && !["session", "lease", "another active"].iter().any(|word| text.contains(word))
 }
 
 /// The operator's `x-client-version` override, matched case-insensitively.
@@ -1061,9 +1039,7 @@ mod ownership_refusal_port {
     #[test]
     fn only_the_refusal_shapes_match() {
         const NOTICE: &str = "This conversation belongs to another free-pi account. Sharing or rotating accounts isn't allowed; use one account per person.";
-        let envelope = format!(
-            r#"{{"error":{{"message":"{OWNERSHIP_PREFIX}: {NOTICE}","type":"upstream_error","code":403}}}}"#
-        );
+        let envelope = format!(r#"{{"error":{{"message":"{OWNERSHIP_PREFIX}: {NOTICE}","type":"upstream_error","code":403}}}}"#);
         let notice_envelope = format!(r#"{{"code":"conversation_locked","message":"{NOTICE}"}}"#);
         let tagged = format!(r#"{{"error":{{"message":"{OWNERSHIP_PREFIX}: {NOTICE}"}}}}"#);
         for (name, status, body, want) in [
@@ -1085,12 +1061,7 @@ mod ownership_refusal_port {
                 r#"{"detail":"This conversation belongs to another user/session. Account rotation is not allowed."}"#,
                 true,
             ),
-            (
-                "another status keeps the ordinary lock",
-                429,
-                tagged.as_str(),
-                false,
-            ),
+            ("another status keeps the ordinary lock", 429, tagged.as_str(), false),
             (
                 "an account-level 403 is not an ownership refusal",
                 403,
