@@ -188,9 +188,8 @@ export const isConfigured = (stats: { total?: number } | undefined, info: Filter
 
 /** The section a provider lands in; media-only providers get their own. */
 export function getSectionId(info: FilterableProvider, group: ProviderGroup, key: string): string {
-  if (group === 'custom') return 'custom'
-  if (info.tier === 'promo') return 'promo'
   if (group === 'oauth') return 'oauth'
+  if (group === 'custom') return 'custom'
   if (Object.hasOwn(LOCAL_PROVIDERS, key)) return 'local'
   if (!getServiceKinds(info).includes('llm')) {
     if (supportsKind(info, 'webSearch') || supportsKind(info, 'webFetch')) return 'search'
@@ -205,7 +204,6 @@ export function getSectionId(info: FilterableProvider, group: ProviderGroup, key
 
 export const SECTION_TITLES: Record<string, string> = {
   custom: 'Custom providers',
-  promo: 'Promo Providers',
   oauth: 'Sign-in providers',
   free: 'Free tier providers',
   apikey: 'API key providers',
@@ -215,7 +213,7 @@ export const SECTION_TITLES: Record<string, string> = {
   embedding: 'Embedding',
   local: 'Local providers',
 }
-export const SECTION_ORDER = ['custom', 'promo', 'oauth', 'free', 'apikey', 'search', 'audio', 'image', 'embedding', 'local']
+export const SECTION_ORDER = ['custom', 'oauth', 'free', 'apikey', 'search', 'audio', 'image', 'embedding', 'local']
 
 // ---- Model search ----
 
