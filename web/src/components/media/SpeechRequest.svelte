@@ -3,6 +3,7 @@
   import { onMount } from 'svelte'
   import { api, getStoredAPIKey, type APIKey, type ProviderConnection } from '../../api/client'
   import { copyToClipboard } from '../../lib/clipboard'
+  import { exampleKey } from '../../lib/exampleKey'
   import Button from '../../lib/ui/Button.svelte'
   import FieldRow from './FieldRow.svelte'
 
@@ -37,7 +38,7 @@
   const hiddenKey = $derived(apiKey ? `${apiKey.slice(0, 8)}${'•'.repeat(12)}` : 'YOUR_KEY')
 
   onMount(() => {
-    apiKey = getStoredAPIKey() || apiKeys.find((k) => k.isActive !== 0 && k.key)?.key || ''
+    apiKey = getStoredAPIKey() || exampleKey(apiKeys)
     api.getTunnelStatus?.().then((d: any) => {
       tunnel = d?.tunnel?.publicUrl || d?.tunnel?.tunnelUrl || d?.publicUrl || ''
     }).catch(() => {})

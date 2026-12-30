@@ -11,6 +11,7 @@
   import Badge from '../../lib/ui/Badge.svelte'
   import { pushEscapeHandler } from '../../lib/ui/escapeStack'
   import { type MediaKind, MEDIA_KIND_INFO } from './mediaTypes'
+  import { exampleKey } from '../../lib/exampleKey'
   import NoAuthProxyCard from './NoAuthProxyCard.svelte'
   import Skeleton from '../Skeleton.svelte'
   import TtsExampleCard from './TtsExampleCard.svelte'
@@ -490,10 +491,8 @@
   })
 
   $effect(() => {
-    if (apiKeys && apiKeys.length > 0) {
-      const active = apiKeys.find((k) => k.isActive === 1 && k.key)
-      if (active?.key) activeApiKey = active.key
-    }
+    const key = exampleKey(apiKeys ?? [])
+    if (key) activeApiKey = key
   })
 
   onMount(() => {
