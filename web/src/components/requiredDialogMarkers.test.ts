@@ -113,3 +113,9 @@ test('other dialog and modal required fields have visible markers', () => {
   lacks('connections/AddConnectionModal.svelte', /for="awsSessionToken"[^\n]*\*/)
   lacks('connections/AddConnectionModal.svelte', /for="azureApiVersion"[^\n]*\*/)
 })
+
+test('WorkBuddy is available to suggested-model refresh', () => {
+  has('connections/ProviderModelsSection.svelte', /providerId === 'workbuddy' \? 'Refresh WorkBuddy Models'/)
+  has('connections/ProviderModelsSection.svelte', /onSelect=\{handleSyncModels\}/)
+  has('connections/ProviderDetailView.svelte', /modelsFetcher=\{selectedCatalogItem\?\.modelsFetcher\}/)
+})
