@@ -124,7 +124,7 @@ Busbar reads environment variables first, then a `.env` file in the working dire
 | `INJECTION_GUARD_DISABLED` | Turn off the prompt-injection warnings in the log. | `false` |
 | `AUTO_UPDATE` | Install new versions by itself, on Linux and macOS with `npm install -g`. Same as the switch in the dashboard settings. | `false` |
 | `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` | Outbound proxy. Lowercase names are also read. | Unset |
-| `STRICT_SSL` | With `true`, a provider certificate that fails the check is an error. Otherwise Busbar tries once more without the check. | Unset |
+| `STRICT_SSL` | A provider certificate that fails the check is an error. With `false` or `0`, Busbar tries once more without the check, for networks that replace certificates; others on the network can then read your keys and prompts. | Unset (checked) |
 | `FORCE_FALLBACK_ON_ALL_UNAVAILABLE` | With `true`, Busbar keeps using accounts that are cooling down when no other is left. | Unset |
 | `MAX_JSON_BODY_SIZE_MB` | Largest JSON request body, from 1 to 1024 MiB. | `10` |
 | `FETCH_CONNECT_TIMEOUT_MS` | How long to wait for a provider's response headers. | 2 minutes |

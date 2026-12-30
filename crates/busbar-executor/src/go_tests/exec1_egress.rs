@@ -13,7 +13,7 @@ use super::support::{
 };
 use crate::{
     pool::{ClientSpec, HttpPool},
-    proxy::{Egress, STRICT_PROXY_REQUIRED, is_dead_keepalive_socket, strict_tls_requested},
+    proxy::{Egress, STRICT_PROXY_REQUIRED, insecure_tls_requested, is_dead_keepalive_socket},
     retry::{
         RetryPolicyOverride, resolve_retry_policy, retry_wait, transient_policy, with_retry_policy,
         with_seat_budget,
@@ -603,8 +603,10 @@ fn strict_ssl(value: &'static str) -> impl Fn(&str) -> Option<String> + Send + S
 #[tokio::test]
 async fn do_request_retries_with_insecure_tls() {
     let (upstream, hits) = tls_server().await;
-    let pool = HttpPool::new();
-    let response = egress(&pool, None, &upstream.url)
+    let (pool, env) = (HttpPool::new(), strict_ssl("false"));
+    let mut egress = egress(&pool, None, &upstream.url);
+    egress.env = &env;
+    let response = egress
         .do_request(post(&upstream.url, "{}"))
         .await
         .expect("a self-signed upstream is retried without certificate verification");
@@ -618,25 +620,22 @@ async fn do_request_retries_with_insecure_tls() {
 
 // go: internal/proxy/proxy_tls_fallback_test.go::TestDoRequestStrictSSLRefusesInsecureRetry
 #[tokio::test]
-async fn strict_ssl_refuses_insecure_retry() {
+async fn a_refused_certificate_is_not_tried_again_unless_asked() {
     let (upstream, hits) = tls_server().await;
-    let (pool, env) = (HttpPool::new(), strict_ssl("true"));
-    let mut egress = egress(&pool, None, &upstream.url);
-    egress.env = &env;
-    let error = egress
+    let pool = HttpPool::new();
+    let error = egress(&pool, None, &upstream.url)
         .do_request(post(&upstream.url, "{}"))
         .await
-        .expect_err("STRICT_SSL fails the request instead of retrying without verification");
+        .expect_err("a request is not retried without verification by itself");
     assert_eq!(
         hits.load(Ordering::SeqCst),
         0,
         "no insecure attempt may have been made"
     );
-    let text = error.to_string().to_lowercase();
-    assert!(
-        text.contains("certificate") || text.contains("x509"),
-        "want the certificate verification failure, got {error}"
-    );
+    let text = error.to_string();
+    for part in ["certificate failed the check", "STRICT_SSL=false", "can read your keys", "UnknownIssuer"] {
+        assert!(text.contains(part), "no {part:?} in {text}");
+    }
 }
 
 // go: internal/proxy/proxy_tls_fallback_test.go::TestDoRequestDoesNotMaskCertificateErrorAsProxyFailure
@@ -702,17 +701,17 @@ async fn insecure_client_caches_and_skips_verification() {
 
 // go: internal/proxy/proxy_tls_fallback_test.go::TestStrictTLSRequestedFollowsEnv
 #[test]
-fn strict_tls_requested_follows_env() {
+fn insecure_tls_requested_follows_env() {
     for (value, want) in [
         ("", false),
-        ("0", false),
-        ("false", false),
-        ("true", true),
-        ("1", true),
-        (" true", true),
+        ("0", true),
+        ("false", true),
+        ("true", false),
+        ("1", false),
+        (" false", true),
     ] {
         let env = move |name: &str| (name == "STRICT_SSL").then(|| value.to_owned());
-        assert_eq!(strict_tls_requested(&env), want, "STRICT_SSL={value:?}");
+        assert_eq!(insecure_tls_requested(&env), want, "STRICT_SSL={value:?}");
     }
 }
 

@@ -125,6 +125,7 @@ Settings (environment variables):
 | `DATABASE_URL` / `DB_PATH` | `<DATA_DIR>/db/data.sqlite` | `DATABASE_URL` takes precedence; `DB_PATH` selects a SQLite file. PostgreSQL database access is not supported. |
 | `ROUTER_MASTER_KEY` | unset | Enables credential sealing, see below. |
 | `INITIAL_PASSWORD` | unset | Used only while no dashboard password is stored. |
+| `STRICT_SSL` | unset (checked) | A provider certificate that fails the check is an error. If your network replaces certificates, `false` or `0` makes Busbar try once more without the check; others on the network can then read your keys and prompts. |
 | `JWT_SECRET` | `<DATA_DIR>/jwt-secret` | Leave unset to keep the existing secret and sessions. |
 
 Credential sealing: with `ROUTER_MASTER_KEY` unset, provider credentials stay in plaintext in

@@ -1,7 +1,7 @@
 //! Port of `internal/proxy/proxy.go` (`DoRequest`): one request through the pooled client with the
 //! egress decisions around it. A dead keep-alive socket is replayed once; a certificate failure is
-//! replayed once without verification (corporate middleboxes that re-sign TLS) unless
-//! `STRICT_SSL`; a proxy refusal is replayed direct unless the proxy is one the operator assigned
+//! replayed once without verification only with `STRICT_SSL=false` (corporate middleboxes that
+//! re-sign TLS); a proxy refusal is replayed direct unless the proxy is one the operator assigned
 //! or the caller is strict (decolua/9router#4333); 502/503/504 follow the transient-retry policy.
 
 use std::{error::Error as StdError, time::Duration};
@@ -17,13 +17,16 @@ use crate::{
 /// Go `ErrStrictProxyRequired`.
 pub const STRICT_PROXY_REQUIRED: &str = "proxy required but failed (strictProxy=true)";
 
-/// Whether the operator opted out of the insecure TLS fallback (`STRICT_SSL=true|1`), read per call.
-pub(crate) fn strict_tls_requested(env: Env<'_>) -> bool {
+/// Whether the operator asked for the insecure TLS fallback (`STRICT_SSL=false|0`), read per call.
+pub(crate) fn insecure_tls_requested(env: Env<'_>) -> bool {
     matches!(
         env("STRICT_SSL").as_deref().map(str::trim),
-        Some("true" | "1")
+        Some("false" | "0")
     )
 }
+
+const CERTIFICATE_REFUSED: &str = "the provider's certificate failed the check. If your network replaces \
+    certificates, STRICT_SSL=false connects anyway, but then others on the network can read your keys and prompts";
 
 fn chain<'a>(
     error: &'a (dyn StdError + 'static),
@@ -275,9 +278,12 @@ impl<'a> Egress<'a> {
         let result = self.send_logged(&client, request).await;
         if let Err(SendError::Transport(error)) = &result
             && is_certificate_failure(error)
-            && !strict_tls_requested(self.env)
-            && let Some(retry) = spare.take()
         {
+            let Some(retry) = spare.take().filter(|_| insecure_tls_requested(self.env)) else {
+                let error = format!("{CERTIFICATE_REFUSED} ({})", error_chain_text(error));
+                tracing::error!(host = url.host_str(), "{error}");
+                return Err(Error::Transport(error));
+            };
             tracing::warn!(host = url.host_str(), %error, "TLS verification failed, retrying without certificate verification");
             let insecure = self
                 .pool
