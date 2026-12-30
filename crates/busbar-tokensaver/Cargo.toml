@@ -16,8 +16,8 @@ tokio.workspace = true
 tokio-util.workspace = true
 reqwest.workspace = true
 tracing.workspace = true
-axum.workspace = true
 bytes.workspace = true
 
 [dev-dependencies]
+axum.workspace = true
 tempfile = "3"

@@ -1007,7 +1007,6 @@ dependencies = [
  "busbar-providers",
  "chrono",
  "futures",
- "hex",
  "parking_lot",
  "regex",
  "rusqlite",

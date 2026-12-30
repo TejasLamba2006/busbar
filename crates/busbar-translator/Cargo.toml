@@ -14,7 +14,6 @@ regex.workspace = true
 uuid = { workspace = true, features = ["v5"] }
 base64.workspace = true
 sha2.workspace = true
-hex.workspace = true
 chrono.workspace = true
 parking_lot.workspace = true
 tracing.workspace = true
