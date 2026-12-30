@@ -109,6 +109,44 @@ impl LruStore {
         }
     }
 
+    /// Stores an entry and returns the keys that had to leave for it.
+    pub(super) fn put_evicting(&self, key: &str, mut e: Entry) -> Vec<String> {
+        let mut g = self.inner.lock();
+        if e.stored_at.is_none() {
+            e.stored_at = Some(Utc::now());
+        }
+        g.tick += 1;
+        let tick = g.tick;
+        if let Some(slot) = g.items.get_mut(key) {
+            *slot = Slot {
+                entry: e,
+                used: tick,
+            };
+            return Vec::new();
+        }
+        let mut evicted = Vec::new();
+        while g.items.len() >= self.max_entries {
+            let Some(victim) = g
+                .items
+                .iter()
+                .min_by_key(|(_, s)| s.used)
+                .map(|(k, _)| k.clone())
+            else {
+                break;
+            };
+            g.items.remove(&victim);
+            evicted.push(victim);
+        }
+        g.items.insert(
+            key.to_owned(),
+            Slot {
+                entry: e,
+                used: tick,
+            },
+        );
+        evicted
+    }
+
     fn remove_where(&self, pred: impl Fn(&Entry) -> bool) -> usize {
         let mut g = self.inner.lock();
         let before = g.items.len();
@@ -135,38 +173,8 @@ impl Store for LruStore {
         Some(slot.entry.clone())
     }
 
-    fn put(&self, key: &str, mut e: Entry) -> Result<(), String> {
-        let mut g = self.inner.lock();
-        if e.stored_at.is_none() {
-            e.stored_at = Some(Utc::now());
-        }
-        g.tick += 1;
-        let tick = g.tick;
-        if let Some(slot) = g.items.get_mut(key) {
-            *slot = Slot {
-                entry: e,
-                used: tick,
-            };
-            return Ok(());
-        }
-        while g.items.len() >= self.max_entries {
-            let Some(victim) = g
-                .items
-                .iter()
-                .min_by_key(|(_, s)| s.used)
-                .map(|(k, _)| k.clone())
-            else {
-                break;
-            };
-            g.items.remove(&victim);
-        }
-        g.items.insert(
-            key.to_owned(),
-            Slot {
-                entry: e,
-                used: tick,
-            },
-        );
+    fn put(&self, key: &str, e: Entry) -> Result<(), String> {
+        self.put_evicting(key, e);
         Ok(())
     }
 

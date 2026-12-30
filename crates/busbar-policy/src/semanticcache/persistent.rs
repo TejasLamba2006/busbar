@@ -180,8 +180,12 @@ impl Store for PersistentLruStore {
     }
 
     fn put(&self, key: &str, e: Entry) -> Result<(), String> {
-        self.lru.put(key, e.clone())?;
+        let evicted = self.lru.put_evicting(key, e.clone());
         self.db(|b| {
+            // Answers come from memory only: a row whose entry left it is never read again.
+            for old in &evicted {
+                b.delete(old)?;
+            }
             b.upsert(&StoredRow {
                 key: key.to_owned(),
                 model: e.model,

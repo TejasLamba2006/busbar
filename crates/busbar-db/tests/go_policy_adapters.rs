@@ -254,3 +254,18 @@ fn invalidate_by_prefix_treats_wildcards_literally() {
         "the wildcard prefix over-deleted a cache row"
     );
 }
+
+#[test]
+fn an_entry_that_leaves_the_full_cache_leaves_the_database_too() {
+    let (_dir, db) = db();
+    let store = store_of(&db);
+    for i in 0..25 {
+        store.put(&format!("k{i}"), entry(&format!("k{i}"), "m")).expect("put");
+    }
+    assert_eq!((store.len(), store.db_len()), (10, 10));
+    let kept: Vec<String> = raw(&db, |c| {
+        let mut rows = c.prepare("SELECT key FROM semanticCacheEntries ORDER BY rowid")?;
+        rows.query_map([], |row| row.get(0))?.collect()
+    });
+    assert_eq!(kept, (15..25).map(|i| format!("k{i}")).collect::<Vec<_>>());
+}
