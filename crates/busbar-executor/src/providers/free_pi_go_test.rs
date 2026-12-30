@@ -550,8 +550,16 @@ async fn go_free_pi_forward_rotates_session_on_conversation_lock() {
     let sessions = sessions.lock();
     assert_eq!(sessions.len(), 3, "refusal, reset, rotated retry");
     assert_ne!(sessions[1], sessions[2]);
-    assert_ne!(sessions[2], sessions[0], "rotated session must differ from original");
-    assert!(is_valid_uuidv7(&sessions[2]), "rotated session must be a valid UUIDv7: {}", sessions[2]);
+    assert_ne!(
+        sessions[2],
+        sessions[0],
+        "rotated session must differ from original"
+    );
+    assert!(
+        is_valid_uuidv7(&sessions[2]),
+        "rotated session must be a valid UUIDv7: {}",
+        sessions[2]
+    );
 }
 
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiForward_DoesNotRotateOnUnrelatedRefusal
@@ -749,7 +757,11 @@ async fn go_free_pi_ownership_refusal_rotates_session_and_succeeds() {
     assert_eq!(sessions.len(), 3, "refusal, reset, rotated retry");
     assert_ne!(sessions[1], sessions[2]);
     assert_ne!(sessions[2], sessions[0], "rotated differs from original");
-    assert!(is_valid_uuidv7(&sessions[2]), "rotated is UUIDv7: {}", sessions[2]);
+    assert!(
+        is_valid_uuidv7(&sessions[2]),
+        "rotated is UUIDv7: {}",
+        sessions[2]
+    );
 }
 
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiOwnershipRefusalTwiceStillFails
@@ -804,8 +816,15 @@ async fn go_free_pi_stream_ownership_refusal_rotates_session_and_succeeds() {
     assert!(out.body.contains("chat.completion.chunk") && out.body.contains("[DONE]"));
     let sessions = sessions.lock();
     assert_eq!(sessions.len(), 3, "refusal stream, reset, rotated retry");
-    assert_ne!(sessions[0], sessions[2], "rotated session differs from original");
-    assert!(is_valid_uuidv7(&sessions[2]), "rotated is UUIDv7: {}", sessions[2]);
+    assert_ne!(
+        sessions[0], sessions[2],
+        "rotated session differs from original"
+    );
+    assert!(
+        is_valid_uuidv7(&sessions[2]),
+        "rotated is UUIDv7: {}",
+        sessions[2]
+    );
 }
 
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiStreamOwnershipRecoveryRebindsClientCacheKey

@@ -74,24 +74,13 @@ async fn free_pi_forwards_session_headers_to_upstream() {
         .await
         .assert_status(200);
     let got = up.last();
-    assert_eq!(
-        got.header("authorization"),
-        format!("Bearer {token}"),
-        "want the connection credential"
-    );
-    assert!(
-        !got.header("x-session-id").is_empty(),
-        "x-session-id missing: upstream ties every completion to it"
-    );
+    assert_eq!(got.header("authorization"), format!("Bearer {token}"), "want the connection credential");
+    assert!(!got.header("x-session-id").is_empty(), "x-session-id missing: upstream ties every completion to it");
     assert!(
         !got.header("x-client-version").is_empty(),
         "x-client-version missing: upstream refuses clients below its published minimum"
     );
-    assert_eq!(
-        got.model(),
-        "deepseek/deepseek-v4-flash",
-        "want the provider's own id"
-    );
+    assert_eq!(got.model(), "deepseek/deepseek-v4-flash", "want the provider's own id");
 }
 
 // go: internal/integration/free_pi_test.go::TestFreePi_SessionIDIsStablePerAccount
@@ -122,20 +111,10 @@ async fn free_pi_session_id_is_stable_per_account() {
 async fn free_pi_conflict_is_returned_and_resets_no_session() {
     let env = Env::new();
     let (up, resets) = conflict_upstream(&env).await;
-    add_free_pi(
-        &env,
-        "conn-freepi",
-        &free_pi_token(&unique("conflict")),
-        &up,
-        json!({}),
-    );
+    add_free_pi(&env, "conn-freepi", &free_pi_token(&unique("conflict")), &up, json!({}));
     let res = env.post("/v1/chat/completions", &free_pi_body()).await;
     res.assert_status(409);
-    assert_eq!(
-        resets.load(Ordering::SeqCst),
-        0,
-        "another session was closed"
-    );
+    assert_eq!(resets.load(Ordering::SeqCst), 0, "another session was closed");
 }
 
 // go: internal/integration/free_pi_test.go::TestFreePi_ConflictSurfacesWhenAutoResetOff
@@ -151,17 +130,8 @@ async fn free_pi_conflict_surfaces_when_auto_reset_off() {
         json!({"freePiAutoReset": false}),
     );
     let res = env.post("/v1/chat/completions", &free_pi_body()).await;
-    assert_ne!(
-        res.status,
-        200,
-        "a 409 was reported as success: {}",
-        res.trunc()
-    );
-    assert_eq!(
-        resets.load(Ordering::SeqCst),
-        0,
-        "no session reset when auto-reset is off"
-    );
+    assert_ne!(res.status, 200, "a 409 was reported as success: {}", res.trunc());
+    assert_eq!(resets.load(Ordering::SeqCst), 0, "no session reset when auto-reset is off");
 }
 
 // go: internal/integration/free_pi_test.go::TestFreePi_AdGateIsReportedVerbatim
@@ -176,20 +146,9 @@ async fn free_pi_ad_gate_is_reported_verbatim() {
             )
         })
         .await;
-    add_free_pi(
-        &env,
-        "conn-freepi",
-        &free_pi_token(&unique("noads")),
-        &up,
-        json!({}),
-    );
+    add_free_pi(&env, "conn-freepi", &free_pi_token(&unique("noads")), &up, json!({}));
     let res = env.post("/v1/chat/completions", &free_pi_body()).await;
-    assert_ne!(
-        res.status,
-        200,
-        "the ad gate was reported as success: {}",
-        res.trunc()
-    );
+    assert_ne!(res.status, 200, "the ad gate was reported as success: {}", res.trunc());
     assert_eq!(res.status, 403, "the upstream 403 must reach the client");
     assert!(
         up.requests().iter().all(|r| r.path != "/ads/impression"),
@@ -202,13 +161,7 @@ async fn free_pi_ad_gate_is_reported_verbatim() {
 async fn free_pi_no_impression_without_a_render() {
     let env = Env::new();
     let up = env.upstream(|_| chat_completion()).await;
-    add_free_pi(
-        &env,
-        "conn-freepi",
-        &free_pi_token(&unique("render")),
-        &up,
-        json!({}),
-    );
+    add_free_pi(&env, "conn-freepi", &free_pi_token(&unique("render")), &up, json!({}));
     env.post("/v1/chat/completions", &free_pi_body())
         .await
         .assert_status(200);
@@ -256,7 +209,10 @@ async fn free_pi_ads_required_recovers_once() {
         assert_eq!(hits.load(Ordering::SeqCst), request * 2);
     }
     let requests = up.requests();
-    let next = requests.iter().find(|req| req.path == "/ads/next").unwrap();
+    let next = requests
+        .iter()
+        .find(|req| req.path == "/ads/next")
+        .unwrap();
     let chat = requests
         .iter()
         .filter(|req| req.path == "/v1/chat/completions")

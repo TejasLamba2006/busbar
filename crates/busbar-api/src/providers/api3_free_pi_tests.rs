@@ -294,12 +294,7 @@ async fn free_pi_ads_send_session_id() {
     let app = providers::dashboard_routes().with_state(state);
     let (_, payload) = call(&app, "GET", "/api/free-pi/ad?connectionId=pi-session", None).await;
     let body = json!({"connectionId":"pi-session","adId":payload["ad"]["adId"]}).to_string();
-    assert_eq!(
-        call(&app, "POST", "/api/free-pi/ad/impression", Some(body))
-            .await
-            .0,
-        StatusCode::OK
-    );
+    assert_eq!(call(&app, "POST", "/api/free-pi/ad/impression", Some(body)).await.0, StatusCode::OK);
     let session = busbar_executor::free_pi_session_id(token);
     assert!(!session.contains(token));
     assert_eq!(&*seen.lock().unwrap(), &[session.clone(), session])
@@ -357,10 +352,7 @@ async fn free_pi_every_page_load_reads_a_new_ad() {
 
 #[tokio::test]
 async fn free_pi_background_jobs_never_call_the_ad_routes() {
-    use std::sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    };
+    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
     let hits = Arc::new(AtomicUsize::new(0));
     let seen = hits.clone();
     let app = axum::Router::new().fallback(move |uri: axum::http::Uri| {
@@ -502,33 +494,14 @@ fn cline_free_extra_rows_are_unique_and_not_added_to_pass() {
 #[test]
 fn cline_free_tier_merge_preserves_existing_and_appends_new_ids() {
     let cases = [
-        (
-            vec!["deepseek-v4.1-flash"],
-            vec!["cline-free/deepseek-v4.1-flash", "cline-free/grok-4.5"],
-            vec!["deepseek-v4.1-flash", "cline-free/deepseek-v4.1-flash", "cline-free/grok-4.5"],
-        ),
-        (
-            vec!["cline-free/grok-4.5"],
-            vec!["cline-free/grok-4.5"],
-            vec!["cline-free/grok-4.5"],
-        ),
-        (
-            vec!["deepseek-v4.1-flash"],
-            vec![],
-            vec!["deepseek-v4.1-flash"],
-        ),
+        (vec!["deepseek-v4.1-flash"], vec!["cline-free/deepseek-v4.1-flash", "cline-free/grok-4.5"], vec!["deepseek-v4.1-flash", "cline-free/deepseek-v4.1-flash", "cline-free/grok-4.5"]),
+        (vec!["cline-free/grok-4.5"], vec!["cline-free/grok-4.5"], vec!["cline-free/grok-4.5"]),
+        (vec!["deepseek-v4.1-flash"], vec![], vec!["deepseek-v4.1-flash"]),
         (vec![], vec!["cline-free/grok-4.5"], vec!["cline-free/grok-4.5"]),
     ];
     for (catalogue, free, expected) in cases {
-        let mut ids = catalogue
-            .iter()
-            .map(|id| (*id).to_owned())
-            .collect::<Vec<_>>();
-        for id in free {
-            if !ids.iter().any(|existing| existing == id) {
-                ids.push(id.to_owned());
-            }
-        }
+        let mut ids = catalogue.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+        for id in free { if !ids.iter().any(|existing| existing == id) { ids.push(id.to_owned()); } }
         assert_eq!(ids, expected);
     }
 }
@@ -537,11 +510,7 @@ fn cline_free_tier_merge_preserves_existing_and_appends_new_ids() {
 #[test]
 fn provider_registry_has_codebuddy_catalogues() {
     for provider in ["codebuddy-cn", "codebuddy-intl"] {
-        assert!(
-            busbar_providers::models::provider_models_for(provider)
-                .is_some_and(|models| !models.is_empty()),
-            "{provider} catalogue missing"
-        );
+        assert!(busbar_providers::models::provider_models_for(provider).is_some_and(|models| !models.is_empty()), "{provider} catalogue missing");
     }
 }
 
@@ -556,41 +525,13 @@ async fn codebuddy_connection_model_route_uses_static_catalogues() {
         ("cbai", "minimax-m3"),
     ] {
         let id = format!("lpdasha-catalog-{provider}");
-        state
-            .repo
-            .create_provider_connection(
-                &id,
-                provider,
-                "apikey",
-                provider,
-                None,
-                &busbar_db::repo::Obj::new(),
-            )
-            .unwrap();
-        let response = providers::dashboard_routes()
-            .with_state(state.clone())
-            .oneshot(
-                Request::get(format!("/api/providers/{id}/models"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
+        state.repo.create_provider_connection(&id, provider, "apikey", provider, None, &busbar_db::repo::Obj::new()).unwrap();
+        let response = providers::dashboard_routes().with_state(state.clone()).oneshot(
+            Request::get(format!("/api/providers/{id}/models")).body(Body::empty()).unwrap(),
+        ).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK, "{provider}");
-        let payload: Value =
-            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
-                .unwrap();
-        assert!(
-            payload["warning"]
-                .as_str()
-                .is_some_and(|warning| warning.contains("built-in catalogue")),
-            "{provider}: {payload}"
-        );
-        assert!(
-            payload["models"]
-                .as_array()
-                .is_some_and(|models| models.iter().any(|model| model["id"] == expected)),
-            "{provider}: {payload}"
-        );
+        let payload: Value = serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
+        assert!(payload["warning"].as_str().is_some_and(|warning| warning.contains("built-in catalogue")), "{provider}: {payload}");
+        assert!(payload["models"].as_array().is_some_and(|models| models.iter().any(|model| model["id"] == expected)), "{provider}: {payload}");
     }
 }

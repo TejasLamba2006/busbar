@@ -1008,19 +1008,11 @@ mod concurrent_session_port {
                 true,
             ),
             (br#"{"code":"rate_limit_exceeded"}"#.as_slice(), false),
-            (
-                br#"{"code":"other","message":"concurrent_session happened"}"#.as_slice(),
-                false,
-            ),
+            (br#"{"code":"other","message":"concurrent_session happened"}"#.as_slice(), false),
             (b"", false),
             (b"<html>409</html>", false),
         ] {
-            assert_eq!(
-                is_concurrent_session_code(body),
-                expected,
-                "{}",
-                String::from_utf8_lossy(body)
-            );
+            assert_eq!(is_concurrent_session_code(body), expected, "{}", String::from_utf8_lossy(body));
         }
     }
 }
