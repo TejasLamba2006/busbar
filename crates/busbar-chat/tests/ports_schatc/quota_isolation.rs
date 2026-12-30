@@ -135,6 +135,8 @@ fn only_a_refusal_naming_the_model_is_model_scoped() {
         ("503 organization not supported", 503, "Your organization is not supported on this endpoint", "claude-3-7-sonnet", false),
         ("401 unsupported model with model named", 401, "Model mimo-v2.5-free is not supported", "mimo-v2.5-free", true),
         ("402 zen insufficient account funds", 402, "Insufficient account funds", "claude-3-7-sonnet", true),
+        ("403 bedrock model without its region", 403, "zai.glm-5.3 is not available for this account. You can explore other available models on Amazon Bedrock.", "global.zai.glm-5.3", true),
+        ("403 bedrock names another model", 403, "zai.glm-5.3 is not available for this account.", "global.xai.grok-4.7", false),
         (
             "403 qoder pricingUrl is model scoped",
             403,

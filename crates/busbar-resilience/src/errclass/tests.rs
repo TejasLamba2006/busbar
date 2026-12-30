@@ -291,6 +291,8 @@ fn nvidia_degraded_is_model_scoped() {
         (0, "the model cluster is degraded", ModelUnavailable, Model),
         (503, "DEGRADED", ModelUnavailable, Model),
         (400, "invalid request", BadRequest, Request),
+        (400, "Unsupported parameter: 'top_p' is not supported with this model.", BadRequest, Request),
+        (400, "The model `x` is not supported", ModelUnavailable, Model),
     ] {
         let c = classify_detail("", code, "", msg);
         assert_eq!((c.kind, c.scope), (kind, scope), "{msg}");

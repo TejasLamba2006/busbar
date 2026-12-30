@@ -93,6 +93,9 @@ fn classify_message(lower: &str, credit_code_admitted: bool) -> Option<(Kind, Sc
         ],
     ) {
         Some((Kind::Upstream, Scope::Provider))
+    } else if contains_any(lower, &["unsupported parameter", "unsupported value"]) {
+        // "'top_p' is not supported with this model" is about the request; the model is healthy.
+        Some((Kind::BadRequest, Scope::Request))
     } else if lower.contains("model")
         && contains_any(
             lower,

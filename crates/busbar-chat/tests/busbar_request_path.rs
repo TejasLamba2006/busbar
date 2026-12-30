@@ -129,6 +129,42 @@ async fn a_second_signature_refusal_is_the_answer() {
     assert_eq!(up.hits(), 2);
 }
 
+/// A model that refuses settings by name is asked again without them, and stays in rotation.
+#[tokio::test]
+async fn settings_a_model_refuses_are_dropped_one_by_one() {
+    let refusal = |message: &str| {
+        Reply::json(400, &json!({"error": {"message": message, "type": "invalid_request_error"}}).to_string())
+    };
+    let up = spawn_mock(move |_, body| {
+        for name in ["temperature", "top_p", "stop"] {
+            if body.get(name).is_some() {
+                return refusal(&format!("Unsupported parameter: '{name}' is not supported with this model."));
+            }
+        }
+        if body["reasoning_effort"] == "minimal" {
+            return refusal("Unsupported value: 'reasoning_effort' does not support 'minimal' with this model. Supported values are: 'none', 'low', and 'high'.");
+        }
+        Reply::ok("served")
+    })
+    .await;
+    let f = fixture();
+    f.upstream_conn("deepseek", "conn-a", 0, &up.url);
+    let mut request = json!({
+        "model": "deepseek/deepseek-chat", "temperature": 0.5, "top_p": 0.9, "reasoning_effort": "minimal",
+        "messages": [{"role": "user", "content": "hi"}],
+    });
+    let (status, _, body) = call(&f.app(), "/chat/completions", &request).await;
+    assert_eq!(status.as_u16(), 200, "{body}");
+    assert!(body.contains("served"), "{body}");
+    // The client asked for `stop`, so it reads the refusal, every time and not a cooldown.
+    request["stop"] = json!(["x"]);
+    for _ in 0..7 {
+        let (status, _, body) = call(&f.app(), "/chat/completions", &request).await;
+        assert_eq!(status.as_u16(), 400, "{body}");
+        assert!(body.contains("'stop'"), "{body}");
+    }
+}
+
 /// Google words its per-minute limit as "Quota exceeded": the account waits seconds, not an hour.
 #[tokio::test]
 async fn a_per_minute_quota_429_parks_the_account_for_seconds() {

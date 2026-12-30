@@ -33,6 +33,12 @@ fn floor_max_completion_tokens(body: &mut Value) {
     }
 }
 
+/// The names a model id is made of: `openrouter/openai/gpt-6` and Bedrock's
+/// `global.openai.gpt-6` both hold `gpt-6`.
+fn names(model: &str) -> impl Iterator<Item = &str> {
+    model.split('/').filter_map(|part| part.rsplit("openai.").next())
+}
+
 /// Busbar `paramSupport.js`: Claude models reject `temperature`, and gpt-5.6, gpt-6 and newer
 /// reject every value but 1.
 pub(crate) fn drop_rejected_temperature(model: &str, body: &mut Value) {
@@ -43,7 +49,7 @@ pub(crate) fn drop_rejected_temperature(model: &str, body: &mut Value) {
         return;
     };
     let model = model.to_ascii_lowercase();
-    let fixed_at_one = model.split('/').filter_map(|part| part.strip_prefix("gpt-")).any(|version| {
+    let fixed_at_one = names(&model).filter_map(|name| name.strip_prefix("gpt-")).any(|version| {
         version.starts_with("5.6")
             || matches!(version.as_bytes(), [b'6'..=b'9', ..] | [b'0'..=b'9', b'0'..=b'9', ..])
     });
@@ -53,7 +59,7 @@ pub(crate) fn drop_rejected_temperature(model: &str, body: &mut Value) {
 }
 
 fn uses_max_completion_tokens(model: &str) -> bool {
-    model.to_ascii_lowercase().split('/').any(|part| {
+    names(&model.to_ascii_lowercase()).any(|part| {
         if let Some(version) = part.strip_prefix("gpt-") {
             let digits = version.bytes().take_while(u8::is_ascii_digit).count();
             return digits >= 2 || (digits == 1 && version.as_bytes()[0] >= b'5');
@@ -188,13 +194,13 @@ mod busbar_test {
 
     #[test]
     fn a_tiny_cap_is_raised_for_models_that_reject_it_and_others_are_untouched() {
-        for model in ["gpt-5", "openrouter/gpt-6-mini", "o3-mini"] {
+        for model in ["gpt-5", "openrouter/gpt-6-mini", "o3-mini", "global.openai.gpt-6.1-sol", "openai/gpt-5.6-luna"] {
             let mut body = json!({"model": model, "max_tokens": 1});
             apply_provider_rules("openai-compatible-x", &mut body);
             assert_eq!(body["max_completion_tokens"], 16, "{model}");
             assert!(body.get("max_tokens").is_none());
         }
-        for model in ["gpt-4o", "gpt-oss-20b", "pro3"] {
+        for model in ["gpt-4o", "gpt-oss-20b", "pro3", "openai.gpt-oss-120b-1:0", "global.xai.grok-4.7"] {
             let mut body = json!({"model": model, "max_tokens": 1});
             apply_provider_rules("openai-compatible-x", &mut body);
             assert_eq!(body["max_tokens"], 1, "{model}");

@@ -25,6 +25,7 @@ pub mod gemini_continuation;
 pub mod gemini_http;
 pub mod guardrails;
 pub mod lease;
+pub(crate) mod refused_parameter;
 pub mod response_cache;
 pub(crate) mod thinking_signature;
 

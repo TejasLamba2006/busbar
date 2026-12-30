@@ -2082,7 +2082,7 @@ pub(crate) async fn dial_connection_inner(
             .custom_model_extra_body(busbar_providers::registry::resolve_alias(provider), model),
         ..crate::attempt::ExecutorAttempt::new(connection.clone())
     };
-    let attempt_request = crate::AttemptRequest {
+    let mut attempt_request = crate::AttemptRequest {
         model: model.to_owned(),
         body,
         stream: request.stream && web_plan.is_none(),
@@ -2213,6 +2213,31 @@ pub(crate) async fn dial_connection_inner(
             crate::fallback::capture_header_quota(provider, &connection, &response.headers);
         }
         attempt = retry;
+    }
+    // A model that refuses a setting by name answers without it. Upstreams name one at a time.
+    for _ in 0..6 {
+        let ExecBody::Buffered(error) = &response.body else {
+            break;
+        };
+        let Some(body) = crate::lanes::refused_parameter::adjusted(response.status, error, &attempt_request.body)
+        else {
+            break;
+        };
+        tracing::warn!(tag = "chat", provider, model, "setting refused by the model, retrying without it");
+        attempt_request.body = body;
+        let retry = crate::deadline::within_attempt_bound(
+            call_bound,
+            crate::ModelAttempt::attempt(&attempt, attempt_request.clone()),
+        )
+        .await;
+        if let Some(status) = crate::resilience_admit::attempt_status(&retry) {
+            crate::resilience_admit::resilience_report(controller, provider, &gate, status);
+        }
+        // A retry that never got an answer leaves the refusal standing.
+        let Ok(retry) = retry else {
+            break;
+        };
+        response = retry;
     }
     // Another account wrote a thinking block of this conversation: ask once more without them.
     if let ExecBody::Buffered(body) = &response.body

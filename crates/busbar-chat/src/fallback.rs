@@ -174,6 +174,14 @@ pub fn is_model_scoped_error(status: u16, text: &str, model: &str, bodies: &[&[u
     }
     let clean = model.to_lowercase();
     let clean = clean.rsplit('/').next().unwrap_or(&clean).to_owned();
+    // Bedrock names the model without its region: `zai.glm-5.3` for `global.zai.glm-5.3`.
+    if let Some((named, _)) = lower.split_once(" is not available for this account")
+        && let Some(named) = named.rsplit([' ', '"', '\'', '`']).next()
+        && !named.is_empty()
+        && clean.ends_with(named)
+    {
+        return true;
+    }
     (lower.contains(&clean) || lower.contains(&model.to_lowercase())) && mentions_gate(&lower)
 }
 

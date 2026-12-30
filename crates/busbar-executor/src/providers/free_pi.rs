@@ -127,6 +127,7 @@ impl Executor for FreePiExecutor {
     async fn execute(&self, mut req: ExecRequest) -> Result<ExecResponse> {
         req.body = crate::client_wire::chat_body(&req)?;
         crate::openai_normalize::drop_rejected_temperature(&req.model, &mut req.body);
+        crate::openai_normalize::apply_provider_rules(&req.provider, &mut req.body);
         if req.credential.is_empty() {
             return Err(Error::Unauthorized(
                 "free-pi: access token is required".into(),

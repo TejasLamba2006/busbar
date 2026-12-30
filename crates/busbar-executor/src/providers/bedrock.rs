@@ -558,6 +558,11 @@ fn client_body(req: &ExecRequest, upstream_claude: bool) -> Result<Value> {
     if req.stream && !upstream_claude {
         crate::output_budget::include_stream_usage(&mut body);
     }
+    if !upstream_claude && let Some(object) = body.as_object_mut() {
+        object.insert("model".into(), json!(req.model));
+        crate::openai_normalize::drop_rejected_temperature(&req.model, &mut body);
+        crate::openai_normalize::apply_provider_rules(&req.provider, &mut body);
+    }
     Ok(body)
 }
 
@@ -1061,6 +1066,31 @@ pub(crate) mod tests {
         assert!(out.contains(r#""content":"Hi""#), "{out}");
         assert!(!out.contains("event: "), "{out}");
         assert!(!out.contains("api_error"), "{out}");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn openai_models_get_the_parameters_openai_takes_and_others_keep_theirs() {
+        let reply: Reply = Arc::new(|| (200, "application/json", br#"{"id":"c","choices":[]}"#.to_vec()));
+        let (base, wire, server) = upstream(reply).await;
+        for (model, expected) in [
+            ("brx/global.openai.gpt-6-luna", json!({"messages": [], "max_completion_tokens": 16})),
+            ("brx/global.xai.grok-4.7", json!({"messages": [], "max_tokens": 1, "temperature": 0.5})),
+        ] {
+            let req = request(RequestOptions {
+                base: &base,
+                format: ProviderFormat::OpenAi,
+                model,
+                body: json!({"model": model, "messages": [], "max_tokens": 1, "temperature": 0.5}),
+                stream: false,
+                client: ClientFormat::Chat,
+                conn: json!({}),
+                secret: "secret",
+            });
+            BedrockExecutor.execute(req).await.unwrap();
+            let sent: Value = serde_json::from_str(&wire.lock().body).unwrap();
+            assert_eq!(sent, expected, "{model}");
+        }
         server.abort();
     }
 
