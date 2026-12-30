@@ -161,6 +161,16 @@ impl Repo {
         self.history_read("WHERE timestamp >= ? ORDER BY timestamp DESC", &[&cutoff])
     }
 
+    /// The rows of [`Self::get_usage_history_since`] one at a time, oldest first: a busy day holds
+    /// more of them than fit in memory comfortably.
+    pub fn for_each_usage_history_since(
+        &self,
+        cutoff: &str,
+        visit: impl FnMut(UsageHistoryRow),
+    ) -> Result<()> {
+        self.for_each_history_row("WHERE timestamp >= ? ORDER BY timestamp ASC", &[&cutoff], visit)
+    }
+
     /// Timestamp of the newest usageHistory row, or `""` for an empty table. Rides
     /// `idx_uh_ts`, so it stays cheap at any table size.
     pub fn get_usage_history_watermark(&self) -> Result<String> {

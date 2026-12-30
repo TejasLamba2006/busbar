@@ -8,6 +8,8 @@ use busbar_db::{Db, repo::Repo};
 
 pub mod admin;
 #[cfg(test)]
+mod alloc_count;
+#[cfg(test)]
 mod dash_tests;
 pub mod extract;
 pub mod handlerutil;

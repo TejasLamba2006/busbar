@@ -39,43 +39,6 @@ fn sub_access_tier_classification() {
     }
 }
 
-/// Counts the allocations the current thread makes while a measurement is open; other threads
-/// (the parallel test harness) never move it.
-mod alloc_count {
-    use std::alloc::{GlobalAlloc, Layout, System};
-    use std::cell::Cell;
-
-    thread_local! {
-        static COUNT: Cell<Option<usize>> = const { Cell::new(None) };
-    }
-
-    pub struct Counting;
-
-    unsafe impl GlobalAlloc for Counting {
-        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-            COUNT.with(|count| {
-                if let Some(seen) = count.get() {
-                    count.set(Some(seen + 1));
-                }
-            });
-            unsafe { System.alloc(layout) }
-        }
-
-        unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-            unsafe { System.dealloc(pointer, layout) }
-        }
-    }
-
-    pub fn allocations_in(run: impl FnOnce()) -> usize {
-        COUNT.with(|count| count.set(Some(0)));
-        run();
-        COUNT.with(|count| count.replace(None)).unwrap_or(0)
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: alloc_count::Counting = alloc_count::Counting;
-
 // go: internal/handlers/dashboard/usage_tier_regex_bench_test.go::TestSubAccessTierCheckAllocationBound
 #[test]
 fn sub_access_tier_check_allocation_bound() {
@@ -87,7 +50,7 @@ fn sub_access_tier_check_allocation_bound() {
     std::hint::black_box(sub_access_of(&billing, &user));
 
     const RUNS: usize = 100;
-    let total = alloc_count::allocations_in(|| {
+    let total = crate::alloc_count::allocations_in(|| {
         for _ in 0..RUNS {
             std::hint::black_box(sub_access_of(&billing, &user));
         }

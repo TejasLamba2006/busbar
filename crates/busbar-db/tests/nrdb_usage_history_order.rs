@@ -115,6 +115,13 @@ fn usage_history_readers_order_by_timestamp_not_insertion() {
             "2026-03-01T00:00:00Z"
         ]
     );
+    let mut oldest_first = Vec::new();
+    repo.for_each_usage_history_since("2026-03-02T00:00:00Z", |row| oldest_first.push(row))
+        .expect("visit since");
+    assert_eq!(
+        timestamps(&oldest_first),
+        ["2026-03-02T00:00:00Z", "2026-03-03T00:00:00Z"]
+    );
     let recent = repo.get_recent_usage_history(2).expect("read recent");
     assert_eq!(
         timestamps(&recent),

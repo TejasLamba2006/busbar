@@ -393,12 +393,8 @@ impl RawWindowCache {
         now: Instant,
     ) -> Result<RawAggregate> {
         let mut watermark = repo.get_usage_history_watermark()?;
-        let rows = repo.get_usage_history_since(&cutoff)?;
         let mut agg = RawAggregate::new();
-        // Newest-first from the reader; the fold is defined oldest-first.
-        for row in rows.iter().rev() {
-            agg.fold_row(row);
-        }
+        repo.for_each_usage_history_since(&cutoff, |row| agg.fold_row(&row))?;
         if !watermark.is_empty() && watermark <= cutoff {
             // Nothing in this window has been written yet.
             watermark.clone_from(&cutoff);
@@ -482,6 +478,30 @@ mod go_tests {
         let after = cache.get_raw_window(&repo, &window(24, now)).expect("updated cache");
         assert_eq!(after.by_provider.totals["openai"].requests, 3);
         assert_eq!(after.by_provider.totals["openai"].prompt_tokens, 600);
+    }
+
+    #[test]
+    fn a_window_is_built_without_holding_its_rows() {
+        let (_dir, repo) = db();
+        let now = chrono::Utc::now();
+        repo.db().with(|conn| {
+            conn.execute(
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<5000) \
+                 INSERT INTO usageHistory(timestamp,provider,model,connectionId,apiKey,endpoint,promptTokens,completionTokens,cost,status,tokens,meta) \
+                 SELECT ?,'openai','gpt-5.5','conn-1','sk-test-key','/v1/chat/completions',100,10,0.01,'success','{}',hex(zeroblob(200)) FROM n",
+                [(now - chrono::Duration::hours(1)).to_rfc3339_opts(SecondsFormat::Secs, true)],
+            )
+            .map_err(|error| busbar_core::Error::Db(error.to_string()))
+        }).expect("seed usage rows");
+        let cache = RawWindowCache::default();
+        let mut requests = 0;
+        let peak = crate::alloc_count::peak_bytes_in(|| {
+            let built = cache.get_raw_window(&repo, &window(24, now)).expect("window");
+            requests = built.by_provider.totals["openai"].requests;
+        });
+        assert_eq!(requests, 5000);
+        // The rows are over 2 MB.
+        assert!(peak < 100_000, "building the window held {peak} bytes at once");
     }
 
     // go: internal/handlers/usage_window_cache_test.go::TestUsageWindowCache_DoesNotDoubleCountWatermarkRow
