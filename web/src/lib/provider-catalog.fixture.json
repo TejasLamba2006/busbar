@@ -1316,11 +1316,16 @@
           "authType": "",
           "category": "oauth",
           "color": "#1A73E8",
+          "freeLimits": null,
           "hidden": false,
           "icon": "smart_toy",
           "id": "workbuddy",
           "mediaPriority": 0,
           "modelPrefix": "wb",
+          "modelsFetcher": {
+            "type": "openai",
+            "url": "https://www.workbuddy.ai/v3/config"
+          },
           "name": "WorkBuddy",
           "noAuth": false,
           "notice": {
@@ -1329,10 +1334,13 @@
           },
           "passthroughModels": true,
           "priority": 0,
+          "promo": {
+            "endsAt": null
+          },
           "serviceKinds": [
             "llm"
           ],
-          "tier": "standard",
+          "tier": "promo",
           "usage": false,
           "website": "https://www.workbuddy.ai"
         },

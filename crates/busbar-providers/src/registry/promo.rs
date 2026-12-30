@@ -22,6 +22,13 @@ pub(super) const PROMOS: &[(&str, Promo)] = &[
             ),
         },
     ),
+    (
+        "workbuddy",
+        Promo {
+            ends_at: None,
+            note: None,
+        },
+    ),
     // ("provider-id", Promo { ends_at: Some("2027-01-31"), note: Some("Free credits for new accounts") }),
 ];
 
