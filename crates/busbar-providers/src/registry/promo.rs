@@ -6,6 +6,22 @@ use serde::Serialize;
 /// One line per promo: provider id, last day it runs (`YYYY-MM-DD`, `None` when unknown), note.
 /// An ended promo may stay: it stops counting by date.
 pub(super) const PROMOS: &[(&str, Promo)] = &[
+    (
+        "agentastic",
+        Promo {
+            ends_at: None,
+            note: Some("Unlimited Particle-1; promo duration unpublished"),
+        },
+    ),
+    (
+        "free-pi",
+        Promo {
+            ends_at: None,
+            note: Some(
+                "Unlimited Particle-1 for signed-in CLI and Desktop users, for a limited time",
+            ),
+        },
+    ),
     // ("provider-id", Promo { ends_at: Some("2027-01-31"), note: Some("Free credits for new accounts") }),
 ];
 
@@ -74,5 +90,21 @@ mod tests {
             assert!(get_metadata(id).is_some_and(|meta| meta.id == *id), "unknown provider {id}");
             assert!(promo.ends_at.is_none() || promo.last_day().is_some(), "bad date for {id}");
         }
+    }
+
+    #[test]
+    fn provider_promos_keep_unpublished_end_dates_and_freepi_daily_allowances_distinct() {
+        let today: NaiveDate = "2026-12-30".parse().unwrap();
+        let agentastic = get_metadata("agentastic").unwrap();
+        let free_pi = get_metadata("free-pi").unwrap();
+        assert_eq!(agentastic.tier(today), Tier::Promo);
+        assert!(agentastic.promo.unwrap().ends_at.is_none());
+        assert_eq!(free_pi.tier(today), Tier::Promo);
+        assert!(free_pi
+            .notice
+            .unwrap()
+            .text
+            .unwrap()
+            .contains("server-set daily allowance, not unlimited"));
     }
 }

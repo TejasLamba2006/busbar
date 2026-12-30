@@ -156,11 +156,11 @@ describe('served catalog', () => {
       if (group !== 'oauth' && !getServiceKinds(p).includes('llm')) expect(['apikey', 'free']).not.toContain(section)
     }
   })
-  test('has no promo section entries while served catalog has no promos', () => {
+  test('shows providers with active promo tiers in the promo section', () => {
     const promoEntries = registryItems.filter((p) => {
       const group = p.category as ProviderGroup
       return getSectionId(p, group, p.id) === 'promo'
     })
-    expect(promoEntries).toHaveLength(0)
+    expect(promoEntries.map((provider) => provider.id).sort()).toEqual(['agentastic', 'free-pi'])
   })
 })

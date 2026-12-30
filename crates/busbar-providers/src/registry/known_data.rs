@@ -585,6 +585,16 @@ pub(super) static KNOWN_PROVIDERS: &[(&str, ProviderConfig)] = &[
         },
     ),
     (
+        "directionally-local",
+        ProviderConfig {
+            base_url: Some("https://api.dl.new/v1/chat/completions"),
+            validate_url: Some("https://api.dl.new/v1/models"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
         "devin-cli",
         ProviderConfig {
             base_url: Some("devin://acp/stdio"),

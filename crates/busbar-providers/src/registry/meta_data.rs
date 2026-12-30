@@ -31,7 +31,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         website: Some("https://www.agentastic.com"),
         notice: Some(Notice {
             text: Some(
-                "Sign in with your Agentastic account (free tier includes Particle 1, Agentastic Free/Fast, Gemini Flash-Lite, GPT-6 Luna, Mistral Flash and more).",
+                "Sign in with your Agentastic account. Free tier includes unlimited Particle-1 for an unknown period; promo duration is unpublished. Agentastic Free/Fast, Gemini Flash-Lite, GPT-6 Luna, Mistral Flash and more are also available.",
             ),
             api_key_url: None,
             signup_url: Some("https://www.agentastic.com/signup"),
@@ -1757,6 +1757,41 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         promo: None,
     },
     ProviderMeta {
+        id: "directionally-local",
+        name: "Directionally Local",
+        alias: "dl",
+        category: Category::ApiKey,
+        auth_type: Some(AuthType::ApiKey),
+        color: Some("#4F46E5"),
+        icon: Some("route"),
+        priority: 0,
+        description: None,
+        no_auth: false,
+        hidden: false,
+        usage: false,
+        auth_modes: &[],
+        auth_hint: None,
+        credential_form: None,
+        api_key_optional_with: None,
+        passthrough_models: true,
+        media_priority: 0,
+        service_kinds: &[ServiceKind::Llm],
+        hidden_kinds: &[],
+        website: Some("https://dl.new"),
+        notice: Some(Notice {
+            text: Some("OpenAI-compatible API. Use an API key with the dl_sk_ prefix; available models depend on the key and are fetched live."),
+            api_key_url: Some("https://dl.new"),
+            signup_url: None,
+        }),
+        models_fetcher: Some(Fetcher {
+            url: "https://api.dl.new/v1/models",
+            kind: FetcherKind::Openai,
+        }),
+        regions: &[],
+        default_region: None,
+        promo: None,
+    },
+    ProviderMeta {
         id: "edge-tts",
         name: "Edge TTS",
         alias: "edge-tts",
@@ -2034,7 +2069,11 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         service_kinds: &[ServiceKind::Llm],
         hidden_kinds: &[],
         website: Some("https://freepi.ai"),
-        notice: None,
+        notice: Some(Notice {
+            text: Some("Signed-in CLI and Desktop users get unlimited Particle-1 for a limited time. DeepSeek V4.1 Flash and GLM 5.3 Flash are free with a server-set daily allowance, not unlimited."),
+            api_key_url: None,
+            signup_url: Some("https://freepi.ai/"),
+        }),
         models_fetcher: Some(Fetcher {
             url: "https://api.freepi.ai/client-version",
             kind: FetcherKind::FreePi,
@@ -5510,7 +5549,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         website: Some("https://wellflow.dev"),
         notice: Some(Notice {
             text: Some(
-                "Bring your own Wellflow API key (wf_...). gpt-6.2-sol-free is free within a daily limit, and deepseek-v4.1-flash-1017-free is free too.",
+                "Bring your own Wellflow API key (wf_...). Request rate varies with load and HTTP 429 may occur. Maximum request body is 32 MB and each account allows 50 active API keys. Free access requirements and quota remain unpublished or unverified.",
             ),
             api_key_url: Some("https://wellflow.dev/dashboard"),
             signup_url: Some("https://wellflow.dev/register/"),
