@@ -22,3 +22,8 @@ test('Kilo Code device code instruction wraps inside dialog', () => {
 test('connection row hover covers checkbox and connection content', () => {
   expect(source('ProviderConnectionsCard.svelte')).toMatch(/<div class="flex min-w-0 items-stretch rounded-lg transition-colors hover:bg-surface-2">/)
 })
+test('first connection syncs models once per provider', () => {
+  const view = source('ProviderDetailView.svelte')
+  expect(view).toMatch(/if \(has && !hadConnection\)[\s\S]*?void syncFirstConnection\(providerId\)/)
+  expect(view).toMatch(/async function syncFirstConnection\(pid: string\)[\s\S]*?api\.syncProviderModels\(pid\)/)
+})

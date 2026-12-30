@@ -14,6 +14,7 @@
   import ClaudeCacheTtl from '../quota/ClaudeCacheTtl.svelte'
   import { PROVIDER_ID_TO_ALIAS } from '../../lib/models'
   import { emailPrivacy, formatEmailLabel } from '../../lib/privacy'
+  import { refreshDeprecations } from '../../lib/modelDeprecations.svelte'
   import AddConnectionModal from './AddConnectionModal.svelte'
   import ProviderModelsSection from './ProviderModelsSection.svelte'
   import ProviderConnectionsCard from './ProviderConnectionsCard.svelte'
@@ -337,6 +338,25 @@
     return res
   }
 
+  let hadConnection = $state(false)
+  $effect(() => {
+    const has = providerConnections.length > 0
+    if (has && !hadConnection) {
+      hadConnection = true
+      void syncFirstConnection(providerId)
+    } else if (!has) {
+      hadConnection = false
+    }
+  })
+  /** Sync Models once when the provider's first connection is added. */
+  async function syncFirstConnection(pid: string) {
+    try {
+      await api.syncProviderModels(pid)
+      await refreshDeprecations()
+    } catch {
+      // A catalog sync is best-effort; the connection itself already saved.
+    }
+  }
   async function loadData() {
     const pid = providerId
     if (!proxyPoolsLoaded) localSettingsLoading = true
