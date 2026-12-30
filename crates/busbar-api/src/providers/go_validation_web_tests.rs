@@ -506,6 +506,25 @@ async fn validate_provider_node_openai_models404_falls_back_to_chat() {
     );
 }
 
+/// A gateway without a model list, in front of a GPT model that refuses `max_tokens`.
+#[tokio::test]
+async fn a_node_whose_model_refuses_max_tokens_has_a_good_key() {
+    for (answer, good) in [
+        (r#"{"error":{"message":"Unsupported parameter: 'max_tokens' is not supported with this model."}}"#, true),
+        (r#"{"error":{"message":"unknown model"}}"#, false),
+    ] {
+        let _guard = with_probe_stub(move |call, _| {
+            Ok(if call == 0 { (404, Vec::new()) } else { (400, answer.as_bytes().to_vec()) })
+        });
+        let (_, out) = validate_node(
+            r#"{"baseUrl":"https://api.example.com/v1","apiKey":"k","type":"openai-compatible","modelId":"gpt-6-luna"}"#,
+            true,
+        )
+        .await;
+        assert_eq!(valid(&out), good, "{out}");
+    }
+}
+
 #[tokio::test]
 async fn compatible_node_validation_uses_first_listed_model_without_assignment() {
     let guard = with_probe_stub(|call, _| {

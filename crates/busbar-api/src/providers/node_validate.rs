@@ -166,6 +166,10 @@ async fn openai_node(
                 return json!({"valid":false,"error":node_network_message(&error)});
             }
             Ok((200, _)) => return json!({"valid":true,"method":"chat"}),
+            // Newer GPT models refuse the name or the size of this cap, which they only say to a good key.
+            Ok((400, answer)) if String::from_utf8_lossy(&answer).contains("max_tokens") => {
+                return json!({"valid":true,"method":"chat"});
+            }
             Ok((chat_status, _)) if status != 200 => {
                 return json!({"valid":false,"error":chat_status_message(chat_status),"method":"chat"});
             }
