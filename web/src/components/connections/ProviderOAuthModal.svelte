@@ -1377,7 +1377,7 @@
         {/if}
         {#if deviceUserCode}
           <div class="p-3 border border-border rounded-md bg-sidebar/50 text-center">
-            <p class="text-2xs text-text-muted mb-1">Enter this code on the login page that opened:</p>
+            <p class="text-2xs text-text-muted mb-1 break-words">Enter this code on the login page that opened:</p>
             <p class="text-2xl font-mono font-bold text-text-main select-all">{deviceUserCode}</p>
           </div>
         {/if}

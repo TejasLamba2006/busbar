@@ -917,7 +917,7 @@ let supportsReconnect = $derived(
                the verdict it returns. -->
           {@const connBadge = badgeFor(status, conn.testStatus, lastErr)}
           {#if tabMatches(conn)}
-          <div class="flex min-w-0 items-stretch">
+          <div class="flex min-w-0 items-stretch rounded-lg transition-colors hover:bg-surface-2">
             <!-- Multi-select checkbox -->
             <div class="flex shrink-0 items-center pl-1 sm:pl-2">
               <input
@@ -930,7 +930,7 @@ let supportsReconnect = $derived(
 
             <!-- Connection Row Content -->
             <div class="flex-1 min-w-0">
-              <div class="group flex min-w-0 flex-col gap-3 rounded-lg p-2 transition-colors hover:bg-surface-2 sm:flex-row sm:items-center sm:justify-between">
+              <div class="group flex min-w-0 flex-col gap-3 rounded-lg p-2 sm:flex-row sm:items-center sm:justify-between">
                 <!-- Left info -->
                 <div class="flex min-w-0 flex-1 items-start gap-2 sm:items-center sm:gap-3">
                   {#if providerConnections.length > 1}

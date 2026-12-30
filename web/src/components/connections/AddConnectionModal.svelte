@@ -743,23 +743,24 @@
                   <label for="connApiKey" class={labelCls}>
                     {credentialLabel}{#if credentialIsOptional}<span class="text-text-muted text-xs font-normal"> (optional in profile mode)</span>{:else}<span class="text-red-500">*</span>{/if}
                   </label>
-                  <input
-                    id="connApiKey"
-                    type={isCookie ? 'text' : 'password'}
-                    required={!credentialIsOptional}
-                    bind:value={formApiKey}
-                    placeholder={credentialPlaceholder}
-                    class="{inputCls} font-mono"
-                  />
-                </div>
-                <div class="pt-8">
-                  <Button
-                    variant="secondary"
-                    onclick={handleValidate}
-                    disabled={!formApiKey || validating || saving}
-                  >
-                    {validating ? 'Checking...' : 'Check'}
-                  </Button>
+                  <div class="relative">
+                    <input
+                      id="connApiKey"
+                      type={isCookie ? 'text' : 'password'}
+                      required={!credentialIsOptional}
+                      bind:value={formApiKey}
+                      placeholder={credentialPlaceholder}
+                      class="{inputCls} pr-24 font-mono"
+                    />
+                    <Button
+                      variant="secondary"
+                      class="absolute inset-y-0 right-0 !h-full rounded-l-none"
+                      onclick={handleValidate}
+                      disabled={!formApiKey || validating || saving}
+                    >
+                      {validating ? 'Checking...' : 'Check'}
+                    </Button>
+                  </div>
                 </div>
               </div>
             {/if}

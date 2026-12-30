@@ -31,7 +31,7 @@
 </script>
 
 {#if label}
-  <section aria-labelledby="free-limits" class="max-w-3xl border border-border-subtle bg-surface p-4">
+  <section aria-labelledby="free-limits" class="w-full border border-border-subtle bg-surface p-4">
     <h3 id="free-limits" class="text-sm font-semibold text-text-main">{label.name} limits</h3>
     {#if rows.length > 0}
       <dl class="mt-3 divide-y divide-border-subtle border-t border-border-subtle">
