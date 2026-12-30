@@ -66,6 +66,7 @@
     formatThinkingOptionLabel,
     resolveProviderThinkingSuffix,
   } from './providerThinking'
+  import { availableModelActions, newCatalogModels } from './modelActions'
 
   interface Props {
     providerId: string
@@ -1122,10 +1123,9 @@
     }
   }
 
-  // --- Feature: check latest models / accessibility / prune unusable ----------
+  // --- Feature: catalogue sync / accessibility / prune unusable ----------
 
   let latestModels = $state<Array<{ id: string; name?: string }>>([])
-  let isCheckingLatest = $state(false)
   let latestError = $state<string | null>(null)
   let isCheckingAll = $state(false)
   let checkAllProgress = $state({ done: 0, total: 0 })
@@ -1139,7 +1139,7 @@
     if (!providerId) return
     latestModels = []
     latestError = null
-    isCheckingLatest = false
+    isSyncingModels = false
     isCheckingAll = false
     checkAllProgress = { done: 0, total: 0 }
     modelTestStatuses = {}
@@ -1175,86 +1175,23 @@
     selectedModelIds = new Set()
   })
 
-  // Providers whose /models the backend can enumerate
-  // (internal/providers.modelsListURL + compatible nodes + live-catalog
-  // providers). Kept in sync so the button only renders where it can work.
-  const ModelsListURLs = new Set([
-    'tokenharbor',
-    'sumopod',
-    'helbi',
-    'dahl',
-    'directionally-local',
-    'atria',
-    'agnes',
-    'bai',
-    'muse',
-    // Command Code's Provider API publishes its whole catalogue — free tiers
-    // included — on the standard OpenAI /v1/models shape. Its registry
-    // catalog is a 22-model snapshot, so this is the only path that surfaces
-    // models added after it (reflection/beam:free, minimax/minimax-m3.1-flash).
-    'commandcode',
-    // Five more keyless catalogues, each probed live at 200 with no
-    // Authorization header. vercel-ai-gateway and chutes ship no static
-    // catalog at all, so this is the only surface that can list a model for
-    // either; nvidia and ollama carry 11 and 8 static rows against 84 and 23
-    // live ones; openrouter already had a free-tier fetcher but no backend
-    // entry, so its button never rendered.
-    'vercel-ai-gateway',
-    'chutes',
-    'nvidia',
-    'ollama',
-    'openrouter',
-    'wellflow',
-    'workbuddy',
-  ])
-
-  // canListLiveModels mirrors the backend's list of providers with a live
-  // catalogue (HandleGetConnectionModels): a button that cannot work should
-  // not render.
-  let canListLiveModels = $derived(
-    providerId.startsWith('openai-compatible-') ||
-      isCompatibleNode ||
-      ['antigravity', 'gemini-cli', 'cline', 'clinepass', 'qoder', 'qoder-cn', 'qoder-team', 'zed', 'claude', 'anthropic'].includes(providerId) ||
-      ModelsListURLs.has(providerId)
+  let hasActiveConnection = $derived(providerConnections.some((c) => c.isActive !== 0))
+  let hasCustomModelsUrl = $derived(
+    providerConnections.some((c) => {
+      const url = c.providerSpecificData?.modelsUrl
+      return c.isActive !== 0 && typeof url === 'string' && url.trim().length > 0
+    }),
   )
-
-  async function handleCheckLatestModels() {
-    if (isCheckingLatest) return
-    // Captured up front: a provider switch mid-fetch invalidates the response.
-    const pid = providerId
-    const active = providerConnections.find((c) => c.isActive !== 0)
-    if (!active) {
-      alert('Add an active connection first to fetch models.')
-      return
-    }
-    isCheckingLatest = true
-    latestError = null
-    latestModels = []
-    try {
-      const res = await api.getConnectionModels(active.id)
-      if (pid !== providerId) return
-      const known = new Set<string>([
-        ...builtInModels.map((m) => m.id),
-        ...providerCustomModels.map((m) => m.id),
-      ])
-      for (const m of res.models || []) {
-        const item = typeof m === 'string'
-          ? { id: m }
-          : { id: (m.id || m.model || m.name || '') as string, name: (m.name || '') as string | undefined }
-        if (!item.id || known.has(item.id)) continue
-        latestModels.push(item)
-      }
-      latestModels.sort((a, b) => a.id.localeCompare(b.id))
-      if (latestModels.length === 0) {
-        latestError = 'Catalog is up to date. No new models found.'
-      }
-    } catch (err) {
-      if (pid !== providerId) return
-      latestError = err instanceof Error ? err.message : 'Failed to fetch models'
-    } finally {
-      if (pid === providerId) isCheckingLatest = false
-    }
-  }
+  let modelActions = $derived(
+    availableModelActions({
+      providerId,
+      isCompatibleNode,
+      hasActiveConnection,
+      hasCustomModelsUrl,
+      hasVisibleModels: visibleModels.length > 0,
+      hasModels: allAvailableModels.length > 0,
+    }),
+  )
 
   async function handleAddLatestModel(id: string, name?: string) {
     try {
@@ -1575,28 +1512,43 @@
     ).length
   }
 
-  /**
-   * Re-reads the provider's live catalogue and clears the badge from any model
-   * it still serves. Only revival is decided here: a model missing from the
-   * catalogue is not badged on that evidence, because catalogues are routinely
-   * partial and a healthy model would be blacklisted with it.
-   */
-  async function handleSyncModelDeprecations() {
+  /** Refresh deprecation badges and surface models discovered upstream. */
+  async function handleSyncModels() {
     if (isSyncingModels) return
     const pid = providerId
     isSyncingModels = true
+    latestError = null
+    latestModels = []
     try {
       const res = await api.syncProviderModels(providerId)
       if (pid !== providerId) return
       await refreshDeprecations()
-      if (res.revived > 0) {
-        await reloadDeprecations()
-        alert(`Sync complete: ${res.revived} model(s) are serving again and no longer marked Deprecated.`)
-      } else {
-        await reloadDeprecations()
-        alert('Sync complete. Models the provider no longer serves stay marked until a live request confirms they are gone.')
+      await reloadDeprecations()
+      if (pid !== providerId) return
+
+      const known = [
+        ...builtInModels.map((m) => m.id),
+        ...providerCustomModels.map((m) => m.id),
+      ]
+      latestModels = newCatalogModels(res.models || [], known)
+      if (latestModels.length === 0) {
+        latestError = 'Catalog is up to date. No new models found.'
       }
+
+      const messages: string[] = []
+      if (res.revived > 0) {
+        messages.push(`${res.revived} model(s) are serving again and no longer marked Deprecated.`)
+      }
+      if (latestModels.length > 0) {
+        messages.push(`${latestModels.length} new model(s) found.`)
+      }
+      if (messages.length === 0) {
+        messages.push('Models the provider no longer serves stay marked until a live request confirms they are gone.')
+      }
+      alert(`Sync complete. ${messages.join(' ')}`)
     } catch (err) {
+      if (pid !== providerId) return
+      latestError = err instanceof Error ? err.message : 'Failed to sync models'
       alert(`Model sync failed: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       if (pid === providerId) isSyncingModels = false
@@ -1933,47 +1885,49 @@
         }}>
           Add Model
         </Button>
-        <Menu label="Model actions" triggerIcon="more_vert" hideLabel iconOnly compact>
-           {#if (providerId === 'cline' || providerId === 'clinepass' || providerId === 'qoder' || providerId === 'qoder-cn' || providerId === 'qoder-team' || providerId === 'commandcode' || providerId === 'commandcode-goat' || providerId === 'vercel-ai-gateway' || providerId === 'chutes' || providerId === 'nvidia' || providerId === 'ollama' || providerId === 'openrouter' || providerId === 'workbuddy') && providerConnections.some((c) => c.isActive !== 0)}
-            <MenuItem
-              label={(providerId === 'qoder' || providerId === 'qoder-cn' || providerId === 'qoder-team') ? 'Fetch Qoder Models' : providerId === 'workbuddy' ? 'Refresh WorkBuddy Models' : 'Import from /models'}
-              icon="download"
-              disabled={isImportingLiveCatalogModels}
-              onSelect={handleImportLiveCatalogModels}
-            />
-          {/if}
-          {#if visibleModels.length > 0}
-            <MenuItem
-              label={`Check All Models (${visibleModels.length})`}
-              icon="troubleshoot"
-              disabled={isCheckingAll}
-              onSelect={handleCheckAllModels}
-            />
-          {/if}
-          {#if providerConnections.some((c) => c.isActive !== 0)}
-            {#if canListLiveModels}
-              <MenuItem label="Check Latest Models" icon="cached" disabled={isCheckingLatest} onSelect={handleCheckLatestModels} />
+        {#if modelActions.hasAny}
+          <Menu label="Model actions" triggerIcon="more_vert" hideLabel iconOnly compact>
+            {#if modelActions.canImport}
+              <MenuItem
+                label={(providerId === 'qoder' || providerId === 'qoder-cn' || providerId === 'qoder-team') ? 'Fetch Qoder Models' : providerId === 'workbuddy' ? 'Refresh WorkBuddy Models' : 'Import from /models'}
+                icon="download"
+                disabled={isImportingLiveCatalogModels}
+                onSelect={handleImportLiveCatalogModels}
+              />
             {/if}
-            <MenuItem label="Sync Models" icon="sync" disabled={isSyncingModels} onSelect={handleSyncModelDeprecations} />
-          {/if}
-          <div role="separator" class="my-1 border-t border-border-subtle"></div>
-          {#if visibleModels.length > 0}
-            <MenuItem label="Disable dead models" icon="heart_broken" danger disabled={isCheckingAll} onSelect={handleAutoDisableDeadModels} />
-          {/if}
-          <MenuItem
-            label={allDisabled ? 'Enable All' : 'Disable All'}
-            icon={allDisabled ? 'check' : 'block'}
-            danger={!allDisabled}
-            onSelect={handleToggleAllModels}
-          />
-        </Menu>
+            {#if modelActions.canCheckAll}
+              <MenuItem
+                label={`Check All Models (${visibleModels.length})`}
+                icon="troubleshoot"
+                disabled={isCheckingAll}
+                onSelect={handleCheckAllModels}
+              />
+            {/if}
+            {#if modelActions.canSync}
+              <MenuItem label="Sync Models" icon="sync" disabled={isSyncingModels} onSelect={handleSyncModels} />
+            {/if}
+            {#if modelActions.showSeparator}
+              <div role="separator" class="my-1 border-t border-border-subtle"></div>
+            {/if}
+            {#if modelActions.canDisableDead}
+              <MenuItem label="Disable dead models" icon="heart_broken" danger disabled={isCheckingAll} onSelect={handleAutoDisableDeadModels} />
+            {/if}
+            {#if modelActions.canToggleAll}
+              <MenuItem
+                label={allDisabled ? 'Enable All' : 'Disable All'}
+                icon={allDisabled ? 'check' : 'block'}
+                danger={!allDisabled}
+                onSelect={handleToggleAllModels}
+              />
+            {/if}
+          </Menu>
+        {/if}
       </div>
     </div>
 
-    {#if isCheckingAll || isCheckingLatest || isImportingLiveCatalogModels || isSyncingModels}
+    {#if isCheckingAll || isImportingLiveCatalogModels || isSyncingModels}
       <p role="status" class="mb-3 text-xs text-text-muted">
         {#if isCheckingAll}Checking models ({checkAllProgress.done}/{checkAllProgress.total}).{/if}
-        {#if isCheckingLatest}Checking for new models.{/if}
         {#if isImportingLiveCatalogModels}Fetching the model catalog.{/if}
         {#if isSyncingModels}Syncing models.{/if}
       </p>
