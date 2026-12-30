@@ -23,6 +23,13 @@ pub(super) const PROMOS: &[(&str, Promo)] = &[
         },
     ),
     (
+        "adaptionlabs",
+        Promo {
+            ends_at: None,
+            note: Some("1,000 free credits on sign-up; unused credits stay on the organization balance"),
+        },
+    ),
+    (
         "workbuddy",
         Promo {
             ends_at: None,

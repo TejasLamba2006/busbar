@@ -143,6 +143,8 @@
     "0w0",
     "1min",
     "aai",
+    "adaptionlabs",
+    "adp",
     "af",
     "ag",
     "agcpy",
@@ -6134,7 +6136,7 @@
       "providers": []
     },
     {
-      "count": 170,
+      "count": 171,
       "key": "apikey",
       "label": "API Key Providers",
       "providers": [
@@ -6165,6 +6167,41 @@
           ],
           "tier": "standard",
           "usage": false
+        },
+        {
+          "alias": "adp",
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#1A1718",
+          "freeLimits": null,
+          "hidden": false,
+          "icon": "auto_awesome",
+          "id": "adaptionlabs",
+          "mediaPriority": 0,
+          "modelPrefix": "adaptionlabs",
+          "modelsFetcher": {
+            "type": "openai",
+            "url": "https://api.prod.adaptionlabs.ai/api/v1/models"
+          },
+          "name": "Adaption Labs",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://adaptionlabs.ai/app/auth",
+            "signupUrl": "https://adaptionlabs.ai/app/auth",
+            "text": "New accounts receive 1,000 free credits on sign-up; unused credits stay on the organization balance. The Responses endpoint is served at https://api.prod.adaptionlabs.ai/api/v1/responses."
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "promo": {
+            "endsAt": null,
+            "note": "1,000 free credits on sign-up; unused credits stay on the organization balance"
+          },
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "promo",
+          "usage": false,
+          "website": "https://adaptionlabs.ai"
         },
         {
           "alias": "aihubmix",

@@ -3,6 +3,7 @@
 // Alias -> canonical provider id, used when resolving incoming model ids.
 pub(super) static PROVIDER_ALIASES: &[(&str, &str)] = &[
     ("aai", "assemblyai"),
+    ("adp", "adaptionlabs"),
     ("af", "api-airforce"),
     ("ag", "antigravity"),
     ("agcpy", "agy-acp"),

@@ -131,6 +131,17 @@ pub(super) static KNOWN_PROVIDERS: &[(&str, ProviderConfig)] = &[
         },
     ),
     (
+        "adaptionlabs",
+        ProviderConfig {
+            base_url: Some("https://api.prod.adaptionlabs.ai/api/v1/responses"),
+            validate_url: Some("https://api.prod.adaptionlabs.ai/api/v1/models"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            format: Some(ProviderFormat::OpenAiResponses),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
         "assemblyai",
         ProviderConfig {
             base_url: Some("https://api.assemblyai.com"),

@@ -38,6 +38,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "antigravity": "ag",
   "agy-acp": "agcpy",
   "opencode-acp": "ocacp",
+  "adaptionlabs": "adp",
   "api-airforce": "af",
   "assemblyai": "aai",
   "aws-polly": "aws-polly",
@@ -846,6 +847,9 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
         "textToImage"
       ]
     }
+  ],
+  "adp": [
+    "stack/deepseek-v4-1-flash-1017"
   ],
   "assemblyai": [
     {
