@@ -1380,7 +1380,7 @@ let supportsReconnect = $derived(
           <span class="material-symbols-outlined text-[18px]">key</span>
           {apiKeyButtonLabel}
         </button>
-      {:else}
+      {:else if providerConnections.length > 0}
         <button
           type="button"
           onclick={onAddOAuth}
