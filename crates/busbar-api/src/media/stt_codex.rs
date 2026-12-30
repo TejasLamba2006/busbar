@@ -49,7 +49,7 @@ static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\x21-\x7e]+$").e
 static ACCOUNT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[\x21-\x7e]{1,256}$").expect("regex"));
 
-type Convert = fn(Vec<u8>) -> Pin<Box<dyn Future<Output = Result<Vec<u8>, SttError>> + Send>>;
+pub(super) type Convert = fn(Vec<u8>) -> Pin<Box<dyn Future<Output = Result<Vec<u8>, SttError>> + Send>>;
 
 /// The seams production never changes: the fixed endpoint and the ffmpeg
 /// conversion; tests aim them at a fake upstream and a canned WAV.

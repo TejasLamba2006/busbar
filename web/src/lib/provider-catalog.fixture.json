@@ -791,7 +791,8 @@
           "passthroughModels": false,
           "priority": 0,
           "serviceKinds": [
-            "llm"
+            "llm",
+            "stt"
           ],
           "tier": "standard",
           "usage": false,
@@ -924,7 +925,8 @@
           "priority": 0,
           "serviceKinds": [
             "llm",
-            "image"
+            "image",
+            "stt"
           ],
           "tier": "standard",
           "usage": false,
@@ -6089,7 +6091,7 @@
       "providers": []
     },
     {
-      "count": 170,
+      "count": 171,
       "key": "apikey",
       "label": "API Key Providers",
       "providers": [

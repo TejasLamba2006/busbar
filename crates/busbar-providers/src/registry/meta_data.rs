@@ -1059,7 +1059,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         api_key_optional_with: None,
         passthrough_models: false,
         media_priority: 0,
-        service_kinds: &[ServiceKind::Llm],
+        service_kinds: &[ServiceKind::Llm, ServiceKind::Stt],
         hidden_kinds: &[],
         website: Some("https://claude.ai"),
         notice: Some(Notice {
@@ -1251,7 +1251,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         api_key_optional_with: None,
         passthrough_models: false,
         media_priority: 0,
-        service_kinds: &[ServiceKind::Llm, ServiceKind::Image],
+        service_kinds: &[ServiceKind::Llm, ServiceKind::Image, ServiceKind::Stt],
         hidden_kinds: &[],
         website: Some("https://chatgpt.com/codex"),
         notice: Some(Notice {

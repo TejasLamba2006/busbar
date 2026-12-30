@@ -1,5 +1,5 @@
 //! Speech-to-text lanes that do not speak the OpenAI multipart contract:
-//! Codex OAuth, Antigravity, Gemini whole-file REST and Gemini Live.
+//! Codex OAuth, Claude OAuth, Antigravity, Gemini whole-file REST and Gemini Live.
 //! `dispatch` claims a transcription request only for those providers.
 
 use std::{collections::BTreeMap, path::Path, time::Duration};
@@ -373,6 +373,19 @@ pub(super) async fn dispatch(
                 content_type,
                 pinned,
                 &super::stt_codex::Env::production(),
+            )
+            .await
+        }
+        "claude" => {
+            if target.model != super::stt_claude::MODEL {
+                return Some(json_error(StatusCode::BAD_REQUEST, super::stt_claude::MODEL_HINT));
+            }
+            super::stt_claude::transcribe(
+                state,
+                body,
+                content_type,
+                pinned,
+                &super::stt_claude::Env::production(),
             )
             .await
         }

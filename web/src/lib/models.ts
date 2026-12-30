@@ -1116,6 +1116,16 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     {
       "id": "claude-haiku-4-5-20251001",
       "name": "Claude 4.5 Haiku"
+    },
+    {
+      "id": "transcribe",
+      "name": "Claude Voice Dictation",
+      "params": [
+        "language",
+        "prompt",
+        "response_format"
+      ],
+      "kind": "stt"
     }
   ],
   "cl": [
@@ -1376,7 +1386,11 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   "cx": [
     {
       "id": "transcribe",
-      "name": "Codex Transcription"
+      "name": "Codex Transcription",
+      "params": [
+        "response_format"
+      ],
+      "kind": "stt"
     },
     {
       "id": "gpt-6.3-astra",

@@ -152,7 +152,7 @@ Source: `git diff 4d2a8484 f6e48ce8` (Busbar 1.0.80, merged after v1.0.79).
 | 1.0.61 | Per-request cost in the Requests table and drawer | present | `usage_log.rs` `cost`, `RequestDetailListRow.cost` (`busbar-db/src/usage/write.rs`) | - | none |
 | 1.0.61 | `/v1/models` stops treating non-client keys (`clientEmail: null`) as client keys | present | `apikey_busbar.rs` `client_scope` needs a non-empty `clientEmail` | - | none |
 | 1.0.60 | `ws` externalised so `cc/transcribe` frames are not corrupted | not applicable | Next.js bundling | - | none |
-| 1.0.59 | `cc/transcribe` and `claude/transcribe`: Claude Code OAuth voice dictation over `voice_stream` WebSocket, 16 kHz PCM16, token refresh, 20 languages, `json`/`text`/`verbose_json` | missing | Busbar `open-sse/handlers/sttCore.js`. Rust `busbar-api/src/media/stt.rs` handles Codex (`cx/transcribe`), Antigravity, Gemini only | M | `cc/transcribe` requests get "model not found" |
+| 1.0.59 | `cc/transcribe` and `claude/transcribe`: Claude Code OAuth voice dictation over `voice_stream` WebSocket, 16 kHz PCM16, token refresh, 20 languages, `json`/`text`/`verbose_json` | present | `busbar-api/src/media/stt_claude.rs`. Difference: an account behind a proxy is refused, because the WebSocket cannot use one; Busbar 1 connected direct | - | none |
 
 ### 1.0.58 and the Unreleased block
 
@@ -226,11 +226,10 @@ Source: `git diff 4d2a8484 f6e48ce8` (Busbar 1.0.80, merged after v1.0.79).
 The items below are confirmed gaps or behavior differences.
 
 1. **Settings**: `pxpipe*` remains unported. `claudeClassifierCompat`, `customPrompt` and `headroomCompressUserMessages` work but have no switch in the dashboard.
-2. **Media**: `cc/transcribe` / `claude/transcribe` voice dictation remains missing. Other media usage logging is present.
-3. **Web tools**: interception differs from Busbar; the exact request/response behavior and restrictions are in section 3.
-4. **Browser-only providers and pxpipe**: `qwen-web`, `muse-web`, `chatgpt-web`, and `pxpipe*` remain unimplemented; the Rust server has no browser driver or PXPipe renderer.
-5. **Behavior differences**: budget reset hour, selected error codes, some rate-limit parking and usage rows differ; see the corresponding rows above.
-6. **Coverage**: rerun the comparison against future Busbar releases, since the 1.0.80 baseline does not include later changes.
+2. **Web tools**: interception differs from Busbar; the exact request/response behavior and restrictions are in section 3.
+3. **Browser-only providers and pxpipe**: `qwen-web`, `muse-web`, `chatgpt-web`, and `pxpipe*` remain unimplemented; the Rust server has no browser driver or PXPipe renderer.
+4. **Behavior differences**: budget reset hour, selected error codes, some rate-limit parking and usage rows differ; see the corresponding rows above.
+5. **Coverage**: rerun the comparison against future Busbar releases, since the 1.0.80 baseline does not include later changes.
 
 ## Local trust and password rules
 

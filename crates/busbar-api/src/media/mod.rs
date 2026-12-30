@@ -30,6 +30,7 @@ pub(crate) mod search_providers;
 pub(crate) mod search_shared;
 mod stt;
 mod stt_antigravity;
+mod stt_claude;
 mod stt_codex;
 mod stt_gemini;
 #[cfg(test)]
