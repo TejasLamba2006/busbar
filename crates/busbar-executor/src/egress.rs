@@ -43,9 +43,13 @@ pub fn outbound_proxy_claims(target_url: &str) -> bool {
     )
 }
 
-/// A default client that honours the outbound proxy setting.
+/// A default client that honours the outbound proxy setting. It gives up on a server that goes
+/// silent, so a sign-in or a model list cannot wait forever.
 pub fn client() -> reqwest::Client {
-    with_outbound_proxy(reqwest::Client::builder())
+    let builder = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(30))
+        .read_timeout(std::time::Duration::from_secs(120));
+    with_outbound_proxy(builder)
         .build()
         .unwrap_or_default()
 }

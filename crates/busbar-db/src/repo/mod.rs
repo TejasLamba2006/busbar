@@ -36,7 +36,6 @@ mod files;
 mod guardrails;
 mod jailbreak;
 mod jailbreak_keywords;
-mod jailbreak_model_bindings;
 mod jobregistry;
 mod keytemplates;
 mod migrate;

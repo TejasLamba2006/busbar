@@ -14,6 +14,13 @@ use url::Url;
 
 use super::{connection_id, save_connection, success_response};
 
+#[cfg(test)]
+#[path = "oauth1_commandcode_go.rs"]
+mod go_tests;
+#[cfg(test)]
+#[path = "oauth1_commandcode_import.rs"]
+mod import_tests;
+
 pub(super) fn routes(state: ApiState) -> Router {
     Router::new()
         .route("/api/oauth/commandcode-go/authorize", get(authorize))

@@ -435,10 +435,10 @@ pub(super) fn build_message(messages: &[Value], registry: &ToolRegistry, tool_ch
             Some(role) => role,
         };
         // A tool exchange before the last user turn belongs to an earlier turn.
-        let before_last_user = last_user_source.is_none_or(|last| index < last);
+        let before_last_user = last_user_source.is_some_and(|last| index < last);
         let mut content = extract_text_content(message);
         if role == "tool" {
-            if before_last_user && last_user_source.is_some() || last_user_source.is_none() && false {
+            if before_last_user {
                 continue;
             }
             let name = message.get("name").and_then(Value::as_str).filter(|name| !name.is_empty()).unwrap_or("unknown_tool");
@@ -447,7 +447,7 @@ pub(super) fn build_message(messages: &[Value], registry: &ToolRegistry, tool_ch
         } else if role == "assistant"
             && let Some(calls) = message.get("tool_calls").and_then(Value::as_array).filter(|calls| !calls.is_empty())
         {
-            if before_last_user && last_user_source.is_some() {
+            if before_last_user {
                 continue;
             }
             content = [content, format!("Previous assistant tool calls: {}", Value::Array(calls.clone()))].join("\n");
