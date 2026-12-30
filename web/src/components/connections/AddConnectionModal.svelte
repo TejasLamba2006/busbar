@@ -8,7 +8,6 @@
   import { api, type CreateConnectionPayload, type ProxyPool } from '../../api/client'
   import { PROVIDER_CATALOG } from '../../lib/providers'
   import { planBulkAdd } from '../../lib/bulk-add'
-  import { generateConnectionName } from '../../lib/connection-name'
 
   interface Props {
     isOpen: boolean
@@ -526,6 +525,7 @@
   let saveDisabled = $derived(
     saving ||
       openDesignSignIn === 'signed-in' ||
+      (!isOllamaLocal && !formName.trim()) ||
       (!credentialIsOptional && !formApiKey.trim()) ||
       (isCompatible && !formDefaultModel.trim()) ||
       (isAzure && (!azureData.azureEndpoint || !azureData.organization || (azureData.deploymentMode === 'pool' ? !azureData.deploymentNames.trim() : !azureData.deployment))) ||
@@ -548,7 +548,7 @@
       await onSubmit({
         provider: providerId,
         authType: connectionAuthType,
-        name: formName.trim() || generateConnectionName(existingNames),
+        name: formName.trim(),
         apiKey: formApiKey,
         priority: formPriority,
         proxyPoolId: formProxyPoolId === NONE_PROXY_POOL_VALUE ? null : formProxyPoolId,
@@ -717,38 +717,14 @@
               </div>
             {/if}
 
-            {#if !isOllamaLocal}
-              <div class="flex gap-2">
-                <div class="flex-1">
-                  <label for="connApiKey" class={labelCls}>
-                    {credentialLabel}{#if credentialIsOptional}<span class="text-text-muted text-xs font-normal"> (optional in profile mode)</span>{/if}
-                  </label>
-                  <input
-                    id="connApiKey"
-                    type={isCookie ? 'text' : 'password'}
-                    required={!credentialIsOptional}
-                    bind:value={formApiKey}
-                    placeholder={credentialPlaceholder}
-                    class="{inputCls} font-mono"
-                  />
-                </div>
-                <div class="pt-8">
-                  <Button
-                    variant="secondary"
-                    onclick={handleValidate}
-                    disabled={!formApiKey || validating || saving}
-                  >
-                    {validating ? 'Checking...' : 'Check'}
-                  </Button>
-                </div>
-              </div>
-            {/if}
-
             <div>
-              <label for="connName" class={labelCls}>Name</label>
+              <label for="connName" class={labelCls}>
+                Name <span class="text-red-500">*</span>
+              </label>
               <input
                 id="connName"
                 type="text"
+                required
                 bind:value={formName}
                 placeholder={isOllamaLocal ? 'Ollama Local' : 'Production Key'}
                 class={inputCls}
@@ -769,6 +745,31 @@
                 </div>
                 <div class="pt-8">
                   <Button variant="secondary" onclick={handleValidate} disabled={validating || saving}>
+                    {validating ? 'Checking...' : 'Check'}
+                  </Button>
+                </div>
+              </div>
+            {:else}
+              <div class="flex gap-2">
+                <div class="flex-1">
+                  <label for="connApiKey" class={labelCls}>
+                    {credentialLabel}{#if credentialIsOptional}<span class="text-text-muted text-xs font-normal"> (optional in profile mode)</span>{/if}
+                  </label>
+                  <input
+                    id="connApiKey"
+                    type={isCookie ? 'text' : 'password'}
+                    required={!credentialIsOptional}
+                    bind:value={formApiKey}
+                    placeholder={credentialPlaceholder}
+                    class="{inputCls} font-mono"
+                  />
+                </div>
+                <div class="pt-8">
+                  <Button
+                    variant="secondary"
+                    onclick={handleValidate}
+                    disabled={!formApiKey || validating || saving}
+                  >
                     {validating ? 'Checking...' : 'Check'}
                   </Button>
                 </div>
