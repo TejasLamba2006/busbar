@@ -69,3 +69,46 @@ fn parse_workbuddy_catalog_shapes_array_and_map_rows() {
     assert_eq!(super::workbuddy_catalog::parse_catalog(untagged).unwrap(), [json!({"id":"mystery","name":"mystery"})]);
     assert_eq!(super::workbuddy_catalog::parse_catalog(b"not json"), None);
 }
+
+#[test]
+fn parse_workbuddy_v3_config_cli_models_with_metadata() {
+    let response = br#"{"code":0,"data":{"models":[{"id":"hy4.1-flash","name":"Hy4.1 flash","maxInputTokens":960000,"maxOutputTokens":64000,"supportsImages":true},{"id":"image-only","tags":["text-to-image"]}],"agents":[{"name":"cli","models":["hy4.1-flash"]},{"name":"agent","models":["not-for-cli"]}]}}"#;
+    assert_eq!(
+        super::workbuddy_catalog::parse_catalog(response).unwrap(),
+        [json!({"id":"hy4.1-flash","name":"Hy4.1 flash","contextLength":960000,"maxOutputTokens":64000,"capabilities":{"vision":true}})]
+    );
+}
+
+#[tokio::test]
+async fn workbuddy_refresh_fetches_cli_models_with_saved_oauth_identity() {
+    use super::validate_probe::stub::with_probe_stub;
+    use axum::{extract::{Path, State}, body::to_bytes, http::StatusCode};
+
+    let guard = with_probe_stub(|_, _| {
+        Ok((200, br#"{"code":0,"data":{"models":[{"id":"hy4.1-flash","name":"Hy4.1 Flash","maxInputTokens":960000,"maxOutputTokens":64000,"supportsImages":true}],"agents":[{"name":"cli","models":["hy4.1-flash"]}]}}"#.to_vec()))
+    });
+    let (_file, state) = super::tests::test_state();
+    let data = json!({"accessToken":"access-token","providerSpecificData":{"userId":"workbuddy-user"}});
+    state.repo.create_provider_connection("wb-refresh", "workbuddy", "oauth", "WorkBuddy", None, data.as_object().unwrap()).unwrap();
+
+    let response = super::models_list::write_connection_models(State(state), Path("wb-refresh".into())).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["models"][0]["id"], "hy4.1-flash");
+    assert_eq!(body["models"][0]["contextLength"], 960000);
+    assert_eq!(body["models"][0]["maxOutputTokens"], 64000);
+    let calls = guard.calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].url, "https://www.workbuddy.ai/v3/config");
+    assert_eq!(calls[0].header("authorization"), "Bearer access-token");
+    assert_eq!(calls[0].header("x-user-id"), "workbuddy-user");
+    assert_eq!(calls[0].header("user-agent"), "WorkBuddy/5.5.6");
+    assert_eq!(calls[0].header("x-domain"), "www.workbuddy.ai");
+    assert_eq!(calls[0].header("x-product"), "SaaS");
+    assert_eq!(calls[0].header("x-ide-type"), "WorkBuddy");
+    assert_eq!(calls[0].header("x-ide-name"), "WorkBuddy");
+    assert_eq!(calls[0].header("x-ide-version"), "5.5.6");
+    assert_eq!(calls[0].header("x-requested-with"), "XMLHttpRequest");
+    assert!(!calls[0].headers.contains_key("cookie"));
+}

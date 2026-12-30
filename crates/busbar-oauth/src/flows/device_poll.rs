@@ -242,12 +242,29 @@ pub(super) async fn poll(
                     } else {
                         0
                     };
+                    let mut extra = Map::new();
+                    if provider == "workbuddy"
+                        && let Some(user_id) = super::super::pkce_core::decode_jwt_claims(&access)
+                            .and_then(|claims| {
+                                claims
+                                    .get("sub")
+                                    .or_else(|| claims.get("userId"))
+                                    .or_else(|| claims.get("user_id"))
+                                    .and_then(Value::as_str)
+                                    .map(str::trim)
+                                    .filter(|id| !id.is_empty())
+                                    .map(str::to_owned)
+                            })
+                    {
+                        extra.insert("userId".into(), json!(user_id));
+                    }
                     return Ok(DeviceTokens {
                         access,
                         refresh: inner
                             .map(|m| str_value(m, &["refreshToken"]))
                             .unwrap_or_default(),
                         expires_in,
+                        extra,
                         ..Default::default()
                     });
                 }
