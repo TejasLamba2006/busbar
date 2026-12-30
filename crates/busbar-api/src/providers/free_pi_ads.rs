@@ -257,16 +257,13 @@ async fn impression(State(state): State<ApiState>, body: axum::body::Bytes) -> i
     };
     // Only Gravity ads carry a pixel of their own.
     let pixel = ad.source.as_deref() == Some("gravity") && allowed_pixel(&ad.imp_url);
-    let imp_fired = if pixel {
-        let _ = PIXEL
+    let imp_fired = pixel
+        && PIXEL
             .get(&ad.imp_url)
             .timeout(Duration::from_secs(8))
             .send()
-            .await;
-        true
-    } else {
-        false
-    };
+            .await
+            .is_ok();
     let mut report = json!({"ad_id":ad.ad_id,"click_token":ad.click_token});
     if imp_fired {
         report["imp_fired"] = json!(true);

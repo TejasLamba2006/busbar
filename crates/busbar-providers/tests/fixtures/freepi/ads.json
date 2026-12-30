@@ -19,7 +19,7 @@
     "_endpoint": "POST /ads/impression",
     "_body": { "ad_id": "ad_01J9Q2M4X8", "click_token": "ct_01J9Q2M4X8Z7Y6", "imp_fired": true }
   },
-  "_impression_policy": "Report dashboard impression immediately when served creative renders, without visibility or foreground gating. A 403 ads_required fetches/reports one ad and retries completion once with x-freepi-ad-token. Include imp_fired:true only for attempted allowlisted Gravity pixels.",
+  "_impression_policy": "Report dashboard impression immediately when served creative renders, without visibility or foreground gating. A 403 ads_required fetches/reports one ad and retries completion once with x-freepi-ad-token. Include imp_fired:true only when an allowlisted Gravity pixel answered.",
   "_gravity_context": {
     "_header": "x-gravity-context",
     "_encoding": "base64url(JSON)",

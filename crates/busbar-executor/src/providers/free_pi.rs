@@ -864,16 +864,14 @@ async fn register_ad(
         .filter(|s| !s.is_empty())?;
     let imp_url = wire.get("imp_url").and_then(Value::as_str).unwrap_or("");
     let gravity = wire.get("source").and_then(Value::as_str) == Some("gravity");
-    let imp_fired = if gravity && allowed_pixel(imp_url) {
-        let _ = client
+    let imp_fired = gravity
+        && allowed_pixel(imp_url)
+        && client
             .get(imp_url)
             .timeout(Duration::from_secs(3))
             .send()
-            .await;
-        true
-    } else {
-        false
-    };
+            .await
+            .is_ok();
     let mut report = json!({"ad_id":ad_id,"click_token":click_token});
     if imp_fired {
         report["imp_fired"] = json!(true);
