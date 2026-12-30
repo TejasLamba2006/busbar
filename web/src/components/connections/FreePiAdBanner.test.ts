@@ -81,7 +81,11 @@ describe('Free Pi dashboard ad impression', () => {
 
   it('mounts component: reports once after ad renders; skips no-ad and disposed fetch', async () => {
     let impressions = 0
-    let adPayload: unknown = { adId: 'rendered-ad', creative: { title: 'Runtime impression test' } }
+    let adPayload: { adId: string; creative: { title: string } } | null = {
+      adId: 'rendered-ad',
+      creative: { title: 'Runtime impression test' },
+    }
+    let renderedAdId = 'rendered-ad'
     let holdNext = false
     let release!: () => void
     let signalHeld!: () => void
@@ -96,6 +100,8 @@ describe('Free Pi dashboard ad impression', () => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ad: adPayload }) })
     })
     await page.route('**/api/free-pi/ad/impression', async (route) => {
+      expect(await route.request().postDataJSON()).toEqual({ connectionId: 'pi-runtime', adId: renderedAdId })
+      await page.getByText('Runtime impression test', { exact: true }).waitFor({ state: 'visible' })
       impressions++
       await route.fulfill({ status: 200, contentType: 'application/json', body: '{"recorded":true}' })
     })
@@ -110,7 +116,8 @@ describe('Free Pi dashboard ad impression', () => {
     await page.waitForTimeout(100)
     expect(impressions).toBe(1)
     await unmountBanner()
-    adPayload = { adId: 'disposed-ad', creative: { title: 'Runtime impression test' } }
+    renderedAdId = 'disposed-ad'
+    adPayload = { adId: renderedAdId, creative: { title: 'Runtime impression test' } }
     holdNext = true
     heldRequest = new Promise<void>((resolve) => { signalHeld = resolve })
     holdResponse = new Promise<void>((resolve) => { release = resolve })
