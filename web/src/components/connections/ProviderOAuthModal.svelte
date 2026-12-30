@@ -1322,16 +1322,20 @@
         {#if providerId === 'cursor'}
           <div class="space-y-2 p-3 border border-border rounded-md bg-sidebar/50">
             <p class="text-2xs text-text-muted">Get it from Cursor IDE's <span class="font-mono">state.vscdb</span> (<span class="font-mono">cursorAuth/accessToken</span> + <span class="font-mono">storage.serviceMachineId</span>):</p>
+            <label class="flex flex-col gap-1 text-xs text-text-main">Access token for manual import <span class="text-red-500">*</span>
             <input
               bind:value={specialToken}
+              aria-label="Cursor access token"
               placeholder="Access token (cursorAuth/accessToken)"
               class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
-            />
+            /></label>
+            <label class="flex flex-col gap-1 text-xs text-text-main">Machine ID for manual import <span class="text-red-500">*</span>
             <input
               bind:value={specialExtra}
+              aria-label="Cursor machine ID"
               placeholder="Machine ID (storage.serviceMachineId)"
               class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
-            />
+            /></label>
             <button
               type="button"
               onclick={cursorAutoImportNow}
@@ -1345,32 +1349,35 @@
         {#if providerId === 'gitlab'}
           <div class="space-y-2 p-3 border border-border rounded-md bg-sidebar/50">
             <p class="text-2xs text-text-muted">Or use a Personal Access Token (in addition to the OAuth login above):</p>
+            <label class="flex flex-col gap-1 text-xs text-text-main">GitLab PAT <span class="text-text-muted">(optional OAuth alternative)</span>
             <input
               bind:value={specialToken}
               type="password"
               placeholder="GitLab PAT (scope api, read_user)"
               class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
-            />
+            /></label>
+            <label class="flex flex-col gap-1 text-xs text-text-main">GitLab PAT Base URL <span class="text-text-muted">(optional)</span>
             <input
               bind:value={specialBaseUrl}
               placeholder="Base URL (default https://gitlab.com)"
               class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
-            />
+            /></label>
           </div>
         {/if}
         {#if providerId === 'iflow'}
           <div class="space-y-2 p-3 border border-border rounded-md bg-sidebar/50">
             <p class="text-2xs text-text-muted">Or use a platform.iflow.cn cookie (in addition to the OAuth login above):</p>
+            <label class="flex flex-col gap-1 text-xs text-text-main">iFlow cookie <span class="text-text-muted">(optional OAuth alternative)</span>
             <input
               bind:value={specialToken}
               placeholder="Cookie (must contain BXAuth=...)"
               class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
-            />
+            /></label>
           </div>
         {/if}
         {#if deviceUserCode}
           <div class="p-3 border border-border rounded-md bg-sidebar/50 text-center">
-            <p class="text-2xs text-text-muted mb-1">Enter this code on the login page that opened:</p>
+            <p class="text-2xs text-text-muted mb-1 break-words">Enter this code on the login page that opened:</p>
             <p class="text-2xl font-mono font-bold text-text-main select-all">{deviceUserCode}</p>
           </div>
         {/if}
@@ -1406,20 +1413,23 @@
         {#if providerId === 'gitlab'}
           <div class="grid grid-cols-1 gap-2 p-3 border border-border rounded-md bg-sidebar/50 mb-1">
             <p class="text-2xs text-text-muted">Self-hosted GitLab / own OAuth app (optional, defaults to gitlab.com without a client):</p>
+            <label class="flex flex-col gap-1 text-xs text-text-main">Self-hosted GitLab Base URL <span class="text-text-muted">(optional)</span>
             <input
               bind:value={gitlabBaseUrl}
               placeholder="Base URL (default https://gitlab.com)"
               class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
-            />
+            /></label>
             <div class="grid grid-cols-2 gap-2">
               <input
                 bind:value={gitlabClientId}
+                aria-label="Optional OAuth Client ID"
                 placeholder="OAuth Client ID"
                 class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
               />
               <input
                 bind:value={gitlabClientSecret}
                 type="password"
+                aria-label="Optional OAuth Client Secret"
                 placeholder="OAuth Client Secret"
                 class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
               />
@@ -1437,13 +1447,18 @@
                   ? 'Step 2: Paste the callback URL here'
                   : 'Manual token import (no browser login for this provider)'}
           </p>
+          <label for="oauth-callback-input" class="block text-sm font-medium mb-1">
+            Callback URL or access token{#if !oauthAuthUrl || oauthError}<span class="text-red-500">*</span>{/if}
+          </label>
           <input
+            id="oauth-callback-input"
             bind:value={callbackInput}
+            aria-label="Callback URL or access token"
             placeholder={providerId === 'freebuff'
               ? 'https://freebuff.com/onboard?auth_code=... or paste authToken'
               : providerId === 'commandcode-go'
                 ? 'http://localhost:20130/callback?apiKey=...&state=...&userId=...'
-                : `${dashboardCallback()}?code=...&state=...`}
+              : `${dashboardCallback()}?code=...&state=...`}
             class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
           />
           <p class="text-2xs text-text-muted mt-1">

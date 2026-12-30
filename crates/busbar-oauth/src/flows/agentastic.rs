@@ -3,8 +3,7 @@
 
 use super::pkce_core::{
     ExchangeError, PkceExchange, PkceExchangeResult, connection_display_name, exchange_fail,
-    extract_email_from_jwt, persist_connection, random_b64, random_string, sha256_base64,
-    short_hash,
+    extract_email_from_jwt, persist_connection, random_b64, sha256_base64, short_hash,
 };
 use axum::{
     Json,
@@ -37,7 +36,7 @@ pub(crate) fn authorize(
 ) -> Response {
     let request_state = match query.get("state") {
         Some(value) if !value.is_empty() => value.clone(),
-        _ => random_string(32),
+        _ => random_b64(32),
     };
     let verifier = random_b64(64);
     let challenge = sha256_base64(&verifier);

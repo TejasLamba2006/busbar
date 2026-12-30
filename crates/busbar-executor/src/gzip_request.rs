@@ -189,6 +189,20 @@ pub(crate) fn latch(url: &str) {
 mod tests {
     use super::*;
 
+    fn request_compression_disabled_by_environment() -> bool {
+        ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"]
+            .into_iter()
+            .any(|key| std::env::var(key).is_ok_and(|value| !value.trim().is_empty()))
+            || std::env::var("NODE_EXTRA_CA_CERTS").is_ok_and(|value| !value.trim().is_empty())
+            || ["ROUTER_GZIP_REQUEST_BODIES", "OMNIROUTE_GZIP_REQUEST_BODIES"]
+                .into_iter()
+                .any(|key| {
+                    std::env::var(key).is_ok_and(|value| {
+                        matches!(value.trim().to_ascii_lowercase().as_str(), "0" | "false" | "off" | "no")
+                    })
+                })
+    }
+
     #[test]
     fn request_compression_requires_official_direct_large_body() {
         let _guard = TEST_TARGET_LOCK
@@ -202,17 +216,15 @@ mod tests {
         *TEST_TARGET_HOST
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some("api.anthropic.com".into());
-        assert!(eligible(
-            "https://api.anthropic.com/v1/messages",
-            None,
-            &headers,
-            MIN_BODY_BYTES
-        ));
+        assert_eq!(
+            eligible("https://api.anthropic.com/v1/messages", None, &headers, MIN_BODY_BYTES),
+            !request_compression_disabled_by_environment()
+        );
         *TEST_TARGET_HOST
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some("127.0.0.1".into());
         let loopback = "http://127.0.0.1:1234/v1/messages";
-        assert!(eligible(loopback, None, &headers, MIN_BODY_BYTES));
+        assert_eq!(eligible(loopback, None, &headers, MIN_BODY_BYTES), !request_compression_disabled_by_environment());
         *TEST_TARGET_HOST
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some("other.example".into());

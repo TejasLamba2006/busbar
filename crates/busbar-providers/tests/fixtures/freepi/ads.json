@@ -19,18 +19,13 @@
     "_endpoint": "POST /ads/impression",
     "_body": { "ad_id": "ad_01J9Q2M4X8", "click_token": "ct_01J9Q2M4X8Z7Y6", "imp_fired": true }
   },
-  "_impression_policy": "imp_fired:true is sent ONLY after the creative was actually painted in the dashboard. hungkevin's proxy fires this on a 10-minute timer with nothing displayed; we do not, because an impression nobody saw is a false report to the advertiser whose spend funds the inference.",
+  "_impression_policy": "Report dashboard impression immediately when served creative renders, without visibility or foreground gating. A 403 ads_required fetches/reports one ad and retries completion once with x-freepi-ad-token. Include imp_fired:true only for attempted allowlisted Gravity pixels.",
   "_gravity_context": {
     "_header": "x-gravity-context",
     "_encoding": "base64url(JSON)",
     "value": {
       "sessionId": "gv_sess_01J9Q2M4X8",
-      "user": {
-        "userId": "sha256-hex of the JWT sub claim",
-        "gruid": "visitor id",
-        "grclid": "click id",
-        "graid": "ad id"
-      }
+      "userId": "sha256-hex of the JWT sub claim"
     }
   },
   "_imp_url_allowlist": {

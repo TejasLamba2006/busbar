@@ -250,6 +250,72 @@ async fn create_connection_refuses_missing_compatible_node() {
     );
 }
 
+#[tokio::test]
+async fn create_compatible_connection_without_assigned_model() {
+    let (_file, state) = test_state();
+    state
+        .repo
+        .create_provider_node(
+            "openai-compatible-chat-unassigned",
+            Some("openai-compatible"),
+            Some("Unassigned Node"),
+            &json!({"prefix":"unassigned","baseUrl":"https://unassigned.example.com/v1"})
+                .as_object()
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+    let (status, created) = create(&state, json!({
+        "provider":"openai-compatible-chat-unassigned",
+        "authType":"compatible",
+        "name":"Unassigned key",
+        "apiKey":"sk-unassigned"
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let row = state
+        .repo
+        .get_provider_connection_by_id(created["id"].as_str().unwrap())
+        .unwrap()
+        .unwrap();
+    let data: Value = serde_json::from_str(&row.data).unwrap();
+    assert!(data["providerSpecificData"].get("assignedModel").is_none());
+    assert!(data.get("defaultModel").is_none());
+}
+
+#[tokio::test]
+async fn create_compatible_connection_accepts_unknown_test_status() {
+    let (_file, state) = test_state();
+    state
+        .repo
+        .create_provider_node(
+            "openai-compatible-chat-unknown-status",
+            Some("openai-compatible"),
+            Some("Unknown Status Node"),
+            &json!({"prefix":"unknown-status","baseUrl":"https://unknown.example.com/v1"})
+                .as_object()
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+    let (status, created) = create(&state, json!({
+        "provider":"openai-compatible-chat-unknown-status",
+        "authType":"compatible",
+        "name":"Unchecked key",
+        "apiKey":"sk-unchecked",
+        "testStatus":"unknown"
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let row = state
+        .repo
+        .get_provider_connection_by_id(created["id"].as_str().unwrap())
+        .unwrap()
+        .unwrap();
+    let data: Value = serde_json::from_str(&row.data).unwrap();
+    assert_eq!(data["testStatus"], "unknown");
+}
+
 // go: internal/handlers/dashboard/connections_apikey_update_test.go::TestHandleUpdateConnection_APIKeyReplacement
 #[tokio::test]
 async fn update_connection_api_key_replacement_preserves_other_credentials() {

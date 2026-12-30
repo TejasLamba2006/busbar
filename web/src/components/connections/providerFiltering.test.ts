@@ -16,6 +16,7 @@ import {
   normalizeMedia,
   readFilterParams,
   getServiceKinds,
+  SECTION_TITLES,
   SECTION_ORDER,
   type ProviderGroup,
 } from './providerFiltering'
@@ -80,6 +81,20 @@ describe("media + sections", () => {
     expect(getSectionId({}, "apikey", "a")).toBe("apikey");
     expect(getSectionId({}, "oauth", "a")).toBe("oauth");
   });
+  test('routes promo providers before existing sections, but keeps custom first', () => {
+    expect(getSectionId({ tier: 'promo' }, 'apikey', 'a')).toBe('promo')
+    expect(getSectionId({ tier: 'promo' }, 'oauth', 'a')).toBe('promo')
+    expect(getSectionId({ tier: 'promo', serviceKinds: ['tts'] }, 'apikey', 'a')).toBe('promo')
+    expect(getSectionId({ tier: 'promo' }, 'apikey', 'comfyui')).toBe('promo')
+    expect(getSectionId({ tier: 'promo' }, 'custom', 'custom-1')).toBe('custom')
+    expect(getSectionId({ tier: 'standard' }, 'oauth', 'a')).toBe('oauth')
+  });
+  test('places Promo Providers between custom and sign-in sections', () => {
+    expect(SECTION_TITLES.promo).toBe('Promo Providers')
+    expect(SECTION_ORDER).toEqual([
+      'custom', 'promo', 'oauth', 'free', 'apikey', 'search', 'audio', 'image', 'embedding', 'local',
+    ])
+  });
   test("isConfigured counts connections or noAuth", () => {
     expect(isConfigured({ total: 1 }, {})).toBe(true);
     expect(isConfigured({ total: 0 }, { noAuth: true })).toBe(true);
@@ -140,5 +155,12 @@ describe('served catalog', () => {
       expect(SECTION_ORDER).toContain(section)
       if (group !== 'oauth' && !getServiceKinds(p).includes('llm')) expect(['apikey', 'free']).not.toContain(section)
     }
+  })
+  test('shows providers with active promo tiers in the promo section', () => {
+    const promoEntries = registryItems.filter((p) => {
+      const group = p.category as ProviderGroup
+      return getSectionId(p, group, p.id) === 'promo'
+    })
+    expect(promoEntries.map((provider) => provider.id).sort()).toEqual(['agentastic', 'free-pi'])
   })
 })

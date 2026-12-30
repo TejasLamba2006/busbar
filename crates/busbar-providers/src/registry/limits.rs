@@ -65,4 +65,29 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn wellflow_limits_state_only_published_bounds_and_unverified_free_quota() {
+        let wellflow = free_limits("wellflow").unwrap();
+        assert_eq!(
+            wellflow.source.as_deref(),
+            Some("https://wellflow.dev/docs/rate-limits/")
+        );
+        assert!(wellflow
+            .limits
+            .iter()
+            .any(|limit| limit.value.contains("429 may occur")));
+        assert!(wellflow
+            .limits
+            .iter()
+            .any(|limit| limit.value == "Maximum 32 MB"));
+        assert!(wellflow
+            .limits
+            .iter()
+            .any(|limit| limit.value == "Maximum 50 per account"));
+        assert!(wellflow
+            .limits
+            .iter()
+            .any(|limit| limit.value.contains("unpublished or unverified")));
+    }
 }

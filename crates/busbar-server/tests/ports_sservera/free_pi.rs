@@ -172,21 +172,56 @@ async fn free_pi_no_impression_without_a_render() {
 }
 
 #[tokio::test]
-async fn free_pi_ads_required_is_returned_once_and_cools_no_account() {
+async fn free_pi_ads_required_recovers_once() {
     let env = Env::new();
     let hits = Arc::new(AtomicUsize::new(0));
     let seen = hits.clone();
+    let ad_token = "ad-token";
     let up = env
-        .upstream(move |_| {
-            seen.fetch_add(1, Ordering::SeqCst);
-            Reply::json(403, r#"{"code":"ads_required","message":"Ads are required"}"#)
+        .upstream(move |req| {
+            if req.path == "/ads/next" {
+                return Reply::json(
+                    200,
+                    r#"{"ad_id":"ad-1","click_token":"ad-token","creative":{}}"#,
+                );
+            }
+            if req.path == "/ads/impression" {
+                return Reply::json(200, "{}");
+            }
+            let attempt = seen.fetch_add(1, Ordering::SeqCst);
+            if attempt == 0 || req.header("x-freepi-ad-token") != ad_token {
+                Reply::json(
+                    403,
+                    r#"{"code":"ads_required","message":"Ads are required"}"#,
+                )
+            } else {
+                chat_completion()
+            }
         })
         .await;
     for id in ["conn-ads-a", "conn-ads-b"] {
         add_free_pi(&env, id, &free_pi_token(&unique(id)), &up, json!({}));
     }
     for request in 1..=2 {
-        env.post("/v1/chat/completions", &free_pi_body()).await.assert_status(403);
-        assert_eq!(hits.load(Ordering::SeqCst), request);
+        env.post("/v1/chat/completions", &free_pi_body())
+            .await
+            .assert_status(200);
+        assert_eq!(hits.load(Ordering::SeqCst), request * 2);
     }
+    let requests = up.requests();
+    let next = requests
+        .iter()
+        .find(|req| req.path == "/ads/next")
+        .unwrap();
+    let chat = requests
+        .iter()
+        .filter(|req| req.path == "/v1/chat/completions")
+        .collect::<Vec<_>>();
+    assert_eq!(
+        next.header("x-turn-id"),
+        chat[0].header("x-turn-id"),
+        "ad fetch and initial completion share turn id"
+    );
+    assert_eq!(chat[1].header("x-freepi-ad-token"), ad_token);
+    assert_eq!(chat[3].header("x-freepi-ad-token"), ad_token);
 }

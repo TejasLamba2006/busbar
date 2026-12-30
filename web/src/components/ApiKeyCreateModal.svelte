@@ -298,7 +298,7 @@
         </div>
         <div class="space-y-1">
           <label for="key-name-input" class="block text-xs font-semibold text-text-muted">
-            Key Name
+            Key Name <span class="text-red-500">*</span>
           </label>
           <input
             id="key-name-input"
@@ -390,7 +390,7 @@
       <div class="space-y-3">
         <div class="space-y-1">
           <label for="bulk-keys-input" class="block text-xs font-semibold text-text-muted">
-            One key per line: <span class="font-code">name | machineId</span>
+            One key per line: <span class="font-code">name | machineId</span> <span class="text-red-500">*</span>
           </label>
           <textarea
             id="bulk-keys-input"
@@ -400,7 +400,7 @@
             class="w-full px-3 py-2 rounded-lg text-xs font-mono text-text-main placeholder:text-text-subtle resize-y border border-field bg-surface"
           />
           <p class="text-2xs text-text-subtle">
-            Both halves are optional. A blank name becomes <span class="font-code">Key N</span>.
+            Enter at least one valid line. Both halves are optional. A blank name becomes <span class="font-code">Key N</span>.
           </p>
         </div>
 

@@ -211,8 +211,7 @@ const oauthEndpoints = {
       method: 'POST',
       body: JSON.stringify({ connectionId }),
     }),
-  // The banner creative. Serving it does not report an impression: that only
-  // happens after a person could have seen it, via freePiImpression.
+  // The banner creative. The component reports once the ad renders.
   freePiAd: (connectionId: string) =>
     request<{
       ad: {

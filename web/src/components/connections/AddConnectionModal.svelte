@@ -8,6 +8,8 @@
   import { api, type CreateConnectionPayload, type ProxyPool } from '../../api/client'
   import { providerCatalog } from '../../lib/providers'
   import { planBulkAdd } from '../../lib/bulk-add'
+  import { singleConnectionName } from '../../lib/connection-name'
+  import { canBulkAddCompatible, compatibleModelAllowed, connectionValidationStatus, savedTestStatus } from './validationStatus'
 
   interface Props {
     isOpen: boolean
@@ -15,8 +17,10 @@
     providerName?: string
     /** Custom OpenAI/Anthropic-compatible node — asks for a default model. */
     isCompatible?: boolean
+    /** Strict routing requires compatible connections to name their model assignment. */
+    requiresAssignedModel?: boolean
     isAnthropic?: boolean
-    /** Names of already saved connections, so bulk auto-naming never collides. */
+    /** Names of saved connections, so generated single and bulk names never collide. */
     existingNames?: string[]
     proxyPools?: ProxyPool[]
     /** Save error reported by the parent. */
@@ -36,6 +40,7 @@
     providerId = '',
     providerName = '',
     isCompatible = false,
+    requiresAssignedModel = false,
     isAnthropic = false,
     existingNames = [],
     proxyPools = [],
@@ -300,27 +305,33 @@
     return { ...(base || {}), assignedModel }
   }
 
-  async function runValidation(): Promise<boolean> {
+  async function runValidation(): Promise<'active' | 'unknown' | 'invalid'> {
     validating = true
     validationNote = ''
     try {
       const res = await api.validateProvider({
         provider: providerId,
         apiKey: formApiKey,
-        providerSpecificData: buildProviderSpecificData(),
+        providerSpecificData: providerSpecificDataForSave(),
       })
+      const result = connectionValidationStatus(res, isCompatible)
+      if (isCompatible && result === 'unknown') {
+        validation = null
+        validationNote = 'No model is available to test this key. It will be saved unchecked; choose a model in each request.'
+        return 'unknown'
+      }
       if (!res.supported) {
         validation = null
         validationNote = 'Auto-check is not available for this provider. The key is saved as-is.'
-        return false
+        return result
       }
       validation = res.valid ? 'success' : 'failed'
       validationNote = res.valid ? '' : res.error || 'Invalid API key'
-      return res.valid
+      return result
     } catch (err) {
       validation = 'failed'
       validationNote = err instanceof Error ? err.message : String(err)
-      return false
+      return 'invalid'
     } finally {
       validating = false
     }
@@ -532,9 +543,8 @@
   let saveDisabled = $derived(
     saving ||
       openDesignSignIn === 'signed-in' ||
-      (!isOllamaLocal && !formName.trim()) ||
       (!credentialIsOptional && !formApiKey.trim()) ||
-      (isCompatible && !formDefaultModel.trim()) ||
+      !compatibleModelAllowed(formDefaultModel, isCompatible && requiresAssignedModel) ||
       (isAzure && (!azureData.azureEndpoint || !azureData.organization || (azureData.deploymentMode === 'pool' ? !azureData.deploymentNames.trim() : !azureData.deployment))) ||
       (isCloudflareAi && !cloudflareAccountId.trim()) ||
       (isGooglePse && !formSearchEngineId.trim()) ||
@@ -552,16 +562,16 @@
     saving = true
     try {
       // Validate before saving so the connection gets a real test status.
-      const isValid = await runValidation()
+      const status = await runValidation()
       await onSubmit({
         provider: providerId,
         authType: connectionAuthType,
-        name: formName.trim(),
+        name: formName.trim() || singleConnectionName(existingNames),
         apiKey: formApiKey,
         priority: formPriority,
         proxyPoolId: formProxyPoolId === NONE_PROXY_POOL_VALUE ? null : formProxyPoolId,
         ignoreRateLimit: formIgnoreRateLimit,
-        testStatus: isValid ? 'active' : 'unknown',
+        testStatus: savedTestStatus(status),
         providerSpecificData: providerSpecificDataForSave(),
         ...(isCompatible ? { defaultModel: formDefaultModel.trim() } : {}),
       })
@@ -573,6 +583,10 @@
   async function handleBulkSubmit() {
     const plan = planBulkAdd(bulkText.split('\n'), existingNames, { isCloudflareAi })
     if (!plan.length) return
+    if (!canBulkAddCompatible(formDefaultModel, isCompatible && requiresAssignedModel, plan.length)) {
+      bulkResult = { success: 0, failed: plan.length }
+      return
+    }
     saving = true
     bulkResult = null
     let success = 0
@@ -593,7 +607,17 @@
           priority: 1,
           ignoreRateLimit: formIgnoreRateLimit,
           testStatus: res.supported && res.valid ? 'active' : 'unknown',
-          ...(entry.providerSpecificData ? { providerSpecificData: entry.providerSpecificData } : {}),
+          ...(isCompatible && formDefaultModel.trim() ? { defaultModel: formDefaultModel.trim() } : {}),
+          ...(entry.providerSpecificData || (isCompatible && formDefaultModel.trim())
+            ? {
+                providerSpecificData: {
+                  ...(entry.providerSpecificData || {}),
+                  ...(isCompatible && formDefaultModel.trim()
+                    ? { assignedModel: formDefaultModel.trim() }
+                    : {}),
+                },
+              }
+            : {}),
         })
         success += 1
       } catch {
@@ -663,7 +687,9 @@
                 One key per line. Format: <code>name|apiKey</code> or just <code>apiKey</code> (auto-named by index).
               {/if}
             </p>
-            <textarea
+              <label for="bulk-keys" class={labelCls}>Keys <span class="text-red-500">*</span></label>
+              <textarea
+                id="bulk-keys"
               class="w-full rounded border-accent/30 bg-sidebar p-2 text-sm font-mono resize-y min-h-[140px] text-text-main border border-field bg-surface"
               placeholder={bulkPlaceholder}
               bind:value={bulkText}
@@ -725,20 +751,6 @@
               </div>
             {/if}
 
-            <div>
-              <label for="connName" class={labelCls}>
-                Name <span class="text-red-500">*</span>
-              </label>
-              <input
-                id="connName"
-                type="text"
-                required
-                bind:value={formName}
-                placeholder={isOllamaLocal ? 'Ollama Local' : 'Production Key'}
-                class={inputCls}
-              />
-            </div>
-
             {#if isOllamaLocal}
               <div class="flex gap-2">
                 <div class="flex-1">
@@ -761,28 +773,40 @@
               <div class="flex gap-2">
                 <div class="flex-1">
                   <label for="connApiKey" class={labelCls}>
-                    {credentialLabel}{#if credentialIsOptional}<span class="text-text-muted text-xs font-normal"> (optional in profile mode)</span>{/if}
+                    {credentialLabel}{#if credentialIsOptional}<span class="text-text-muted text-xs font-normal"> (optional in profile mode)</span>{:else}<span class="text-red-500">*</span>{/if}
                   </label>
-                  <input
-                    id="connApiKey"
-                    type={isCookie ? 'text' : 'password'}
-                    required={!credentialIsOptional}
-                    bind:value={formApiKey}
-                    placeholder={credentialPlaceholder}
-                    class="{inputCls} font-mono"
-                  />
-                </div>
-                <div class="pt-8">
-                  <Button
-                    variant="secondary"
-                    onclick={handleValidate}
-                    disabled={!formApiKey || validating || saving}
-                  >
-                    {validating ? 'Checking...' : 'Check'}
-                  </Button>
+                  <div class="relative">
+                    <input
+                      id="connApiKey"
+                      type={isCookie ? 'text' : 'password'}
+                      required={!credentialIsOptional}
+                      bind:value={formApiKey}
+                      placeholder={credentialPlaceholder}
+                      class="{inputCls} pr-24 font-mono"
+                    />
+                    <Button
+                      variant="secondary"
+                      class="absolute inset-y-0 right-0 !h-full rounded-l-none"
+                      onclick={handleValidate}
+                      disabled={!formApiKey || validating || saving}
+                    >
+                      {validating ? 'Checking...' : 'Check'}
+                    </Button>
+                  </div>
                 </div>
               </div>
             {/if}
+
+            <div>
+              <label for="connName" class={labelCls}>Name</label>
+              <input
+                id="connName"
+                type="text"
+                bind:value={formName}
+                placeholder={isOllamaLocal ? 'Ollama Local' : 'Production Key'}
+                class={inputCls}
+              />
+            </div>
 
             {#if providerId === 'commandcode'}
               <div class="flex flex-col gap-1.5">
@@ -811,7 +835,9 @@
               <div class="bg-sidebar/50 p-4 rounded-lg border border-accent/20 flex flex-col gap-3">
                 <h3 class="font-semibold text-sm">AWS Bedrock Credentials</h3>
                 <div>
-                  <label for="awsAccessKeyId" class={labelCls}>Access Key ID</label>
+                  <label for="awsAccessKeyId" class={labelCls}>
+                    Access Key ID{#if !credentialIsOptional}<span class="text-red-500">*</span>{/if}
+                  </label>
                   <input
                     id="awsAccessKeyId"
                     type="text"
@@ -841,7 +867,7 @@
                   />
                 </div>
                 <div>
-                  <label for="awsRegion" class={labelCls}>Region</label>
+                  <label for="awsRegion" class={labelCls}>Region <span class="text-red-500">*</span></label>
                   <input
                     id="awsRegion"
                     type="text"
@@ -1144,7 +1170,7 @@
             {#if isCompatible}
               <div>
                 <label for="connDefaultModel" class={labelCls}>
-                  Default Model <span class="text-red-500">*</span>
+                  Default Model{#if requiresAssignedModel}<span class="text-red-500">*</span>{/if}
                 </label>
                 <input
                   id="connDefaultModel"
@@ -1153,6 +1179,11 @@
                   placeholder={isAnthropic ? 'claude-3-5-sonnet-latest' : 'gpt-4o-mini'}
                   class="{inputCls} font-mono"
                 />
+                <p class="mt-1 text-xs text-text-muted">
+                  {requiresAssignedModel
+                    ? 'Required because strict model assignment is enabled for this provider.'
+                    : 'Optional. Leave blank to choose a model in each request.'}
+                </p>
               </div>
             {/if}
 
@@ -1166,7 +1197,7 @@
               <div class="bg-sidebar/50 p-4 rounded-lg border border-accent/20 flex flex-col gap-3">
                 <h3 class="font-semibold mb-3 text-sm">Cloudflare Workers AI</h3>
                 <div>
-                  <label for="cfAccountId" class={labelCls}>Account ID</label>
+                  <label for="cfAccountId" class={labelCls}>Account ID <span class="text-red-500">*</span></label>
                   <input
                     id="cfAccountId"
                     type="text"
@@ -1189,7 +1220,7 @@
                 <h3 class="font-semibold mb-3 text-sm">Azure OpenAI Configuration</h3>
                 <div class="flex flex-col gap-3">
                   <div>
-                    <label for="azureEndpoint" class={labelCls}>Azure Endpoint</label>
+                    <label for="azureEndpoint" class={labelCls}>Azure Endpoint <span class="text-red-500">*</span></label>
                     <input
                       id="azureEndpoint"
                       type="text"
@@ -1211,7 +1242,7 @@
                   </div>
                   {#if azureData.deploymentMode === 'pool'}
                     <div>
-                      <label for="azureDeploymentNames" class={labelCls}>Deployment Names</label>
+                      <label for="azureDeploymentNames" class={labelCls}>Deployment Names <span class="text-red-500">*</span></label>
                       <input
                         id="azureDeploymentNames"
                         type="text"
@@ -1223,7 +1254,7 @@
                     </div>
                   {:else}
                     <div>
-                      <label for="azureDeployment" class={labelCls}>Deployment Name</label>
+                      <label for="azureDeployment" class={labelCls}>Deployment Name <span class="text-red-500">*</span></label>
                       <input
                         id="azureDeployment"
                         type="text"
@@ -1244,7 +1275,7 @@
                     />
                   </div>
                   <div>
-                    <label for="azureOrganization" class={labelCls}>Organization</label>
+                    <label for="azureOrganization" class={labelCls}>Organization <span class="text-red-500">*</span></label>
                     <input
                       id="azureOrganization"
                       type="text"

@@ -1084,7 +1084,7 @@
   <Modal isOpen={!!editKey} title="Edit API Key" onClose={() => (editKey = null)}>
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-1.5">
-        <label class="text-sm font-medium text-text-main" for="key-name">Key Name</label>
+        <label class="text-sm font-medium text-text-main" for="key-name">Key Name <span class="text-red-500">*</span></label>
         <input
           id="key-name"
           bind:value={editName}

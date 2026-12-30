@@ -428,6 +428,18 @@ mod tests {
     }
 
     #[test]
+    fn directionally_local_provider_is_registered_as_a_live_openai_compatible_catalog() {
+        let config = get("directionally-local").expect("Directionally Local endpoint");
+        assert_eq!(config.base_url, Some("https://api.dl.new/v1/chat/completions"));
+        assert_eq!(config.auth_header, Some("Authorization"));
+        assert_eq!(config.auth_scheme, Some(AuthScheme::Bearer));
+        let metadata = get_metadata("directionally-local").expect("provider metadata");
+        assert_eq!(metadata.models_fetcher.unwrap().url, "https://api.dl.new/v1/models");
+        assert_eq!(resolve_alias("dl"), "directionally-local");
+        assert_eq!(provider_alias("directionally-local"), "dl");
+    }
+
+    #[test]
     fn provider_metadata_and_endpoint_flags() {
         let anthropic = get_metadata("anthropic").expect("metadata");
         let fetcher = anthropic.models_fetcher.expect("anthropic fetcher");
@@ -477,6 +489,8 @@ mod tests {
         ] {
             assert_eq!(resolve_alias(alias), canonical);
         }
+        assert_eq!(resolve_alias("dl"), "directionally-local");
+        assert_eq!(provider_alias("directionally-local"), "dl");
         assert_eq!(resolve_alias("ali-tp"), "alitp-intl");
         assert_eq!(provider_alias("kenari"), "ki");
         assert_eq!(resolve_alias("unknown"), "unknown");
@@ -495,10 +509,10 @@ mod tests {
                 "alias {alias} targets missing provider {canonical}"
             );
         }
-        assert_eq!(known_data::KNOWN_PROVIDERS.len(), 177);
-        assert_eq!(meta_data::PROVIDER_META.len(), 177);
-        assert_eq!(iter().len(), 177 + busbar_data::PROVIDERS.len());
-        assert_eq!(metadata().len(), 177 + busbar_data::META.len());
+        assert_eq!(known_data::KNOWN_PROVIDERS.len(), 178);
+        assert_eq!(meta_data::PROVIDER_META.len(), 178);
+        assert_eq!(iter().len(), 178 + busbar_data::PROVIDERS.len());
+        assert_eq!(metadata().len(), 178 + busbar_data::META.len());
         assert_eq!(busbar_data::PROVIDERS.len(), busbar_data::META.len());
     }
 

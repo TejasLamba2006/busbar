@@ -11,8 +11,10 @@ use axum::{
     response::IntoResponse,
     routing::{get, post},
 };
+use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use url::Url;
 
 use crate::ApiState;
@@ -121,17 +123,35 @@ async fn get_ad(
                 .into_response();
         }
     };
-    let response = state
+    let turn_id = uuid::Uuid::new_v4().to_string();
+    let gravity = gravity_context(&session, &token);
+    let request = state
         .http
         .get(format!("{origin}/ads/next?slot=banner"))
-        .bearer_auth(token)
+        .bearer_auth(&token)
         .header("Accept", "application/json")
         .header("User-Agent", busbar_providers::free_pi::USER_AGENT)
+        .header("Content-Type", "application/json")
         .header("x-ad-context", "none")
-        .header("x-session-id", session)
-        .timeout(Duration::from_secs(8))
-        .send()
-        .await;
+        .header("x-session-id", &session)
+        .header(
+            "x-client-version",
+            busbar_providers::free_pi::CLIENT_VERSION,
+        )
+        .header("x-client-os", client_os())
+        .header("x-client-arch", client_arch())
+        .header("x-ad-layout", "2")
+        .header("x-ad-trigger", "launch")
+        .header("x-turn-id", turn_id)
+        .header("x-gravity-context", gravity);
+    let mut request = request;
+    if let Some(timezone) = timezone() {
+        request = request.header("x-client-timezone", timezone);
+    }
+    if let Some(locale) = locale() {
+        request = request.header("x-client-locale", locale);
+    }
+    let response = request.timeout(Duration::from_secs(8)).send().await;
     let Ok(response) = response else {
         return Json(json!({"ad":null})).into_response();
     };
@@ -206,10 +226,7 @@ fn field(value: &Value, key: &str) -> Option<String> {
         .filter(|text| !text.is_empty())
         .map(str::to_owned)
 }
-async fn impression(
-    State(state): State<ApiState>,
-    body: axum::body::Bytes,
-) -> impl IntoResponse {
+async fn impression(State(state): State<ApiState>, body: axum::body::Bytes) -> impl IntoResponse {
     let input: Impression = serde_json::from_slice(&body).unwrap_or_default();
     if input.connection_id.is_empty() || input.ad_id.is_empty() {
         return (
@@ -239,24 +256,28 @@ async fn impression(
         }
     };
     // Only Gravity ads carry a pixel of their own.
-    let pixel = ad.source.as_deref() == Some("gravity") && !ad.imp_url.is_empty();
-    if pixel && !allowed_pixel(&ad.imp_url) {
-        return(StatusCode::BAD_GATEWAY,Json(json!({"error":"free-pi ad: refused impression pixel on a non-allowlisted host"}))).into_response();
-    }
-    let imp_fired = pixel
-        && PIXEL
+    let pixel = ad.source.as_deref() == Some("gravity") && allowed_pixel(&ad.imp_url);
+    let imp_fired = if pixel {
+        let _ = PIXEL
             .get(&ad.imp_url)
             .timeout(Duration::from_secs(8))
             .send()
-            .await
-            .is_ok();
+            .await;
+        true
+    } else {
+        false
+    };
+    let mut report = json!({"ad_id":ad.ad_id,"click_token":ad.click_token});
+    if imp_fired {
+        report["imp_fired"] = json!(true);
+    }
     let response = state
         .http
         .post(format!("{origin}/ads/impression"))
         .bearer_auth(token)
         .header("User-Agent", busbar_providers::free_pi::USER_AGENT)
         .header("x-session-id", session)
-        .json(&json!({"ad_id":ad.ad_id,"click_token":ad.click_token,"imp_fired":imp_fired}))
+        .json(&report)
         .timeout(Duration::from_secs(8))
         .send()
         .await;
@@ -275,4 +296,77 @@ pub(super) fn allowed_pixel(raw: &str) -> bool {
             .iter()
             .any(|allowed| host == *allowed || host.ends_with(&format!(".{allowed}")))
     })
+}
+
+fn client_os() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "darwin"
+    } else if cfg!(target_os = "windows") {
+        "win32"
+    } else if cfg!(target_os = "linux") {
+        "linux"
+    } else {
+        std::env::consts::OS
+    }
+}
+
+fn client_arch() -> &'static str {
+    match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        "x86" => "ia32",
+        arch => arch,
+    }
+}
+
+fn timezone() -> Option<String> {
+    std::env::var("TZ")
+        .ok()
+        .filter(|tz| !tz.trim().is_empty() && !tz.contains(".."))
+        .or_else(|| {
+            std::fs::read_link("/etc/localtime")
+                .ok()
+                .and_then(|path| {
+                    path.to_string_lossy()
+                        .split_once("zoneinfo/")
+                        .map(|(_, zone)| zone.to_owned())
+                })
+                .filter(|zone| !zone.contains(".."))
+                .or_else(|| {
+                    std::fs::read_to_string("/etc/timezone")
+                        .ok()
+                        .map(|zone| zone.trim().to_owned())
+                        .filter(|zone| !zone.is_empty() && !zone.contains(".."))
+                })
+        })
+}
+
+fn locale() -> Option<String> {
+    ["LC_ALL", "LANG"]
+        .into_iter()
+        .find_map(|key| std::env::var(key).ok().filter(|value| !value.is_empty()))
+}
+
+fn gravity_context(session: &str, token: &str) -> String {
+    let user_id = token
+        .split('.')
+        .nth(1)
+        .and_then(|payload| {
+            base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(payload.trim_end_matches('='))
+                .or_else(|_| base64::engine::general_purpose::URL_SAFE.decode(payload))
+                .ok()
+        })
+        .and_then(|payload| serde_json::from_slice::<Value>(&payload).ok())
+        .and_then(|claims| {
+            claims
+                .get("sub")
+                .and_then(Value::as_str)
+                .map(|sub| format!("{:x}", Sha256::digest(sub.as_bytes())))
+        });
+    let mut context = json!({"sessionId": session});
+    if let Some(user_id) = user_id {
+        context["userId"] = json!(user_id);
+    }
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(context.to_string())
 }

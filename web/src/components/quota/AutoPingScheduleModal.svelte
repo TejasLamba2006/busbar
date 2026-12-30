@@ -157,6 +157,7 @@
           id="auto-ping-anchor"
           type="time"
           bind:value={anchor}
+          required
           error={errors.anchor}
           inputClass="ring-1 ring-black/10 dark:ring-white/15"
         />
@@ -167,6 +168,7 @@
           min="0.5"
           max="24"
           bind:value={windowHours}
+          required
           error={errors.windowHours}
           inputClass="ring-1 ring-black/10 dark:ring-white/15"
         />
@@ -177,6 +179,7 @@
           min="1"
           max={String(slotsMax)}
           bind:value={slotsPerDay}
+          required
           error={errors.slotsPerDay}
           hint={errors.slotsPerDay ? '' : `Max ${slotsMax}`}
           inputClass="ring-1 ring-black/10 dark:ring-white/15"

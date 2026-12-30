@@ -277,7 +277,9 @@
     "dg",
     "dgrid",
     "digitalocean",
+    "directionally-local",
     "dit",
+    "dl",
     "doubao",
     "dr",
     "drex",
@@ -957,6 +959,7 @@
           "authType": "",
           "category": "oauth",
           "color": "#7c3aed",
+          "freeLimits": null,
           "hidden": false,
           "icon": "terminal",
           "id": "free-pi",
@@ -968,12 +971,20 @@
           },
           "name": "Free Pi",
           "noAuth": false,
+          "notice": {
+            "signupUrl": "https://freepi.ai/",
+            "text": "Signed-in CLI and Desktop users get unlimited Particle-1 for a limited time. DeepSeek V4.1 Flash and GLM 5.3 Flash are free with a server-set daily allowance, not unlimited."
+          },
           "passthroughModels": false,
           "priority": 0,
+          "promo": {
+            "endsAt": null,
+            "note": "Unlimited Particle-1 for signed-in CLI and Desktop users, for a limited time"
+          },
           "serviceKinds": [
             "llm"
           ],
-          "tier": "standard",
+          "tier": "promo",
           "usage": true,
           "website": "https://freepi.ai"
         },
@@ -1434,6 +1445,7 @@
           "authType": "oauth",
           "category": "oauth",
           "color": "#7C3AED",
+          "freeLimits": null,
           "hidden": false,
           "icon": "smart_toy",
           "id": "agentastic",
@@ -1443,14 +1455,18 @@
           "noAuth": false,
           "notice": {
             "signupUrl": "https://www.agentastic.com/signup",
-            "text": "Sign in with your Agentastic account (free tier includes Particle 1, Agentastic Free/Fast, Gemini Flash-Lite, GPT-6 Luna, Mistral Flash and more)."
+            "text": "Sign in with your Agentastic account. Free tier includes unlimited Particle-1 for an unknown period; promo duration is unpublished. Agentastic Free/Fast, Gemini Flash-Lite, GPT-6 Luna, Mistral Flash and more are also available."
           },
           "passthroughModels": false,
           "priority": 60,
+          "promo": {
+            "endsAt": null,
+            "note": "Unlimited Particle-1; promo duration unpublished"
+          },
           "serviceKinds": [
             "llm"
           ],
-          "tier": "standard",
+          "tier": "promo",
           "usage": false,
           "website": "https://www.agentastic.com"
         },
@@ -5419,7 +5435,28 @@
           "authType": "apikey",
           "category": "freeTier",
           "color": "#0EA5E9",
-          "freeLimits": null,
+          "freeLimits": {
+            "checked": "2026-12-30",
+            "limits": [
+              {
+                "label": "Requests per minute",
+                "value": "Varies with load; HTTP 429 may occur"
+              },
+              {
+                "label": "Request body",
+                "value": "Maximum 32 MB"
+              },
+              {
+                "label": "Active API keys",
+                "value": "Maximum 50 per account"
+              },
+              {
+                "label": "Free access",
+                "value": "Requirements and quota unpublished or unverified"
+              }
+            ],
+            "source": "https://wellflow.dev/docs/rate-limits/"
+          },
           "hidden": false,
           "icon": "water_drop",
           "id": "wellflow",
@@ -5430,7 +5467,7 @@
           "notice": {
             "apiKeyUrl": "https://wellflow.dev/dashboard",
             "signupUrl": "https://wellflow.dev/register/",
-            "text": "Bring your own Wellflow API key (wf_...). gpt-6.2-sol-free is free within a daily limit, and deepseek-v4.1-flash-1017-free is free too."
+            "text": "Bring your own Wellflow API key (wf_...). Request rate varies with load and HTTP 429 may occur. Maximum request body is 32 MB and each account allows 50 active API keys. Free access requirements and quota remain unpublished or unverified."
           },
           "passthroughModels": false,
           "priority": 0,
@@ -7028,6 +7065,35 @@
           "tier": "standard",
           "usage": false,
           "website": "https://docs.digitalocean.com/products/ai-platform/"
+        },
+        {
+          "alias": "dl",
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#4F46E5",
+          "hidden": false,
+          "icon": "route",
+          "id": "directionally-local",
+          "mediaPriority": 0,
+          "modelPrefix": "dl",
+          "modelsFetcher": {
+            "type": "openai",
+            "url": "https://api.dl.new/v1/models"
+          },
+          "name": "Directionally Local",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://dl.new",
+            "text": "OpenAI-compatible API. Use an API key with the dl_sk_ prefix; available models depend on the key and are fetched live."
+          },
+          "passthroughModels": true,
+          "priority": 0,
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "standard",
+          "usage": false,
+          "website": "https://dl.new"
         },
         {
           "alias": "dit",

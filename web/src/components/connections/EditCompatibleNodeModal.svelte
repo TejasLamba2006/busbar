@@ -144,10 +144,12 @@
 <Modal {isOpen} title={`Edit ${isAnthropic ? 'Anthropic' : 'OpenAI'} Compatible`} {onClose}>
   <div class="flex flex-col gap-4">
     <Input
+      id="edit-node-name"
       label="Name"
       bind:value={formName}
       placeholder={`${isAnthropic ? 'Anthropic' : 'OpenAI'} Compatible (Prod)`}
       hint="Required. A friendly label for this node."
+      required
     />
     <Input
       label="Prefix"
@@ -178,11 +180,13 @@
       </div>
     {/if}
     <Input
+      id="edit-node-base-url"
       label="Base URL"
       bind:value={formBaseUrl}
       placeholder={isAnthropic ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1'}
       hint={`Use the base URL (ending in /v1) for your ${isAnthropic ? 'Anthropic' : 'OpenAI'}-compatible API.`}
       inputClass="font-mono"
+      required
     />
     <div class="flex gap-2">
       <div class="flex-1">

@@ -135,7 +135,13 @@ async fn handle_validate_provider_unknown_provider_is_unsupported() {
 // go: internal/handlers/dashboard/validate_test.go::TestHandleValidateProvider_ClinepassProbesRegistryModelsEndpoint
 #[tokio::test]
 async fn handle_validate_provider_clinepass_probes_registry_models_endpoint() {
-    let guard = static_probe_stub(&[200]);
+    let guard = with_probe_stub(|_, probe| {
+        if probe.url.ends_with("/models") {
+            Ok((200, br#"{"data":[{"id":"custom-model"}]}"#.to_vec()))
+        } else {
+            Ok((200, br#"{"choices":[{"message":{"content":"ok"}}]}"#.to_vec()))
+        }
+    });
     let (status, out) = validate(r#"{"provider":"clinepass","apiKey":"sk-test"}"#).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(out["valid"], true);
@@ -525,7 +531,7 @@ async fn handle_validate_provider_iflow_uses_generic_probe() {
     assert_eq!(out["valid"], true);
 }
 
-fn create_node(state: &ApiState, id: &str, kind: &str, name: &str, data: Value) {
+pub(super) fn create_node(state: &ApiState, id: &str, kind: &str, name: &str, data: Value) {
     let data = data.as_object().cloned().unwrap();
     state
         .repo
@@ -544,7 +550,13 @@ async fn handle_validate_provider_custom_openai_node() {
         "Custom Node",
         json!({"baseUrl":"https://my-custom-llm.com/v1","prefix":"cllm"}),
     );
-    let guard = static_probe_stub(&[200]);
+    let guard = with_probe_stub(|call, _probe| {
+        if call == 0 {
+            Ok((200, br#"{"data":[{"id":"cllm/chat-model"}]}"#.to_vec()))
+        } else {
+            Ok((200, br#"{"choices":[{"message":{"content":"ok"}}]}"#.to_vec()))
+        }
+    });
     let (status, out) = post_to(
         &state,
         "/api/providers/validate",
@@ -599,12 +611,11 @@ async fn handle_validate_provider_custom_openai_node_invalid_key_rejection() {
 // go: internal/handlers/dashboard/validate_test.go::TestHandleValidateProvider_CustomAnthropicNodeProbeModel
 #[tokio::test]
 async fn handle_validate_provider_custom_anthropic_node_probe_model() {
-    use super::vendor_validate::ANTHROPIC_VALIDATION_MODEL;
     let cases = [
         (
-            "no assigned model falls back to the shared constant",
+            "no assigned model uses the first model listed by the node",
             "",
-            ANTHROPIC_VALIDATION_MODEL,
+            "ac/claude-sonnet-5-6",
         ),
         (
             "an assigned model wins over the constant",
@@ -612,9 +623,9 @@ async fn handle_validate_provider_custom_anthropic_node_probe_model() {
             "ac/claude-sonnet-4-6",
         ),
         (
-            "a blank assigned model does not win",
+            "a blank assigned model uses the first model listed by the node",
             r#","providerSpecificData":{"assignedModel":"   "}"#,
-            ANTHROPIC_VALIDATION_MODEL,
+            "ac/claude-sonnet-5-6",
         ),
     ];
     for (name, psd, want) in cases {
@@ -626,13 +637,20 @@ async fn handle_validate_provider_custom_anthropic_node_probe_model() {
             "AC",
             json!({"baseUrl":"https://ac.example/v1","prefix":"ac"}),
         );
-        let guard = static_probe_stub(&[200]);
+        let guard = with_probe_stub(|call, _| {
+            if call == 0 {
+                Ok((200, br#"{"data":[{"id":"ac/claude-sonnet-5-6"}]}"#.to_vec()))
+            } else {
+                Ok((200, br#"{"content":[{"type":"text","text":"ok"}]}"#.to_vec()))
+            }
+        });
         let body =
             format!(r#"{{"provider":"anthropic-compatible-node-probe","apiKey":"sk-ant"{psd}}}"#);
         let (status, _) = post_to(&state, "/api/providers/validate", &body).await;
         assert_eq!(status, StatusCode::OK, "{name}");
         let calls = guard.calls();
-        let sent: Value = serde_json::from_str(&find(&calls, 0).body).unwrap();
+        let sent_call = calls.iter().find(|call| call.method == "POST").unwrap();
+        let sent: Value = serde_json::from_str(&sent_call.body).unwrap();
         assert_eq!(sent["model"], want, "{name}");
     }
 }

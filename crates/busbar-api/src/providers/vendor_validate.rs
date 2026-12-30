@@ -1496,12 +1496,6 @@ pub(super) async fn validate_node_connection(
         let base = base_url.trim_end_matches('/');
         let base = base.strip_suffix("/messages").unwrap_or(base);
         let assigned = psd_str(psd, &["assignedModel"]);
-        let model = if assigned.is_empty() {
-            ANTHROPIC_VALIDATION_MODEL
-        } else {
-            assigned.as_str()
-        };
-        let payload = chat_probe_payload(model, true);
         let anthropic_headers = |content_type: bool| {
             let mut out = headers([
                 ("x-api-key", api_key),
@@ -1513,6 +1507,47 @@ pub(super) async fn validate_node_connection(
             }
             out
         };
+        if assigned.is_empty() {
+            let (status, body) = match probe_do(
+                client,
+                "GET",
+                &format!("{base}/v1/models"),
+                anthropic_headers(false),
+                None,
+            )
+            .await
+            {
+                Err(error) => return verdict(false, Some(node_network_message(&error))),
+                Ok(result) => result,
+            };
+            if is_auth_status(status) {
+                return verdict(false, Some("Invalid API key"));
+            }
+            if !(200..300).contains(&status) {
+                return verdict(false, Some(&format!("Unexpected status ({status})")));
+            }
+            let Some(model) = first_listed_model(&body) else {
+                return json!({"valid":false,"supported":false,"error":"No model available for validation"});
+            };
+            let payload = chat_probe_payload(&model, true);
+            return match probe_do(
+                client,
+                "POST",
+                &format!("{base}/v1/messages"),
+                anthropic_headers(true),
+                payload,
+            )
+            .await
+            {
+                Err(error) => verdict(false, Some(node_network_message(&error))),
+                Ok((status, _)) if is_auth_status(status) => {
+                    verdict(false, Some("Invalid API key"))
+                }
+                Ok((200..=299, _)) => verdict(true, None),
+                Ok((status, _)) => verdict(false, Some(&format!("Unexpected status ({status})"))),
+            };
+        }
+        let payload = chat_probe_payload(&assigned, true);
         let first = probe_do(
             client,
             "POST",
@@ -1529,21 +1564,7 @@ pub(super) async fn validate_node_connection(
                     verdict(true, None)
                 }
             }
-            Err(error) => {
-                match probe_do(
-                    client,
-                    "GET",
-                    &format!("{base}/models"),
-                    anthropic_headers(false),
-                    None,
-                )
-                .await
-                {
-                    Err(_) => verdict(false, Some(node_network_message(&error))),
-                    Ok((200, _)) => verdict(true, None),
-                    Ok(_) => verdict(false, Some("Invalid API key")),
-                }
-            }
+            Err(error) => verdict(false, Some(node_network_message(&error))),
         };
     }
 
@@ -1563,17 +1584,22 @@ pub(super) async fn validate_node_connection(
     if is_auth_status(status) {
         return verdict(false, Some("Invalid API key"));
     }
+    if status == 404 {
+        return verdict(false, Some("/models endpoint not found - try chat validation with model ID"));
+    }
+    if !(200..300).contains(&status) {
+        return verdict(false, Some(&format!("Unexpected status ({status})")));
+    }
     // Public proxies answer GET /models without auth: prove the key on /chat/completions.
-    let mut model = "gpt-4o-mini".to_owned();
     let assigned = psd_str(psd, &["assignedModel"]);
-    if !assigned.is_empty() {
-        model = assigned;
-    }
-    if model == "gpt-4o-mini"
-        && let Some(first) = first_listed_model(&body)
-    {
-        model = first;
-    }
+    let model = if assigned.is_empty() {
+        first_listed_model(&body)
+    } else {
+        Some(assigned)
+    };
+    let Some(model) = model else {
+        return json!({"valid":false,"supported":false,"error":"No model available for validation"});
+    };
     if let Ok((chat_status, _)) = probe_do(
         client,
         "POST",

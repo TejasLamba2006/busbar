@@ -314,7 +314,7 @@
             />
             <span>
               I have read and accept these terms (version {consentVersion}), including that my
-              prompts, code and responses may be used to train models.
+              prompts, code and responses may be used to train models. <span class="text-red-500">(required)</span>
             </span>
           </label>
 

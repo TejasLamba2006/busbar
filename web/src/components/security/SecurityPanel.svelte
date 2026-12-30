@@ -908,6 +908,7 @@
             label="Regex pattern"
             placeholder="e.g. sk-[a-zA-Z0-9]{32}"
             bind:value={customRegex}
+            required
           />
           <Input
             id="custom-replacement"

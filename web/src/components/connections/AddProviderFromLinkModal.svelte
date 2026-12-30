@@ -439,7 +439,7 @@
           {#if form}
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label class="flex flex-col gap-1">
-                <span class="text-xs text-text-muted">Base URL</span>
+                <span class="text-xs text-text-muted">Base URL <span class="text-red-500">*</span> <span>(required to validate)</span></span>
                 <input
                   bind:value={form.baseURL}
                   placeholder="https://api.example.com/v1"
@@ -454,7 +454,7 @@
                 />
               </label>
               <label class="flex flex-col gap-1 sm:col-span-2">
-                <span class="text-xs text-text-muted">API key</span>
+                <span class="text-xs text-text-muted">API key <span class="text-red-500">*</span> <span>(required to validate)</span></span>
                 <div class="flex items-center gap-2">
                   <input
                     type={form.revealed ? 'text' : 'password'}

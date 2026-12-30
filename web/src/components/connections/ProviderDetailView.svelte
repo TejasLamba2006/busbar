@@ -187,6 +187,7 @@
 
   // Settings & Strategies
   let settings = $derived(sharedSettings)
+  let strictModelAssignment = $derived(sharedSettings?.providerStrategies?.[providerId]?.strictModelAssignment === true)
   let proxyPoolsLoaded = false
   let localSettingsLoading = $state(false)
   let localSettingsError = $state('')
@@ -739,6 +740,7 @@
   providerId={providerId}
   providerName={providerName}
   isCompatible={!!selectedNode}
+  requiresAssignedModel={strictModelAssignment}
   isAnthropic={selectedNode?.apiType === 'responses'}
   existingNames={connections.map((c) => c.name).filter((n): n is string => !!n)}
   {proxyPools}
