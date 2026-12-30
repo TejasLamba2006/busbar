@@ -8,6 +8,7 @@
   import { api, type CreateConnectionPayload, type ProxyPool } from '../../api/client'
   import { PROVIDER_CATALOG } from '../../lib/providers'
   import { planBulkAdd } from '../../lib/bulk-add'
+  import { singleConnectionName } from '../../lib/connection-name'
 
   interface Props {
     isOpen: boolean
@@ -16,7 +17,7 @@
     /** Custom OpenAI/Anthropic-compatible node — asks for a default model. */
     isCompatible?: boolean
     isAnthropic?: boolean
-    /** Names of already saved connections, so bulk auto-naming never collides. */
+    /** Names of saved connections, so generated single and bulk names never collide. */
     existingNames?: string[]
     proxyPools?: ProxyPool[]
     /** Save error reported by the parent. */
@@ -525,7 +526,6 @@
   let saveDisabled = $derived(
     saving ||
       openDesignSignIn === 'signed-in' ||
-      (!isOllamaLocal && !formName.trim()) ||
       (!credentialIsOptional && !formApiKey.trim()) ||
       (isCompatible && !formDefaultModel.trim()) ||
       (isAzure && (!azureData.azureEndpoint || !azureData.organization || (azureData.deploymentMode === 'pool' ? !azureData.deploymentNames.trim() : !azureData.deployment))) ||
@@ -548,7 +548,7 @@
       await onSubmit({
         provider: providerId,
         authType: connectionAuthType,
-        name: formName.trim(),
+        name: formName.trim() || singleConnectionName(existingNames),
         apiKey: formApiKey,
         priority: formPriority,
         proxyPoolId: formProxyPoolId === NONE_PROXY_POOL_VALUE ? null : formProxyPoolId,
@@ -717,20 +717,6 @@
               </div>
             {/if}
 
-            <div>
-              <label for="connName" class={labelCls}>
-                Name <span class="text-red-500">*</span>
-              </label>
-              <input
-                id="connName"
-                type="text"
-                required
-                bind:value={formName}
-                placeholder={isOllamaLocal ? 'Ollama Local' : 'Production Key'}
-                class={inputCls}
-              />
-            </div>
-
             {#if isOllamaLocal}
               <div class="flex gap-2">
                 <div class="flex-1">
@@ -775,6 +761,17 @@
                 </div>
               </div>
             {/if}
+
+            <div>
+              <label for="connName" class={labelCls}>Name</label>
+              <input
+                id="connName"
+                type="text"
+                bind:value={formName}
+                placeholder={isOllamaLocal ? 'Ollama Local' : 'Production Key'}
+                class={inputCls}
+              />
+            </div>
 
             {#if providerId === 'commandcode'}
               <div class="flex flex-col gap-1.5">
