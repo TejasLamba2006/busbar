@@ -849,7 +849,9 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     }
   ],
   "adp": [
-    "stack/deepseek-v4-1-flash-1017"
+    {
+      "id": "stack/deepseek-v4-1-flash-1017"
+    }
   ],
   "assemblyai": [
     {
