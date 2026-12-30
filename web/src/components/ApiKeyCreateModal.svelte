@@ -298,7 +298,7 @@
         </div>
         <div class="space-y-1">
           <label for="key-name-input" class="block text-xs font-semibold text-text-muted">
-            Key Name <span class="text-red-500">*</span>
+            Key Name
           </label>
           <input
             id="key-name-input"
@@ -400,7 +400,7 @@
             class="w-full px-3 py-2 rounded-lg text-xs font-mono text-text-main placeholder:text-text-subtle resize-y border border-field bg-surface"
           />
           <p class="text-2xs text-text-subtle">
-            Both halves are optional. A blank name becomes <span class="font-code">Key N</span>. Enter at least one valid line to create keys.
+            Both halves are optional. A blank name becomes <span class="font-code">Key N</span>.
           </p>
         </div>
 

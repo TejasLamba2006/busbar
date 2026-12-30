@@ -100,9 +100,8 @@
       </p>
 
       <label class="flex flex-col gap-1.5">
-        <span class="text-sm font-medium text-text-main">Share link or file contents <span class="text-red-500">*</span></span>
+        <span class="text-sm font-medium text-text-main">Share link or file contents</span>
         <textarea
-          id="share-link-input"
           bind:value={pasted}
           rows={5}
           placeholder={'busbar://…\nor\nhttps://gateway/add#prov=…'}

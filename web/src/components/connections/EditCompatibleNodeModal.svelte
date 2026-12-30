@@ -144,22 +144,18 @@
 <Modal {isOpen} title={`Edit ${isAnthropic ? 'Anthropic' : 'OpenAI'} Compatible`} {onClose}>
   <div class="flex flex-col gap-4">
     <Input
-      id="edit-compatible-name"
       label="Name"
-      required
       bind:value={formName}
       placeholder={`${isAnthropic ? 'Anthropic' : 'OpenAI'} Compatible (Prod)`}
       hint="Required. A friendly label for this node."
     />
     <Input
-      id="edit-compatible-prefix"
       label="Prefix"
       bind:value={formPrefix}
       placeholder={isAnthropic ? 'ac-prod' : 'oc-prod'}
       hint="Optional. Used as the provider prefix for model IDs; left blank it reuses this provider’s URL suffix, or a short token when the suffix is generated."
     />
     <Input
-      id="edit-compatible-url-suffix"
       label="Custom URL Suffix"
       bind:value={formUrlSuffix}
       placeholder="e.g. bai"
@@ -182,9 +178,7 @@
       </div>
     {/if}
     <Input
-      id="edit-compatible-base-url"
       label="Base URL"
-      required
       bind:value={formBaseUrl}
       placeholder={isAnthropic ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1'}
       hint={`Use the base URL (ending in /v1) for your ${isAnthropic ? 'Anthropic' : 'OpenAI'}-compatible API.`}

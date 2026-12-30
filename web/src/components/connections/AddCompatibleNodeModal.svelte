@@ -322,7 +322,6 @@
     </fieldset>
 
     <Input
-      id="compatible-name"
       label="Name"
       bind:value={formName}
       placeholder={config.namePlaceholder}
@@ -331,7 +330,6 @@
     />
 
     <Input
-      id="compatible-prefix"
       label="Prefix"
       bind:value={formPrefix}
       oninput={takeOverPrefix}
@@ -341,7 +339,6 @@
     />
 
     <Input
-      id="compatible-url-suffix"
       label="Custom URL Suffix"
       bind:value={formUrlSuffix}
       oninput={takeOverSuffix}
@@ -400,7 +397,6 @@
     {/if}
 
     <Input
-      id="compatible-base-url"
       label="Base URL"
       bind:value={formBaseUrl}
       placeholder={config.defaultBaseUrl}

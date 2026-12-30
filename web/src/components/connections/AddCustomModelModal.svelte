@@ -212,7 +212,7 @@
     </div>
 
     <div>
-      <label class="text-sm font-medium mb-1.5 block" for="add-custom-model-id">Model ID <span class="text-red-500">*</span></label>
+      <label class="text-sm font-medium mb-1.5 block" for="add-custom-model-id">Model ID</label>
       <div class="flex gap-2">
         <input
           id="add-custom-model-id"

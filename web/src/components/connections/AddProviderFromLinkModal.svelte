@@ -439,9 +439,8 @@
           {#if form}
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label class="flex flex-col gap-1">
-                <span class="text-xs text-text-muted">Base URL <span class="text-red-500">*</span></span>
+                <span class="text-xs text-text-muted">Base URL</span>
                 <input
-                  aria-label="Base URL required to validate connection"
                   bind:value={form.baseURL}
                   placeholder="https://api.example.com/v1"
                   class="rounded-lg px-2 py-1.5 font-mono text-xs text-text-main placeholder:text-text-muted/70 border border-field bg-surface"
@@ -455,10 +454,9 @@
                 />
               </label>
               <label class="flex flex-col gap-1 sm:col-span-2">
-                <span class="text-xs text-text-muted">API key <span class="text-red-500">*</span></span>
+                <span class="text-xs text-text-muted">API key</span>
                 <div class="flex items-center gap-2">
                   <input
-                    aria-label="API key required to validate connection"
                     type={form.revealed ? 'text' : 'password'}
                     bind:value={form.apiKey}
                     class="min-w-0 flex-1 rounded-lg px-2 py-1.5 font-mono text-xs text-text-main border border-field bg-surface"

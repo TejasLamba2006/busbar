@@ -739,10 +739,9 @@
 <!-- The one-pool form is shared by the Single tab and the edit dialog, so the
      fields live in one snippet rather than being written twice. -->
 {#snippet singleFields()}
-  <Input id="proxy-pool-name" label="Name" required bind:value={formData.name} placeholder="Office Proxy" />
-  <Input id="proxy-pool-url" label="Proxy URL" required bind:value={formData.proxyUrl} placeholder="http://127.0.0.1:7897" />
+  <Input label="Name" bind:value={formData.name} placeholder="Office Proxy" />
+  <Input label="Proxy URL" bind:value={formData.proxyUrl} placeholder="http://127.0.0.1:7897" />
   <Input
-    id="proxy-pool-no-proxy"
     label="No Proxy"
     bind:value={formData.noProxy}
     placeholder="localhost,127.0.0.1,.internal"
@@ -1169,9 +1168,7 @@
         </div>
         <div>
           <Input
-            id="vercel-api-token"
             label="Vercel API Token"
-            required
             type="password"
             bind:value={vercelForm.vercelToken}
             placeholder="your-vercel-api-token"
@@ -1189,7 +1186,6 @@
           </p>
         </div>
         <Input
-          id="vercel-project-name"
           label="Project Name"
           bind:value={vercelForm.projectName}
           placeholder="my-relay"
@@ -1241,18 +1237,14 @@
           </div>
         </div>
         <Input
-          id="cloudflare-account-id"
           label="Account ID"
-          required
           bind:value={cloudflareForm.accountId}
           placeholder="your-cloudflare-account-id"
           hint="Found on the right side of the Cloudflare dashboard overview page."
         />
         <div>
           <Input
-            id="cloudflare-api-token"
             label="API Token"
-            required
             type="password"
             bind:value={cloudflareForm.apiToken}
             placeholder="your-cloudflare-api-token"
@@ -1270,7 +1262,6 @@
           </p>
         </div>
         <Input
-          id="cloudflare-worker-name"
           label="Worker Name"
           bind:value={cloudflareForm.projectName}
           placeholder="my-relay"
@@ -1323,9 +1314,7 @@
         </div>
         <div>
           <Input
-            id="deno-api-token"
             label="Deno Deploy API Token"
-            required
             type="password"
             bind:value={denoForm.denoToken}
             placeholder="ddo_xxxxxxxxxxxxxxxx"
@@ -1335,15 +1324,12 @@
           </p>
         </div>
         <Input
-          id="deno-org-domain"
           label="Organization Domain"
-          required
           bind:value={denoForm.orgDomain}
           placeholder="your-org.deno.net"
           hint="Organization's default domain. Your relay URL will be in the format: https://my-relay.your-org.deno.net"
         />
         <Input
-          id="deno-app-name"
           label="App Name"
           bind:value={denoForm.projectName}
           placeholder="deno-relay"
@@ -1399,9 +1385,7 @@
         </div>
         <div>
           <Input
-            id="netlify-api-token"
             label="Netlify API Token"
-            required
             type="password"
             bind:value={netlifyForm.netlifyToken}
             placeholder="nfp_xxxxxxxxxxxxxxxx"
@@ -1409,7 +1393,6 @@
           <p class="text-xs text-text-muted mt-1">Token is used once for deployment, not stored.</p>
         </div>
         <Input
-          id="netlify-site-name"
           label="Site Name"
           bind:value={netlifyForm.projectName}
           placeholder="netlify-relay"
@@ -1489,7 +1472,7 @@
           {:else}
             <div>
               <label for="bulk-proxies" class="text-sm font-medium text-text-main mb-1 block">
-                Paste Proxy List (One per line) <span class="text-red-500">*</span>
+                Paste Proxy List (One per line)
               </label>
               <textarea
                 id="bulk-proxies"

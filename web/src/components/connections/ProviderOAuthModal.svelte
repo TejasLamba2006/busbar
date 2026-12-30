@@ -1322,19 +1322,13 @@
         {#if providerId === 'cursor'}
           <div class="space-y-2 p-3 border border-border rounded-md bg-sidebar/50">
             <p class="text-2xs text-text-muted">Get it from Cursor IDE's <span class="font-mono">state.vscdb</span> (<span class="font-mono">cursorAuth/accessToken</span> + <span class="font-mono">storage.serviceMachineId</span>):</p>
-            <label for="cursor-access-token" class="text-xs font-medium">Access token <span class="text-red-500">*</span></label>
             <input
-              id="cursor-access-token"
               bind:value={specialToken}
-              aria-label="Access token"
               placeholder="Access token (cursorAuth/accessToken)"
               class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
             />
-            <label for="cursor-machine-id" class="text-xs font-medium">Machine ID <span class="text-red-500">*</span></label>
             <input
-              id="cursor-machine-id"
               bind:value={specialExtra}
-              aria-label="Machine ID"
               placeholder="Machine ID (storage.serviceMachineId)"
               class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
             />
@@ -1353,14 +1347,12 @@
             <p class="text-2xs text-text-muted">Or use a Personal Access Token (in addition to the OAuth login above):</p>
             <input
               bind:value={specialToken}
-              aria-label="GitLab personal access token (optional)"
               type="password"
               placeholder="GitLab PAT (scope api, read_user)"
               class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
             />
             <input
               bind:value={specialBaseUrl}
-              aria-label="GitLab base URL (optional)"
               placeholder="Base URL (default https://gitlab.com)"
               class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
             />
@@ -1371,7 +1363,6 @@
             <p class="text-2xs text-text-muted">Or use a platform.iflow.cn cookie (in addition to the OAuth login above):</p>
             <input
               bind:value={specialToken}
-              aria-label="Iflow cookie (optional)"
               placeholder="Cookie (must contain BXAuth=...)"
               class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
             />
@@ -1417,20 +1408,17 @@
             <p class="text-2xs text-text-muted">Self-hosted GitLab / own OAuth app (optional, defaults to gitlab.com without a client):</p>
             <input
               bind:value={gitlabBaseUrl}
-              aria-label="GitLab self-hosted base URL (optional)"
               placeholder="Base URL (default https://gitlab.com)"
               class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
             />
             <div class="grid grid-cols-2 gap-2">
               <input
                 bind:value={gitlabClientId}
-                aria-label="GitLab OAuth client ID (optional)"
                 placeholder="OAuth Client ID"
                 class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
               />
               <input
                 bind:value={gitlabClientSecret}
-                aria-label="GitLab OAuth client secret (optional)"
                 type="password"
                 placeholder="OAuth Client Secret"
                 class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"
@@ -1449,11 +1437,7 @@
                   ? 'Step 2: Paste the callback URL here'
                   : 'Manual token import (no browser login for this provider)'}
           </p>
-          <label for="oauth-callback-input" class="mb-1 block text-xs font-medium">
-            {#if oauthAuthUrl && !oauthError}Callback URL (optional if automatic sign-in succeeds){:else}Callback URL or manual token <span class="text-red-500">*</span>{/if}
-          </label>
           <input
-            id="oauth-callback-input"
             bind:value={callbackInput}
             placeholder={providerId === 'freebuff'
               ? 'https://freebuff.com/onboard?auth_code=... or paste authToken'
@@ -1468,8 +1452,8 @@
               : isClineOAuth
                 ? 'Log in via the Cline tab that opened. The connection completes automatically. If it fails, copy the redirect URL (containing code=...) here and click Connect.'
                 : oauthAuthUrl
-                   ? 'Complete the login in the browser tab. The connection completes automatically. If it fails, copy the full URL from the browser here.'
-                   : 'Paste the access token here, then click Connect.'}
+                  ? 'Complete the login in the browser tab. The connection completes automatically. If it fails, copy the full URL from the browser here.'
+                  : 'Paste the access token here, then click Connect.'}
           </p>
         </div>
         {/if}

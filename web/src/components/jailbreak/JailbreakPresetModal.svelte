@@ -299,7 +299,7 @@
         {/if}
       </label>
       <label class="block space-y-1.5">
-        <span class="text-xs text-text-muted">Name <span class="text-red-500">*</span></span>
+        <span class="text-xs text-text-muted">Name</span>
         <input
           type="text"
           bind:value={presetForm.name}
@@ -308,7 +308,7 @@
         />
       </label>
       <label class="block space-y-1.5">
-        <span class="text-xs text-text-muted">Prompt <span class="text-red-500">*</span></span>
+        <span class="text-xs text-text-muted">Prompt</span>
         <textarea
           bind:value={presetForm.prompt}
           aria-label="Preset prompt"
@@ -439,10 +439,10 @@
           />
           <span class="material-symbols-outlined text-[22px] text-text-subtle">upload_file</span>
           <span class="text-xs font-medium text-text-main">
-            {dragging ? 'Drop to queue' : 'Pick or drop several files'} <span class="text-red-500">*</span>
+            {dragging ? 'Drop to queue' : 'Pick or drop several files'}
           </span>
           <span class="text-2xs text-text-subtle">
-            .md .markdown .txt: one Upload sends the whole queue. Select at least one file before Upload.
+            .md .markdown .txt: one Upload sends the whole queue
           </span>
         </label>
         {#if pickedFiles.length > 0}
@@ -482,16 +482,13 @@
           One URL per line. A GitHub repository pulls every prompt file in it; any other http(s)
           address (GitLab, pastebin, hastebin, a raw file) is read as one prompt.
         </p>
-        <label for="jailbreak-import-urls" class="text-xs text-text-muted">Repositories or URLs to import <span class="text-red-500">*</span></label>
         <textarea
-          id="jailbreak-import-urls"
           bind:value={importTarget}
           rows="6"
           placeholder={'owner/repo, owner/repo@branch\nhttps://github.com/owner/repo\nhttps://gitlab.com/owner/repo/-/raw/main/SOUL.md\nhttps://paste.example.com/abc123'}
           aria-label="Repositories or URLs to import, one per line"
           class="w-full px-3 py-2 rounded-control text-text-main text-sm font-code placeholder:text-text-subtle outline-none resize-y border border-field bg-surface"
         ></textarea>
-        <p class="text-2xs text-text-muted" id="jailbreak-import-urls-hint">Enter one or more URLs to import.</p>
         <div class="flex flex-wrap items-center justify-center gap-2">
           <input
             type="text"

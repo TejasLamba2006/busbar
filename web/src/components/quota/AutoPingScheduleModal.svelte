@@ -154,7 +154,6 @@
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Input
           label="Anchor time"
-          required
           id="auto-ping-anchor"
           type="time"
           bind:value={anchor}
@@ -163,7 +162,6 @@
         />
         <Input
           label="Window (hours)"
-          required
           id="auto-ping-window"
           type="number"
           min="0.5"
@@ -174,7 +172,6 @@
         />
         <Input
           label="Pings per day"
-          required
           id="auto-ping-slots"
           type="number"
           min="1"

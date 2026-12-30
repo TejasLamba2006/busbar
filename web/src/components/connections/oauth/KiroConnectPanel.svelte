@@ -247,12 +247,12 @@
       {#if providerId === 'kiro' && kiroMethod === 'idc' && !deviceUserCode}
         <div class="space-y-3 p-3 border border-border rounded-md bg-sidebar/50 mb-4">
           <div>
-            <label for="kiro-idc-start-url" class="text-xs font-medium mb-1 block">IDC Start URL <span class="text-red-500">*</span></label>
-            <input id="kiro-idc-start-url" bind:value={kiroIdcStartUrl} placeholder="https://your-org.awsapps.com/start" class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface" />
+            <p class="text-xs font-medium mb-1">IDC Start URL <span class="text-red-500">*</span></p>
+            <input bind:value={kiroIdcStartUrl} placeholder="https://your-org.awsapps.com/start" class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface" />
           </div>
           <div>
-            <label for="kiro-idc-region" class="text-xs font-medium mb-1 block">AWS Region</label>
-            <input id="kiro-idc-region" bind:value={kiroIdcRegion} placeholder="us-east-1" class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface" />
+            <p class="text-xs font-medium mb-1">AWS Region</p>
+            <input bind:value={kiroIdcRegion} placeholder="us-east-1" class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface" />
           </div>
           <div class="flex gap-2">
             <button type="button" onclick={() => { kiroMethod = null }} class="px-3 py-1.5 text-xs rounded-md border border-border bg-surface-2 hover:bg-surface-3 cursor-pointer">Back</button>
@@ -262,10 +262,8 @@
       {/if}
       {#if providerId === 'kiro' && kiroMethod === 'api-key'}
         <div class="space-y-3 p-3 border border-border rounded-md bg-sidebar/50 mb-4">
-          <label for="kiro-api-key" class="text-xs font-medium">API key <span class="text-red-500">*</span></label>
-          <input id="kiro-api-key" bind:value={kiroApiKey} type="password" placeholder="Kiro / CodeWhisperer API key" class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface" />
-          <label for="kiro-api-key-region" class="text-xs font-medium">Region</label>
-          <input id="kiro-api-key-region" bind:value={kiroApiKeyRegion} placeholder="Region (default us-east-1)" class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface" />
+          <input bind:value={kiroApiKey} type="password" placeholder="Kiro / CodeWhisperer API key" class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface" />
+          <input bind:value={kiroApiKeyRegion} placeholder="Region (default us-east-1)" class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface" />
           <div class="flex gap-2">
             <button type="button" onclick={() => { kiroMethod = null }} class="px-3 py-1.5 text-xs rounded-md border border-border bg-surface-2 hover:bg-surface-3 cursor-pointer">Back</button>
             <button type="button" onclick={submitKiroApiKey} disabled={isConnecting} class="px-3 py-1.5 text-xs font-semibold rounded-md bg-primary text-white disabled:opacity-50 cursor-pointer">{isConnecting ? 'Saving…' : 'Save'}</button>
@@ -275,8 +273,7 @@
       {#if providerId === 'kiro' && kiroMethod === 'import'}
         <div class="space-y-3 p-3 border border-border rounded-md bg-sidebar/50 mb-4">
           <button type="button" onclick={startKiroAutoImport} disabled={isConnecting} class="w-full py-1.5 text-xs font-semibold rounded-lg bg-surface-2 hover:bg-surface-3 border border-border disabled:opacity-50 cursor-pointer">{isConnecting ? 'Reading…' : 'Auto-detect from this host'}</button>
-          <label for="kiro-refresh-token" class="text-xs font-medium">Refresh token (if auto-detect fails) <span class="text-red-500">*</span></label>
-          <input id="kiro-refresh-token" bind:value={kiroRefreshToken} placeholder="Refresh token (aorAAAAAG…)" class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface" />
+          <input bind:value={kiroRefreshToken} placeholder="Refresh token (aorAAAAAG…)" class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface" />
           <div class="flex gap-2">
             <button type="button" onclick={() => { kiroMethod = null }} class="px-3 py-1.5 text-xs rounded-md border border-border bg-surface-2 hover:bg-surface-3 cursor-pointer">Back</button>
             <button type="button" onclick={submitKiroImport} disabled={isConnecting} class="px-3 py-1.5 text-xs font-semibold rounded-md bg-primary text-white disabled:opacity-50 cursor-pointer">{isConnecting ? 'Importing…' : 'Import'}</button>
@@ -285,8 +282,7 @@
       {/if}
       {#if providerId === 'kiro' && kiroMethod === 'import-cli-proxy'}
         <div class="space-y-3 p-3 border border-border rounded-md bg-sidebar/50 mb-4">
-          <label for="kiro-cliproxy-json" class="text-xs font-medium">CLIProxyAPI auth JSON <span class="text-red-500">*</span></label>
-          <textarea id="kiro-cliproxy-json" bind:value={kiroCliProxyJson} rows={4} placeholder="Paste CLIProxyAPI auth JSON (external_idp)" class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"></textarea>
+          <textarea bind:value={kiroCliProxyJson} rows={4} placeholder="Paste CLIProxyAPI auth JSON (external_idp)" class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface"></textarea>
           <div class="flex gap-2">
             <button type="button" onclick={() => { kiroMethod = null }} class="px-3 py-1.5 text-xs rounded-md border border-border bg-surface-2 hover:bg-surface-3 cursor-pointer">Back</button>
             <button type="button" onclick={submitKiroCliProxyImport} disabled={isConnecting} class="px-3 py-1.5 text-xs font-semibold rounded-md bg-primary text-white disabled:opacity-50 cursor-pointer">{isConnecting ? 'Importing…' : 'Import'}</button>
@@ -302,8 +298,7 @@
               <button type="button" onclick={() => window.open(kiroSocialAuthUrl, '_blank')} class="px-3 py-1.5 text-xs font-semibold rounded-md border border-border bg-surface-2 hover:bg-surface-3 cursor-pointer">Open</button>
             </div>
           {/if}
-          <label for="kiro-social-callback" class="text-xs font-medium">Callback URL <span class="text-red-500">*</span></label>
-          <input id="kiro-social-callback" bind:value={kiroSocialCallback} placeholder="kiro://kiro.kiroAgent/authenticate-success?code=…" class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface" />
+          <input bind:value={kiroSocialCallback} placeholder="kiro://kiro.kiroAgent/authenticate-success?code=…" class="w-full px-2.5 py-1.5 text-xs rounded-md bg-background font-mono border border-field bg-surface" />
           <div class="flex gap-2">
             <button type="button" onclick={() => { kiroMethod = null; kiroSocialAuthUrl = ''; kiroSocialCodeVerifier = '' }} class="px-3 py-1.5 text-xs rounded-md border border-border bg-surface-2 hover:bg-surface-3 cursor-pointer">Back</button>
             <button type="button" onclick={submitKiroSocialCallback} disabled={isConnecting} class="px-3 py-1.5 text-xs font-semibold rounded-md bg-primary text-white disabled:opacity-50 cursor-pointer">{isConnecting ? 'Exchanging…' : 'Exchange code'}</button>

@@ -246,7 +246,7 @@
         <button onclick={() => (creatingKind = null)} class="text-text-muted hover:text-text-main cursor-pointer"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span></button>
       </div>
       <div>
-         <label for="new-combo-name" class="block text-xs font-medium text-text-muted mb-1">Combo Name <span class="text-red-500">*</span></label>
+        <label for="new-combo-name" class="block text-xs font-medium text-text-muted mb-1">Combo Name</label>
         <input id="new-combo-name" type="text" bind:value={newComboName} class="w-full px-3 py-2 text-sm rounded-lg text-text-main border border-field bg-surface" placeholder="e.g. search-combo-1" />
       </div>
       <div class="flex justify-end gap-2 pt-2">
@@ -270,7 +270,7 @@
         <button onclick={() => (managingCombo = null)} class="text-text-muted hover:text-text-main cursor-pointer"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span></button>
       </div>
       <div>
-         <label for="edit-combo-name" class="block text-xs font-medium text-text-muted mb-1">Combo Name <span class="text-red-500">*</span></label>
+        <label for="edit-combo-name" class="block text-xs font-medium text-text-muted mb-1">Combo Name</label>
         <input id="edit-combo-name" type="text" bind:value={manageName} class="w-full px-3 py-2 text-sm rounded-lg text-text-main border border-field bg-surface" />
       </div>
       <div>

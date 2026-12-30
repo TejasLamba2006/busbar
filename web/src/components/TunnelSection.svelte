@@ -1077,7 +1077,7 @@
 
             {#if tailscaleAuthMode === 'key'}
               <div class="space-y-1.5">
-                <label for="tailscale-auth-key" class="text-xs font-semibold text-text-main">Auth key <span class="text-red-500">*</span></label>
+                <label for="tailscale-auth-key" class="text-xs font-semibold text-text-main">Auth key</label>
                 <div class="flex items-center gap-2">
                   <input
                     id="tailscale-auth-key"
