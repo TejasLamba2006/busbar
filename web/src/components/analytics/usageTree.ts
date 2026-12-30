@@ -4,6 +4,7 @@
  * server sends flat rows, one per model, so every total here is a sum of those.
  */
 import type { UsageByAPIKeyItem } from '../../api/client'
+import { csvCell } from '../../lib/csv'
 import type { StatsData, TableView, UsageItem } from './types'
 
 export interface UsageNode {
@@ -189,15 +190,13 @@ export function openRows(nodes: UsageNode[], isOpen: (id: string) => boolean, de
 
 /** One line per lowest row, named by the rows above it. */
 export function usageCsv(nodes: UsageNode[]): string {
-  // A leading = + - @ would run as a formula in a spreadsheet.
-  const cell = (text: string) => `"${text.replace(/^[=+\-@]/, "'$&").replaceAll('"', '""')}"`
   const lines = (list: UsageNode[], path: string[]): string[] =>
     list.flatMap((node) => {
       const names = [...path, node.label]
       if (node.children.length) return lines(node.children, names)
       return [
         [
-          cell(names.join(' / ')),
+          csvCell(names.join(' / ')),
           node.requests,
           node.promptTokens,
           node.completionTokens,

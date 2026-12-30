@@ -1,5 +1,3 @@
-import type { ProviderConnection } from '../../api/client'
-
 export type MediaKind = 'embedding' | 'image' | 'tts' | 'stt' | 'video' | 'systemone' | 'webSearch' | 'webFetch'
 
 export interface MediaKindInfo {
@@ -67,44 +65,4 @@ export const MEDIA_KIND_INFO: Record<MediaKind, MediaKindInfo> = {
     description: 'URL content extraction, scraper, and web reader endpoints.',
     emptyMessage: 'No web fetch providers found.',
   },
-}
-
-export interface MediaProviderStats {
-  total: number
-  active: number
-  errorCount: number
-  status: 'connected' | 'ready' | 'error' | 'none' | 'disabled'
-  connections: ProviderConnection[]
-}
-
-export function getMediaProviderStats(
-  connections: ProviderConnection[],
-  providerId: string,
-  noAuth?: boolean
-): MediaProviderStats {
-  const list = connections.filter((c) => c.provider === providerId)
-  const activeList = list.filter((c) => c.isActive === 1)
-  const errorList = list.filter((c) => c.testStatus === 'error' || (c.testStatus !== 'active' && c.testStatus !== 'passed' && Boolean(c.lastError)))
-  const allDisabled = list.length > 0 && activeList.length === 0
-
-  let status: 'connected' | 'ready' | 'error' | 'none' | 'disabled' = 'none'
-  if (errorList.length > 0) {
-    status = 'error'
-  } else if (allDisabled) {
-    status = 'disabled'
-  } else if (activeList.length > 0) {
-    status = 'connected'
-  } else if (noAuth) {
-    status = 'ready'
-  } else {
-    status = 'none'
-  }
-
-  return {
-    total: list.length,
-    active: activeList.length,
-    errorCount: errorList.length,
-    status,
-    connections: list,
-  }
 }

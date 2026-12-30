@@ -16,9 +16,7 @@
     "e2e": "bun test e2e/"
   },
   "dependencies": {
-    "clsx": "^2.1.1",
-    "marked": "^18.0.14",
-    "tailwind-merge": "^3.7.0"
+    "marked": "^18.0.14"
   },
   "devDependencies": {
     "@fontsource-variable/archivo": "^6.0.1",

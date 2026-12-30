@@ -211,10 +211,6 @@ export function getConnectionsEmptyMessage(
   }
 }
 
-export function getPageSizeLabel(pageSize: number, isCustomPageSize: boolean): string {
-  return isCustomPageSize ? `Custom: ${pageSize} / page` : `${pageSize} / page`
-}
-
 export function getConnectionsPaginationSummary(pagination: Pagination): string {
   const { start, end } = getConnectionsPageRange(pagination)
   return `Showing ${start}-${end} of ${pagination.total}`

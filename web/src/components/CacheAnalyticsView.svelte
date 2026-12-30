@@ -9,6 +9,7 @@
   } from '../api/client'
   import { notifications } from '../lib/notifications'
   import { copyToClipboard } from '../lib/clipboard'
+  import { csvCell } from '../lib/csv'
   import Menu from '../lib/ui/Menu.svelte'
   import MenuItem from '../lib/ui/MenuItem.svelte'
   import ViewSelect from './analytics/ViewSelect.svelte'
@@ -182,10 +183,10 @@
     if (!stats) return
     const lines = ['Category,Name,TotalRequests,CachedRequests,CachedTokens,CreationTokens,HitRate']
     for (const p of providerRows) {
-      lines.push(`Provider,${p.name},${p.totalRequests},${p.cachedRequests},${p.cachedTokens},${p.cacheCreationTokens},${p.rate.toFixed(1)}%`)
+      lines.push(`Provider,${csvCell(p.name)},${p.totalRequests},${p.cachedRequests},${p.cachedTokens},${p.cacheCreationTokens},${p.rate.toFixed(1)}%`)
     }
     for (const m of modelRows) {
-      lines.push(`Model,${m.name},${m.totalRequests},${m.cachedRequests},${m.cachedTokens},${m.cacheCreationTokens},${m.rate.toFixed(1)}%`)
+      lines.push(`Model,${csvCell(m.name)},${m.totalRequests},${m.cachedRequests},${m.cachedTokens},${m.cacheCreationTokens},${m.rate.toFixed(1)}%`)
     }
     const blob = new Blob([lines.join('\n')], { type: 'text/csv' })
     const url = URL.createObjectURL(blob)

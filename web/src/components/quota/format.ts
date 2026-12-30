@@ -54,18 +54,6 @@ export function formatResetTimeDisplay(resetTime?: string | Date | null): string
   }
 }
 
-export function getStatusColor(percentage: number): 'green' | 'yellow' | 'red' {
-  if (percentage > 70) return 'green'
-  if (percentage >= 30) return 'yellow'
-  return 'red'
-}
-
-export function getStatusEmoji(percentage: number): string {
-  if (percentage > 70) return '🟢'
-  if (percentage >= 30) return '🟡'
-  return '🔴'
-}
-
 export function calculatePercentage(used?: number, total?: number): number {
   if (!total || total === 0) return 0
   if (!used || used < 0) return 100

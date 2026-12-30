@@ -56,11 +56,6 @@ export interface ComboStrategyInfo {
   contextWindow?: number
 }
 
-/** Valid context window modes a combo strategy row may hold. */
-export const COMBO_WINDOW_MODE_MIN = 'min'
-export const COMBO_WINDOW_MODE_MAX = 'max'
-export const COMBO_WINDOW_MODE_CUSTOM = 'custom'
-
 /**
  * Every strategy a combo card can render. A value the server sends that has
  * no matching <option> leaves the <select> blank while still opening on click,
@@ -230,9 +225,7 @@ export const MAX_FIRST_TOKEN_TIMEOUT_MS = 9223372036854
  * than stored.
  */
 export const MAX_BUDGET_CALLS = 1000000
-/** Backend default budget window: one hour, in milliseconds. */
-export const DEFAULT_BUDGET_WINDOW_MS = 3600000
-/** The same default in minutes, for the dashboard input. */
+/** Backend default budget window: one hour, in minutes for the dashboard input. */
 export const DEFAULT_BUDGET_WINDOW_MINUTES = 60
 /**
  * Largest window the backend stores, in minutes.

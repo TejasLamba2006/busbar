@@ -1,7 +1,8 @@
 import type { Combo, ProviderConnection, ProviderNode } from '../../api/client'
-import { getModelCaps, getModelKind, getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from '../../lib/models'
+import { getModelCaps, getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from '../../lib/models'
 import { PROVIDER_CATALOG, isChatProvider } from '../../lib/providers'
 import { parseSearchQuery, matchesSearch } from '../../lib/modelSearchFilter'
+import { isChatModel, MEDIA_KINDS } from '../connections/types'
 
 /**
  * Providers whose model list the picker reads live from the gateway instead of
@@ -18,8 +19,6 @@ export const LIVE_CATALOG_PROVIDERS = [
   'claude',
   'commandcode',
 ] as const
-
-export type LiveCatalogProvider = (typeof LIVE_CATALOG_PROVIDERS)[number]
 
 /** One live catalogue entry, in the shape the gateway serves it. */
 export interface LiveCatalogEntry {
@@ -119,23 +118,6 @@ export function liveModelCaps(model: LiveCatalogEntry): PickerModel['caps'] {
     ...(model.maxOutput ? { maxOutput: model.maxOutput } : {}),
     ...(model.thinking_levels?.length ? { thinking_levels: model.thinking_levels } : {}),
   }
-}
-
-const MEDIA_KINDS: Record<string, true> = {
-  image: true,
-  tts: true,
-  stt: true,
-  embedding: true,
-  video: true,
-}
-
-function isChatModel(m: unknown): boolean {
-  const kind = getModelKind(m)
-  if (!kind || kind === 'llm' || kind === 'chat') {
-    const obj = typeof m === 'object' && m !== null ? (m as { kind?: string; type?: string }) : null
-    return !(obj?.kind && MEDIA_KINDS[obj.kind]) && !(obj?.type && MEDIA_KINDS[obj.type])
-  }
-  return false
 }
 
 export interface PickerModel {

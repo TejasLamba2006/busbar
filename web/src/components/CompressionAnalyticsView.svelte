@@ -8,6 +8,7 @@
   } from '../api/client'
   import { notifications } from '../lib/notifications'
   import { copyToClipboard } from '../lib/clipboard'
+  import { csvCell } from '../lib/csv'
   import PeriodSelect from './analytics/PeriodSelect.svelte'
   import { periodLabel, type Period } from './analytics/types'
   import Menu from '../lib/ui/Menu.svelte'
@@ -69,13 +70,13 @@
     if (!stats) return
     const lines = ['Category,Key,Requests,TokensSaved,AvgSavingsPct']
     for (const m of modeList) {
-      lines.push(`Mode,${m.mode},${m.count},${m.tokensSaved},${m.avgSavingsPct}%`)
+      lines.push(`Mode,${csvCell(m.mode)},${m.count},${m.tokensSaved},${m.avgSavingsPct}%`)
     }
     for (const p of providerList) {
-      lines.push(`Provider,${p.provider},${p.count},${p.tokensSaved},0%`)
+      lines.push(`Provider,${csvCell(p.provider)},${p.count},${p.tokensSaved},0%`)
     }
     for (const m of modelList) {
-      lines.push(`Model,${m.model},${m.count},${m.tokensSaved},${m.avgSavingsPct}%`)
+      lines.push(`Model,${csvCell(m.model)},${m.count},${m.tokensSaved},${m.avgSavingsPct}%`)
     }
     if (stats.topSavers && stats.topSavers.length > 0) {
       lines.push('')
@@ -86,7 +87,7 @@
         const estLocal = local === null ? '' : local.toFixed(4)
         // The USD cell is the pre-existing `$`-prefixed number, unchanged here.
         const usdCell = '$' + s.estimatedUsd
-        lines.push(`TopSaver,${s.requestId},${s.timestamp},${s.provider},${s.model},${s.mode},${s.originalTokens},${s.compressedTokens},${s.tokensSaved},${s.savingsPct}%,${s.durationMs}ms,${usdCell},${estLocal},${currency.code}`)
+        lines.push(`TopSaver,${s.requestId},${s.timestamp},${csvCell(s.provider)},${csvCell(s.model)},${csvCell(s.mode)},${s.originalTokens},${s.compressedTokens},${s.tokensSaved},${s.savingsPct}%,${s.durationMs}ms,${usdCell},${estLocal},${currency.code}`)
       }
     }
     const blob = new Blob([lines.join('\n')], { type: 'text/csv' })

@@ -1,6 +1,5 @@
 import { providerCatalog } from '../../lib/providers'
 
-export type MainTab = 'overview' | 'details'
 export type PeriodPreset = 'today' | '24h' | '7d' | 'month' | '30d' | '60d' | 'all'
 // A custom entry is "<n>d" or "<n>h"; the server parses both, so the selector is
 // not limited to the presets below.
