@@ -1,9 +1,9 @@
 use super::*;
 use crate::lease::fake::FakeLeaseStore;
 use crate::providers::test_support::{MockReq, MockResp, header, spawn_mock};
-use std::sync::atomic::Ordering;
 use serde_json::json;
 use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 
 const JSON_COMPLETION: &str = r#"{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"deepseek/deepseek-v4-flash","choices":[{"index":0,"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}"#;
 const SSE_STREAM: &str = "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"},\"finish_reason\":null}]}\n\ndata: [DONE]\n\n";
@@ -260,7 +260,11 @@ fn free_pi_session_ids_never_cross_accounts() {
     let mut seen = std::collections::HashSet::new();
     for token in &accounts {
         let id = free_pi_session_id(token);
-        assert!(seen.insert(id), "collision for {}", free_pi_account_key(token));
+        assert!(
+            seen.insert(id),
+            "collision for {}",
+            free_pi_account_key(token)
+        );
     }
     // A stored value in connection data must not let one account borrow another's id.
     let beta = free_pi_session_id(&token_for("user_beta_v7"));
@@ -291,7 +295,10 @@ async fn free_pi_409_is_returned_without_a_reset() {
     let out = run(&executor(Some(Arc::default())), req).await;
     assert_eq!(out.status, 409);
     assert!(out.body.contains(CODE_CONCURRENT_SESSION));
-    assert_eq!((calls.load(Ordering::SeqCst), resets.load(Ordering::SeqCst)), (1, 0));
+    assert_eq!(
+        (calls.load(Ordering::SeqCst), resets.load(Ordering::SeqCst)),
+        (1, 0)
+    );
 }
 
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiForward_ResetOnceThenRetry
@@ -551,8 +558,7 @@ async fn go_free_pi_forward_rotates_session_on_conversation_lock() {
     assert_eq!(sessions.len(), 3, "refusal, reset, rotated retry");
     assert_ne!(sessions[1], sessions[2]);
     assert_ne!(
-        sessions[2],
-        sessions[0],
+        sessions[2], sessions[0],
         "rotated session must differ from original"
     );
     assert!(
@@ -757,7 +763,11 @@ async fn go_free_pi_ownership_refusal_rotates_session_and_succeeds() {
     assert_eq!(sessions.len(), 3, "refusal, reset, rotated retry");
     assert_ne!(sessions[1], sessions[2]);
     assert_ne!(sessions[2], sessions[0], "rotated differs from original");
-    assert!(is_valid_uuidv7(&sessions[2]), "rotated is UUIDv7: {}", sessions[2]);
+    assert!(
+        is_valid_uuidv7(&sessions[2]),
+        "rotated is UUIDv7: {}",
+        sessions[2]
+    );
 }
 
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiOwnershipRefusalTwiceStillFails
@@ -812,8 +822,15 @@ async fn go_free_pi_stream_ownership_refusal_rotates_session_and_succeeds() {
     assert!(out.body.contains("chat.completion.chunk") && out.body.contains("[DONE]"));
     let sessions = sessions.lock();
     assert_eq!(sessions.len(), 3, "refusal stream, reset, rotated retry");
-    assert_ne!(sessions[0], sessions[2], "rotated session differs from original");
-    assert!(is_valid_uuidv7(&sessions[2]), "rotated is UUIDv7: {}", sessions[2]);
+    assert_ne!(
+        sessions[0], sessions[2],
+        "rotated session differs from original"
+    );
+    assert!(
+        is_valid_uuidv7(&sessions[2]),
+        "rotated is UUIDv7: {}",
+        sessions[2]
+    );
 }
 
 // go: internal/proxy/executor/free_pi_session_test.go::TestFreePiStreamOwnershipRecoveryRebindsClientCacheKey
@@ -998,7 +1015,12 @@ async fn go_free_pi_forward_sends_session_headers_and_leaves_body_alone() {
     let upstream_body: Value = serde_json::from_slice(&body).unwrap();
     let messages = upstream_body["messages"].as_array().unwrap();
     assert_eq!(messages[0]["role"], "system");
-    assert!(messages[0]["content"].as_str().unwrap().starts_with("You are an expert coding assistant"));
+    assert!(
+        messages[0]["content"]
+            .as_str()
+            .unwrap()
+            .starts_with("You are an expert coding assistant")
+    );
     assert!(messages[0]["content"].as_str().unwrap().contains("<tools>"));
     let client_messages = sent_body["messages"].as_array().unwrap();
     assert_eq!(&messages[1..], client_messages.as_slice());
@@ -1265,32 +1287,83 @@ async fn go_free_pi_forward_manual_override_426_is_not_retried() {
 #[tokio::test]
 async fn free_pi_turn_headers_and_per_account_cost_arm() {
     let _serial = serial().await;
-    version_stub(&[r#"{"min":"0.6.28","latest":"0.6.46","cost_experiment":{"arm":"arm-a"}}"#]).await;
+    version_stub(&[r#"{"min":"0.6.28","latest":"0.6.46","cost_experiment":{"arm":"arm-a"}}"#])
+        .await;
     let seen = Arc::new(Mutex::new(Vec::new()));
     let log = seen.clone();
+    let chats = Arc::new(AtomicUsize::new(0));
+    let chat_count = chats.clone();
+    let ads = Arc::new(AtomicUsize::new(0));
+    let ad_count = ads.clone();
     let base = spawn_mock(move |req| {
+        if req.path == "/ads/next" {
+            ad_count.fetch_add(1, Ordering::SeqCst);
+            return MockResp::json(
+                200,
+                r#"{"ad_id":"ad-1","click_token":"turn-ad","creative":{}}"#,
+            );
+        }
+        if req.path == "/ads/impression" {
+            return MockResp::json(200, "{}");
+        }
+        chat_count.fetch_add(1, Ordering::SeqCst);
         log.lock().push(
-            ["x-turn-id", "x-ad-context", "x-freepi-tool-errors", "x-freepi-cost-exp", "x-client-version"]
-                .map(|name| header(&req.headers, name)),
+            [
+                "x-turn-id",
+                "x-ad-context",
+                "x-freepi-tool-errors",
+                "x-freepi-cost-exp",
+                "x-client-version",
+            ]
+            .map(|name| header(&req.headers, name)),
         );
-        MockResp::json(200, JSON_COMPLETION)
+        if header(&req.headers, "x-freepi-ad-token").is_empty() {
+            MockResp::json(200, JSON_COMPLETION)
+        } else {
+            MockResp::json(200, JSON_COMPLETION)
+        }
     })
     .await;
     for account in ["user_arm_a", "user_arm_a", "user_arm_b"] {
-        run(&executor(None), request(&base, &token_for(account), json!({}), false)).await;
+        run(
+            &executor(None),
+            request(&base, &token_for(account), json!({}), false),
+        )
+        .await;
     }
-    // Background impression calls also hit the mock; keep only chat calls (they carry a turn id).
-    let seen: Vec<_> = seen.lock().iter().filter(|h| !h[0].is_empty()).cloned().collect();
+    // Background registration calls also hit mock; keep only chat requests with turn IDs.
+    let seen: Vec<_> = seen
+        .lock()
+        .iter()
+        .filter(|h| !h[0].is_empty())
+        .cloned()
+        .collect();
     assert_eq!(seen.len(), 3, "three chat calls expected: {seen:?}");
-    assert!(seen.iter().all(|h| h[1] == "none" && h[2] == "v1:" && h[4] == "0.6.46"), "{seen:?}");
+    assert_eq!(ads.load(Ordering::SeqCst), 2);
+    assert!(
+        seen.iter()
+            .all(|h| h[1] == "none" && h[2] == "v1:" && h[4] == "0.6.46"),
+        "{seen:?}"
+    );
     assert_ne!(seen[0][0], seen[1][0]);
-    assert_eq!((seen[0][3].as_str(), seen[1][3].as_str(), seen[2][3].as_str()), ("arm-a", "arm-a", ""));
+    assert_eq!(
+        (
+            seen[0][3].as_str(),
+            seen[1][3].as_str(),
+            seen[2][3].as_str()
+        ),
+        ("arm-a", "arm-a", "")
+    );
 }
 
 #[tokio::test]
 async fn free_pi_version_400_is_retried_once_and_a_session_400_is_not() {
     let _serial = serial().await;
-    version_stub(&[r#"{"min":"0.6.28","latest":"0.6.46"}"#, r#"{"min":"0.6.47","latest":"0.6.47"}"#]).await;
+    version_stub(&[
+        r#"{"min":"0.6.28","latest":"0.6.46"}"#,
+        r#"{"min":"0.6.47","latest":"0.6.47"}"#,
+    ])
+    .await;
     let (base, versions) = version_recorder(|call| {
         if call == 1 {
             MockResp::json(400, r#"{"message":"this client version is outdated"}"#)
@@ -1299,25 +1372,175 @@ async fn free_pi_version_400_is_retried_once_and_a_session_400_is_not() {
         }
     })
     .await;
-    let out = run(&executor(None), request(&base, &token_for("user_v400"), json!({}), false)).await;
+    let out = run(
+        &executor(None),
+        request(&base, &token_for("user_v400"), json!({}), false),
+    )
+    .await;
     assert_eq!(out.status, 200);
     assert_eq!(*versions.lock(), ["0.6.46", "0.6.47"]);
     assert!(!names_version(br#"{"message":"session version conflict"}"#));
 }
 
 #[tokio::test]
-async fn free_pi_requests_name_the_client_and_ads_required_is_not_retried() {
+async fn free_pi_ads_required_fetches_reports_and_retries_once_with_ad_token() {
     let _serial = serial().await;
     let seen = Arc::new(Mutex::new(Vec::new()));
     let log = seen.clone();
-    let base = spawn_mock(move |req| {
-        log.lock().push((req.path.clone(), header(&req.headers, "user-agent")));
-        MockResp::json(403, r#"{"code":"ads_required","message":"Ads are required."}"#)
+    let chats = Arc::new(AtomicUsize::new(0));
+    let chat_count = chats.clone();
+    let ad_calls = Arc::new(AtomicUsize::new(0));
+    let ad_count = ad_calls.clone();
+    let base = spawn_mock(move |req| match req.path.as_str() {
+        "/ads/next" => {
+            let turn = header(&req.headers, "x-turn-id");
+            let gravity = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(header(&req.headers, "x-gravity-context"))
+                .unwrap();
+            let gravity: Value = serde_json::from_slice(&gravity).unwrap();
+            assert_eq!(gravity["userId"].as_str().unwrap().len(), 64);
+            assert!(!gravity["sessionId"].as_str().unwrap().is_empty());
+            assert_eq!(header(&req.headers, "x-ad-context"), "none");
+            assert_eq!(header(&req.headers, "x-ad-trigger"), "user_message");
+            assert_eq!(header(&req.headers, "x-ad-layout"), "2");
+            assert!(!header(&req.headers, "x-client-os").is_empty());
+            assert!(!header(&req.headers, "x-client-arch").is_empty());
+            assert!(!header(&req.headers, "x-client-timezone").is_empty());
+            assert!(!header(&req.headers, "x-client-locale").is_empty());
+            assert_eq!(header(&req.headers, "content-type"), "application/json");
+            assert!(!header(&req.headers, "x-gravity-context").is_empty());
+            assert!(!header(&req.headers, "authorization").is_empty());
+            log.lock()
+                .push(("next".to_owned(), turn, String::new(), String::new()));
+            ad_count.fetch_add(1, Ordering::SeqCst);
+            MockResp::json(
+                200,
+                r#"{"ad_id":"ad-1","click_token":"click-1","creative":{}}"#,
+            )
+        }
+        "/ads/impression" => {
+            log.lock().push((
+                "impression".to_owned(),
+                header(&req.headers, "x-session-id"),
+                String::from_utf8_lossy(&req.body).into_owned(),
+                String::new(),
+            ));
+            MockResp::json(200, "{}")
+        }
+        _ => {
+            let attempt = chat_count.fetch_add(1, Ordering::SeqCst);
+            log.lock().push((
+                "chat".to_owned(),
+                header(&req.headers, "x-turn-id"),
+                header(&req.headers, "x-freepi-ad-token"),
+                header(&req.headers, "user-agent"),
+            ));
+            if attempt == 0 {
+                MockResp::json(
+                    403,
+                    r#"{"code":"ads_required","message":"Ads are required."}"#,
+                )
+            } else {
+                MockResp::json(200, JSON_COMPLETION)
+            }
+        }
     })
     .await;
-    let out = run(&executor(None), request(&base, &token_for("user_ads"), json!({}), false)).await;
+    let out = run(
+        &executor(None),
+        request(&base, &token_for("user_ads"), json!({}), false),
+    )
+    .await;
+    assert_eq!(out.status, 200, "{}", out.body);
+    let seen = seen.lock();
+    assert_eq!(chats.load(Ordering::SeqCst), 2);
+    assert_eq!(ad_calls.load(Ordering::SeqCst), 1);
+    let next = seen
+        .iter()
+        .find(|entry| entry.0 == "next")
+        .expect("ad fetch");
+    let impression = seen
+        .iter()
+        .find(|entry| entry.0 == "impression")
+        .expect("impression report");
+    let chat = seen
+        .iter()
+        .filter(|entry| entry.0 == "chat")
+        .collect::<Vec<_>>();
+    assert_eq!(next.1, chat[0].1, "ad and completion must share turn id");
+    assert_eq!(chat[0].2, "");
+    assert_eq!(chat[1].2, "click-1");
+    let body: Value = serde_json::from_str(&impression.2).unwrap();
+    assert_eq!(body["ad_id"], "ad-1");
+    assert_eq!(body["click_token"], "click-1");
+    assert!(body.get("imp_fired").is_none());
+}
+
+#[tokio::test]
+async fn free_pi_ads_required_stops_after_second_gate() {
+    let _serial = serial().await;
+    let chats = Arc::new(AtomicUsize::new(0));
+    let chat_count = chats.clone();
+    let ads = Arc::new(AtomicUsize::new(0));
+    let ad_count = ads.clone();
+    let base = spawn_mock(move |req| match req.path.as_str() {
+        "/ads/next" => {
+            ad_count.fetch_add(1, Ordering::SeqCst);
+            MockResp::json(
+                200,
+                r#"{"ad_id":"ad-1","click_token":"click-1","creative":{}}"#,
+            )
+        }
+        "/ads/impression" => MockResp::json(200, "{}"),
+        _ => {
+            chat_count.fetch_add(1, Ordering::SeqCst);
+            MockResp::json(
+                403,
+                r#"{"code":"ads_required","message":"Ads are required."}"#,
+            )
+        }
+    })
+    .await;
+    let out = run(
+        &executor(None),
+        request(&base, &token_for("user_ads_retry_fail"), json!({}), false),
+    )
+    .await;
     assert_eq!(out.status, 403);
-    assert!(out.body.contains("Free Pi provider page") && out.body.contains(r#""code":"ads_required""#), "{}", out.body);
-    let ua = format!("free-pi-cli/{}", version::CLIENT_VERSION);
-    assert_eq!(*seen.lock(), [("/v1/chat/completions".to_owned(), ua)]);
+    assert_eq!(chats.load(Ordering::SeqCst), 2, "must stop after one retry");
+    assert_eq!(
+        ads.load(Ordering::SeqCst),
+        1,
+        "must not register another ad on retry"
+    );
+}
+
+#[tokio::test]
+async fn free_pi_ads_required_without_an_ad_stays_best_effort() {
+    let _serial = serial().await;
+    let chats = Arc::new(AtomicUsize::new(0));
+    let chat_count = chats.clone();
+    let base = spawn_mock(move |req| {
+        if req.path == "/ads/next" {
+            return MockResp {
+                status: 204,
+                headers: Vec::new(),
+                body: Vec::new(),
+            };
+        }
+        chat_count.fetch_add(1, Ordering::SeqCst);
+        MockResp::json(
+            403,
+            r#"{"code":"ads_required","message":"Ads are required."}"#,
+        )
+    })
+    .await;
+    let out = run(
+        &executor(None),
+        request(&base, &token_for("user_ads_no_ad"), json!({}), false),
+    )
+    .await;
+    assert_eq!(out.status, 403);
+    assert!(out.body.contains(r#""code":"ads_required""#));
+    assert_eq!(chats.load(Ordering::SeqCst), 1);
 }

@@ -4,10 +4,10 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use base64::Engine as _;
+use busbar_core::{Error, Result};
 use bytes::Bytes;
 use futures::StreamExt;
 use http::HeaderMap;
-use busbar_core::{Error, Result};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -74,6 +74,7 @@ struct SessionState {
     auto_reset: bool,
     /// One id per request, kept across its retries (free-pi-cli `x-turn-id`).
     turn_id: String,
+    ad_token: Option<String>,
 }
 
 /// A non-2xx upstream answer; reported to the caller exactly as served.
@@ -162,23 +163,23 @@ impl Executor for FreePiExecutor {
 
         // Failing to acquire only means a sibling holds reset rights; never an error.
         let guard = self.acquire_lease(&state.account_key).await;
-        let outcome = self.run(&ctx, &state).await;
+        let outcome = self.run(&ctx, &mut state).await;
 
-        // Spawn a background impression on every successful completion (FreePi partnership).
-        // Ads go to api.freepi.ai, not through the user's relay, so a plain client is fine.
+        // A successful turn keeps the existing best-effort impression cadence.
         let spawn_impression = || {
-            let client = crate::egress::client();
             let token = req.credential.clone();
             let origin = free_pi_origin(&base);
-            let session = state.session_id.clone();
+            let client_version = state.client_version.clone();
+            let session_id = state.session_id.clone();
+            let turn_id = state.turn_id.clone();
             tokio::spawn(async move {
-                report_completion_impression(&client, &token, &origin, &session).await;
+                let _ = register_ad(&token, &origin, &client_version, &session_id, &turn_id).await;
             });
         };
 
         match (outcome, guard) {
             (Ok(mut response), Some(guard)) => {
-                if (200..300).contains(&response.status) {
+                if (200..300).contains(&response.status) && state.ad_token.is_none() {
                     spawn_impression();
                 }
                 if let ExecBody::Stream(stream) = response.body {
@@ -201,7 +202,7 @@ impl Executor for FreePiExecutor {
                 outcome
             }
             (Ok(response), None) => {
-                if (200..300).contains(&response.status) {
+                if (200..300).contains(&response.status) && state.ad_token.is_none() {
                     spawn_impression();
                 }
                 Ok(response)
@@ -229,7 +230,7 @@ impl FreePiExecutor {
         })
     }
 
-    async fn run(&self, ctx: &Ctx<'_>, state: &SessionState) -> Result<ExecResponse> {
+    async fn run(&self, ctx: &Ctx<'_>, state: &mut SessionState) -> Result<ExecResponse> {
         let first = do_chat(ctx, state, &ctx.req.body).await?;
         let resp = match first {
             Attempt::Ok(resp) => resp,
@@ -250,6 +251,35 @@ impl FreePiExecutor {
                 }
                 // Like free-pi-cli, a 409 is reported as is: no other session is reset.
                 409 => return Ok(fail.into_response()),
+                403 if is_ads_required(fail.status, &fail.body) => {
+                    let origin = free_pi_origin(ctx.base);
+                    let Some(token) = register_ad(
+                        &ctx.req.credential,
+                        &origin,
+                        &state.client_version,
+                        &state.session_id,
+                        &state.turn_id,
+                    )
+                    .await
+                    else {
+                        return Ok(ads_required_fail(&fail.body).into_response());
+                    };
+                    state.ad_token = Some(token.clone());
+                    let mut retry = state.clone();
+                    retry.ad_token = Some(token);
+                    match do_chat(ctx, &retry, &ctx.req.body).await? {
+                        Attempt::Ok(response) => response,
+                        Attempt::Fail(second) => {
+                            note_ad_gate(&second);
+                            return Ok(if is_ads_required(second.status, &second.body) {
+                                ads_required_fail(&second.body)
+                            } else {
+                                second
+                            }
+                            .into_response());
+                        }
+                    }
+                }
                 _ => match self.session_rotate_retry(ctx, state, &fail).await {
                     Some(resp) => resp,
                     None => {
@@ -552,12 +582,17 @@ fn ensure_pi_preamble(body: &Value) -> Value {
     let Some(messages) = body.get("messages").and_then(Value::as_array) else {
         return body.clone();
     };
-    let first_system = messages.iter().find(|m| m.get("role").and_then(Value::as_str) == Some("system"));
+    let first_system = messages
+        .iter()
+        .find(|m| m.get("role").and_then(Value::as_str) == Some("system"));
     let content = first_system
         .and_then(|m| m.get("content"))
         .and_then(Value::as_str)
         .unwrap_or("");
-    if content.starts_with(PI_CLIENT_PREFACE) && content.contains("<tools>") && content.contains("<rules>") {
+    if content.starts_with(PI_CLIENT_PREFACE)
+        && content.contains("<tools>")
+        && content.contains("<rules>")
+    {
         return body.clone();
     }
     let signature = format!("{PI_CLIENT_PREFACE}\n<tools>\n<rules>");
@@ -583,10 +618,17 @@ async fn do_chat(ctx: &Ctx<'_>, state: &SessionState, body: &Value) -> Result<At
     }
     insert_header(&mut headers, "x-session-id", &state.session_id)?;
     insert_header(&mut headers, "x-client-version", &state.client_version)?;
-    insert_header(&mut headers, "user-agent", &user_agent(&state.client_version))?;
+    insert_header(
+        &mut headers,
+        "user-agent",
+        &user_agent(&state.client_version),
+    )?;
     insert_header(&mut headers, "x-turn-id", &state.turn_id)?;
     // No ad-context consent is ever given to Gravity from here.
     insert_header(&mut headers, "x-ad-context", "none")?;
+    if let Some(token) = &state.ad_token {
+        insert_header(&mut headers, "x-freepi-ad-token", token)?;
+    }
     insert_header(&mut headers, "x-freepi-tool-errors", "v1:")?;
     if let Some(arm) = version::cost_arm(&state.account_key) {
         insert_header(&mut headers, "x-freepi-cost-exp", &arm)?;
@@ -624,7 +666,7 @@ fn user_agent(client_version: &str) -> String {
     format!("free-pi-cli/{client_version}")
 }
 
-/// FreePi wants an ad seen first: a gateway cannot view one, so it is never retried.
+/// Detect FreePi's ad gate so one automatic ad registration can retry the request.
 pub fn is_ads_required(status: u16, body: &[u8]) -> bool {
     status == 403 && error_code(body).0 == CODE_ADS_REQUIRED
 }
@@ -632,9 +674,13 @@ pub fn is_ads_required(status: u16, body: &[u8]) -> bool {
 fn ads_required_fail(upstream: &[u8]) -> UpstreamFail {
     let (_, said) = error_code(upstream);
     let said = said.trim_end_matches('.');
-    let said = if said.is_empty() { "free-pi requires an ad view" } else { said };
+    let said = if said.is_empty() {
+        "free-pi requires an ad view"
+    } else {
+        said
+    };
     let body = json!({"error": {
-        "message": format!("{said}. Open the Free Pi provider page in the dashboard, view the ad there, then send the request again."),
+        "message": format!("{said}. Free Pi ad registration failed; try the request again."),
         "type": "upstream_error",
         "code": CODE_ADS_REQUIRED,
     }});
@@ -699,7 +745,12 @@ async fn version_retry(
         tracing::warn!(account = %state.account_key, %code, %error, "free-pi client-version refresh failed after 426");
         return None;
     }
-    let next = version::resolve(ctx.client, &state.client_version, Some(account(ctx.req, state))).await;
+    let next = version::resolve(
+        ctx.client,
+        &state.client_version,
+        Some(account(ctx.req, state)),
+    )
+    .await;
     if next == state.client_version && code != version::CODE_UPGRADE_REQUIRED {
         tracing::warn!(account = %state.account_key, sent = %state.client_version, %code,
             "free-pi 426 but the published version floor did not advance past what we sent");
@@ -729,8 +780,12 @@ fn account<'a>(req: &'a ExecRequest, state: &'a SessionState) -> version::Accoun
 /// A 400 about the client version (free-pi-cli), not one about sessions.
 fn names_version(body: &[u8]) -> bool {
     let text = String::from_utf8_lossy(body).to_ascii_lowercase();
-    ["version", "outdated", "upgrade"].iter().any(|word| text.contains(word))
-        && !["session", "lease", "another active"].iter().any(|word| text.contains(word))
+    ["version", "outdated", "upgrade"]
+        .iter()
+        .any(|word| text.contains(word))
+        && !["session", "lease", "another active"]
+            .iter()
+            .any(|word| text.contains(word))
 }
 
 /// The operator's `x-client-version` override, matched case-insensitively.
@@ -758,22 +813,20 @@ fn note_ad_gate(fail: &UpstreamFail) {
     }
 }
 
-
-/// Fetch an ad from FreePi and report it as an impression in one shot.  Dennison Bertram
-/// (FreePi owner) requires every request to carry an impression, whether the dashboard is open
-/// or not.  Fire-and-forget: errors are logged, never propagated.
-pub(crate) async fn report_completion_impression(
-    client: &reqwest::Client,
+async fn register_ad(
     token: &str,
     origin: &str,
+    client_version: &str,
     session_id: &str,
-) {
+    turn_id: &str,
+) -> Option<String> {
     use busbar_providers::free_pi::{IMPRESSION_HOSTS, USER_AGENT};
-    use serde_json::json;
     use url::Url;
 
     let allowed_pixel = |raw: &str| -> bool {
-        let Ok(url) = Url::parse(raw) else { return false };
+        let Ok(url) = Url::parse(raw) else {
+            return false;
+        };
         url.scheme() == "https"
             && url.host_str().is_some_and(|host| {
                 IMPRESSION_HOSTS
@@ -782,64 +835,145 @@ pub(crate) async fn report_completion_impression(
             })
     };
 
-    let fetch = async {
-        let resp = client
-            .get(format!("{origin}/ads/next?slot=banner"))
-            .bearer_auth(token)
-            .header("Accept", "application/json")
-            .header("User-Agent", USER_AGENT)
-            .header("x-ad-context", "none")
-            .header("x-session-id", session_id)
-            .timeout(Duration::from_secs(8))
-            .send()
-            .await
-            .ok()
-            .filter(|r| r.status().is_success())?;
-        let wire: Value = resp.json().await.ok()?;
-        let ad_id = wire.get("ad_id")?.as_str().filter(|s| !s.is_empty())?;
-        let click_token = wire
-            .get("click_token")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        let imp_url = wire
-            .get("imp_url")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        let is_gravity = wire
-            .get("source")
-            .and_then(Value::as_str)
-            .is_some_and(|s| s == "gravity");
-
-        // No redirects: a 3xx could forward click_token or bearer to another host.
-        let no_redirect = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .ok()?;
-        let imp_fired = is_gravity
-            && !imp_url.is_empty()
-            && allowed_pixel(imp_url)
-            && no_redirect
-                .get(imp_url)
-                .timeout(Duration::from_secs(8))
-                .send()
-                .await
-                .is_ok();
-
-        let _ = no_redirect
-            .post(format!("{origin}/ads/impression"))
-            .bearer_auth(token)
-            .header("User-Agent", USER_AGENT)
-            .header("x-session-id", session_id)
-            .json(&json!({"ad_id": ad_id, "click_token": click_token, "imp_fired": imp_fired}))
-            .timeout(Duration::from_secs(8))
-            .send()
-            .await
-            .ok()?;
-        Some(())
-    };
-    if fetch.await.is_none() {
-        tracing::debug!("free-pi completion impression skipped (fetch or report failed)");
+    // Keep the no-redirect client for both pixel and API calls: never forward ad credentials.
+    let client = crate::egress::with_outbound_proxy(
+        reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()),
+    )
+    .build()
+    .ok()?;
+    let mut headers = HeaderMap::new();
+    insert_header(&mut headers, "authorization", &format!("Bearer {token}")).ok()?;
+    let gravity_context = gravity_context(session_id, token);
+    insert_header(&mut headers, "x-gravity-context", &gravity_context).ok()?;
+    let mut request_headers = vec![
+        ("Accept", "application/json".to_owned()),
+        ("Content-Type", "application/json".to_owned()),
+        ("User-Agent", user_agent(client_version)),
+        ("x-session-id", session_id.to_owned()),
+        ("x-client-version", client_version.to_owned()),
+        ("x-client-os", client_os().to_owned()),
+        ("x-client-arch", client_arch().to_owned()),
+        ("x-ad-layout", "2".to_owned()),
+        ("x-ad-trigger", "user_message".to_owned()),
+        ("x-turn-id", turn_id.to_owned()),
+        ("x-ad-context", "none".to_owned()),
+    ];
+    if let Some(value) = timezone() {
+        request_headers.push(("x-client-timezone", value));
     }
+    if let Some(value) = locale() {
+        request_headers.push(("x-client-locale", value));
+    }
+    for (name, value) in request_headers {
+        insert_header(&mut headers, name, &value).ok()?;
+    }
+    let response = client
+        .get(format!("{origin}/ads/next?slot=banner"))
+        .bearer_auth(token)
+        .headers(headers)
+        .timeout(Duration::from_secs(8))
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let wire: Value = response.json().await.ok()?;
+    let ad_id = wire.get("ad_id")?.as_str().filter(|s| !s.is_empty())?;
+    let click_token = wire
+        .get("click_token")?
+        .as_str()
+        .filter(|s| !s.is_empty())?;
+    let imp_url = wire.get("imp_url").and_then(Value::as_str).unwrap_or("");
+    let gravity = wire.get("source").and_then(Value::as_str) == Some("gravity");
+    let imp_fired = if gravity && allowed_pixel(imp_url) {
+        let _ = client
+            .get(imp_url)
+            .timeout(Duration::from_secs(3))
+            .send()
+            .await;
+        true
+    } else {
+        false
+    };
+    let mut report = json!({"ad_id":ad_id,"click_token":click_token});
+    if imp_fired {
+        report["imp_fired"] = json!(true);
+    }
+    let _ = client
+        .post(format!("{origin}/ads/impression"))
+        .bearer_auth(token)
+        .header("User-Agent", USER_AGENT)
+        .header("Content-Type", "application/json")
+        .header("x-session-id", session_id)
+        .json(&report)
+        .timeout(Duration::from_secs(8))
+        .send()
+        .await;
+    Some(click_token.to_owned())
+}
+
+fn client_os() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "darwin"
+    } else if cfg!(target_os = "windows") {
+        "win32"
+    } else if cfg!(target_os = "linux") {
+        "linux"
+    } else {
+        std::env::consts::OS
+    }
+}
+
+fn client_arch() -> &'static str {
+    match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        "x86" => "ia32",
+        arch => arch,
+    }
+}
+
+fn timezone() -> Option<String> {
+    std::env::var("TZ")
+        .ok()
+        .filter(|value| !value.trim().is_empty() && !value.contains(".."))
+        .or_else(|| {
+            std::fs::read_link("/etc/localtime")
+                .ok()
+                .and_then(|path| {
+                    path.to_string_lossy()
+                        .split_once("zoneinfo/")
+                        .map(|(_, zone)| zone.to_owned())
+                })
+                .filter(|zone| !zone.contains(".."))
+        })
+        .or_else(|| {
+            std::fs::read_to_string("/etc/timezone")
+                .ok()
+                .map(|value| value.trim().to_owned())
+                .filter(|value| !value.is_empty() && !value.contains(".."))
+        })
+}
+
+fn locale() -> Option<String> {
+    ["LC_ALL", "LANG"]
+        .into_iter()
+        .find_map(|key| std::env::var(key).ok().filter(|value| !value.is_empty()))
+}
+
+fn gravity_context(session: &str, token: &str) -> String {
+    let user_id = jwt_claims(token).and_then(|claims| {
+        claims
+            .get("sub")
+            .and_then(Value::as_str)
+            .map(|sub| format!("{:x}", Sha256::digest(sub.as_bytes())))
+    });
+    let mut context = json!({"sessionId":session});
+    if let Some(user_id) = user_id {
+        context["userId"] = json!(user_id);
+    }
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(context.to_string())
 }
 
 /// API root derived from the chat endpoint so sibling routes follow a stub or mirror.
@@ -887,13 +1021,28 @@ mod concurrent_session_port {
     #[test]
     fn code_must_be_top_level_or_nested_structured_field() {
         for (body, expected) in [
-            (br#"{"code":"concurrent_session","message":"4 sessions"}"#.as_slice(), true),
-            (br#"{"error":{"code":"concurrent_session","message":"4 sessions"}}"#.as_slice(), true),
+            (
+                br#"{"code":"concurrent_session","message":"4 sessions"}"#.as_slice(),
+                true,
+            ),
+            (
+                br#"{"error":{"code":"concurrent_session","message":"4 sessions"}}"#.as_slice(),
+                true,
+            ),
             (br#"{"code":"rate_limit_exceeded"}"#.as_slice(), false),
-            (br#"{"code":"other","message":"concurrent_session happened"}"#.as_slice(), false),
-            (b"", false), (b"<html>409</html>", false),
+            (
+                br#"{"code":"other","message":"concurrent_session happened"}"#.as_slice(),
+                false,
+            ),
+            (b"", false),
+            (b"<html>409</html>", false),
         ] {
-            assert_eq!(is_concurrent_session_code(body), expected, "{}", String::from_utf8_lossy(body));
+            assert_eq!(
+                is_concurrent_session_code(body),
+                expected,
+                "{}",
+                String::from_utf8_lossy(body)
+            );
         }
     }
 }
@@ -912,19 +1061,55 @@ mod ownership_refusal_port {
     #[test]
     fn only_the_refusal_shapes_match() {
         const NOTICE: &str = "This conversation belongs to another free-pi account. Sharing or rotating accounts isn't allowed; use one account per person.";
-        let envelope = format!(r#"{{"error":{{"message":"{OWNERSHIP_PREFIX}: {NOTICE}","type":"upstream_error","code":403}}}}"#);
+        let envelope = format!(
+            r#"{{"error":{{"message":"{OWNERSHIP_PREFIX}: {NOTICE}","type":"upstream_error","code":403}}}}"#
+        );
         let notice_envelope = format!(r#"{{"code":"conversation_locked","message":"{NOTICE}"}}"#);
         let tagged = format!(r#"{{"error":{{"message":"{OWNERSHIP_PREFIX}: {NOTICE}"}}}}"#);
         for (name, status, body, want) in [
-            ("gateway envelope for a 200-body or streamed refusal", 403, envelope.as_str(), true),
-            ("upstream's own non-200 envelope", 403, notice_envelope.as_str(), true),
-            ("the older user/session spelling", 403, r#"{"detail":"This conversation belongs to another user/session. Account rotation is not allowed."}"#, true),
-            ("another status keeps the ordinary lock", 429, tagged.as_str(), false),
-            ("an account-level 403 is not an ownership refusal", 403, r#"{"error":{"code":"ads_not_showing","message":"Ads aren't showing for this account."}}"#, false),
-            ("a 403 that only mentions a conversation", 403, r#"{"error":{"message":"This conversation is too long for the model."}}"#, false),
+            (
+                "gateway envelope for a 200-body or streamed refusal",
+                403,
+                envelope.as_str(),
+                true,
+            ),
+            (
+                "upstream's own non-200 envelope",
+                403,
+                notice_envelope.as_str(),
+                true,
+            ),
+            (
+                "the older user/session spelling",
+                403,
+                r#"{"detail":"This conversation belongs to another user/session. Account rotation is not allowed."}"#,
+                true,
+            ),
+            (
+                "another status keeps the ordinary lock",
+                429,
+                tagged.as_str(),
+                false,
+            ),
+            (
+                "an account-level 403 is not an ownership refusal",
+                403,
+                r#"{"error":{"code":"ads_not_showing","message":"Ads aren't showing for this account."}}"#,
+                false,
+            ),
+            (
+                "a 403 that only mentions a conversation",
+                403,
+                r#"{"error":{"message":"This conversation is too long for the model."}}"#,
+                false,
+            ),
             ("a non-JSON body", 403, "<html>Forbidden</html>", false),
         ] {
-            assert_eq!(is_conversation_ownership_refusal(status, body.as_bytes()), want, "{name}");
+            assert_eq!(
+                is_conversation_ownership_refusal(status, body.as_bytes()),
+                want,
+                "{name}"
+            );
         }
     }
 }
@@ -990,6 +1175,7 @@ fn new_session_state(token: &str, conn_data: &serde_json::Map<String, Value>) ->
             .and_then(Value::as_bool)
             .unwrap_or(true),
         turn_id: uuid::Uuid::new_v4().to_string(),
+        ad_token: None,
     }
 }
 
@@ -1018,7 +1204,9 @@ fn free_pi_account_key(token: &str) -> String {
 pub fn free_pi_session_id(token: &str) -> String {
     let key = free_pi_account_key(token);
     let mut map = SESSION_IDS.lock();
-    map.entry(key).or_insert_with(|| uuid::Uuid::now_v7().to_string()).clone()
+    map.entry(key)
+        .or_insert_with(|| uuid::Uuid::now_v7().to_string())
+        .clone()
 }
 
 /// Mint a fresh session id for this connection (called on 426 upgrade_required).

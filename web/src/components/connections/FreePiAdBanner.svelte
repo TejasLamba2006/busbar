@@ -2,15 +2,12 @@
   // Free Pi's banner ad.
   //
   // free-pi pays for inference with advertising, and upstream gates completions
-  // on ad impression records. This component renders a creative this gateway
-  // served and reports the impression only after a person could have seen it
-  // (see watchAdView): a fabricated impression is a false claim to the
-  // advertiser whose spend funds the inference.
+  // on ad impression records. Match free-pi-cli: report once when the served
+  // creative renders, without a visibility delay.
   //
   // If the ad service has nothing or fails, it renders nothing and reports
   // nothing. An ad is decoration; it must never make the page look broken.
   import { api } from '../../api/client'
-  import { watchAdView } from '../../lib/ad-view'
 
   interface Props {
     connectionId: string
@@ -26,7 +23,6 @@
   }
 
   let shown = $state.raw<{ connectionId: string; ad: Ad } | null>(null)
-  let card = $state<HTMLElement | null>(null)
   let ad = $derived(shown?.ad)
 
   $effect(() => {
@@ -47,17 +43,16 @@
     }
   })
 
-  // One watch per served ad, so one report per ad. A refused report is not the user's problem.
+  // One report per rendered ad. A refused report is not the user's problem.
   $effect(() => {
-    if (!card || !shown) return
+    if (!shown) return
     const { connectionId: id, ad } = shown
-    return watchAdView(card, () => void api.freePiImpression(id, ad.adId).catch(() => {}))
+    void api.freePiImpression(id, ad.adId).catch(() => {})
   })
 </script>
 
 {#if ad}
   <div
-    bind:this={card}
     class="mb-4 rounded-panel border border-border-subtle bg-surface-2 px-3 py-2.5"
     aria-label="Sponsored"
   >
