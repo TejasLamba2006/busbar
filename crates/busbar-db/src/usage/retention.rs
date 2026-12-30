@@ -151,6 +151,28 @@ impl Repo {
         })
     }
 
+    /// Drops the expired thought signatures Busbar 1.x kept in `kv`, up to 10,000 rows of many
+    /// kilobytes. Only 1.x wrote and removed them; this version has a table of its own.
+    pub fn prune_node_thought_signatures(&self) -> Result<usize> {
+        const BATCH: usize = 500;
+        let now = Utc::now().timestamp_millis();
+        let mut pruned = 0;
+        loop {
+            let gone = self.db().with(|conn| {
+                conn.execute(
+                    "DELETE FROM kv WHERE rowid IN (SELECT rowid FROM kv WHERE scope='gemini_thought_signatures' \
+                     AND CASE WHEN json_valid(value) THEN json_extract(value,'$.expiresAt') END<=? LIMIT ?)",
+                    params![now, BATCH as i64],
+                )
+                .db()
+            })?;
+            pruned += gone;
+            if gone < BATCH {
+                return Ok(pruned);
+            }
+        }
+    }
+
     /// Rewrites the database without its free pages and gives them back to the disk. Every other
     /// write waits until it is done: call it where a wait costs nothing.
     pub fn vacuum_database(&self) -> Result<()> {
@@ -182,7 +204,28 @@ impl Repo {
 
 #[cfg(test)]
 mod tests {
+    use crate::SqlExt;
     use crate::repo::fixtures;
+
+    #[test]
+    fn expired_signatures_of_busbar_1_leave_the_database() {
+        let (_file, repo) = fixtures::repo().expect("fixture");
+        let now = chrono::Utc::now().timestamp_millis();
+        repo.db()
+            .with(|conn| {
+                conn.execute_batch(&format!(
+                    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1200) \
+                     INSERT INTO kv SELECT 'gemini_thought_signatures','old'||i,json_object('signature','s','expiresAt',{now}-i) FROM n; \
+                     INSERT INTO kv VALUES('gemini_thought_signatures','live',json_object('signature','s','expiresAt',{now}+600000)), \
+                     ('gemini_thought_signatures','broken','not json'),('other','old1',json_object('expiresAt',1));"
+                ))
+                .db()
+            })
+            .expect("rows");
+        assert_eq!(repo.prune_node_thought_signatures().expect("prune"), 1200);
+        let left: i64 = repo.db().with(|conn| conn.query_row("SELECT COUNT(*) FROM kv", [], |row| row.get(0)).db()).expect("count");
+        assert_eq!(left, 3);
+    }
 
     #[test]
     fn a_vacuum_that_would_fill_the_disk_is_refused_before_it_starts() {

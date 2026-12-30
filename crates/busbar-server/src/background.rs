@@ -125,6 +125,14 @@ pub(crate) fn retention_pass(repo: &busbar_db::repo::Repo, db: &busbar_db::Db) -
         Ok(_) => {}
         Err(error) => tracing::warn!(%error, "[RETENTION] prune failed"),
     }
+    match repo.prune_node_thought_signatures() {
+        Ok(rows) if rows > 0 => {
+            tracing::info!(rows, "[RETENTION] pruned expired thought signatures of Busbar 1.x");
+            pruned += rows;
+        }
+        Ok(_) => {}
+        Err(error) => tracing::warn!(%error, "[RETENTION] thought signature prune failed"),
+    }
     if let Some(days) = u64::try_from(settings.usage_history_retention_days)
         .ok()
         .filter(|days| *days > 0)
@@ -242,5 +250,21 @@ async fn cancelled_after(stop: &CancellationToken, delay: Duration) -> bool {
     tokio::select! {
         () = stop.cancelled() => true,
         () = tokio::time::sleep(delay) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_retention_pass_drops_the_expired_signatures_of_busbar_1() {
+        let dir = tempfile::tempdir().expect("dir");
+        let db = busbar_db::Db::open(dir.path().join("data.sqlite")).expect("db");
+        busbar_db::schema::ensure_core_schema(&db).expect("schema");
+        let repo = busbar_db::repo::Repo::new(db.clone());
+        repo.set_kv("gemini_thought_signatures", "call", r#"{"signature":"s","expiresAt":1}"#).expect("row");
+        assert_eq!(retention_pass(&repo, &db), 1);
+        assert_eq!(repo.get_kv("gemini_thought_signatures", "call").expect("read"), "");
     }
 }
