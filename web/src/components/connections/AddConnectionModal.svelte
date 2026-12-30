@@ -558,7 +558,7 @@
       await onSubmit({
         provider: providerId,
         authType: connectionAuthType,
-        name: formName.trim() || singleConnectionName(existingNames),
+        name: formName.trim() || singleConnectionName(existingNames, undefined, providerName || providerId),
         apiKey: formApiKey,
         priority: formPriority,
         proxyPoolId: formProxyPoolId === NONE_PROXY_POOL_VALUE ? null : formProxyPoolId,
