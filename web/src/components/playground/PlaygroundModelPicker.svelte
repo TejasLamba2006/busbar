@@ -175,10 +175,10 @@
             type="button"
             aria-expanded={!isShut}
             onclick={() => toggleGroup(group.name)}
-            class="sticky top-0 flex w-full cursor-pointer items-center gap-1.5 bg-surface px-3 pb-1 pt-2 text-left text-2xs font-semibold uppercase tracking-wide text-text-muted transition-colors hover:text-text-main"
+            class="sticky top-0 flex w-full cursor-pointer items-center gap-1.5 bg-surface px-3 pb-1 pt-2 text-left text-2xs font-semibold text-text-muted transition-colors hover:text-text-main"
           >
             <span class="material-symbols-outlined text-[14px] leading-none transition-transform {isShut ? '-rotate-90' : ''}" aria-hidden="true">expand_more</span>
-            {group.name}
+            <span class="uppercase tracking-wide">{group.name}</span>
             <span class="ml-auto font-normal normal-case tracking-normal">({group.items.length})</span>
           </button>
           {#if !isShut}
