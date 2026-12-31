@@ -439,7 +439,12 @@ impl ModelAttempt for ExecutorAttempt {
             )
             .can_force_tool_choice()
         {
-            busbar_executor::downgrade_forced_tool_choice(&mut body);
+            // A Messages body keeps its own form: GitHub sends it to its Messages address as it is.
+            if request.client_format == ClientFormat::Claude {
+                crate::lanes::claude::downgrade_forced_tool_choice(&mut body);
+            } else {
+                busbar_executor::downgrade_forced_tool_choice(&mut body);
+            }
         }
         if crate::image_inline::wants_inline_images(provider, &request.model, config) {
             crate::image_inline::inline_remote_images(&mut body).await;

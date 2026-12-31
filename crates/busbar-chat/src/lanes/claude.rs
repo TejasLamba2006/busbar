@@ -95,6 +95,16 @@ pub fn sanitize_request_params(request: &mut Value, provider: &str) {
     }
 }
 
+/// Lets the model choose where it takes no forced tool, in the form a Messages body has.
+pub fn downgrade_forced_tool_choice(request: &mut Value) {
+    if let Some(choice) = request.get_mut("tool_choice").and_then(Value::as_object_mut)
+        && matches!(choice.get("type").and_then(Value::as_str), Some("any" | "tool"))
+    {
+        choice.insert("type".into(), "auto".into());
+        choice.remove("name");
+    }
+}
+
 /// Compact-model override header. Only honored for a Claude Code compaction turn.
 pub const COMPACT_MODEL_HEADER: &str = "x-busbar-compact-model";
 /// Claude Code marker identifying compaction requests.
