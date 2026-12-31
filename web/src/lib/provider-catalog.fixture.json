@@ -6108,7 +6108,7 @@
       "providers": []
     },
     {
-      "count": 173,
+      "count": 176,
       "key": "apikey",
       "label": "API Key Providers",
       "providers": [
@@ -6150,7 +6150,7 @@
           "icon": "auto_awesome",
           "id": "adaptionlabs",
           "mediaPriority": 0,
-          "modelPrefix": "adaptionlabs",
+          "modelPrefix": "adp",
           "modelsFetcher": {
             "type": "openai",
             "url": "https://api.prod.adaptionlabs.ai/api/v1/models"
