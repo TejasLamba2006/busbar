@@ -202,6 +202,29 @@ describe('dashboard API authentication and errors', () => {
     }
   })
 
+  it('does not end the session when the security lockouts probe answers 401', async () => {
+    const originalFetch = globalThis.fetch
+    localStorage.setItem('9router_auth', 'true')
+    let called = false
+    const unsub = onUnauthorized(() => {
+      called = true
+    })
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    try {
+      await expect(api.getLoginLockouts()).rejects.toThrow()
+      await new Promise((resolve) => setTimeout(resolve, 80))
+      expect(called).toBe(false)
+      expect(localStorage.getItem('9router_auth')).toBe('true')
+    } finally {
+      unsub()
+      globalThis.fetch = originalFetch
+      localStorage.removeItem('9router_auth')
+    }
+  })
   it('uses the upstream Codex reset-credit contract', async () => {
     const originalFetch = globalThis.fetch
     const requests: Array<{ url: string; init?: RequestInit }> = []
