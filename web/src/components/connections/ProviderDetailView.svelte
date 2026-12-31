@@ -29,6 +29,7 @@
   import FreePiConnectModal from './FreePiConnectModal.svelte'
   import FreePiAdBanner from './FreePiAdBanner.svelte'
   import EditCompatibleNodeModal from './EditCompatibleNodeModal.svelte'
+  import { saveCompatibleNodeConnection } from './compatibleNodeConnection'
   import ExportKeysModal from './ExportKeysModal.svelte'
   import ShareProviderModal from './ShareProviderModal.svelte'
   import FreebuffSessionBanner from './FreebuffSessionBanner.svelte'
@@ -487,6 +488,8 @@
     baseUrl: string
     urlSuffix: string
     limits: ProviderNodeLimitsPatch
+    apiKey?: string
+    modelId?: string
   }) {
     if (!selectedNode) return
     const previousId = selectedNode.id
@@ -510,6 +513,21 @@
         alert(
           `Provider node saved, but its capacity limits did not: ${err instanceof Error ? err.message : String(err)}`,
         )
+      }
+      if (data.apiKey?.trim()) {
+        try {
+          await saveCompatibleNodeConnection({
+            nodeId: savedId,
+            nodeName: data.name,
+            apiKey: data.apiKey,
+            modelId: data.modelId,
+            nodeType: selectedNode.type,
+          })
+        } catch (err) {
+          alert(
+            `Provider node saved, but its connection did not save: ${err instanceof Error ? err.message : String(err)}`,
+          )
+        }
       }
       showEditNodeModal = false
       if (savedId !== previousId) {

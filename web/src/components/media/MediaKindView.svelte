@@ -7,6 +7,7 @@
   import Card from '../../lib/ui/Card.svelte'
   import Skeleton from '../Skeleton.svelte'
   import AddCompatibleNodeModal from '../connections/AddCompatibleNodeModal.svelte'
+  import { saveCompatibleNodeConnection } from '../connections/compatibleNodeConnection'
   import MediaProviderCard from './MediaProviderCard.svelte'
   import MediaProviderDetail from './MediaProviderDetail.svelte'
   import { MEDIA_KIND_INFO, type MediaKind } from './mediaTypes'
@@ -148,6 +149,8 @@
     type: string
     urlSuffix?: string
     limits: ProviderNodeLimitsPatch
+    apiKey?: string
+    modelId?: string
   }) {
     const node = await api.createProviderNode({
       name: data.name,
@@ -164,6 +167,21 @@
       } catch (err) {
         alert(
           `Provider node created, but its capacity limits did not save: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      }
+    }
+    if (data.apiKey?.trim()) {
+      try {
+        await saveCompatibleNodeConnection({
+          nodeId: node.id,
+          nodeName: data.name,
+          apiKey: data.apiKey,
+          modelId: data.modelId,
+          nodeType: data.type,
+        })
+      } catch (err) {
+        alert(
+          `Provider node created, but its connection did not save: ${err instanceof Error ? err.message : String(err)}`,
         )
       }
     }

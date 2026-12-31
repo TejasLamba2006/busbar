@@ -22,6 +22,10 @@
       urlSuffix: string
       /** The policy to store; the parent writes it once the node id is final. */
       limits: ProviderNodeLimitsPatch
+      /** API key from the dialog, saved as a connection when filled. */
+      apiKey?: string
+      /** Model id from the dialog, saved on the connection and node models. */
+      modelId?: string
     }) => Promise<void> | void
     /** Called with the stored policy after a token-count reset, so the page updates. */
     onLimitsSaved?: (limits: ProviderNodeLimits) => void
@@ -118,11 +122,15 @@
         baseUrl: string
         urlSuffix: string
         limits: ProviderNodeLimitsPatch
+        apiKey?: string
+        modelId?: string
       } = {
         name: formName.trim(),
         prefix: formPrefix.trim(),
         baseUrl: formBaseUrl.trim(),
         urlSuffix: formUrlSuffix.trim(),
+        apiKey: checkKey.trim() || undefined,
+        modelId: checkModelId.trim() || undefined,
         // The policy travels with the node save, and the page writes it *after* the
         // node: an edited URL suffix renames the provider id, and the limits columns
         // live on that row. Writing them here, against the id this dialog still
@@ -191,7 +199,7 @@
     <div class="flex gap-2">
       <div class="flex-1">
         <Input
-          label="API Key (for Check)"
+          label="API Key"
           type="password"
           bind:value={checkKey}
         />
