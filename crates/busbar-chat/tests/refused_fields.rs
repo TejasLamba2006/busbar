@@ -30,3 +30,21 @@ async fn github_gets_no_temperature_for_gpt_5_4() {
         assert_eq!(other["temperature"], 0.3, "{path}");
     }
 }
+
+// Busbar 1 `paramSupport.js`: Claude refuses `temperature`, GPT-5.6 and newer every value but 1.
+#[tokio::test]
+async fn the_opencode_lanes_send_no_temperature_a_model_refuses() {
+    for path in ["/chat/completions", "/messages", "/responses"] {
+        for (provider, model) in [
+            ("opencode-go", "claude-haiku-5-5"),
+            ("opencode-go", "gpt-6-luna"),
+            ("opencode-zen", "claude-sonnet-5"),
+            ("opencode-zen", "gpt-5.6-sol"),
+        ] {
+            let body = sent(provider, model, path).await;
+            assert!(body.get("temperature").is_none(), "{provider}/{model} {path}: {body}");
+        }
+        let other = sent("opencode-go", "glm-5.3", path).await;
+        assert_eq!(other["temperature"], 0.3, "{path}");
+    }
+}

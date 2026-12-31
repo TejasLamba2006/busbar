@@ -2155,7 +2155,8 @@ where
 }
 
 /// The OpenCode family's entry point (Go `ForwardOpencode`, `ForwardOpencodeGo`, `ForwardOpencodeZen`).
-pub(crate) async fn execute(req: ExecRequest) -> Result<ExecResponse> {
+pub(crate) async fn execute(mut req: ExecRequest) -> Result<ExecResponse> {
+    crate::openai_normalize::drop_rejected_temperature(&req.model, &mut req.body);
     match req.provider.as_str() {
         "opencode-go" => forward_go(req).await,
         "opencode-zen" => forward_zen(req).await,
