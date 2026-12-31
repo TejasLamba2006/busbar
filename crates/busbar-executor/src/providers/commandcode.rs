@@ -932,11 +932,12 @@ fn commandcode_body(body: &Value, model: &str, session: &str) -> Value {
         })
         .cloned()
         .unwrap_or_else(|| {
-            json!(if model.to_ascii_lowercase().contains("claude") {
-                busbar_providers::caps::default_claude_max_tokens("commandcode", model)
-            } else {
-                1024
-            })
+            // Command Code's own table has one number for all models, so the model's limit is looked
+            // up without a provider too.
+            json!(["commandcode", "commandcode-go", ""]
+                .map(|provider| busbar_providers::caps::default_claude_max_tokens(provider, model))
+                .into_iter()
+                .min())
         });
     if max_tokens.as_u64().is_some_and(|value| value > 200_000) {
         max_tokens = json!(200_000);
@@ -1114,7 +1115,7 @@ mod tests {
             "m",
             "s",
         );
-        assert_eq!(body["params"]["max_tokens"], 1024);
+        assert_eq!(body["params"]["max_tokens"], 64_000);
         assert_eq!(body["params"]["temperature"], 0.3);
         assert!(body["params"].get("top_p").is_none());
         assert!(body["params"].get("reasoning_effort").is_none());
@@ -1165,7 +1166,7 @@ mod tests {
             (json!({"max_completion_tokens":4096}), 4096),
             (json!({"max_tokens":null,"max_completion_tokens":3000}), 3000),
             (json!({"max_tokens":384000}), 200000),
-            (json!({}), 1024),
+            (json!({}), 64_000),
         ] {
             let output = commandcode_body(&body, "m", "s");
             assert_eq!(output["params"]["max_tokens"], want);
@@ -1873,24 +1874,19 @@ mod ports_c02 {
         assert!(state.finished);
     }
 
-    // go: internal/handlers/chat/commandcode_handler_test.go::TestBuildCommandcodeBody_DefaultsMaxTokens
+    // go: internal/handlers/chat/commandcode_handler_test.go::TestBuildCommandcodeBody_DefaultsMaxTokens,
+    // with the default of Busbar 1 (`COMMAND_CODE_MAX_TOKENS`) in place of Go's 1024.
     #[test]
-    fn commandcode_body_defaults_max_tokens_to_1024() {
-        let body = commandcode_body(
-            &json!({"model":"cmc/deepseek/deepseek-v4-flash","messages":[{"role":"user","content":"hi"}]}),
-            "cmc/deepseek/deepseek-v4-flash",
-            "session",
-        );
-        assert_eq!(body["params"]["max_tokens"], 1024);
-    }
-
-    // Busbar 1 `COMMAND_CODE_MAX_TOKENS`.
-    #[test]
-    fn claude_on_command_code_gets_the_default_claude_limit() {
-        for model in ["claude-sonnet-5-6", "anthropic/claude-haiku-5-5"] {
-            for (own, expected) in [(json!(null), 64_000), (json!(900), 900)] {
+    fn command_code_gets_64000_tokens_or_the_models_own_limit() {
+        for (model, limit) in [
+            ("deepseek/deepseek-v4-flash", 64_000),
+            ("zai-org/GLM-5", 64_000),
+            ("claude-sonnet-5-6", 64_000),
+            ("claude-opus-4-1", 32_000),
+        ] {
+            for (own, expected) in [(json!(null), limit), (json!(900), 900), (json!(100_000), 100_000)] {
                 let body = commandcode_body(&json!({"messages":[],"max_tokens":own}), model, "session");
-                assert_eq!(body["params"]["max_tokens"], expected, "{model}");
+                assert_eq!(body["params"]["max_tokens"], expected, "{model} {own}");
             }
         }
     }
