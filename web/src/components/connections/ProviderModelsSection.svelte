@@ -2042,210 +2042,201 @@
     {#if gridModels.length === 0 && allAvailableModels.length > 0}
       <p class="mb-3 text-xs text-text-muted">No models match the current search and filters.</p>
     {/if}
-    <!-- Models flex-wrap list matching upstream -->
-    <div class="flex flex-wrap gap-3">
-      {#each gridModels as model (model.id)}
-        {@const level = resolveThinkingSuffix(model.id)}
-        {@const fullModelId = `${displayAlias()}/${model.id}${level ? `(${level})` : ''}`}
-        {@const rowCaps = modelCaps[model.id] ?? model.caps}
-        {@const testStatus = modelTestStatuses[model.id]}
-        {@const isTestingThis = testStatus === 'testing'}
-        {@const probeStale = testStatus === 'ok' && isRowProbeStale(model.id)}
-        {@const liveOutcome = liveOutcomeFor(model.id)}
-        {@const isSessionActive = checkIsActiveSession(model.id)}
-        <div
-          class="group min-w-0 w-full max-w-full rounded-lg border px-3 py-2 {probeStale ? 'border-amber-500/40' : testStatus === 'ok' ? 'border-green-500/40' : testStatus === 'blocked' ? 'border-amber-500/40' : testStatus === 'error' ? 'border-red-500/40' : 'border-border'} hover:bg-sidebar/50 transition-colors sm:w-auto"
-        >
-          <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-            <div class="flex min-w-0 flex-1 items-start gap-2 sm:items-center">
-              <input
-                type="checkbox"
-                checked={selectedModelIds.has(model.id)}
-                onchange={() => toggleModelSelected(model.id)}
-                class="mt-1 sm:mt-0 size-3.5 shrink-0 accent-brand-500 cursor-pointer"
-                aria-label="Select {model.id}"
-              />
-              <span class="material-symbols-outlined shrink-0 text-base text-text-muted">smart_toy</span>
-              <div class="flex min-w-0 flex-1 flex-col gap-1">
-                <div class="flex items-center gap-1.5 flex-wrap">
-                  <code
-                    class="min-w-0 max-w-full break-all sm:truncate rounded bg-sidebar px-1 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px] sm:px-1.5"
-                    title={fullModelId}
-                    aria-label={fullModelId}
-                  >
-                    <span class="hidden sm:inline">{displayAlias()}/</span>{model.id}{level ? `(${level})` : ''}
-                  </code>
+    <div class="overflow-x-auto rounded-lg border border-border">
+      <table class="w-full min-w-[640px] border-collapse text-left text-xs">
+        <thead class="border-b border-border-subtle bg-surface-2/50 text-2xs uppercase tracking-wide text-text-muted">
+          <tr>
+            <th scope="col" class="px-3 py-2 font-semibold">Name</th>
+            <th scope="col" class="px-3 py-2 font-semibold">ID</th>
+            <th scope="col" class="px-3 py-2 font-semibold">Capabilities</th>
+            <th scope="col" class="px-3 py-2 text-right font-semibold">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border-subtle">
+          {#each gridModels as model (model.id)}
+            {@const level = resolveThinkingSuffix(model.id)}
+            {@const fullModelId = `${displayAlias()}/${model.id}${level ? `(${level})` : ''}`}
+            {@const rowCaps = modelCaps[model.id] ?? model.caps}
+            {@const testStatus = modelTestStatuses[model.id]}
+            {@const isTestingThis = testStatus === 'testing'}
+            {@const probeStale = testStatus === 'ok' && isRowProbeStale(model.id)}
+            {@const liveOutcome = liveOutcomeFor(model.id)}
+            {@const isSessionActive = checkIsActiveSession(model.id)}
+            <tr
+              class="border-l-2 align-top transition-colors hover:bg-sidebar/50 {probeStale
+                ? 'border-l-amber-500/60'
+                : testStatus === 'ok'
+                  ? 'border-l-green-500/60'
+                  : testStatus === 'blocked'
+                    ? 'border-l-amber-500/60'
+                    : testStatus === 'error'
+                      ? 'border-l-red-500/60'
+                      : 'border-l-transparent'}"
+            >
+              <td class="px-3 py-2">
+                <div class="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    checked={selectedModelIds.has(model.id)}
+                    onchange={() => toggleModelSelected(model.id)}
+                    class="mt-0.5 size-3.5 shrink-0 accent-brand-500 cursor-pointer"
+                    aria-label="Select {model.id}"
+                  />
+                  <div class="flex min-w-0 flex-col gap-1">
+                    <span class="max-w-[260px] truncate font-medium text-text-main" title={model.name || model.id}>
+                      {model.name || model.id}
+                    </span>
+                    <div class="flex flex-wrap items-center gap-1">
+                      {#if isSessionActive}
+                        <span class="inline-flex items-center gap-1 text-2xs font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                          <span class="w-1.5 h-1.5 bg-emerald-500 animate-pulse"></span>
+                          Active Session
+                        </span>
+                      {/if}
+                      <DeprecatedBadge provider={providerId} model={model.id} />
+                      {#if probeStale}
+                        <span
+                          data-testid="latest-request-failed"
+                          class="inline-flex items-center text-2xs font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
+                          title={`Latest real request failed at ${liveOutcome?.at ?? ''}: the passed probe is stale. Re-test to re-check.`}
+                        >
+                          Last failed, probe stale
+                        </span>
+                      {/if}
+                    </div>
+                    {#if modelTestErrors[model.id]}
+                      <span
+                        class="text-2xs {testStatus === 'blocked' ? 'text-amber-500 dark:text-amber-400' : 'text-red-500 dark:text-red-400'} font-medium break-words max-w-[260px]"
+                        title={modelTestErrors[model.id]}
+                      >
+                        {modelTestErrors[model.id]}
+                      </span>
+                    {/if}
+                  </div>
+                </div>
+              </td>
+              <td class="px-3 py-2">
+                <code
+                  class="inline-block max-w-[280px] truncate rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted align-middle"
+                  title={fullModelId}
+                  aria-label={fullModelId}
+                >
+                  <span class="hidden sm:inline">{displayAlias()}/</span>{model.id}{level ? `(${level})` : ''}
+                </code>
+              </td>
+              <td class="px-3 py-2">
+                <div class="flex items-center gap-1">
                   {#if rowCaps?.free}
                     <span class="inline-flex items-center text-2xs font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                       FREE
                     </span>
                   {/if}
-                  {#if isSessionActive}
-                    <span class="inline-flex items-center gap-1 text-2xs font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                      <span class="w-1.5 h-1.5 bg-emerald-500 animate-pulse"></span>
-                      Active Session
-                    </span>
+                  {#if rowCaps?.vision}
+                    <span class="material-symbols-outlined leading-none text-text-muted/70" style="font-size: 14px;" title="Vision: Supports image input">visibility</span>
                   {/if}
-                  <DeprecatedBadge provider={providerId} model={model.id} />
-                  {#if probeStale}
-                    <span
-                      data-testid="latest-request-failed"
-                      class="inline-flex items-center text-2xs font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
-                      title={`Latest real request failed at ${liveOutcome?.at ?? ''}: the passed probe is stale. Re-test to re-check.`}
-                    >
-                      Last failed, probe stale
-                    </span>
+                  {#if rowCaps?.reasoning}
+                    <span class="material-symbols-outlined leading-none text-text-muted/70" style="font-size: 14px;" title="Reasoning: Supports reasoning / thinking">neurology</span>
+                  {/if}
+                  {#if rowCaps?.jailbreak}
+                    <span class="material-symbols-outlined leading-none text-red-500/80" style="font-size: 14px;" title="Jailbreak: Uncensored / unrestricted">local_fire_department</span>
+                  {/if}
+                  {#if !rowCaps?.free && !rowCaps?.vision && !rowCaps?.reasoning && !rowCaps?.jailbreak}
+                    <span class="text-text-muted">—</span>
                   {/if}
                 </div>
-                <span class="flex min-w-0 items-center text-2xs gap-1 pl-1">
-                  <span class="truncate text-2xs italic text-text-muted/70">{model.name}</span>
-                  <span class="inline-flex items-center gap-0.5">
-                    {#if rowCaps?.vision}
-                      <div class="relative inline-flex group/tt">
-                        <span class="material-symbols-outlined leading-none cursor-help text-text-muted/70" style="font-size: 12px;">visibility</span>
-                        <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-2xs leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
-                          Vision: Supports image input
-                        </div>
-                      </div>
-                    {/if}
-                    {#if rowCaps?.reasoning}
-                      <div class="relative inline-flex group/tt">
-                        <span class="material-symbols-outlined leading-none cursor-help text-text-muted/70" style="font-size: 12px;">neurology</span>
-                        <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-2xs leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
-                          Reasoning: Supports reasoning / thinking
-                        </div>
-                      </div>
-                    {/if}
-                    {#if rowCaps?.jailbreak}
-                      <div class="relative inline-flex group/tt">
-                        <span class="material-symbols-outlined leading-none cursor-help text-red-500/80" style="font-size: 12px;">local_fire_department</span>
-                        <div class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-max max-w-56 rounded px-2 py-1 text-2xs leading-snug bg-gray-900 text-white opacity-0 group-hover/tt:opacity-100 transition-opacity duration-150 whitespace-normal shadow-lg">
-                          Jailbreak: Uncensored / unrestricted
-                        </div>
-                      </div>
-                    {/if}
-                  </span>
-                </span>
-                {#if modelTestErrors[model.id]}
-                  <span
-                    class="text-2xs {testStatus === 'blocked' ? 'text-amber-500 dark:text-amber-400' : 'text-red-500 dark:text-red-400'} font-medium break-words pl-1"
-                    title={modelTestErrors[model.id]}
+              </td>
+              <td class="px-3 py-2">
+                <div class="flex items-center justify-end gap-1">
+                  <!-- Test button -->
+                  <button
+                    type="button"
+                    onclick={() => testModel(model.id)}
+                    disabled={isTestingThis}
+                    class="rounded p-1 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
+                    title={modelTestErrors[model.id] || (isTestingThis ? 'Testing...' : testStatus === 'ok' ? 'Test Passed' : testStatus === 'blocked' ? (modelTestErrors[model.id] || 'Blocked: account in cooldown') : testStatus === 'error' ? (modelTestErrors[model.id] || 'Failed') : 'Test')}
                   >
-                    {modelTestErrors[model.id]}
-                  </span>
-                {/if}
-              </div>
-            </div>
-            <div class="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-1">
-              <!-- Test button -->
-              <div class="relative shrink-0 group/btn">
-                <button
-                  type="button"
-                  onclick={() => testModel(model.id)}
-                  disabled={isTestingThis}
-                  class="rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary opacity-100 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
-                  title={modelTestErrors[model.id] || (testStatus === 'ok' ? 'Test Passed' : 'Test')}
-                >
-                  {#if isTestingThis}
-                    <span class="material-symbols-outlined text-sm animate-spin text-primary">progress_activity</span>
-                  {:else if testStatus === 'ok'}
-                    <span class="material-symbols-outlined text-sm text-green-500">check</span>
-                  {:else if testStatus === 'blocked'}
-                    <span class="material-symbols-outlined text-sm text-amber-500">schedule</span>
-                  {:else if testStatus === 'error'}
-                    <span class="material-symbols-outlined text-sm text-red-500">error</span>
-                  {:else}
-                    <span class="material-symbols-outlined text-sm">science</span>
+                    {#if isTestingThis}
+                      <span class="material-symbols-outlined text-sm animate-spin text-primary">progress_activity</span>
+                    {:else if testStatus === 'ok'}
+                      <span class="material-symbols-outlined text-sm text-green-500">check</span>
+                    {:else if testStatus === 'blocked'}
+                      <span class="material-symbols-outlined text-sm text-amber-500">schedule</span>
+                    {:else if testStatus === 'error'}
+                      <span class="material-symbols-outlined text-sm text-red-500">error</span>
+                    {:else}
+                      <span class="material-symbols-outlined text-sm">science</span>
+                    {/if}
+                  </button>
+                  <!-- Copy button -->
+                  <button
+                    type="button"
+                    onclick={() => copyModelId(model.id)}
+                    class="rounded p-1 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
+                    title="Copy model id"
+                  >
+                    {#if copiedModelId === model.id}
+                      <span class="material-symbols-outlined text-sm text-green-500">check</span>
+                    {:else}
+                      <span class="material-symbols-outlined text-sm">content_copy</span>
+                    {/if}
+                  </button>
+                  {#if model.isCustom}
+                    <button
+                      type="button"
+                      onclick={() => {
+                        editingModel = providerCustomModels.find((c) => c.id === model.id) ?? null
+                        showAddCustomModelModal = !!editingModel
+                      }}
+                      class="shrink-0 rounded p-1 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
+                      title="Edit model"
+                    >
+                      <span class="material-symbols-outlined text-sm">edit</span>
+                    </button>
                   {/if}
-                </button>
-                <span class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-2xs text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity z-20 bg-surface-2 px-1 rounded shadow border border-border">
-                  {#if isTestingThis}
-                    Testing...
-                  {:else if testStatus === 'ok'}
-                    Passed
-                  {:else if testStatus === 'blocked'}
-                    {modelTestErrors[model.id] || 'Blocked: account in cooldown'}
-                  {:else if testStatus === 'error'}
-                    {modelTestErrors[model.id] || 'Failed'}
-                  {:else}
-                    Test
+                  <!-- Capability editor: works on registry models too, which have no
+                       custom row. Pinning a field here outranks every detection
+                       level, so it is the way to correct a model the tables get
+                       wrong without editing the catalog. -->
+                  <button
+                    type="button"
+                    onclick={() => {
+                      capsEditorProvider = providerId
+                      capsEditorModel = model.id
+                      showCapsEditor = true
+                    }}
+                    class="shrink-0 rounded p-1 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
+                    title="Edit capabilities"
+                  >
+                    <span class="material-symbols-outlined text-sm">tune</span>
+                  </button>
+                  <!-- Disable button -->
+                  <button
+                    type="button"
+                    onclick={() => (model.isCustom ? handleDeleteModel(model.id) : handleDisableModel(model.id))}
+                    class="rounded p-1 text-text-muted hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
+                    title={model.isCustom ? 'Delete this custom model' : 'Disable this model'}
+                  >
+                    <span class="material-symbols-outlined text-sm">close</span>
+                  </button>
+                  {#if testStatus === 'error'}
+                    <!-- Unusable model: delete it. Custom models are removed from the
+                         store; built-in registry models are static, so those are
+                         disabled instead (the closest equivalent). -->
+                    <button
+                      type="button"
+                      onclick={() => handleDeleteModel(model.id)}
+                      class="rounded p-1 text-red-500 hover:bg-red-500/10 hover:text-red-600 cursor-pointer"
+                      title={model.isCustom ? 'Delete unusable model' : 'Unusable: disable this registry model'}
+                    >
+                      <span class="material-symbols-outlined text-sm">delete</span>
+                    </button>
                   {/if}
-                </span>
-              </div>
-              <!-- Copy button -->
-              <div class="relative shrink-0 group/btn">
-                <button
-                  type="button"
-                  onclick={() => copyModelId(model.id)}
-                  class="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
-                >
-                  {#if copiedModelId === model.id}
-                    <span class="material-symbols-outlined text-sm text-green-500">check</span>
-                  {:else}
-                    <span class="material-symbols-outlined text-sm">content_copy</span>
-                  {/if}
-                </button>
-                <span class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-2xs text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-                  Copy
-                </span>
-              </div>
-
-              {#if model.isCustom}
-                <button
-                  type="button"
-                  onclick={() => {
-                    editingModel = providerCustomModels.find((c) => c.id === model.id) ?? null
-                    showAddCustomModelModal = !!editingModel
-                  }}
-                  class="shrink-0 rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
-                  title="Edit model"
-                >
-                  <span class="material-symbols-outlined text-sm">edit</span>
-                </button>
-              {/if}
-              <!-- Capability editor: works on registry models too, which have no
-                   custom row. Pinning a field here outranks every detection
-                   level, so it is the way to correct a model the tables get
-                   wrong without editing the catalog. -->
-              <button
-                type="button"
-                onclick={() => {
-                  capsEditorProvider = providerId
-                  capsEditorModel = model.id
-                  showCapsEditor = true
-                }}
-                class="shrink-0 rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
-                title="Edit capabilities"
-              >
-                <span class="material-symbols-outlined text-sm">tune</span>
-              </button>
-              <!-- Disable button -->
-              <button
-                type="button"
-                onclick={() => (model.isCustom ? handleDeleteModel(model.id) : handleDisableModel(model.id))}
-                class="rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
-                title={model.isCustom ? 'Delete this custom model' : 'Disable this model'}
-              >
-                <span class="material-symbols-outlined text-sm">close</span>
-              </button>
-              {#if testStatus === 'error'}
-                <!-- Unusable model: delete it. Custom models are removed from the
-                     store; built-in registry models are static, so those are
-                     disabled instead (the closest equivalent). -->
-                <button
-                  type="button"
-                  onclick={() => handleDeleteModel(model.id)}
-                  class="rounded p-0.5 text-red-500 opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
-                  title={model.isCustom ? 'Delete unusable model' : 'Unusable: disable this registry model'}
-                >
-                  <span class="material-symbols-outlined text-sm">delete</span>
-                </button>
-              {/if}
-            </div>
-          </div>
-        </div>
-      {/each}
-
+                </div>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
     </div>
 
     {#if latestModels.length > 0 || latestError}
