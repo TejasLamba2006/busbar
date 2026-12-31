@@ -2,6 +2,7 @@
   import Button from '../../lib/ui/Button.svelte'
   import MenuItem from '../../lib/ui/MenuItem.svelte'
   import Menu from '../../lib/ui/Menu.svelte'
+  import Modal from '../../lib/ui/Modal.svelte'
   import { onMount, untrack, type Snippet } from 'svelte'
   import {
     api,
@@ -199,7 +200,12 @@
   })
   let modelListFilter = $state<ModelListFilter>({ ...EMPTY_MODEL_LIST_FILTER })
   let showFilters = $state(false)
+  let alertMessage = $state('')
   let selectedModelIds = $state<Set<string>>(new Set())
+
+  function showAlert(message: string) {
+    alertMessage = message
+  }
 
   // Both lists as the toolbar's row shape. The registered grid maps
   // registry + custom models; the compatible list maps custom + legacy
@@ -425,7 +431,7 @@
       const models = res.models || []
       if (models.length === 0) {
         closeImportPreview()
-        alert('No models returned from /models.')
+        showAlert('No models returned from /models.')
         return
       }
       const list: typeof importPreviewModels = []
@@ -466,7 +472,7 @@
       importPreviewModels = list
     } catch (err) {
       closeImportPreview()
-      alert(err instanceof Error ? err.message : 'Failed to fetch models')
+      showAlert(err instanceof Error ? err.message : 'Failed to fetch models')
     } finally {
       isImportPreviewLoading = false
     }
@@ -489,7 +495,7 @@
       await refreshCompatibleModels()
       notifyCustomModelsChanged()
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to add model')
+      showAlert(err instanceof Error ? err.message : 'Failed to add model')
     }
   }
 
@@ -505,7 +511,7 @@
       await refreshCompatibleModels()
       notifyCustomModelsChanged()
     } catch (err) {
-      alert(`Failed to remove model: ${err instanceof Error ? err.message : String(err)}`)
+      showAlert(`Failed to remove model: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -536,13 +542,13 @@
       await refreshCompatibleModels()
       notifyCustomModelsChanged()
       if (out.skipped.length > 0) {
-        alert(
+        showAlert(
           `Added ${out.added.length} of ${modelIds.length}.\n\nNot added:\n` +
             out.skipped.map((s) => `${s.id}: ${s.reason}`).join('\n'),
         )
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to add models')
+      showAlert(err instanceof Error ? err.message : 'Failed to add models')
     } finally {
       isImportPreviewLoading = false
     }
@@ -575,7 +581,7 @@
       await refreshCompatibleModels()
       notifyCustomModelsChanged()
       if (failures.length > 0) {
-        alert(`Removed ${modelIds.length - failures.length} of ${modelIds.length}.\n\nNot removed:\n` + failures.join('\n'))
+        showAlert(`Removed ${modelIds.length - failures.length} of ${modelIds.length}.\n\nNot removed:\n` + failures.join('\n'))
       }
     } finally {
       isImportPreviewLoading = false
@@ -848,7 +854,7 @@
         const stored = editingModel
         const renamed = modelId !== stored.id
         if (renamed && customModels.some((c) => c.id === modelId && (c.type || 'llm') === (stored.type || 'llm'))) {
-          alert(`A custom model "${modelId}" already exists`)
+          showAlert(`A custom model "${modelId}" already exists`)
           return
         }
         // A rename is save-new then delete-old: the key embeds the id.
@@ -880,7 +886,7 @@
       customModels = modelsData.customModels
       notifyCustomModelsChanged()
     } catch (err) {
-      alert(`Failed to save custom model: ${err instanceof Error ? err.message : String(err)}`)
+      showAlert(`Failed to save custom model: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -895,7 +901,7 @@
       customModels = modelsData.customModels
       notifyCustomModelsChanged()
     } catch (err) {
-      alert(`Models were saved but the list could not be reloaded: ${err instanceof Error ? err.message : String(err)}`)
+      showAlert(`Models were saved but the list could not be reloaded: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -939,13 +945,13 @@
       await refreshCompatibleModels()
       notifyCustomModelsChanged()
       if (out.skipped.length > 0) {
-        alert(
+        showAlert(
           `Added ${out.added.length} of ${plan.ids.length}.\n\nNot added:\n` +
             out.skipped.map((skip) => `${skip.id}: ${skip.reason}`).join('\n'),
         )
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to add models')
+      showAlert(err instanceof Error ? err.message : 'Failed to add models')
       console.error('Error adding models:', err)
     } finally {
       isAddingCompatibleModel = false
@@ -954,7 +960,7 @@
 
   async function addOneCompatibleModel(modelId: string) {
     if (compatibleRows.some((r) => r.id === modelId)) {
-      alert('Model already exists for this provider.')
+      showAlert('Model already exists for this provider.')
       return
     }
     isAddingCompatibleModel = true
@@ -970,7 +976,7 @@
     } catch (err) {
       // A refusal (the id cannot be an address, or it already means something else) has
       // to reach the user, like the other import paths on this page.
-      alert(err instanceof Error ? err.message : 'Failed to add model')
+      showAlert(err instanceof Error ? err.message : 'Failed to add model')
       console.error('Error adding model:', err)
     } finally {
       isAddingCompatibleModel = false
@@ -1034,10 +1040,10 @@
       await refreshCompatibleModels()
       notifyCustomModelsChanged()
       if (!res || res.count === 0) {
-        alert('Nothing was removed: this node has no imported models of its own.')
+        showAlert('Nothing was removed: this node has no imported models of its own.')
       }
     } catch (err) {
-      alert(`Remove failed: ${err instanceof Error ? err.message : String(err)}`)
+      showAlert(`Remove failed: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       isRemovingCompatibleModels = false
     }
@@ -1113,7 +1119,7 @@
     if (isImportingLiveCatalogModels) return
     const active = providerConnections.find((c) => c.isActive !== 0)
     if (!active) {
-      alert('Add an active connection first to fetch models.')
+      showAlert('Add an active connection first to fetch models.')
       return
     }
     isImportingLiveCatalogModels = true
@@ -1208,7 +1214,7 @@
       customModels = modelsData.customModels
       notifyCustomModelsChanged()
     } catch (err) {
-      alert(`Failed to add model: ${err instanceof Error ? err.message : String(err)}`)
+      showAlert(`Failed to add model: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -1399,7 +1405,7 @@
           })
           .map((m) => m.id)
     if (deadIds.length === 0) {
-      alert('No dead models: every model that was probed either passed or has not been tested yet.')
+      showAlert('No dead models: every model that was probed either passed or has not been tested yet.')
       return
     }
     const preview = await api
@@ -1422,9 +1428,9 @@
       selectedModelIds = new Set()
       const summary = [`${res.disabled.length} disabled`]
       if (res.alreadyDisabled.length > 0) summary.push(`${res.alreadyDisabled.length} already off`)
-      alert(`${summary.join(', ')}.`)
+      showAlert(`${summary.join(', ')}.`)
     } catch (err) {
-      alert(`Auto-disable failed: ${err instanceof Error ? err.message : String(err)}`)
+      showAlert(`Auto-disable failed: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -1481,7 +1487,7 @@
     const summary = [`${deleted} deleted`]
     if (disabledOnly > 0) summary.push(`${disabledOnly} disabled`)
     if (failures.length > 0) summary.push(`${failures.length} failed`)
-    alert(`${summary.join(', ')}.${failures.length > 0 ? `\n\n${failures.join('\n')}` : ''}`)
+    showAlert(`${summary.join(', ')}.${failures.length > 0 ? `\n\n${failures.join('\n')}` : ''}`)
   }
 
   // Delete is only real for custom models; registry models are static, so an
@@ -1495,7 +1501,7 @@
         await pruneDeletedFromDisabled([modelId])
         notifyCustomModelsChanged()
       } catch (err) {
-        alert(`Failed to delete model: ${err instanceof Error ? err.message : String(err)}`)
+        showAlert(`Failed to delete model: ${err instanceof Error ? err.message : String(err)}`)
       }
       return
     }
@@ -1547,11 +1553,11 @@
       if (messages.length === 0) {
         messages.push('Models the provider no longer serves stay marked until a live request confirms they are gone.')
       }
-      alert(`Sync complete. ${messages.join(' ')}`)
+      showAlert(`Sync complete. ${messages.join(' ')}`)
     } catch (err) {
       if (pid !== providerId) return
       latestError = err instanceof Error ? err.message : 'Failed to sync models'
-      alert(`Model sync failed: ${err instanceof Error ? err.message : String(err)}`)
+      showAlert(`Model sync failed: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       if (pid === providerId) isSyncingModels = false
     }
@@ -2361,3 +2367,15 @@
   onClose={() => (showCapsEditor = false)}
   onSaved={() => refreshModelCaps(providerId)}
 />
+<Modal
+  isOpen={alertMessage !== ''}
+  onClose={() => (alertMessage = '')}
+  title="Notice"
+  icon="info"
+  size="sm"
+>
+  <p class="whitespace-pre-line text-sm text-text-muted">{alertMessage}</p>
+  {#snippet footer()}
+    <Button variant="primary" onclick={() => (alertMessage = '')}>OK</Button>
+  {/snippet}
+</Modal>
