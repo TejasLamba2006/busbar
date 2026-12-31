@@ -1,0 +1,1 @@
+Memory no longer grows with the number of requests to a provider whose address keeps changing: Busbar kept a web client for every answer of the name server. The 24 hour usage page needs less memory too.
