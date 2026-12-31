@@ -30,6 +30,17 @@ use busbar_db::repo::Repo;
 use busbar_db::{Db, SqlExt, schema::ensure_core_schema};
 use tempfile::NamedTempFile;
 
+/// Sends this thread's log lines to `subscriber` until the guard goes.
+///
+/// While `tracing` knows a single subscriber it asks only the thread that reaches a log line first
+/// and keeps that answer for every thread, so a parallel test could switch a captured line off. The
+/// second subscriber, which takes nothing, makes it ask all of them.
+pub fn capture_logs(subscriber: impl tracing::Subscriber + Send + Sync) -> tracing::subscriber::DefaultGuard {
+    static SECOND: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
+    SECOND.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
+    tracing::subscriber::set_default(subscriber)
+}
+
 /// A fresh database with the core schema and a chat state over it.
 pub struct Fixture {
     pub _file: NamedTempFile,

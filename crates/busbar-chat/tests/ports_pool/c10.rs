@@ -376,7 +376,7 @@ async fn rtk_compresses_tool_output_on_the_served_request_and_persists_metrics()
         .with_ansi(false)
         .with_max_level(tracing::Level::INFO)
         .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
+    let _guard = crate::common::capture_logs(subscriber);
 
     let upstream = spawn_mock(|_, _| Reply::ok("done")).await;
     let f = fixture();
@@ -531,7 +531,7 @@ async fn stalled_tool_loop_guard_logs_and_leaves_turn_unhandled() {
         .with_ansi(false)
         .with_max_level(tracing::Level::WARN)
         .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
+    let _guard = crate::common::capture_logs(subscriber);
 
     let openai = spawn_mock(|_, _| Reply::ok("openai allowed")).await;
     let claude = spawn_mock(|_, _| Reply::json(

@@ -39,7 +39,7 @@ fn capture() -> (Captured, tracing::subscriber::DefaultGuard) {
         .with_ansi(false)
         .with_max_level(tracing::Level::INFO)
         .finish();
-    (logs, tracing::subscriber::set_default(subscriber))
+    (logs, crate::common::capture_logs(subscriber))
 }
 
 fn logged_detail(f: &crate::common::Fixture, connection: &str) -> serde_json::Value {
