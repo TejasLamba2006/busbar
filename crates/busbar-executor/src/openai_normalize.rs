@@ -13,6 +13,7 @@ const VOLCENGINE_ARK_KIMI_OUTPUT_CEILING: u32 = 32768;
 pub(crate) fn apply_provider_rules(provider: &str, body: &mut Value) {
     match provider {
         "openai" => rename_max_tokens(body),
+        "github" => drop_copilot_temperature(body),
         "groq" => normalize_groq_gpt_oss(body),
         "volcengine-ark" => clamp_volcengine_ark_output_tokens(provider, body),
         _ => {}
@@ -31,6 +32,15 @@ fn floor_max_completion_tokens(body: &mut Value) {
         && limit.as_f64().is_some_and(|n| n < 16.0)
     {
         *limit = json!(16);
+    }
+}
+
+/// Busbar 1 `paramSupport.js`: GitHub Copilot refuses `temperature` for the gpt-5.4 family.
+fn drop_copilot_temperature(body: &mut Value) {
+    if body["model"].as_str().is_some_and(|model| model.to_ascii_lowercase().contains("gpt-5.4"))
+        && let Some(object) = body.as_object_mut()
+    {
+        object.remove("temperature");
     }
 }
 
