@@ -9,12 +9,16 @@ until the imported data has been verified. Stop the old server before first star
 SQLite database.
 Dashboard password, API keys, providers, combos, settings and usage history carry over, and existing
 dashboard sessions stay signed in. Busbar 2 uses `~/.busbar` by default. Back up this directory before migrating an existing Busbar install.
+Busbar 2 also copies an existing database once, before it first opens it, to `db/pre-busbar-<timestamp>.sqlite`.
 
 **Coming from Busbar, check these first.**
 
 - Providers: Busbar's are served, except `qwen-web`, `muse-web` and `chatgpt-web` (they need a browser page), the
-  `selfhosted-*` media providers and `snowflake` (its address needs an account name). The full list with reasons is
+  `selfhosted-*` media providers, `snowflake` (its address needs an account name) and `utim`. The full list with reasons is
   printed by `node scripts/busbar_providers.mjs /path/to/Busbar-checkout`.
+- SSO: a login at the identity provider is no longer enough. Fill in "Allowed emails or domains" (`ssoAllowedEmails`)
+  under Settings, Single Sign-On; until then every SSO login is refused. The provider must mark the address as verified.
+  In an SSO-only install the password works again until someone on the list has signed in with SSO.
 - Bring the SQLite file, not a JSON backup. Busbar's JSON backup leaves out client accounts, budgets and request limits.
   If one is restored where the keys are unknown, the answer lists a warning per key, and keys that may belong to a
   client come back inactive.
@@ -52,20 +56,20 @@ time zone instead of UTC, the request limit also counts calls such as `/v1/model
 shared response caches, smart-strategy combos keep their stored order for a client key, and combos named in an
 access list also work on the embeddings, rerank and systemone endpoints. A limit set in Busbar 2's own columns wins.
 
-What the first start changes in the database (additive only, safe to run again on every boot):
+What the first start changes in the database (safe to run again on every boot):
 
 - missing columns are added with `ALTER TABLE ... ADD COLUMN` (for example `providerConnections.secretCiphertext`,
   `apiKeys.rateLimitRPM`, `combos.matchRules`);
-- missing tables and indexes are created (`plans`, `teams`, `audit_log`, `thoughtSignatures`, ...);
-- legacy provider id `ollama-cloud` is rewritten to `ollama`, except in a database Busbar has opened, which still uses it.
+- missing tables and indexes are created (`plans`, `teams`, `audit_log`, `thoughtSignatures`, ...).
 
-No column is dropped, renamed or retyped and no row is deleted. Busbar 1 ignores the extra columns and tables. The
+No column is dropped, renamed or retyped. While it runs, Busbar 2 deletes expired Gemini thought signatures and old
+request details, as Busbar 1 did. Busbar 1 ignores the extra columns and tables. The
 credential sealing exception to rollback compatibility is described below.
 
 ## 1. Install Busbar 2
 
 ```sh
-npm install -g busbar-ai@latest
+npm install -g busbar-ai@beta      # 2.0.0 itself will carry the tag `latest`
 busbar --version
 ```
 
@@ -93,8 +97,8 @@ ss -ltn | grep -E ':20128\b'                   # must print nothing
 
 ## 3. Back up
 
-Back up the whole directory, not only the `.sqlite` file, so `-wal` / `-shm` sidecars, `jwt-secret`, `machine-id` and
-`freebuff-device-key.json` stay together. The first-start importer takes a consistent SQLite snapshot including WAL.
+Back up the whole directory, not only the `.sqlite` file, so `-wal` / `-shm` sidecars, `jwt-secret` and `machine-id`
+stay together. The first-start importer takes a consistent SQLite snapshot including WAL.
 If `~/.busbar` exists, back it up before first start using a new backup name for every migration:
 
 ```sh
@@ -127,7 +131,7 @@ Settings (environment variables):
 | `HOST` | empty (all interfaces) | Use `127.0.0.1` unless you want LAN access; `BIND_ADDR` is used if `HOST` is empty. |
 | `PORT` | `20128` | Default listener port. |
 | `DATABASE_URL` / `DB_PATH` | `<DATA_DIR>/db/data.sqlite` | `DATABASE_URL` takes precedence; `DB_PATH` selects a SQLite file. PostgreSQL database access is not supported. |
-| `ROUTER_MASTER_KEY` | unset | Enables credential sealing, see below. |
+| `ROUTER_MASTER_KEY` | unset | Enables credential sealing, see below. 32 bytes in base64 (`openssl rand -base64 32`); any other value leaves sealing off, with a warning in the log. |
 | `INITIAL_PASSWORD` | unset | Used only while no dashboard password is stored. |
 | `STRICT_SSL` | unset (checked) | A provider certificate that fails the check is an error. If your network replaces certificates, `false` or `0` makes Busbar try once more without the check; others on the network can then read your keys and prompts. |
 | `JWT_SECRET` | `<DATA_DIR>/jwt-secret` | Leave unset to keep the existing secret and sessions. |
@@ -216,7 +220,3 @@ cp -a ~/.busbar.bak-YYYYMMDD-HHMMSS ~/.busbar
 ```
 
 Anything recorded after the backup (usage, new keys) stays in `~/.busbar-busbar2-run`.
-
-Busbar 2 marks a database as Busbar's (`_meta.backupSchemaVersion`), so its keys never act as the owner even under
-another program name. An existing mark is kept; a database Busbar 2 created gets `0`, so Busbar 1 takes its usual
-pre-upgrade backup when it first opens it.
