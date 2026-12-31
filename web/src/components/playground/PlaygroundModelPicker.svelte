@@ -13,6 +13,7 @@
   let open = $state(false)
   let query = $state('')
   let active = $state(0)
+  let collapsed = $state<Set<string>>(new Set())
   let root: HTMLDivElement | undefined = $state()
   let input: HTMLInputElement | undefined = $state()
 
@@ -32,8 +33,19 @@
     }
     return [...map.entries()].map(([name, items]) => ({ name, items }))
   })
-  let flat = $derived(filtered)
+  let isCollapsed = (name: string) => !query.trim() && collapsed.has(name)
+  let flat = $derived(
+    groups.filter((group) => !isCollapsed(group.name)).flatMap((group) => group.items),
+  )
   let activeId = $derived(open && flat[active] !== undefined ? `playground-model-option-${active}` : undefined)
+
+  function toggleGroup(name: string) {
+    const next = new Set(collapsed)
+    if (next.has(name)) next.delete(name)
+    else next.add(name)
+    collapsed = next
+    active = 0
+  }
 
   $effect(() => {
     if (!open || !root) return
@@ -158,30 +170,42 @@
       {:else}
         {@const indexOf = (model: string) => flat.indexOf(model)}
         {#each groups as group (group.name)}
-          <div class="px-3 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wide text-text-muted">{group.name}</div>
-          {#each group.items as model (model)}
-            {@const index = indexOf(model)}
-            <button
-              type="button"
-              id="playground-model-option-{index}"
-              role="option"
-              aria-selected={model === value}
-              tabindex="-1"
-              onmousedown={(event) => event.preventDefault()}
-              onclick={() => select(model)}
-              onmousemove={() => (active = index)}
-              class="flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left font-code text-xs transition-colors {index === active
-                ? 'bg-surface-2 text-text-main'
-                : model === value
-                  ? 'text-text-main'
-                  : 'text-text-muted'}"
-            >
-              <span class="min-w-0 flex-1 truncate" title={model}>{model}</span>
-              {#if model === value}
-                <span class="material-symbols-outlined shrink-0 text-[16px] text-brand-500" aria-hidden="true">check</span>
-              {/if}
-            </button>
-          {/each}
+          {@const isShut = isCollapsed(group.name)}
+          <button
+            type="button"
+            aria-expanded={!isShut}
+            onclick={() => toggleGroup(group.name)}
+            class="sticky top-0 flex w-full cursor-pointer items-center gap-1.5 bg-surface px-3 pb-1 pt-2 text-left text-2xs font-semibold uppercase tracking-wide text-text-muted transition-colors hover:text-text-main"
+          >
+            <span class="material-symbols-outlined text-[14px] leading-none transition-transform {isShut ? '-rotate-90' : ''}" aria-hidden="true">expand_more</span>
+            {group.name}
+            <span class="ml-auto font-normal normal-case tracking-normal">({group.items.length})</span>
+          </button>
+          {#if !isShut}
+            {#each group.items as model (model)}
+              {@const index = indexOf(model)}
+              <button
+                type="button"
+                id="playground-model-option-{index}"
+                role="option"
+                aria-selected={model === value}
+                tabindex="-1"
+                onmousedown={(event) => event.preventDefault()}
+                onclick={() => select(model)}
+                onmousemove={() => (active = index)}
+                class="flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left font-code text-xs transition-colors {index === active
+                  ? 'bg-surface-2 text-text-main'
+                  : model === value
+                    ? 'text-text-main'
+                    : 'text-text-muted'}"
+              >
+                <span class="min-w-0 flex-1 truncate" title={model}>{model}</span>
+                {#if model === value}
+                  <span class="material-symbols-outlined shrink-0 text-[16px] text-brand-500" aria-hidden="true">check</span>
+                {/if}
+              </button>
+            {/each}
+          {/if}
         {/each}
       {/if}
     </div>
