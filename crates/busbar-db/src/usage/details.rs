@@ -16,6 +16,7 @@ pub struct DetailRow {
     pub provider: String,
     pub model: String,
     pub connection_id: String,
+    pub api_key_id: String,
     pub status: String,
     pub data: Vec<u8>,
 }
@@ -132,8 +133,8 @@ impl Repo {
                     None => row.data,
                 };
                 tx.execute_cached(
-                    "INSERT INTO requestDetails(id,timestamp,provider,model,connectionId,status,data) VALUES(?,?,?,?,?,?,CAST(? AS TEXT)) ON CONFLICT(id) DO NOTHING",
-                    params![row.id, row.timestamp, row.provider, row.model, row.connection_id, row.status, data],
+                    "INSERT INTO requestDetails(id,timestamp,provider,model,connectionId,status,data,apiKeyId) VALUES(?,?,?,?,?,?,CAST(? AS TEXT),?) ON CONFLICT(id) DO NOTHING",
+                    params![row.id, row.timestamp, row.provider, row.model, row.connection_id, row.status, data, row.api_key_id],
                 )
                 .db()?;
                 // The next read of the speed views fills what is missing here.

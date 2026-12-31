@@ -7,7 +7,7 @@ use chrono::{DateTime, Days, Local, NaiveDate, SecondsFormat, Utc};
 use busbar_auth::client_routes::{ClientSession, Principal};
 use busbar_db::{
     repo::{ApiKey, Repo},
-    usage::UsageHistoryRow,
+    usage::{DetailOwner, UsageHistoryRow},
 };
 use serde_json::{Value, json};
 
@@ -33,6 +33,29 @@ pub(super) fn owned_names(
             (row.id.clone(), name.unwrap_or(row.id))
         })
         .collect())
+}
+
+pub(super) fn detail_owner(session: &ClientSession, owned: &HashMap<String, String>) -> DetailOwner {
+    DetailOwner {
+        key_id: session.key_id.clone(),
+        connections: owned.keys().cloned().collect(),
+    }
+}
+
+/// Takes out of a row what is the operator's: which connection served it, and the id of a custom
+/// provider, which shows as the prefix the client writes in the model name.
+pub(super) fn hide_operators(
+    provider: &mut String,
+    connection_id: &mut String,
+    prefixes: &HashMap<String, String>,
+    owned: &HashMap<String, String>,
+) {
+    if let Some(prefix) = prefixes.get(provider) {
+        provider.clone_from(prefix);
+    }
+    if !owned.contains_key(connection_id) {
+        connection_id.clear();
+    }
 }
 
 fn key_row(repo: &Repo, session: &ClientSession) -> busbar_core::Result<ApiKey> {
@@ -71,6 +94,7 @@ pub(super) fn stats(
         None => String::new(),
     };
     let connections = owned_names(state, session)?;
+    let prefixes = state.repo.get_provider_node_prefix_map()?;
     let (key, rows) = rows_since(&state.repo, session, &since)?;
     // The ledger's `apiKey` is the upstream credential; a client is shown its own key instead.
     let shown = stats_api_key_mask(&key.key);
@@ -78,16 +102,13 @@ pub(super) fn stats(
     let mut agg = RawAggregate::new();
     for mut row in rows {
         row.api_key.clone_from(&shown);
-        if !connections.contains_key(&row.connection_id) {
-            row.connection_id.clear();
-        }
+        hide_operators(&mut row.provider, &mut row.connection_id, &prefixes, &connections);
         agg.fold_row(&row);
     }
     let names = HashMap::from([(shown, session.email.clone())]);
     let mut resp = UsageStatsResponse::default();
     apply_raw_aggregate(&mut resp, &agg, &HashMap::new(), &connections, &names, views);
-    let ids: Vec<String> = connections.into_keys().collect();
-    resp.total_errors = state.repo.count_request_errors_of(&ids, &since)?;
+    resp.total_errors = state.repo.count_request_errors_of(&detail_owner(session, &connections), &since)?;
     apply_usage_stats_totals(&mut resp);
     let mut payload = serde_json::to_value(&resp)?;
     payload["isClientSession"] = json!(true);

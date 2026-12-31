@@ -32,6 +32,7 @@ To go back: `busbar stop`, then `npm install -g busbar-ai@1`. If you set `ROUTER
 - The Logs page filters by key, provider, status and duration, and searches messages and replies.
 - The Usage page breaks costs down by key, provider and model, and exports CSV.
 - "Update now" installs a new version from the dashboard on Linux and macOS. Automatic updates are off by default.
+- A client who signs in with their key can use the models you gave that key. They see the use under Usage, and never your providers, credentials or addresses. They can add a Claude or Codex account of their own by signing in.
 - An account can have a limit for requests at the same time, with a short queue.
 - Soniox and Smallest AI are new for speech, and Sarvam speaks too. The speech pages have a voice picker and every option a provider takes.
 

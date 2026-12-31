@@ -95,6 +95,7 @@ impl UsageWriter {
                                         provider: row.provider.clone(),
                                         model: row.model.clone(),
                                         connection_id: row.connection_id.clone(),
+                                        api_key_id: row.api_key_id.clone(),
                                         status: row.status.clone(),
                                         data: detail.data,
                                     });

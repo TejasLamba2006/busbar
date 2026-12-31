@@ -246,7 +246,7 @@ pub async fn handle_ping(
     };
     let connection = state.repo.get_provider_connection_by_id(&connection_id);
     match connection {
-        // A client's account is never pinged on the operator's behalf.
+        // A client's account is pinged only once the operator has switched it on.
         Ok(Some(connection))
             if connection.provider == provider
                 && connection.is_active == 1
@@ -2113,7 +2113,7 @@ pub(crate) async fn dial_connection_inner(
     let controller = request
         .request_memo
         .client()
-        .is_none()
+        .is_none_or(|client| !client.owns(provider))
         .then_some(state.resilience.as_ref());
     let Some(admission) =
         crate::resilience_admit::resilience_admit(controller, provider, &gate).await

@@ -24,9 +24,8 @@ impl ComboAvailability {
     /// operator's keys): its own disabled models count besides the operator's, and only its own
     /// connections decide whether a provider is switched off.
     pub fn load(repo: &Repo, client: Option<&busbar_db::repo::ClientScope>) -> Self {
-        let client = client.map(|client| client.key_id.as_str());
         let mut avail = Self {
-            disabled: disabled_index(repo, client),
+            disabled: disabled_index(repo, client.map(|client| client.key_id.as_str())),
             provider_active: repo.provider_active_status_in_scope(client).ok(),
             ..Self::default()
         };

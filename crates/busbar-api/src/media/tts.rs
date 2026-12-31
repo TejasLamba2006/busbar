@@ -444,7 +444,10 @@ where
         Some(failure) => json_error(failure.status, failure.message),
         None => json_error(
             StatusCode::NOT_FOUND,
-            format!("no active connections for provider: {provider}"),
+            format!(
+                "no active connections for provider: {}",
+                busbar_chat::resolution::public_provider_name(&state.repo, provider)
+            ),
         ),
     }
 }

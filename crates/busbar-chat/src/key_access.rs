@@ -177,9 +177,10 @@ impl<'a> Access<StateRouting<'a>> {
         memo: &'a RequestMemo,
         key: &ApiKey,
     ) -> Result<Option<Self>, PolicyUnavailable> {
-        key.model_access()
-            .map(|allow| Self::with_routing(&allow, StateRouting { state, memo }))
-            .transpose()
+        let Some(allow) = key.model_access() else {
+            return Ok(None);
+        };
+        Self::with_routing(&allow, StateRouting { state, memo }).map(Some)
     }
 
     /// [`Self::open`] for a caller that holds only the key's id. A key that cannot be read may

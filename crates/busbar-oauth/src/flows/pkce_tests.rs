@@ -8,6 +8,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
 };
+use busbar_auth::client_routes::{ClientSession, Principal};
 use base64::{Engine, engine::general_purpose::URL_SAFE, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
 use std::{
@@ -180,7 +181,7 @@ async fn pkce_exchange_variants() {
     ] {
         let (state, _dir) = test_state();
         let response =
-            pkce_core::exchange(&state, &lookup, payload.as_bytes(), &HeaderMap::new()).await;
+            pkce_core::exchange(&state, &lookup, payload.as_bytes(), &HeaderMap::new(), Principal::Master).await;
         let (status, body) = body_of(response).await;
         assert_eq!(status, StatusCode::OK, "{provider}: {body}");
         assert!(
@@ -243,6 +244,7 @@ async fn pkce_exchange_token_error_surfacing() {
             &lookup,
             br#"{"provider":"claude","code":"c","codeVerifier":"v","state":"s"}"#,
             &HeaderMap::new(),
+            Principal::Master,
         )
         .await;
         let (status, text) = body_of(response).await;
@@ -691,4 +693,34 @@ fn validate_codex_connection_data_requires_account_id() {
         .expect_err("codex login without an account id must fail fast");
     assert_eq!(fail.status, StatusCode::BAD_GATEWAY);
     assert!(validate_codex_connection_data("claude", &serde_json::Map::new()).is_ok());
+}
+
+#[tokio::test]
+async fn a_client_sign_in_is_stored_as_its_own_and_off_for_the_operator() {
+    let url = serve(Router::new().route(
+        "/",
+        axum::routing::post(|| async { r#"{"access_token":"ca","refresh_token":"cr","expires_in":3600}"# }),
+    ))
+    .await;
+    let lookup = move |_: &str| Some(claude_config(&url));
+    let (state, _dir) = test_state();
+    let session = ClientSession { key_id: "k1".into(), email: "a@acme.test".into() };
+    let sign_in = |provider: &'static str| {
+        let (state, lookup, session) = (&state, &lookup, session.clone());
+        async move {
+            let body = json!({"provider": provider, "code": "c", "codeVerifier": "v", "state": "s"}).to_string();
+            body_of(pkce_core::exchange(state, lookup, body.as_bytes(), &HeaderMap::new(), Principal::Client(session)).await).await
+        }
+    };
+    for _ in 0..2 {
+        let (status, body) = sign_in("claude").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let rows = state.repo.get_provider_connections("", false).unwrap();
+    assert_eq!(rows.len(), 1, "a second sign-in renews the first");
+    assert_eq!((rows[0].provider.as_str(), rows[0].auth_type.as_str(), rows[0].is_active), ("claude", "oauth", 0));
+    let data: Value = serde_json::from_str(&rows[0].data).unwrap();
+    assert_eq!(data["refreshToken"], "cr");
+    assert_eq!(data["providerSpecificData"]["ownerKeyId"], "k1");
+    assert_eq!(sign_in("gitlab").await.0, StatusCode::BAD_REQUEST);
 }

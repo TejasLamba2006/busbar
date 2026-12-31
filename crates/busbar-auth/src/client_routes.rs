@@ -123,6 +123,8 @@ pub const CLIENT_ROUTES: &[ClientRoute] = &[
     owned(Method::PUT, "/api/connections/{id}"),
     owned(Method::DELETE, "/api/connections/{id}"),
     owned(Method::POST, "/api/connections/{id}/test"),
+    open(Method::GET, "/api/oauth/pkce/authorize"),
+    open(Method::POST, "/api/oauth/pkce/exchange"),
     open(Method::GET, "/api/usage/stats"),
     open(Method::GET, "/api/usage/chart"),
     open(Method::GET, "/api/usage/history"),

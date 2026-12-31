@@ -69,19 +69,15 @@ pub(crate) async fn systemone(
 pub(crate) struct ServedConnection(pub String);
 
 /// Asks the provider of `connection_id` for the state of video job `job` (Busbar
-/// `handleVideoGet`). `state` must be scoped to the calling key: a client reaches its own
-/// accounts only.
+/// `handleVideoGet`). `state` must be scoped to the calling key: a client reaches only the
+/// accounts it may use.
 pub(crate) async fn video_poll(state: &ApiState, connection_id: &str, job: &str) -> Response {
     let connection = state
         .repo
         .get_provider_connection_by_id(connection_id)
         .ok()
         .flatten()
-        .filter(|connection| {
-            state.client_id().is_none_or(|client| {
-                busbar_auth::client_routes::connection_owner(&connection.data).as_deref() == Some(client)
-            })
-        });
+        .filter(|connection| state.client().is_none_or(|client| connection.in_scope(Some(client))));
     let Some(connection) = connection else {
         return error(StatusCode::NOT_FOUND, "the account that runs this video job is gone");
     };
@@ -462,7 +458,10 @@ async fn forward(
     last_response.unwrap_or_else(|| {
         error(
             StatusCode::NOT_FOUND,
-            format!("no active connections for provider: {}", target.provider),
+            format!(
+                "no active connections for provider: {}",
+                busbar_chat::resolution::public_provider_name(&state.repo, &target.provider)
+            ),
         )
     })
 }

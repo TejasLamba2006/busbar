@@ -23,6 +23,20 @@ pub fn wire_model_for_node<'a>(
     std::borrow::Cow::Borrowed(model)
 }
 
+/// The provider as a caller may see it: a custom node by the prefix its models are published under,
+/// not by its storage id.
+pub fn public_provider_name<'a>(repo: &busbar_db::repo::Repo, provider: &'a str) -> std::borrow::Cow<'a, str> {
+    if busbar_providers::registry::get(provider).is_none()
+        && let Ok(Some(node)) = repo.get_provider_node_by_id(provider)
+    {
+        let prefix = busbar_db::repo::ProviderNodeData::from_json(&node.data.to_string()).prefix;
+        if !prefix.is_empty() {
+            return prefix.into();
+        }
+    }
+    provider.into()
+}
+
 pub fn resolve_model(state: &ChatState, model: &str) -> Result<ModelTarget> {
     resolve_model_inner(state, model, &mut HashSet::new(), None)
 }
@@ -135,7 +149,7 @@ fn resolve_model_inner(
             .or_else(|| state.client.clone());
         if let Some(connection) = state
             .repo
-            .resolve_connection_routing_by_prefix(prefix, client.as_ref().map(|c| c.key_id.as_str()))
+            .resolve_connection_routing_by_prefix(prefix, client.as_ref())
         {
             return Ok(ModelTarget {
                 provider: connection.0,
@@ -322,7 +336,7 @@ fn bare_model_targets(
     // One aggregate query: a bare id must not cost a connection list per provider that lists it.
     let mut active: HashSet<String> = state
         .repo
-        .provider_active_status_in_scope(client.as_ref().map(|client| client.key_id.as_str()))?
+        .provider_active_status_in_scope(client.as_ref())?
         .into_iter()
         .filter_map(|(provider, active)| active.then_some(provider))
         .collect();
@@ -456,7 +470,7 @@ fn request_connections(
     let scope = memo
         .and_then(busbar_db::repo::RequestMemo::client)
         .or_else(|| state.client.clone());
-    let client = scope.as_ref().map(|client| client.key_id.as_str());
+    let client = scope.as_ref();
     let mut connections = match memo {
         Some(memo) => state.repo.provider_connections_for_request(memo, provider, true)?,
         None => state

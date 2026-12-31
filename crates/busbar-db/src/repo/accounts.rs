@@ -487,7 +487,7 @@ impl Repo {
         &self,
         provider: &str,
         model: &str,
-        client: Option<&str>,
+        client: Option<&super::ClientScope>,
     ) -> Result<bool> {
         if provider.is_empty() {
             return Ok(true);
@@ -503,7 +503,9 @@ impl Repo {
             let mut found = false;
             for row in rows {
                 let (active, raw) = row.db()?;
-                if (client.is_none() && active != 1) || !super::connections::data_in_scope(&raw, client) {
+                if (client.is_none() && active != 1)
+                    || !super::connections::row_in_scope(provider, active == 1, &raw, client)
+                {
                     continue;
                 }
                 found = true;

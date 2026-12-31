@@ -145,7 +145,7 @@ fn poll_provider(state: &ApiState, pinned: &str, queried: Option<String>) -> Str
         .then(|| state.repo.get_provider_connection_by_id(pinned).ok().flatten())
         .flatten()
         // Another account's connection is not named back to a client.
-        .filter(|connection| state.client_id().is_none_or(|client| connection.in_scope(Some(client))))
+        .filter(|connection| state.client().is_none_or(|client| connection.in_scope(Some(client))))
         .map(|connection| connection.provider);
     of_pinned
         .into_iter()

@@ -10,13 +10,13 @@
   import Input from '../../lib/ui/Input.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import { shortName } from './shortName'
+  import { CODEX_REDIRECT_URI, oauthLoopbackCallbackURL } from '../../lib/oauth-handoff'
 
   // The server refuses these whatever the form offers (crates/busbar-api providers/client_rules.rs).
   const LOCAL = ['comfyui', 'coqui', 'ollama-local', 'sdwebui', 'searxng', 'tortoise']
   const KEYED = ['apikey', 'freeTier', 'webCookie']
 
   let connections = $state<ProviderConnection[]>([])
-  let assigned = $state<string[]>([])
   let disabled = $state<Record<string, string[]>>({})
   let loaded = $state(false)
   let error = $state('')
@@ -39,11 +39,10 @@
   async function load() {
     try {
       const [root, off] = await Promise.all([
-        request<{ connections: ProviderConnection[]; assignedModels: string[] }>('/api/providers'),
+        request<{ connections: ProviderConnection[] }>('/api/providers'),
         request<Record<string, string[]>>('/api/models/disabled'),
       ])
       connections = root.connections
-      assigned = root.assignedModels
       disabled = off
     } catch (err) {
       fail(err)
@@ -77,6 +76,40 @@
       name = ''
       apiKey = ''
       notice = 'Added. Your key uses it from now on.'
+    })
+  }
+
+  let signInProvider = $state<'claude' | 'codex'>('claude')
+  let session = $state<{ provider: string; url: string; state: string; codeVerifier: string; redirectUri: string } | null>(null)
+  let pasted = $state('')
+
+  // Both providers only accept their own loopback address, so the browser ends on a page that
+  // does not load and the client pastes its address here.
+  const startSignIn = () =>
+    act('signin', async () => {
+      const provider = signInProvider
+      const { port, protocol } = window.location
+      const redirectUri =
+        provider === 'codex' ? CODEX_REDIRECT_URI : oauthLoopbackCallbackURL(port, protocol === 'https:')
+      session = { ...(await api.pkceAuthorize(provider, { redirectUri })), provider }
+    })
+
+  const finishSignIn = (event: Event) => {
+    event.preventDefault()
+    act('signin', async () => {
+      if (!session) return
+      const text = pasted.trim()
+      const back = text.includes('://') ? new URL(text).searchParams : new URLSearchParams({ code: text })
+      const code = back.get('code')
+      if (!code) throw new Error(back.get('error_description') || back.get('error') || 'This address has no code in it.')
+      if (back.has('state') && back.get('state') !== session.state) {
+        throw new Error('This address is from another sign-in. Start again.')
+      }
+      const { provider, codeVerifier, redirectUri, state } = session
+      await api.pkceExchange({ provider, code, codeVerifier, redirectUri, state })
+      session = null
+      pasted = ''
+      notice = 'Signed in. The models your key may call use this account first.'
     })
   }
 
@@ -116,9 +149,6 @@
 <div class="flex min-w-0 flex-col gap-4">
   {#if error}<p role="alert" class="text-sm text-danger">{error}</p>{/if}
   {#if notice}<p role="status" class="text-sm text-text-muted">{notice}</p>{/if}
-  {#if assigned.length}
-    <p class="text-sm text-text-muted">Models your key may call: <span class="font-code">{assigned.join(', ')}</span></p>
-  {/if}
 
   <Card title="Your connections">
     {#if !loaded}
@@ -163,6 +193,33 @@
       <Input label="API key or cookie" type="password" bind:value={apiKey} required id="client-connection-key" class="sm:col-span-2" />
       <div><Button type="submit" disabled={busy === 'add'}>Add connection</Button></div>
     </form>
+  </Card>
+
+  <Card title="Sign in with an account">
+    {#if !session}
+      <div class="flex flex-wrap items-end gap-3">
+        <label class="block space-y-1.5">
+          <span class="text-xs text-text-muted">Account</span>
+          <select bind:value={signInProvider} class={field}>
+            <option value="claude">Claude</option>
+            <option value="codex">ChatGPT (Codex)</option>
+          </select>
+        </label>
+        <Button disabled={busy === 'signin'} onclick={startSignIn}>Start sign-in</Button>
+      </div>
+    {:else}
+      <form class="flex flex-col gap-3" onsubmit={finishSignIn}>
+        <p class="text-sm text-text-muted">
+          <a class="underline" href={session.url} target="_blank" rel="noopener noreferrer">Open the sign-in page</a>
+          and approve. The page after that may not load. Copy its address and paste it here.
+        </p>
+        <Input label="Address or code" bind:value={pasted} required id="client-sign-in-code" />
+        <div class="flex gap-3">
+          <Button type="submit" disabled={busy === 'signin'}>Finish sign-in</Button>
+          <Button variant="ghost" onclick={() => (session = null)}>Cancel</Button>
+        </div>
+      </form>
+    {/if}
   </Card>
 
   <Card title="Hidden models" subtitle="Models you hide are refused for your key only.">

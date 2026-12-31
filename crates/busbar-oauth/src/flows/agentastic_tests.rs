@@ -78,7 +78,7 @@ async fn sign_in_uses_a_loopback_callback_and_stores_the_exchanged_tokens() {
         "codeVerifier": verifier,
     });
     let done = body_json(
-        pkce_core::exchange(&state, &lookup, request.to_string().as_bytes(), &HeaderMap::new()).await,
+        pkce_core::exchange(&state, &lookup, request.to_string().as_bytes(), &HeaderMap::new(), busbar_auth::client_routes::Principal::Master).await,
     )
     .await;
     let id = done["connectionId"].as_str().unwrap_or_else(|| panic!("{done}")).to_owned();

@@ -200,7 +200,7 @@ async fn edge_voices(state: &ApiState) -> Result<Vec<Value>, String> {
 async fn cloud_voices(state: &ApiState, provider: &str) -> Result<Vec<Value>, String> {
     let connections = state
         .repo
-        .get_provider_connections_in_scope(provider, true, state.client_id())
+        .get_provider_connections_in_scope(provider, true, state.client())
         .map_err(|error| error.to_string())?;
     let api_key = connections
         .iter()
@@ -321,7 +321,7 @@ async fn minimax_voices(
 ) -> Result<Vec<Value>, String> {
     let connections = state
         .repo
-        .get_provider_connections_in_scope(provider, true, state.client_id())
+        .get_provider_connections_in_scope(provider, true, state.client())
         .map_err(|error| error.to_string())?;
     let api_key = connections
         .iter()
@@ -428,7 +428,7 @@ async fn minimax_voices(
 pub(super) fn voice_account(state: &ApiState, provider: &str, wanted: Option<&str>) -> Result<Option<(String, Value)>, String> {
     Ok(state
         .repo
-        .get_provider_connections_in_scope(provider, true, state.client_id())
+        .get_provider_connections_in_scope(provider, true, state.client())
         .map_err(|error| error.to_string())?
         .into_iter()
         .find_map(|connection| {

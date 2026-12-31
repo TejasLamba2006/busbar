@@ -210,9 +210,12 @@ pub(super) const CORE: &[Table] = &[
             ("connectionId", "TEXT"),
             ("status", "TEXT"),
             ("data", "TEXT NOT NULL"),
+            // NULL on rows written before the column existed.
+            ("apiKeyId", "TEXT"),
         ],
         constraint: "",
         indexes: &[
+            "CREATE INDEX IF NOT EXISTS idx_rd_keyid ON requestDetails(apiKeyId, timestamp)",
             "CREATE INDEX IF NOT EXISTS idx_rd_ts ON requestDetails(timestamp DESC)",
             "CREATE INDEX IF NOT EXISTS idx_rd_provider ON requestDetails(provider)",
             "CREATE INDEX IF NOT EXISTS idx_rd_model ON requestDetails(model)",

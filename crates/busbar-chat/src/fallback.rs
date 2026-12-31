@@ -637,9 +637,10 @@ impl ChatState {
             && !select.is_probe
             && !self.repo.provider_available_for_request(&memo, provider, model)
         {
+            let name = crate::resolution::public_provider_name(&self.repo, provider);
             let message = match self.cooldown_reason(&memo, provider, model) {
-                Some(reason) => format!("[{provider}/{model}] {reason}"),
-                None => format!("provider {provider}/{model} is unhealthy"),
+                Some(reason) => format!("[{name}/{model}] {reason}"),
+                None => format!("provider {name}/{model} is unhealthy"),
             };
             return Err(WalkEnd::Failure(UpstreamFailure::new(
                 503,
@@ -750,7 +751,8 @@ impl ChatState {
             let breaker = modelbreaker::breaker_for(provider, model, Default::default());
             // The breaker is shared by every key and tracks the operator's accounts: a client's
             // own failing account must not cool a model down for anyone else.
-            let shared_breaker = !select.is_probe && select.client.is_none();
+            let shared_breaker = !select.is_probe
+                && select.client.as_ref().is_none_or(|client| !client.owns(provider));
             if shared_breaker && !breaker.allow() {
                 last = Some(WalkEnd::Failure(model_cooling_down(
                     breaker.retry_after(),
@@ -761,7 +763,8 @@ impl ChatState {
             if !select.is_probe
                 && let Some(retry_after) = self.per_model_refusal(request, provider, model)
             {
-                last = Some(WalkEnd::Failure(per_model_limited(provider, model, retry_after)));
+                let name = crate::resolution::public_provider_name(&self.repo, provider);
+                last = Some(WalkEnd::Failure(per_model_limited(&name, model, retry_after)));
                 break;
             }
             let selected = {
@@ -849,7 +852,7 @@ impl ChatState {
                     attempt_recorder::inject_route_headers(
                         &mut response.headers,
                         attempt_recorder::route_headers(),
-                        provider,
+                        &crate::resolution::public_provider_name(&self.repo, provider),
                         model,
                         &request.target.combo_name,
                         attempts,

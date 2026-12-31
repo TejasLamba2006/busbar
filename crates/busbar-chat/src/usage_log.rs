@@ -862,6 +862,7 @@ impl ChatState {
                 provider: provider.clone(),
                 model: model.clone(),
                 connection_id: info.connection_id.clone(),
+                api_key_id: ctx.key_id.clone(),
                 status: "error".into(),
                 data: crate::lanes::guardrails::redact_failure_payload(row)
                     .to_string()

@@ -2,7 +2,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Obj, Repo, data_map, now_utc};
+use super::{ClientScope, Obj, Repo, data_map, now_utc};
 use crate::{CachedSql, Result, SqlExt};
 
 /// Provider credential and routing state. Unknown JSON columns round-trip unchanged.
@@ -99,21 +99,23 @@ pub fn is_connection_media_active(data: &str, kind: Option<&str>) -> bool {
 }
 
 impl ProviderConnection {
-    /// Whether the connection may serve a request made with the key `client` (`None`: a key
-    /// without a client account). A client uses only the connections it owns
-    /// (`providerSpecificData.ownerKeyId`), unless it switched them off (`clientActive`; the
-    /// row's own `isActive` is the operator's switch and does not apply to it). Every other key
-    /// uses no connection that has an owner. An owner that is not a readable id still counts as
-    /// an owner, so such a row serves nobody.
-    pub fn in_scope(&self, client: Option<&str>) -> bool {
-        data_in_scope(&self.data, client)
+    /// Whether the connection may serve a request made under `client` (`None`: an operator's
+    /// key). A client uses the connections it owns (`providerSpecificData.ownerKeyId`) unless it
+    /// switched them off (`clientActive`), and the operator's active ones as [`ClientScope`]
+    /// says. The row's `isActive` is the operator's switch: a client's connection serves the
+    /// operator's keys only while it is on, which is how the operator tries it out.
+    pub fn in_scope(&self, client: Option<&ClientScope>) -> bool {
+        row_in_scope(&self.provider, self.is_active == 1, &self.data, client)
     }
 }
 
-pub(super) fn data_in_scope(raw: &str, client: Option<&str>) -> bool {
-    // Most rows name no owner; they serve every key but a client's, without being parsed.
+pub(super) fn row_in_scope(provider: &str, active: bool, raw: &str, client: Option<&ClientScope>) -> bool {
+    let operators = || {
+        client.is_none_or(|client| client.uses_operators && active && !client.owns(provider))
+    };
+    // Most rows name no owner and are judged without being parsed.
     if !raw.contains("ownerKeyId") {
-        return client.is_none();
+        return operators();
     }
     let data = data_map(raw);
     let psd = data.get("providerSpecificData");
@@ -124,12 +126,12 @@ pub(super) fn data_in_scope(raw: &str, client: Option<&str>) -> bool {
         Some(other) => Some(other.to_string()),
     };
     match (client, owner) {
-        (None, owner) => owner.is_none(),
+        (_, None) => operators(),
+        (None, Some(_)) => active,
         (Some(client), Some(owner)) => {
-            owner == client
+            owner == client.key_id
                 && psd.and_then(|psd| psd.get("clientActive")) != Some(&Value::Bool(false))
         }
-        (Some(_), None) => false,
     }
 }
 
@@ -189,13 +191,46 @@ impl Repo {
         &self,
         provider: &str,
         active_only: bool,
-        client: Option<&str>,
+        client: Option<&ClientScope>,
     ) -> Result<Vec<ProviderConnection>> {
         Ok(self
             .get_provider_connections(provider, active_only && client.is_none())?
             .into_iter()
             .filter(|connection| connection.in_scope(client))
             .collect())
+    }
+
+    /// The connections a request made with `key` is confined to, read once per request so that
+    /// the model check and the account selection judge the same state. An operator's key without
+    /// a model list costs no query.
+    pub fn client_scope(&self, key: &super::ApiKey) -> Option<ClientScope> {
+        if !key.has_model_rule() {
+            return None;
+        }
+        let own = self.db().with(|conn| {
+            let mut statement = conn
+                .prepare("SELECT provider,data FROM providerConnections WHERE data LIKE '%ownerKeyId%'")
+                .db()?;
+            let rows = statement
+                .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+                .db()?;
+            let me = ClientScope {
+                key_id: key.id.clone(),
+                own_providers: Default::default(),
+                uses_operators: false,
+                listed_providers: None,
+            };
+            let mut own = std::collections::HashSet::new();
+            for row in rows {
+                let (provider, data) = row.db()?;
+                if row_in_scope(&provider, false, &data, Some(&me)) {
+                    own.insert(super::canonical_provider(&provider).to_owned());
+                }
+            }
+            Ok(own)
+        });
+        // Unreadable: the key keeps its own connections and gains no model beyond its list.
+        key.client_scope(own.unwrap_or_default())
     }
 
     /// Find one provider connection by ID.
@@ -366,7 +401,7 @@ impl Repo {
     pub fn resolve_connection_routing_by_prefix(
         &self,
         prefix: &str,
-        client: Option<&str>,
+        client: Option<&ClientScope>,
     ) -> Option<(String, String)> {
         if prefix.is_empty() {
             return None;
@@ -389,7 +424,9 @@ impl Repo {
                     .db()?;
                 for row in rows {
                     let (provider, id, active, data) = row.db()?;
-                    if (client.is_some() || active == 1) && data_in_scope(&data, client) {
+                    if (client.is_some() || active == 1)
+                        && row_in_scope(&provider, active == 1, &data, client)
+                    {
                         return Ok(Some((super::canonical_provider(&provider).to_owned(), id)));
                     }
                 }
@@ -404,7 +441,7 @@ impl Repo {
         provider: &str,
         active_only: bool,
         kind: Option<&str>,
-        client: Option<&str>,
+        client: Option<&ClientScope>,
     ) -> Result<Vec<ProviderConnection>> {
         Ok(self
             .get_provider_connections_in_scope(provider, active_only, client)?
@@ -671,9 +708,18 @@ mod tests {
     }
 
     #[test]
-    fn a_connection_serves_its_owner_and_no_other_key() {
+    fn a_connection_serves_its_owner_and_the_keys_the_operator_opened_it_to() {
+        let scope = |id: &str, own: &[&str], uses_operators| ClientScope {
+            key_id: id.into(),
+            own_providers: own.iter().map(|provider| (*provider).to_owned()).collect(),
+            uses_operators,
+            listed_providers: None,
+        };
+        let (k1, k2) = (scope("k1", &["p"], true), scope("k2", &[], false));
+        let granted = scope("k3", &["other"], true);
         let row = |data: &str| ProviderConnection {
             data: data.to_owned(),
+            is_active: 1,
             ..serde_json::from_value(serde_json::json!({
                 "id": "c", "provider": "p", "authType": "apikey", "createdAt": "", "updatedAt": ""
             }))
@@ -684,14 +730,20 @@ mod tests {
         let switched_off = row(r#"{"providerSpecificData":{"ownerKeyId":"k1","clientActive":false}}"#);
         let unreadable_owner = row(r#"{"providerSpecificData":{"ownerKeyId":7}}"#);
         let empty_owner = row(r#"{"providerSpecificData":{"ownerKeyId":""}}"#);
-        assert!(operators.in_scope(None) && !operators.in_scope(Some("k1")));
-        assert!(owned.in_scope(Some("k1")));
-        assert!(!owned.in_scope(None), "the operator never uses a client's connection");
-        assert!(!owned.in_scope(Some("k2")), "a client never uses another client's");
-        assert!(!switched_off.in_scope(Some("k1")) && !switched_off.in_scope(None));
-        assert!(!unreadable_owner.in_scope(Some("k1")) && !unreadable_owner.in_scope(None));
-        assert!(empty_owner.in_scope(None) && !empty_owner.in_scope(Some("k1")));
-        assert!(!row("not json").in_scope(Some("k1")) && row("not json").in_scope(None));
+        let off = |row: &ProviderConnection| ProviderConnection { is_active: 0, ..row.clone() };
+        for unowned in [&operators, &empty_owner, &row("not json")] {
+            assert!(unowned.in_scope(None) && off(unowned).in_scope(None));
+            assert!(!unowned.in_scope(Some(&k1)), "its own connection of that provider comes first");
+            assert!(!unowned.in_scope(Some(&k2)), "a client that was given nothing");
+            assert!(unowned.in_scope(Some(&granted)) && !off(unowned).in_scope(Some(&granted)));
+        }
+        assert!(owned.in_scope(Some(&k1)) && off(&owned).in_scope(Some(&k1)));
+        assert!(owned.in_scope(None) && !off(&owned).in_scope(None), "the operator's switch");
+        for other in [&k2, &granted] {
+            assert!(!owned.in_scope(Some(other)), "a client never uses another client's");
+        }
+        assert!(!switched_off.in_scope(Some(&k1)));
+        assert!(!unreadable_owner.in_scope(Some(&k1)) && !off(&unreadable_owner).in_scope(None));
     }
 
     #[test]

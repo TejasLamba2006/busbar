@@ -69,9 +69,9 @@ impl ApiState {
         scoped
     }
 
-    /// The client account whose connections this state may use, `None` for the operator's.
-    pub(crate) fn client_id(&self) -> Option<&str> {
-        self.chat.client.as_ref().map(|client| client.key_id.as_str())
+    /// The client key whose reach this state is confined to, `None` for the operator's.
+    pub(crate) fn client(&self) -> Option<&busbar_db::repo::ClientScope> {
+        self.chat.client.as_ref()
     }
 }
 

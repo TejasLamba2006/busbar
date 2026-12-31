@@ -148,7 +148,6 @@ async fn connections_listed_are_only_the_clients_own() {
 
     let root = w.a_sees("/api/providers").await;
     assert_eq!(root["isClientSession"], true);
-    assert_eq!(root["assignedModels"], json!([]));
     assert_eq!(root["connections"].as_array().unwrap().len(), 1);
     for query in ["", "?page=1&pageSize=1", "?page=9&pageSize=1", "?accountStatus=inactive", "?provider=all"] {
         let page = w.a_sees(&format!("/api/providers/client{query}")).await;
@@ -156,7 +155,7 @@ async fn connections_listed_are_only_the_clients_own() {
         assert!(page["totals"]["eligibleConnections"].as_i64().unwrap() <= 1, "{query}: {page}");
     }
     w.env.repo.set_api_key_rules("client-a", &KeyRules { access: Some(Some(vec!["tst/*".into()])), ..KeyRules::default() }).unwrap();
-    assert_eq!(w.a_sees("/api/providers").await["assignedModels"], json!(["tst/*"]));
+    assert!(!w.a_sees("/api/providers").await.to_string().contains("tst/*"), "the granted models are listed");
 
     // The owner sees every connection and whose it is.
     let all = w.get("/api/connections", &w.owner).await.json();
@@ -473,4 +472,77 @@ async fn a_client_playground_runs_on_the_clients_key_and_its_limits() {
         limited += i32::from(res.status == 429);
     }
     assert!(limited >= 2, "the rate limit of the key was not applied: {limited}");
+}
+
+#[tokio::test]
+async fn a_granted_model_works_and_shows_only_under_usage() {
+    let w = world().await;
+    w.env.keep_request_details();
+    let up = w.env.upstream(|_| chat_completion()).await;
+    let node = "openai-compatible-granted";
+    w.env.add_node(node, "openai-compatible", "Owner Secret node", json!({"prefix": "personal", "apiType": "chat", "baseUrl": up.url}));
+    w.env.add_connection_data(
+        "conn-owner-personal",
+        node,
+        "Owner Secret personal",
+        json!({"apiKey": "sk-owner-personal", "providerSpecificData": {"prefix": "personal", "apiType": "chat", "baseUrl": up.url}}),
+    );
+    // A client that was given nothing reaches none of it.
+    assert_ne!(w.chat(&w.key_b, "personal/gpt-6-luna").await.status, 200);
+    let access = Some(Some(vec!["personal/gpt-6-luna".into(), "tst/m1".into()]));
+    w.env.repo.set_api_key_rules("client-a", &KeyRules { access, ..KeyRules::default() }).unwrap();
+    busbar_auth::invalidate_api_key("client-a");
+
+    let granted = w.chat(&w.key_a, "personal/gpt-6-luna").await;
+    assert_eq!(granted.status, 200, "{}", granted.text());
+    assert_eq!(up.last().header("authorization"), "Bearer sk-owner-personal");
+    assert_eq!(granted.header("x-busbar-provider"), "personal", "the node id is in the reply");
+    assert_eq!(w.chat(&w.key_a, "personal/other").await.status, 403);
+    assert_eq!(up.count(), 1);
+    // Its own account goes before the owner's of the same provider, and the list holds there too.
+    assert_eq!(w.chat(&w.key_a, "tst/m2").await.status, 403);
+    let own = w.chat(&w.key_a, "tst/m1").await;
+    assert_eq!(own.status, 200, "{}", own.text());
+    assert_eq!(w.up.last().header("authorization"), "Bearer sk-up-a-secret-0001");
+    w.env.flush_usage().await;
+
+    let secrets = [node, up.url.as_str(), "sk-owner", "Owner Secret", "conn-owner"];
+    for path in ["/api/providers", "/api/providers/client", "/api/connections", "/api/usage/providers"] {
+        let text = w.a_sees(path).await.to_string();
+        assert!(!text.contains("personal"), "{path}: {text}");
+        assert!(secrets.iter().all(|secret| !text.contains(secret)), "{path}: {text}");
+    }
+    let stats = w.a_sees("/api/usage/stats?period=today").await;
+    assert_eq!(stats["totalRequests"], 2, "{stats}");
+    let details = w.a_sees("/api/usage/request-details").await;
+    assert_eq!(details["total"], 2, "{details}");
+    for shown in [stats.to_string(), details.to_string()] {
+        assert!(shown.contains("gpt-6-luna"), "{shown}");
+        assert!(secrets.iter().all(|secret| !shown.contains(secret)), "{shown}");
+    }
+    let all = w.get("/api/usage/stats?period=today", &w.owner).await.json();
+    assert!(all.to_string().contains("gpt-6-luna"), "the owner sees the use: {all}");
+}
+
+#[tokio::test]
+async fn the_owner_uses_a_clients_connection_only_after_switching_it_on() {
+    let w = world().await;
+    w.env.repo.delete_provider_connection("conn-owner").unwrap();
+    for id in ["conn-a", "conn-b"] {
+        let res = w.call(Method::PUT, &format!("/api/connections/{id}"), &w.owner, Some(json!({"isActive": false}))).await;
+        assert_eq!(res.status, 200, "{}", res.text());
+    }
+    let ask = async || {
+        w.env.post("/v1/chat/completions", &json!({"model": "tst/m1", "messages": [{"role": "user", "content": "hi"}]})).await
+    };
+    assert_ne!(ask().await.status, 200);
+    assert_eq!(w.up.count(), 0);
+    let res = w.call(Method::PUT, "/api/connections/conn-b", &w.owner, Some(json!({"isActive": true}))).await;
+    assert_eq!(res.status, 200, "{}", res.text());
+    let served = ask().await;
+    assert_eq!(served.status, 200, "{}", served.text());
+    assert_eq!(w.up.last().header("authorization"), "Bearer sk-up-b-secret-0002");
+    // The owner's switch says nothing about the client's own use.
+    assert_eq!(w.chat(&w.key_a, "tst/m1").await.status, 200);
+    assert_eq!(w.up.last().header("authorization"), "Bearer sk-up-a-secret-0001");
 }

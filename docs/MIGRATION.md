@@ -49,9 +49,12 @@ Busbar 1; a key that is valid keeps its limits. Requests from other machines, th
 valid key. Busbar knows a proxy by the headers it adds or the host name it passes on, so leave the rule on behind one that
 does neither, such as a plain TCP forward.
 `/v1/batches` answers `501 batches_not_supported`: Busbar 2 does not run batches.
-A client account's key uses only the connections it owns (`ownerKeyId`, unless its owner switched them off with
-`clientActive`), the operator's keys never use those, and the client's own disabled models apply. Differences from
-Busbar: a spent budget answers `402` instead of `429`, daily and monthly budgets reset at midnight in the server's
+A client account's key uses the connections it owns (`ownerKeyId`, unless its owner switched them off with
+`clientActive`). For a provider it has none of, it also uses the operator's connections, but only if the key has a model
+access list. That list applies to the client's own connections too. A client without a list gets nothing of the operator's. The client's dashboard shows those
+models under Usage only, never the operator's providers, credentials or addresses. The operator sees every connection a
+client adds. It starts switched off for the operator's keys, and switching it on lets them use it. The client's own
+disabled models apply. Differences from Busbar 1: a spent budget answers `402` instead of `429`, daily and monthly budgets reset at midnight in the server's
 time zone instead of UTC, the request limit also counts calls such as `/v1/models`, a client's requests skip the
 shared response caches, smart-strategy combos keep their stored order for a client key, and combos named in an
 access list also work on the embeddings, rerank and systemone endpoints. A limit set in Busbar 2's own columns wins.

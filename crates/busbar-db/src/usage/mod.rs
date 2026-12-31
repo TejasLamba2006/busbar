@@ -186,6 +186,7 @@ pub use daily::{
     upsert_daily_usage_error, FailedCalls,
 };
 pub use details::DetailRow;
+pub use read::DetailOwner;
 pub use by_run::UsageByRunRow;
 pub use cache::{CacheTrendPoint, PromptCacheMetrics, PromptCacheStats};
 pub use compression::{

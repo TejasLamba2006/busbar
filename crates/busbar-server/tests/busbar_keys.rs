@@ -1266,10 +1266,13 @@ async fn an_edit_is_stored_as_busbar_reads_it_and_enforced_on_v1() {
     assert_eq!(chat(&world, &secret, "deepseek/deepseek-reasoner").await, 200);
     assert_eq!(chat(&world, &secret, "openai/gpt-4o").await, 403);
 
-    // A client account set here confines the key to its own connections.
+    // A client account set here keeps the operator's models on the list, and none without a list.
     let res = admin(&world, Method::PUT, "/api/keys/id-edit-me", Some(json!({"clientEmail": " New@Example.com "}))).await;
     assert_eq!(res.status, 200, "{}", res.text());
     assert_eq!(stored(&world, "id-edit-me", "clientEmail").as_deref(), Some("new@example.com"));
+    assert_eq!(chat(&world, &secret, "deepseek/deepseek-chat").await, 200);
+    let res = admin(&world, Method::PUT, "/api/keys/id-edit-me", Some(json!({"access": {"restricted": false}}))).await;
+    assert_eq!(res.status, 200, "{}", res.text());
     let before = world.operator.count();
     assert_ne!(chat(&world, &secret, "deepseek/deepseek-chat").await, 200);
     assert_eq!(world.operator.count(), before);

@@ -879,11 +879,10 @@ pub fn build_models(
     mode: ModelListMode,
     client: Option<&busbar_db::repo::ClientScope>,
 ) -> busbar_core::Result<(Vec<ModelEntry>, usize)> {
-    let client_id = client.map(|client| client.key_id.as_str());
     let all_conns = state
         .repo
-        .get_provider_connections_in_scope("", false, client_id)?;
-    // The operator's active switch applies to no client.
+        .get_provider_connections_in_scope("", false, client)?;
+    // What a client's scope holds is already usable to it.
     let active: Vec<&ProviderConnection> = all_conns
         .iter()
         .filter(|conn| !conn.provider.is_empty() && (client.is_some() || conn.is_active == 1))
@@ -913,7 +912,7 @@ pub fn build_models(
 
     let mut builder = Builder {
         state,
-        disabled: disabled_index(&state.repo, client_id),
+        disabled: disabled_index(&state.repo, client.map(|client| client.key_id.as_str())),
         entries: Vec::new(),
         seen: HashSet::new(),
         seat_providers: seat_providers(&all_conns),
@@ -1063,7 +1062,7 @@ pub(crate) fn visible_models(
     mode: ModelListMode,
     key: Option<&busbar_db::repo::ApiKey>,
 ) -> Result<(Vec<ModelEntry>, usize), ListError> {
-    let memo = busbar_db::repo::RequestMemo::for_key(key);
+    let memo = state.scoped(key).request_memo();
     let (mut entries, connections) =
         build_models(state, mode, memo.client().as_ref()).map_err(ListError::Build)?;
     let Some(key) = key else {
@@ -1102,12 +1101,8 @@ pub(crate) fn visible_models(
 /// Resolves the live feeds of the connections the key's list is built from, so the list reads a
 /// warm cache.
 pub(crate) async fn warm_live_catalogs(state: &ChatState, key: Option<&busbar_db::repo::ApiKey>) {
-    let client = key.and_then(busbar_db::repo::ApiKey::client_scope);
-    if let Ok(conns) = state.repo.get_provider_connections_in_scope(
-        "",
-        true,
-        client.as_ref().map(|client| client.key_id.as_str()),
-    ) {
+    let client = key.and_then(|key| state.repo.client_scope(key));
+    if let Ok(conns) = state.repo.get_provider_connections_in_scope("", true, client.as_ref()) {
         crate::live_catalog::warm(state, &conns).await;
     }
 }
@@ -1214,7 +1209,7 @@ fn model_info_response_sync(
     decoded: String,
     key: Option<busbar_db::repo::ApiKey>,
 ) -> Response {
-    let memo = busbar_db::repo::RequestMemo::for_key(key.as_ref());
+    let memo = state.scoped(key.as_ref()).request_memo();
     if let Some(key) = &key
         && let Err(denied) = crate::key_access::check_requested(&state, &memo, key, &decoded)
     {
@@ -1262,7 +1257,7 @@ fn model_info_response_sync(
     } else {
         "/v1/chat/completions"
     };
-    let mut response = json!({"id":decoded,"object":"model","owned_by":target.provider,"endpoint":endpoint,"context_length":detail.context_window,"context_window":detail.context_window,"max_completion_tokens":detail.max_output,"max_input_tokens":input,"max_output_tokens":detail.max_output});
+    let mut response = json!({"id":decoded,"object":"model","owned_by":crate::resolution::public_provider_name(&state.repo, &target.provider),"endpoint":endpoint,"context_length":detail.context_window,"context_window":detail.context_window,"max_completion_tokens":detail.max_output,"max_input_tokens":input,"max_output_tokens":detail.max_output});
     if !target.combo_models.is_empty() {
         response["combo"] = json!(true);
         // What a combo is made of is the operator's to show; a key with its own rules sees none of it.
@@ -1485,19 +1480,18 @@ pub async fn models_by_kind_handler(
     let listing = tokio::task::spawn_blocking({
         let state = state.clone();
         move || -> Result<_, crate::access_policy::PolicyUnavailable> {
-            let memo = busbar_db::repo::RequestMemo::for_key(key.as_ref());
+            let memo = state.scoped(key.as_ref()).request_memo();
             let access = match &key {
                 Some(key) => crate::key_access::Access::open(&state, &memo, key)?,
                 None => None,
             };
-            // A client lists only the kinds its own accounts offer.
-            let owned: Option<std::collections::HashSet<String>> = key
-                .as_ref()
-                .and_then(busbar_db::repo::ApiKey::client_scope)
+            // A client lists only the kinds the accounts it may use offer.
+            let owned: Option<std::collections::HashSet<String>> = memo
+                .client()
                 .map(|client| {
                     state
                         .repo
-                        .get_provider_connections_in_scope("", true, Some(&client.key_id))
+                        .get_provider_connections_in_scope("", true, Some(&client))
                         .unwrap_or_default()
                         .into_iter()
                         .map(|connection| connection.provider)

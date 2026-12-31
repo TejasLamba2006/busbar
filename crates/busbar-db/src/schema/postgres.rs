@@ -232,9 +232,11 @@ pub const POSTGRES_TABLES: &[PgTable] = &[
             ("connectionId", "TEXT"),
             ("status", "TEXT"),
             ("data", "TEXT NOT NULL"),
+            ("apiKeyId", "TEXT"),
         ],
         primary_key: "",
         indexes: &[
+            "CREATE INDEX IF NOT EXISTS idx_rd_keyid ON requestDetails(apiKeyId, timestamp)",
             "CREATE INDEX IF NOT EXISTS idx_rd_ts ON requestDetails(timestamp DESC)",
             "CREATE INDEX IF NOT EXISTS idx_rd_provider ON requestDetails(provider)",
             "CREATE INDEX IF NOT EXISTS idx_rd_model ON requestDetails(model)",

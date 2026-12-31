@@ -38,11 +38,6 @@ impl RequestMemo {
         memo
     }
 
-    /// [`Self::scoped`] for the client account of `key`, if it has one.
-    pub fn for_key(key: Option<&super::ApiKey>) -> Self {
-        Self::scoped(key.and_then(super::ApiKey::client_scope))
-    }
-
     /// The client account this request is confined to, `None` for the operator's connections.
     pub fn client(&self) -> Option<ClientScope> {
         self.0
@@ -77,8 +72,8 @@ impl Repo {
             .0
             .lock()
             .map_err(|_| Error::Internal("request memo poisoned".into()))?;
-        let client = state.client.as_ref().map(|client| client.key_id.clone());
-        // The operator's active switch applies to no client, so a client reads every row.
+        let client = state.client.clone();
+        // A client's own connections serve it whatever the operator's switch, so it reads every row.
         let key = (provider.to_owned(), active_only && client.is_none());
         if !state.connections.contains_key(&key) {
             let result = self
@@ -89,7 +84,7 @@ impl Repo {
         match state.connections.get(&key) {
             Some(Ok(connections)) => Ok(connections
                 .iter()
-                .filter(|connection| connection.in_scope(client.as_deref()))
+                .filter(|connection| connection.in_scope(client.as_ref()))
                 .cloned()
                 .collect()),
             Some(Err(error)) => Err(Error::Db(error.clone())),
@@ -108,9 +103,8 @@ impl Repo {
             if let Some(available) = state.availability.get(&key) {
                 return *available;
             }
-            let client = state.client.as_ref().map(|client| client.key_id.clone());
             let available = self
-                .is_provider_available(provider, model, client.as_deref())
+                .is_provider_available(provider, model, state.client.as_ref())
                 .unwrap_or(true);
             state.availability.insert(key, available);
             available

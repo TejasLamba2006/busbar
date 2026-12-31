@@ -55,15 +55,15 @@ impl Repo {
     }
 
     /// [`Self::provider_active_status`] among the connections the key `client` may use (see
-    /// [`super::ProviderConnection::in_scope`]); the operator's active switch applies to no client.
+    /// [`super::ProviderConnection::in_scope`]).
     pub fn provider_active_status_in_scope(
         &self,
-        client: Option<&str>,
+        client: Option<&super::ClientScope>,
     ) -> Result<std::collections::HashMap<String, bool>> {
         self.db().with(|conn| {
             let mut out = std::collections::HashMap::new();
             // Rows that name no owner are the operator's: one aggregate, no row parsed.
-            if client.is_none() {
+            if client.is_none_or(|client| client.uses_operators) {
                 let mut stmt = conn.prepare("SELECT provider,MAX(CASE WHEN isActive>0 THEN 1 ELSE 0 END) FROM providerConnections WHERE provider<>'' AND data NOT LIKE '%ownerKeyId%' GROUP BY provider").db()?;
                 let rows = stmt.query_map([], |row| Ok((row.get::<_,String>(0)?,row.get::<_,i64>(1)?))).db()?;
                 for row in rows {
@@ -76,7 +76,7 @@ impl Repo {
             let rows = stmt.query_map([], |row| Ok((row.get::<_,String>(0)?,row.get::<_,i64>(1)?,row.get::<_,String>(2)?))).db()?;
             for row in rows {
                 let (provider, active, data) = row.db()?;
-                if provider.is_empty() || !super::connections::data_in_scope(&data, client) { continue; }
+                if provider.is_empty() || !super::connections::row_in_scope(&provider, active > 0, &data, client) { continue; }
                 let seen = out.entry(super::canonical_provider(&provider).to_owned()).or_insert(false);
                 *seen |= client.is_some() || active > 0;
             }

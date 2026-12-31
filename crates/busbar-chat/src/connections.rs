@@ -644,8 +644,8 @@ impl ChatState {
         provider: &str,
         ctx: &SelectCtx,
     ) -> Result<Option<ProviderConnection>, SelectError> {
-        let client = self.scope(ctx);
-        let client = client.as_ref().map(|client| client.key_id.as_str());
+        let scope = self.scope(ctx);
+        let client = scope.as_ref();
         let neutral = client.is_some() || self.model_rule;
         let row = self
             .repo
@@ -715,7 +715,12 @@ impl ChatState {
         }
         let conn = match conn {
             Some(conn) => conn,
-            None => self.select_from_pool(provider, exclude_ids, model, ctx, settings.as_deref())?,
+            None => self
+                .select_from_pool(provider, exclude_ids, model, ctx, settings.as_deref())
+                .map_err(|error| {
+                    let name = crate::resolution::public_provider_name(&self.repo, provider);
+                    SelectError(error.0.replace(provider, &name))
+                })?,
         };
         self.hydrate(conn, provider, ctx, settings.as_deref())
     }
@@ -766,7 +771,7 @@ impl ChatState {
         settings: Option<&SettingsData>,
     ) -> (bool, String) {
         let scope = self.scope(ctx);
-        if !conn.in_scope(scope.as_ref().map(|client| client.key_id.as_str())) {
+        if !conn.in_scope(scope.as_ref()) {
             return (true, "not an account of this key".into());
         }
         // The active switch is the operator's; a client's own switch is `clientActive`.
@@ -853,7 +858,7 @@ impl ChatState {
             .get_provider_connections_in_scope(
                 "opencode-zen",
                 true,
-                scope.as_ref().map(|client| client.key_id.as_str()),
+                scope.as_ref(),
             )
             .map_err(|e| {
                 SelectError(format!("failed to query connections for opencode-zen: {e}"))
@@ -891,7 +896,9 @@ impl ChatState {
         settings: Option<&SettingsData>,
     ) -> Result<ProviderConnection, SelectError> {
         let scope = self.scope(ctx);
-        let client = scope.as_ref().map(|client| client.key_id.as_str());
+        let client = scope.as_ref();
+        // A client's own provider never falls back to another one, which may be the operator's.
+        let may_fall_back = client.is_none_or(|client| !client.owns(provider));
         let query = |name: &str| {
             match &ctx.memo {
                 Some(memo) => self.repo.provider_connections_for_request(memo, name, true),
@@ -905,6 +912,7 @@ impl ChatState {
         };
         let mut connections = query(provider)?;
         if connections.is_empty()
+            && may_fall_back
             && let Some(fallback) = credential_fallback(provider)
             && let Ok(fallback_conns) = query(fallback)
             && !fallback_conns.is_empty()
@@ -913,6 +921,7 @@ impl ChatState {
         }
         if connections.is_empty() {
             if provider == "opencode-go"
+                && may_fall_back
                 && let Ok(borrowed) = self.borrow_zen_key_for_go(exclude_ids, model, ctx)
             {
                 return Ok(borrowed);

@@ -40,6 +40,25 @@ pub struct UsageOwner {
     legacy: Vec<String>,
 }
 
+/// Whose stored requests to read: those `key_id` made. A row older than `apiKeyId` names no key;
+/// there the connection decides, because only its owner could use it then.
+#[derive(Clone, Debug, Default)]
+pub struct DetailOwner {
+    pub key_id: String,
+    pub connections: Vec<String>,
+}
+
+impl DetailOwner {
+    pub(super) fn predicate(&self) -> String {
+        let ids = vec!["?"; self.connections.len()].join(",");
+        format!("(apiKeyId = ? OR (apiKeyId IS NULL AND connectionId IN ({ids})))")
+    }
+
+    pub(super) fn args(&self) -> impl Iterator<Item = &String> {
+        std::iter::once(&self.key_id).chain(&self.connections)
+    }
+}
+
 /// Rows one [`Repo::fill_request_perf_step`] reads.
 const PERF_BATCH: usize = 25;
 /// Reads the `requestPerf` numbers out of stored requests; the caller adds the `WHERE` and closes
@@ -139,17 +158,14 @@ impl Repo {
         })
     }
 
-    /// Failed requests served by `connections` at or after `since` (`""`: ever).
-    pub fn count_request_errors_of(&self, connections: &[String], since: &str) -> Result<i64> {
-        if connections.is_empty() {
-            return Ok(0);
-        }
+    /// Failed requests of `client` at or after `since` (`""`: ever).
+    pub fn count_request_errors_of(&self, client: &DetailOwner, since: &str) -> Result<i64> {
         let sql = format!(
-            "SELECT COUNT(*) FROM requestDetails WHERE status='error' AND timestamp >= ? AND connectionId IN ({})",
-            vec!["?"; connections.len()].join(",")
+            "SELECT COUNT(*) FROM requestDetails WHERE status='error' AND timestamp >= ? AND {}",
+            client.predicate()
         );
         let mut args: Vec<&dyn rusqlite::ToSql> = vec![&since];
-        args.extend(connections.iter().map(|id| id as &dyn rusqlite::ToSql));
+        args.extend(client.args().map(|id| id as &dyn rusqlite::ToSql));
         self.db().with(|c| c.query_row(&sql, args.as_slice(), |row| row.get(0)).db())
     }
 

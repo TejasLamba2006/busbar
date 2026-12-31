@@ -295,13 +295,26 @@ pub(super) fn apply_limits(extra: &mut Map<String, Value>) {
     }
 }
 
-/// What a client key may reach: its own provider connections and nobody else's.
+/// Which provider connections a client key may use: its own, and for a provider it has none of,
+/// the operator's when the operator gave it models. Never another client's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClientScope {
     pub key_id: String,
+    /// The providers the key has a switched-on connection of its own for. There it uses only
+    /// those, so a model outside its list can never land on an operator's connection.
+    pub own_providers: std::collections::HashSet<String>,
+    /// Whether the key reaches the operator's connections at all. A client without a model list
+    /// was given nothing, so it does not.
+    pub uses_operators: bool,
     /// The provider part (before the first `/`) of each model access list entry; `None` when the
     /// key's models are unrestricted. Only the no-auth virtual connection rule reads it.
     pub listed_providers: Option<Vec<String>>,
+}
+
+impl ClientScope {
+    pub fn owns(&self, provider: &str) -> bool {
+        self.own_providers.contains(super::canonical_provider(provider))
+    }
 }
 
 impl ApiKey {
@@ -317,15 +330,14 @@ impl ApiKey {
         limits.max_budget_usd.is_some()
             || limits.max_requests_per_minute.is_some()
             || self.allowed_endpoints().is_some()
-            || self.model_access().is_some()
-            || self.client_scope().is_some()
+            || self.has_model_rule()
             || self.refused_rule().is_some()
     }
 
     /// Whether the key has a model list or a client account: the rules only routes that choose
     /// models can enforce.
     pub fn has_model_rule(&self) -> bool {
-        self.model_access().is_some() || self.client_scope().is_some()
+        self.model_access().is_some() || self.client_email().is_some()
     }
 
     /// The model access list when the key is restricted to it (`accessRestricted`), `None` when
@@ -369,13 +381,19 @@ impl ApiKey {
         }
     }
 
-    /// The connections this key is confined to, `None` when it has no client account
-    /// (`clientEmail`).
-    pub fn client_scope(&self) -> Option<ClientScope> {
-        self.client_email()?;
+    /// The connections this key is confined to, given the providers it has its own for; `None`
+    /// when it has neither a client account (`clientEmail`) nor a connection of its own. Requests
+    /// take it from [`super::Repo::client_scope`].
+    pub fn client_scope(&self, own_providers: std::collections::HashSet<String>) -> Option<ClientScope> {
+        if self.client_email().is_none() && own_providers.is_empty() {
+            return None;
+        }
+        let list = self.model_access();
         Some(ClientScope {
             key_id: self.id.clone(),
-            listed_providers: self.model_access().map(|list| {
+            own_providers,
+            uses_operators: self.client_email().is_none() || list.is_some(),
+            listed_providers: list.map(|list| {
                 list.iter()
                     .map(|entry| entry.split('/').next().unwrap_or_default().to_owned())
                     .collect()
@@ -500,17 +518,21 @@ mod tests {
         let restricted = key(json!({"accessRestricted": 1, "accessAllow": "[\"oc/free\"]"}));
         assert!(restricted.has_busbar_rule());
         assert_eq!(restricted.refused_rule(), None);
-        assert_eq!(restricted.client_scope(), None);
+        assert_eq!(restricted.client_scope(Default::default()), None);
+        let own = restricted.client_scope(["claude".to_owned()].into()).unwrap();
+        assert!(own.uses_operators && own.owns("claude") && !own.owns("openai"));
         let client = key(json!({"clientEmail": "a@example.com", "accessRestricted": 1, "accessAllow": "[\"oc/free\",\"openai/*\"]"}));
         assert!(client.has_busbar_rule());
         assert_eq!(client.refused_rule(), None);
         assert_eq!(
-            client.client_scope().and_then(|scope| scope.listed_providers),
+            client.client_scope(Default::default()).and_then(|scope| scope.listed_providers),
             Some(vec!["oc".to_owned(), "openai".to_owned()])
         );
         let open_client = key(json!({"clientEmail": "a@example.com"}));
         assert!(open_client.has_busbar_rule());
-        assert_eq!(open_client.client_scope().unwrap().listed_providers, None);
+        let given_nothing = open_client.client_scope(Default::default()).unwrap();
+        assert_eq!(given_nothing.listed_providers, None);
+        assert!(!given_nothing.uses_operators);
         assert!(!key(json!({"clientEmail": "  "})).has_busbar_rule());
     }
 

@@ -53,7 +53,7 @@ fn stored_data(
         return Ok(None);
     };
     // A connection another account owns is not this request's to load, however it was named.
-    if !row.in_scope(state.client.as_ref().map(|client| client.key_id.as_str())) {
+    if !row.in_scope(state.client.as_ref()) {
         return Ok(None);
     }
     let data = serde_json::from_str(&row.data)
@@ -80,7 +80,17 @@ pub async fn resolve_acp_credentials(
     if source.is_empty() {
         return own_credentials(state, conn_data, connection_id).await;
     }
-    let Some((provider, data)) = stored_data(state, &source)? else {
+    let owner = |data: &serde_json::Map<String, serde_json::Value>| {
+        data.get("providerSpecificData")
+            .and_then(|psd| psd.get("ownerKeyId"))
+            .filter(|owner| !owner.is_null())
+            .cloned()
+    };
+    // The source must belong to whoever owns the account that names it: a client's account
+    // borrows no token of the operator's.
+    let Some((provider, data)) =
+        stored_data(state, &source)?.filter(|(_, data)| owner(data) == owner(conn_data))
+    else {
         return Err(format!(
             "agy-acp: referenced antigravity connection {source:?} not found"
         ));

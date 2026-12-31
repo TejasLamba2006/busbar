@@ -90,7 +90,7 @@ impl ChatState {
     /// that account's connections everywhere the state resolves, selects or lists them; any
     /// other key never reaches a client's connection. Call it once, where the key is known.
     pub fn scoped(&self, key: Option<&busbar_db::repo::ApiKey>) -> Self {
-        let client = key.and_then(busbar_db::repo::ApiKey::client_scope);
+        let client = key.and_then(|key| self.repo.client_scope(key));
         let model_rule = key.is_some_and(|key| key.model_access().is_some());
         let mut scoped = self.clone();
         // The operator's own keys change nothing, so they need no copy of the parts.

@@ -1,6 +1,7 @@
 //! Authorization-code + PKCE core shared by the dashboard handlers and the loopback proxies
 //! (Go `pkce.go`, `chatgpt.go`, `codex_account.go`, `naming.go`).
 
+use busbar_auth::client_routes::{ClientSession, Principal};
 use super::redirect::{
     CHATGPT_REDIRECT_URI, CODEX_REDIRECT_URI, callback_redirect_uri, exchange_redirect_uri,
 };
@@ -472,6 +473,8 @@ pub(crate) struct PkceExchange {
     pub base: String,
     /// SIWC attempt nonce the returned id_token must repeat.
     pub nonce: String,
+    /// The signed-in client the account is stored for; `None` stores it as the operator's.
+    pub client: Option<ClientSession>,
 }
 
 impl PkceExchange {
@@ -489,6 +492,7 @@ impl PkceExchange {
             client_secret: String::new(),
             base: String::new(),
             nonce: String::new(),
+            client: None,
         }
     }
 }
@@ -983,6 +987,18 @@ pub(crate) async fn complete_pkce_exchange(
         &email,
         exchange.cfg.display,
     );
+    if let Some(session) = &exchange.client {
+        let (connection_id, name) =
+            busbar_api::providers::save_client_sign_in(state, session, &exchange.provider, &name, data)
+                .await
+                .map_err(|error| {
+                    exchange_fail(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        format!("failed to save connection: {error}"),
+                    )
+                })?;
+        return Ok(PkceExchangeResult { connection_id, name, email });
+    }
     let connection_id = format!(
         "{}{}",
         exchange.cfg.conn_prefix,
@@ -1014,6 +1030,13 @@ pub(crate) async fn complete_pkce_exchange(
 
 fn json_error(status: StatusCode, message: &str) -> Response {
     (status, Json(json!({"error": message}))).into_response()
+}
+
+/// Refuses a client every sign-in but these two: they reach fixed addresses only and save nothing
+/// except the client's own account.
+pub(crate) fn client_refusal(principal: &Principal, provider: &str) -> Option<Response> {
+    let refused = matches!(principal, Principal::Client(_)) && !matches!(provider, "claude" | "codex");
+    refused.then(|| json_error(StatusCode::BAD_REQUEST, "Invalid provider"))
 }
 
 /// GET /api/oauth/pkce/authorize
@@ -1130,12 +1153,19 @@ pub(crate) async fn exchange(
     lookup: &(dyn Fn(&str) -> Option<PkceConfig> + Sync),
     body: &[u8],
     headers: &HeaderMap,
+    principal: Principal,
 ) -> Response {
     let body = PkceExchangeBody::parse(&body[..body.len().min(1 << 20)]);
-    let exchange = match resolve_pkce_exchange(&state.http, lookup, &body, headers).await {
+    if let Some(refusal) = client_refusal(&principal, &body.provider) {
+        return refusal;
+    }
+    let mut exchange = match resolve_pkce_exchange(&state.http, lookup, &body, headers).await {
         Ok(exchange) => exchange,
         Err(fail) => return fail.into_response(),
     };
+    if let Principal::Client(session) = principal {
+        exchange.client = Some(session);
+    }
     match complete_pkce_exchange(state, &exchange).await {
         Ok(result) => Json(json!({
             "status": "authorized",

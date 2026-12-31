@@ -29,15 +29,15 @@ pub(super) fn is_media_model(model: &str) -> bool {
 /// the combos of that kind. For speech, a bare `prefix` stands for every voice under it.
 /// Connected accounts come first, so a page's default is one the operator set up.
 fn offered(state: &ApiState, kind: &str) -> busbar_core::Result<Vec<String>> {
-    let client = state.client_id();
-    let disabled = busbar_chat::model_list::disabled_index(&state.repo, client);
+    let client = state.client();
+    let disabled = busbar_chat::model_list::disabled_index(&state.repo, client.map(|client| client.key_id.as_str()));
     let prefixes = state.repo.get_provider_node_prefix_map()?;
     let customs = state.repo.get_custom_models()?;
     let mut providers: BTreeSet<String> = state
         .repo
         .get_provider_connections_in_scope("", false, client)?
         .into_iter()
-        // The operator's active switch applies to no client.
+        // What a client's scope holds is already usable to it.
         .filter(|connection| client.is_some() || connection.is_active == 1)
         .map(|connection| connection.provider)
         .collect();

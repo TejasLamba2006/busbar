@@ -288,28 +288,23 @@ async fn list_connections(State(state): State<ApiState>, principal: Principal) -
     }
 }
 
-/// Busbar's `GET /api/providers`: a client gets all its own connections and the models its key
-/// is restricted to; the operator keeps the paged list.
+/// Busbar's `GET /api/providers`: a client gets all its own connections and nothing about the
+/// operator's, not even the models it may call there; the operator keeps the paged list.
 async fn list_providers_root(
     State(state): State<ApiState>,
     principal: Principal,
     query: Query<ProviderQuery>,
 ) -> Response {
-    let Principal::Client(session) = &principal else {
+    if principal == Principal::Master {
         return list_providers(State(state), principal, query).await;
-    };
-    let assigned = state
-        .repo
-        .get_api_key_by_id(&session.key_id)
-        .map(|key| key.and_then(|key| key.model_access()).unwrap_or_default());
-    match (visible_connections(&state, &principal), assigned) {
-        (Ok(rows), Ok(assigned)) => Json(json!({
+    }
+    match visible_connections(&state, &principal) {
+        Ok(rows) => Json(json!({
             "connections": rows.iter().map(|row| view(row, &principal)).collect::<Vec<_>>(),
-            "assignedModels": assigned,
             "isClientSession": true,
         }))
         .into_response(),
-        (Err(err), _) | (_, Err(err)) => error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+        Err(err) => error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
     }
 }
 
@@ -444,31 +439,24 @@ fn create_client_connection(state: &ApiState, session: &ClientSession, body: &[u
             Err(message) => return error(StatusCode::BAD_REQUEST, message),
         };
     }
-    let mut psd = match client_psd(body.get("providerSpecificData")) {
+    let psd = match client_psd(body.get("providerSpecificData")) {
         Ok(psd) => psd,
         Err(message) => return error(StatusCode::BAD_REQUEST, message),
     };
-    psd.insert("ownerKeyId".into(), json!(session.key_id));
-    psd.insert("ownerEmail".into(), json!(session.email));
-    psd.insert("clientActive".into(), json!(true));
     let given = text("name").or_else(|| text("displayName")).map(str::to_owned);
     let given = given.unwrap_or_else(|| {
         busbar_providers::registry::get_metadata(provider).map_or(provider, |meta| meta.name).to_owned()
     });
-    let name = format!("Client: {} - {given}", session.email);
-    let owned = match visible_connections(state, &Principal::Client(session.clone())) {
-        Ok(rows) => rows,
+    let name = client_connection_name(session, &given);
+    let existing = match client_connection_named(state, session, provider, &name) {
+        Ok(existing) => existing,
         Err(err) => return error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
     };
-    if let Some(existing) = owned
-        .iter()
-        .find(|row| row.provider == provider && row.name.as_deref() == Some(&name))
-    {
+    if let Some(existing) = existing {
         return (StatusCode::CONFLICT, Json(json!({"error": format!("A connection named \"{name}\" already exists for provider \"{provider}\"."), "code": "PROVIDER_NAME_CONFLICT", "existingId": existing.id, "existingName": existing.name}))).into_response();
     }
     let mut data = Map::from_iter([
         ("apiKey".to_owned(), json!(api_key)),
-        ("email".to_owned(), json!(session.email)),
         ("testStatus".to_owned(), json!("unknown")),
         ("providerSpecificData".to_owned(), Value::Object(psd)),
     ]);
@@ -477,16 +465,71 @@ fn create_client_connection(state: &ApiState, session: &ClientSession, body: &[u
     }
     // A priority counted from every connection of the provider would tell how many there are.
     let priority = body.get("priority").and_then(Value::as_i64).filter(|p| (1..=1000).contains(p)).unwrap_or(1);
+    match insert_client_connection(state, session, (provider, auth_type), &name, priority, data) {
+        Ok(id) => Json(json!({"status": "ok", "id": id})).into_response(),
+        Err(err) => error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+    }
+}
+
+fn client_connection_name(session: &ClientSession, given: &str) -> String {
+    format!("Client: {} - {given}", session.email)
+}
+
+fn client_connection_named(
+    state: &ApiState,
+    session: &ClientSession,
+    provider: &str,
+    name: &str,
+) -> Result<Option<ProviderConnection>, busbar_db::Error> {
+    let owned = visible_connections(state, &Principal::Client(session.clone()))?;
+    Ok(owned.into_iter().find(|row| row.provider == provider && row.name.as_deref() == Some(name)))
+}
+
+fn stamp_owner(data: &mut Map<String, Value>, session: &ClientSession) {
+    data.entry("email").or_insert_with(|| json!(session.email));
+    let owner = json!({"ownerKeyId": session.key_id, "ownerEmail": session.email, "clientActive": true});
+    merge_provider_specific(data, owner.as_object().cloned().unwrap_or_default());
+}
+
+fn insert_client_connection(
+    state: &ApiState,
+    session: &ClientSession,
+    (provider, auth_type): (&str, &str),
+    name: &str,
+    priority: i64,
+    mut data: Map<String, Value>,
+) -> Result<String, busbar_db::Error> {
+    stamp_owner(&mut data, session);
     let id = uuid::Uuid::new_v4().to_string();
-    if let Err(err) = state.repo.create_provider_connection(&id, provider, auth_type, &name, Some(priority), &data) {
-        return error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string());
-    }
+    state.repo.create_provider_connection(&id, provider, auth_type, name, Some(priority), &data)?;
     // The column starts active; a client connection is the operator's to switch on.
-    if let Err(err) = state.repo.update_provider_connection(&id, &name, Some(priority), false, &data) {
+    if let Err(err) = state.repo.update_provider_connection(&id, name, Some(priority), false, &data) {
         let _ = state.repo.delete_provider_connection_with_count(&id);
-        return error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string());
+        return Err(err);
     }
-    Json(json!({"status": "ok", "id": id})).into_response()
+    Ok(id)
+}
+
+/// Stores the account a client signed in to as its own, switched off for the operator. Signing in
+/// again under the same name renews that connection. Returns its id and name.
+pub async fn save_client_sign_in(
+    state: &ApiState,
+    session: &ClientSession,
+    provider: &str,
+    account: &str,
+    mut data: Map<String, Value>,
+) -> Result<(String, String), busbar_db::Error> {
+    let name = client_connection_name(session, account);
+    let Some(existing) = client_connection_named(state, session, provider, &name)? else {
+        let id = insert_client_connection(state, session, (provider, "oauth"), &name, 1, data)?;
+        return Ok((id, name));
+    };
+    stamp_owner(&mut data, session);
+    // A token refresh in flight writes this row too and must not put the spent token back.
+    let _lock = busbar_chat::service::lock_oauth_connection(&existing.id).await;
+    state.repo.replace_provider_connection_payload(&existing.id, &name, &Value::Object(data).to_string())?;
+    super::models_catalog_cache::LIVE.invalidate(&existing.id);
+    Ok((existing.id, name))
 }
 
 /// A client's edit of its own connection: `isActive` sets its own switch and never the row's.

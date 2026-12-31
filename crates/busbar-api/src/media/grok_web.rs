@@ -79,7 +79,7 @@ async fn run(
         .filter(|value| !value.is_empty());
     let connection = state
         .repo
-        .get_media_connections("grok-web", true, Some(kind), state.client_id())
+        .get_media_connections("grok-web", true, Some(kind), state.client())
         .map_err(|cause| fail(cause.to_string()))?
         .into_iter()
         .find(|connection| pinned.is_none_or(|id| id == connection.id))

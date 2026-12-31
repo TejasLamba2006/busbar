@@ -71,6 +71,7 @@ pub(crate) mod usage_eligible;
 mod validate_probe;
 #[cfg(test)]
 pub(crate) use connections::masked;
+pub use connections::save_client_sign_in;
 pub(crate) use connections::{client_active, visible_connections};
 mod validation;
 mod vendor_validate;

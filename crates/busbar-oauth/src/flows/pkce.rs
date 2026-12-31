@@ -14,6 +14,7 @@ use axum::{
     response::Response,
 };
 use busbar_api::ApiState;
+use busbar_auth::client_routes::Principal;
 use std::collections::HashMap;
 
 #[path = "pkce_special.rs"]
@@ -101,14 +102,24 @@ fn request_redirect(
 
 async fn pkce_authorize(
     State(state): State<ApiState>,
+    principal: Principal,
     Query(query): Query<HashMap<String, String>>,
     headers: HeaderMap,
 ) -> Response {
+    let provider = query.get("provider").map(String::as_str).unwrap_or_default();
+    if let Some(refusal) = pkce_core::client_refusal(&principal, provider) {
+        return refusal;
+    }
     pkce_core::authorize(&state, &pkce_core::pkce_lookup, &query, &headers).await
 }
 
-async fn pkce_exchange(State(state): State<ApiState>, headers: HeaderMap, body: Bytes) -> Response {
-    pkce_core::exchange(&state, &pkce_core::pkce_lookup, &body, &headers).await
+async fn pkce_exchange(
+    State(state): State<ApiState>,
+    principal: Principal,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    pkce_core::exchange(&state, &pkce_core::pkce_lookup, &body, &headers, principal).await
 }
 
 async fn authcode_authorize(
