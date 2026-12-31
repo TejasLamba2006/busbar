@@ -7,8 +7,8 @@ describe('provider tier label', () => {
     expect(tierLabel({ tier: 'promo', promo: { endsAt: '2027-01-31' } })?.detail).toBe('Ends 31 Jan 2027')
   })
 
-  it('says so when nobody published an end date', () => {
-    expect(tierLabel({ tier: 'promo', promo: { endsAt: null } })?.detail).toBe('End date unknown')
+  it('hides the detail when nobody published an end date', () => {
+    expect(tierLabel({ tier: 'promo', promo: { endsAt: null } })?.detail).toBe('')
   })
 
   it('has no label for a standard provider or an older gateway', () => {

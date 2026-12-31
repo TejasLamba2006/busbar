@@ -22,7 +22,7 @@ export function tierLabel(
   return {
     tier: 'promo',
     name: 'Promo',
-    detail: endsAt ? `Ends ${formatDay(endsAt)}` : 'End date unknown',
+    detail: endsAt ? `Ends ${formatDay(endsAt)}` : '',
   }
 }
 

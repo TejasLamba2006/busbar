@@ -9,9 +9,14 @@
 
   const label = $derived(tierLabel(item))
   const stated = $derived(item.freeLimits)
+  const promo = $derived(item.tier === 'promo' ? item.promo : undefined)
   const rows = $derived([
-    ...(item.tier === 'promo'
-      ? [{ label: 'Promo ends', value: item.promo?.endsAt ? formatDay(item.promo.endsAt) : 'End date unknown', applies: item.promo?.note }]
+    ...(promo
+      ? promo.endsAt
+        ? [{ label: 'Promo ends', value: formatDay(promo.endsAt), applies: promo.note }]
+        : promo.note
+          ? [{ label: 'Promo', value: promo.note, applies: undefined }]
+          : []
       : []),
     ...(stated?.limits ?? []),
   ])

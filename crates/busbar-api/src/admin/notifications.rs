@@ -118,14 +118,14 @@ fn sync<'a>(
         }
         let Some(promo) = offer.promo else { continue };
         if promo.running(today) {
-            let ends = promo
-                .ends_at
-                .map_or_else(|| "End date unknown.".to_owned(), |day| format!("Ends {day}."));
-            let note = promo.note.map_or_else(
+            let mut note = promo.note.map_or_else(
                 || format!("{name} is running a promo."),
                 |note| format!("{}.", note.trim_end_matches('.')),
             );
-            raise(&mut stored, "promo_new", &offer, format!("Promo: {name}"), format!("{note} {ends}"));
+            if let Some(day) = promo.ends_at {
+                note = format!("{note} Ends {day}.");
+            }
+            raise(&mut stored, "promo_new", &offer, format!("Promo: {name}"), note);
             if let Some(last) = promo.last_day()
                 && (last - today).num_days() <= ENDING_DAYS
             {
