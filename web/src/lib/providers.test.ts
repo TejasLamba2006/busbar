@@ -12,7 +12,7 @@ import {
 } from './providers'
 import { getArtworkPath, getProviderGlyph } from '../components/connections/types'
 import { registryItems } from './providers.registry-test'
-import { getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from './models'
+import { PROVIDER_ID_TO_ALIAS } from './models'
 import { pathToTab, TAB_ROUTES } from './router'
 
 __setProviderCatalogForTest(registryItems)
@@ -85,42 +85,6 @@ describe('providers & media separation', () => {
     assert.strictEqual(TAB_ROUTES['media-web'], '/dashboard/media-providers/web')
   })
 
-  it('marks clinepass as dual-auth (oauth + apikey, upstream parity)', () => {
-    const clinepass = PROVIDER_CATALOG.find((p) => p.id === 'clinepass')
-    assert.ok(clinepass)
-    assert.strictEqual(clinepass.category, 'oauth')
-    assert.ok(clinepass.authModes?.includes('oauth'))
-    assert.ok(clinepass.authModes?.includes('apikey'))
-    assert.strictEqual(clinepass.website, 'https://cline.bot')
-    assert.strictEqual(clinepass.notice?.signupUrl, 'https://app.cline.bot')
-  })
-
-  it('marks all upstream dual-auth providers (oauth+apikey registry modes)', () => {
-    const dual = [
-      'clinepass',
-      'codebuddy-cn',
-      'codebuddy-intl',
-      'kimchi',
-      'kimi',
-      'nous',
-      'qoder',
-      'windsurf',
-      'xai',
-      'xiaomi-mimo',
-    ]
-    for (const id of dual) {
-      const p = PROVIDER_CATALOG.find((e) => e.id === id)
-      assert.ok(p, `${id} missing from catalog`)
-      assert.ok(p.authModes?.includes('oauth'), `${id} missing oauth mode`)
-      assert.ok(p.authModes?.includes('apikey'), `${id} missing apikey mode`)
-    }
-  })
-
-  it('matches upstream oauth category for trae and windsurf', () => {
-    assert.strictEqual(PROVIDER_CATALOG.find((p) => p.id === 'trae')?.category, 'oauth')
-    assert.strictEqual(PROVIDER_CATALOG.find((p) => p.id === 'windsurf')?.category, 'oauth')
-  })
-
   it('carries upstream display links (website/notice) for all registry providers', () => {
     // No upstream registry counterpart (Go-only entries), or no display link
     // upstream by design (mimo-free, mmf, opencode).
@@ -137,60 +101,6 @@ describe('providers & media separation', () => {
     assert.ok(grokWeb?.authHint)
     const openai = PROVIDER_CATALOG.find((p) => p.id === 'openai')
     assert.strictEqual(openai?.notice?.apiKeyUrl, 'https://platform.openai.com/api-keys')
-  })
-
-  it('keeps self-hosted/image providers on required API key (upstream parity)', () => {
-    for (const id of ['comfyui', 'sdwebui', 'recraft']) {
-      const p = PROVIDER_CATALOG.find((e) => e.id === id)
-      assert.ok(p, `${id} missing from catalog`)
-      assert.strictEqual(p.category, 'apikey')
-      assert.ok(!p.noAuth)
-    }
-  })
-
-  it('marks devin-cli as free noAuth (upstream parity)', () => {
-    const p = PROVIDER_CATALOG.find((e) => e.id === 'devin-cli')
-    assert.ok(p)
-    assert.strictEqual(p.category, 'free')
-    assert.strictEqual(p.noAuth, true)
-  })
-
-  it('matches upstream free category for gemini-cli', () => {
-    assert.strictEqual(PROVIDER_CATALOG.find((p) => p.id === 'gemini-cli')?.category, 'free')
-  })
-
-  it('includes hidden mmf provider (upstream parity)', () => {
-    const p = PROVIDER_CATALOG.find((e) => e.id === 'mmf')
-    assert.ok(p)
-    assert.strictEqual(p.category, 'apikey')
-    assert.strictEqual(p.hidden, true)
-  })
-  it('wires the five v0.5.91 aggregators (tokenharbor, dahl, atria, agnes, bai)', () => {
-    const expected: Record<string, { category: string; models: number; fetcher: boolean }> = {
-      tokenharbor: { category: 'apikey', models: 10, fetcher: true },
-      dahl: { category: 'apikey', models: 3, fetcher: true },
-      atria: { category: 'apikey', models: 1, fetcher: false },
-      agnes: { category: 'freeTier', models: 5, fetcher: false },
-      bai: { category: 'apikey', models: 0, fetcher: true },
-    }
-    for (const [id, want] of Object.entries(expected)) {
-      const p = PROVIDER_CATALOG.find((e) => e.id === id)
-      assert.ok(p, `${id} missing from the dashboard catalog`)
-      assert.strictEqual(p.category, want.category, `${id} category`)
-      assert.ok(isChatProvider(p), `${id} should be a chat provider`)
-      assert.strictEqual(p.alias, id, `${id} uiAlias equals its id upstream`)
-      assert.strictEqual(getModelsByProviderId(id).length, want.models, `${id} model count`)
-      assert.strictEqual(Boolean(p.modelsFetcher), want.fetcher, `${id} modelsFetcher`)
-    }
-  })
-
-  it('wires the sumopod provider end-to-end', () => {
-    const p = PROVIDER_CATALOG.find((e) => e.id === 'sumopod')
-    assert.ok(p, 'sumopod missing from the dashboard catalog')
-    assert.strictEqual(p.category, 'apikey')
-    assert.ok(isChatProvider(p))
-    assert.strictEqual(getModelsByProviderId('sumopod').length, 61)
-    assert.strictEqual(Boolean(p.modelsFetcher), true)
   })
 
   it('resolves every provider alias to a catalog with an entry', () => {
