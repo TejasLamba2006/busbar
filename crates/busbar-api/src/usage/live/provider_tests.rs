@@ -31,14 +31,14 @@ fn assert_listed(provider: &str, supported: bool, apikey: bool) {
 #[test]
 fn mask_connection_name() {
     let masked = crate::providers::masked;
-    assert_eq!(masked("Work account"), "Work account");
+    assert_eq!(masked("Work account"), "Work accou***");
     assert_eq!(
         masked("abcdefghijklmnopqrstuvwxyz0123456789ABCD"),
-        "abcdefgh***"
+        "abcdefghij***"
     );
     assert_eq!(
         masked("This is a fairly long connection name"),
-        "This is a fairly long connection name"
+        "This is a ***"
     );
 }
 

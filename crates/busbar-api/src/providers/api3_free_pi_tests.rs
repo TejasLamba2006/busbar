@@ -466,7 +466,7 @@ fn connection_masks_preserve_valid_utf8() {
     let secret = super::connections::mask_secret("sk-abcdefghijklmnop😀z");
     let name = super::connections::masked("日本語の接続名aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
     assert_eq!(secret, "sk-abc•••••••••••op😀z");
-    assert_eq!(name, "日本語の接続名a***");
+    assert_eq!(name, "日本語の接続名aaa***");
     for masked in [&secret, &name] {
         assert!(serde_json::to_vec(masked).is_ok(), "mask is not JSON-safe: {masked:?}");
     }

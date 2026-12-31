@@ -44,11 +44,8 @@ fn connection_data(raw: &str) -> Map<String, Value> {
 }
 
 pub(crate) fn masked(name: &str) -> String {
-    let token = name
-        .split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '-'))
-        .any(|part| part.len() >= 32);
-    if name.chars().count() > 16 && token {
-        format!("{}***", name.chars().take(8).collect::<String>())
+    if name.chars().count() > 10 {
+        format!("{}***", name.chars().take(10).collect::<String>())
     } else {
         name.to_owned()
     }

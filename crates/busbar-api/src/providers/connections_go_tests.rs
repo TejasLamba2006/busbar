@@ -431,6 +431,32 @@ async fn list_connections_exposes_only_masked_credentials() {
     }
 }
 
+#[tokio::test]
+async fn list_connections_masks_names_after_ten_chars() {
+    let (_file, state) = test_state();
+    let name = "flyrouter 123e4567-e89b-12d3-a456-426614174000";
+    state
+        .repo
+        .create_provider_connection(
+            "conn-long-name",
+            "flyrouter",
+            "apikey",
+            name,
+            None,
+            &busbar_db::repo::Obj::new(),
+        )
+        .unwrap();
+    let (status, rows) = listed(&state).await;
+    assert_eq!(status, StatusCode::OK);
+    let row = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == "conn-long-name")
+        .unwrap();
+    assert_eq!(row["name"], "flyrouter ***");
+}
+
 // go: internal/handlers/dashboard/connections_sanitize_test.go::TestSanitizeProviderConnection_DropsControlKey
 #[tokio::test]
 async fn list_connections_drops_provider_control_secrets() {
