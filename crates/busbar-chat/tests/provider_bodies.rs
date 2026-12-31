@@ -119,3 +119,34 @@ async fn the_highest_effort_is_one_the_model_has() {
         assert_eq!(sent["reasoning_effort"], want, "{provider}/{model}");
     }
 }
+
+#[tokio::test]
+async fn claude_caches_the_conversation_of_a_chat_or_responses_client() {
+    let schema = json!({"type": "object", "properties": {}});
+    let chat = json!({
+        "messages": [
+            {"role": "system", "content": "Be brief."},
+            {"role": "user", "content": "one"},
+            {"role": "assistant", "content": "two"},
+            {"role": "user", "content": "three"}
+        ],
+        "tools": [{"type": "function", "function": {"name": "run", "parameters": schema}}]
+    });
+    let responses = json!({
+        "instructions": "Be brief.",
+        "input": [
+            {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "one"}]},
+            {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "two"}]},
+            {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "three"}]}
+        ],
+        "tools": [{"type": "function", "name": "run", "parameters": schema}]
+    });
+    for (path, body) in [("/chat/completions", chat), ("/responses", responses)] {
+        let sent = sent("github", "claude-opus-5.5", path, body).await;
+        let mark = json!({"type": "ephemeral"});
+        assert_eq!(sent["system"], json!([{"type": "text", "text": "Be brief.", "cache_control": mark}]), "{path}");
+        assert_eq!(sent["tools"][0]["cache_control"], mark, "{path}");
+        assert_eq!(sent["messages"][1]["content"][0]["cache_control"], mark, "{path}: {sent}");
+        assert_eq!(sent.to_string().matches("cache_control").count(), 3, "{path}: {sent}");
+    }
+}

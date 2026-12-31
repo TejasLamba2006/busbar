@@ -19,7 +19,7 @@ mod types;
 pub mod usage;
 
 pub use blocks::{is_contentful_block, is_contentful_content, tool_result_is_error};
-pub use cache_control::{anchor_claude_cache, last_cacheable_tool_index};
+pub use cache_control::{anchor_claude_cache, anchor_converted_cache, last_cacheable_tool_index};
 pub use cost::{CostBreakdown, CostEstimator, PricingSeed, PricingTokens};
 pub use request::{
     preserves_claude_cache_control, preserves_openrouter_anthropic_cache_control,

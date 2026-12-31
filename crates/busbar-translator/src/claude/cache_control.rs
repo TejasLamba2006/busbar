@@ -74,6 +74,44 @@ pub fn anchor_claude_cache(body: &Value, body_len: usize, ttl: &str) -> Value {
     request
 }
 
+/// Marks a body made from a Chat or Responses request, whose client cannot place cache marks:
+/// the head as [`anchor_claude_cache`] does, and the conversation up to the last answer.
+pub fn anchor_converted_cache(body: &Value, ttl: &str) -> Value {
+    let mut request = body.clone();
+    if let Some(system) = request.get_mut("system")
+        && let Some(text) = system.as_str().filter(|text| !text.trim().is_empty())
+    {
+        *system = json!([{"type":"text","text":text}]);
+    }
+    let answer = request
+        .get_mut("messages")
+        .and_then(Value::as_array_mut)
+        .and_then(|messages| {
+            messages
+                .iter_mut()
+                .rev()
+                .find(|message| message.get("role").and_then(Value::as_str) == Some("assistant"))
+        });
+    if let Some(content) = answer.and_then(|message| message.get_mut("content")) {
+        if let Some(text) = content.as_str().filter(|text| !text.trim().is_empty()) {
+            *content = json!([{"type":"text","text":text}]);
+        }
+        if let Some(block) = content.as_array_mut().and_then(|blocks| {
+            blocks.iter_mut().rev().find(|block| {
+                block.is_object()
+                    && !matches!(
+                        block.get("type").and_then(Value::as_str),
+                        Some("thinking" | "redacted_thinking")
+                    )
+            })
+        }) {
+            block["cache_control"] = anchor("5m");
+        }
+    }
+    let length = serde_json::to_vec(&request).map_or(0, |bytes| bytes.len());
+    anchor_claude_cache(&request, length, ttl)
+}
+
 fn anchor(ttl: &str) -> Value {
     if ttl == "1h" {
         json!({"type":"ephemeral","ttl":"1h"})

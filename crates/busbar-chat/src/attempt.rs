@@ -679,6 +679,18 @@ impl ModelAttempt for ExecutorAttempt {
             });
             std::sync::Arc::new(move |body: &mut Value| lane.finalize(body)) as busbar_executor::ClaudeFinalizer
         });
+        // A Chat or Responses client cannot mark what Claude should cache, and without marks every
+        // turn pays the full price for the whole conversation again.
+        let cached_provider = anthropic_provider || provider == "github";
+        let finalizer = finalizer.or_else(|| {
+            (cached_provider && request_client_format != ClientFormat::Claude).then(|| {
+                let ttl = self.claude_cache_ttl.clone();
+                std::sync::Arc::new(move |body: &mut Value| {
+                    *body = busbar_translator::claude::anchor_converted_cache(body, &ttl);
+                    busbar_executor::ClaudeFinish::default()
+                }) as busbar_executor::ClaudeFinalizer
+            })
+        });
         let mut effective_headers = http::HeaderMap::new();
         for (name, value) in headers {
             let name = http::header::HeaderName::from_bytes(name.as_bytes()).map_err(|error| {
@@ -808,7 +820,12 @@ impl ModelAttempt for ExecutorAttempt {
                 busbar_executor::Executor::execute(&OpenAiExecutor, exec_request).await
             }
         } else {
-            executor_for(provider).execute(exec_request).await
+            let executor = executor_for(provider);
+            let execution = executor.execute(exec_request);
+            match finalizer {
+                Some(finalizer) => busbar_executor::with_claude_finalizer(finalizer, execution).await,
+                None => execution.await,
+            }
         }
         }));
         let response = busbar_executor::proxy_log::attempt(route, &self.connection.id, dispatch).await?;
