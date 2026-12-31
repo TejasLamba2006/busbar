@@ -415,6 +415,12 @@ impl StreamTranslator for ClaudeToOpenAiStream {
         if self.finish_sent && typ != "message_stop" {
             return out;
         }
+        // Read before the first chunk is built, so that it carries the same id and model as the rest.
+        if typ == "message_start" {
+            let msg = raw.get("message").unwrap_or(&Value::Null);
+            self.message_id = msg.get("id").and_then(Value::as_str).unwrap_or("message").to_owned();
+            self.model = msg.get("model").and_then(Value::as_str).unwrap_or("unknown").to_owned();
+        }
         let id = format!("chatcmpl-{}", self.message_id);
         let model = if self.model.is_empty() {
             "unknown".to_owned()
@@ -430,17 +436,6 @@ impl StreamTranslator for ClaudeToOpenAiStream {
         };
         match typ {
             "message_start" => {
-                let msg = raw.get("message").unwrap_or(&Value::Null);
-                self.message_id = msg
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .unwrap_or("message")
-                    .to_owned();
-                self.model = msg
-                    .get("model")
-                    .and_then(Value::as_str)
-                    .unwrap_or("unknown")
-                    .to_owned();
                 if !self.role_sent {
                     self.role_sent = true;
                     push(json!({"role":"assistant"}), None, None);

@@ -211,13 +211,15 @@ fn test_translate_claude_chunk_to_openai_empty_tool_arguments() {
 // go: internal/translator/claude_response_test.go::TestTranslateClaudeChunkToOpenAI_ModelEcho
 #[test]
 fn test_translate_claude_chunk_to_openai_model_echo() {
-    for (upstream, expected) in [(",\"model\":\"claude-opus-5\"", "unknown"), ("", "unknown")] {
+    for (upstream, expected) in [(",\"model\":\"claude-opus-5\"", "claude-opus-5"), ("", "unknown")] {
         let mut stream = ClaudeToOpenAiStream::new();
         let source = format!(
             r#"{{"type":"message_start","message":{{"id":"msg_echo","usage":{{"input_tokens":1,"output_tokens":0}}{upstream}}}}}"#
         );
         let events = stream.feed(SseEvent::data(source));
-        assert_eq!(decode_event(events.first().unwrap())["model"], expected);
+        let first = decode_event(events.first().unwrap());
+        assert_eq!(first["model"], expected);
+        assert_eq!(first["id"], "chatcmpl-msg_echo");
     }
 }
 
