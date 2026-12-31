@@ -1,5 +1,6 @@
 //! Claude Messages request cleanup before forwarding to Anthropic.
 
+use crate::thinking::budget_for_level;
 use regex::Regex;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -17,10 +18,23 @@ const PLACEHOLDER: &str = "Continue.";
 static CLAUDE_VERSION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)haiku[-._]?(\d+)|(?:^|[^0-9.])(\d+)(?:[-._]\d+)?[-._]?haiku").unwrap()
 });
+/// Sonnet and Opus: `sonnet-4-5`, `opus-4.1`, and the older `3-5-sonnet`. A date is no version.
+static SONNET_OPUS_VERSION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(?:sonnet|opus)[-._](\d{1,2})(?:[-._](\d{1,2}))?(?:$|[^\d])|(?:^|[^\d.])(\d)(?:[-._](\d))?[-._](?:sonnet|opus)").unwrap()
+});
 
+/// Adaptive thinking starts with Haiku 5 and with Sonnet and Opus 4.6; older models answer 400.
 pub fn is_adaptive_thinking_unsupported(model: &str) -> bool {
     if !model.to_ascii_lowercase().contains("haiku") {
-        return false;
+        return SONNET_OPUS_VERSION.captures(model).is_some_and(|captures| {
+            let part = |newer, older| {
+                captures
+                    .get(newer)
+                    .or_else(|| captures.get(older))
+                    .and_then(|value| value.as_str().parse::<u32>().ok())
+            };
+            part(1, 3).is_some_and(|major| (major, part(2, 4).unwrap_or(0)) < (4, 6))
+        });
     }
     let Some(captures) = CLAUDE_VERSION.captures(model) else {
         return true;
@@ -172,20 +186,36 @@ pub fn sanitize_request_for_model(body: &Value, prefill: bool, target_model: &st
     result = crate::claude::request_utils::drop_claude_code_identity(&result);
     result["messages"] = Value::Array(messages);
     if is_adaptive_thinking_unsupported(&model) {
-        if result.pointer("/thinking/type").and_then(Value::as_str) == Some("adaptive") {
-            result["thinking"] = json!({"type":"enabled","budget_tokens":10000});
-        }
-        if let Some(config) = result
-            .get_mut("output_config")
-            .and_then(Value::as_object_mut)
-        {
-            config.remove("effort");
-            if config.is_empty() {
-                result.as_object_mut().unwrap().remove("output_config");
-            }
-        }
+        spell_out_adaptive_thinking(&mut result, &provider, &model);
     }
     result
+}
+
+/// Turns the effort of an adaptive request into the thinking budget an older model takes. Anthropic
+/// refuses a budget that is not below the answer limit, and a limit above the model's own.
+fn spell_out_adaptive_thinking(request: &mut Value, provider: &str, model: &str) {
+    let mut effort = None;
+    if let Some(config) = request.get_mut("output_config").and_then(Value::as_object_mut) {
+        effort = config.remove("effort");
+        if config.is_empty() {
+            request.as_object_mut().unwrap().remove("output_config");
+        }
+    }
+    if request.pointer("/thinking/type").and_then(Value::as_str) != Some("adaptive") {
+        return;
+    }
+    let effort = effort.as_ref().and_then(Value::as_str).unwrap_or("high").to_ascii_lowercase();
+    if matches!(effort.as_str(), "none" | "off") {
+        request["thinking"] = json!({"type":"disabled"});
+        return;
+    }
+    let ceiling = i64::from(busbar_providers::caps::default_claude_max_tokens(provider, model));
+    let budget = budget_for_level(&effort).clamp(1_024, (ceiling - 1_024).max(1_024));
+    request["thinking"]["type"] = json!("enabled");
+    request["thinking"]["budget_tokens"] = json!(budget);
+    if request.get("max_tokens").and_then(Value::as_i64).is_none_or(|limit| limit < budget + 1_024) {
+        request["max_tokens"] = json!(budget + 1_024);
+    }
 }
 
 pub fn ensure_trailing_user_turn(body: &Value, prefill: bool) -> Value {

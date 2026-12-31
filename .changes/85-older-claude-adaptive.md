@@ -1,0 +1,1 @@
+Claude models before 4.6 no longer refuse a Messages request with adaptive thinking. They get a thinking budget that matches the effort, as in Busbar 1, and the answer limit is raised where the budget would not fit.

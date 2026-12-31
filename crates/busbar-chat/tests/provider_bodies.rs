@@ -39,3 +39,29 @@ async fn github_claude_gets_the_tool_choice_as_an_object() {
         assert_eq!(sent["tool_choice"], want, "{choice}");
     }
 }
+
+#[tokio::test]
+async fn claude_before_4_6_gets_a_thinking_budget_in_place_of_adaptive() {
+    for (provider, model) in [
+        ("anthropic", "claude-sonnet-4-5-20250929"),
+        ("anthropic", "claude-opus-4-5"),
+        ("anthropic", "claude-haiku-4-5"),
+        ("github", "claude-sonnet-4.5"),
+    ] {
+        for (effort, budget) in [("low", 1_024), ("high", 24_576)] {
+            let body = json!({"max_tokens": 8_000, "messages": hi(), "thinking": {"type": "adaptive"}, "output_config": {"effort": effort}});
+            let sent = sent(provider, model, "/messages", body).await;
+            assert_eq!(sent["thinking"], json!({"type": "enabled", "budget_tokens": budget}), "{model} {effort}");
+            assert!(sent["max_tokens"].as_i64() > Some(budget), "{model} {effort}: {sent}");
+            assert!(sent.get("output_config").is_none(), "{model} {effort}: {sent}");
+        }
+    }
+    // The highest effort stays within the 64,000 tokens the model can write.
+    let body = json!({"max_tokens": 8_000, "messages": hi(), "thinking": {"type": "adaptive"}, "output_config": {"effort": "max"}});
+    let sent_max = sent("anthropic", "claude-sonnet-4-5-20250929", "/messages", body).await;
+    assert_eq!((&sent_max["max_tokens"], &sent_max["thinking"]["budget_tokens"]), (&json!(64_000), &json!(62_976)));
+    let body = json!({"max_tokens": 8_000, "messages": hi(), "thinking": {"type": "adaptive"}, "output_config": {"effort": "high"}});
+    let newer = sent("anthropic", "claude-sonnet-4-6", "/messages", body).await;
+    assert_eq!(newer["thinking"], json!({"type": "adaptive"}));
+    assert_eq!(newer["output_config"], json!({"effort": "high"}));
+}
