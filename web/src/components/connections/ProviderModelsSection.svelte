@@ -1708,15 +1708,20 @@
             <span class="material-symbols-outlined text-[18px]">filter_list</span>
           </button>
         </div>
-        {#if showFilters}
-          <div id="compatible-model-filters">
+        <div
+          id="compatible-model-filters"
+          class="grid transition-[grid-template-rows,margin-top] duration-200 ease-out {showFilters ? 'mt-2 grid-rows-[1fr]' : 'mt-0 grid-rows-[0fr]'}"
+          aria-hidden={!showFilters}
+          inert={!showFilters}
+        >
+          <div class="min-h-0 overflow-hidden">
             <ModelFilterChips
               filter={modelListFilter}
               onChange={(f) => (modelListFilter = f)}
               {availableCaps}
             />
           </div>
-        {/if}
+        </div>
         <ModelBatchBar
           selection={currentSelection}
           busy={compatibleTestAllRunning}
@@ -2005,11 +2010,16 @@
           <span class="material-symbols-outlined text-[18px]">filter_list</span>
         </button>
       </div>
-      {#if showFilters}
-        <div id="provider-model-filters">
+      <div
+        id="provider-model-filters"
+        class="grid transition-[grid-template-rows,margin-top] duration-200 ease-out {showFilters ? 'mt-2 grid-rows-[1fr]' : 'mt-0 grid-rows-[0fr]'}"
+        aria-hidden={!showFilters}
+        inert={!showFilters}
+      >
+        <div class="min-h-0 overflow-hidden">
           <ModelFilterChips filter={modelListFilter} onChange={(f) => (modelListFilter = f)} {availableCaps} />
         </div>
-      {/if}
+      </div>
       <ModelBatchBar
         selection={currentSelection}
         busy={isCheckingAll}
