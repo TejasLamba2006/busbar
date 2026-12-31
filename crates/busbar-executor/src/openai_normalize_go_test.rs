@@ -193,6 +193,7 @@ fn normalize_groq_gpt_oss_request_effort_clamp() {
 type ClampRow<'a> = (&'a str, &'a str, Vec<(&'a str, i64)>, bool);
 
 // go: internal/proxy/executor/openai_volcengine_ark_output_clamp_test.go::TestClampVolcengineArkOutputTokens
+// The Go rows clamp GLM-5 at 4096; Ark takes 128000, as Busbar 1 measured.
 #[test]
 fn clamp_volcengine_ark_output_tokens_rows() {
     busbar_providers::custom_caps::set_custom_model_caps(
@@ -205,21 +206,21 @@ fn clamp_volcengine_ark_output_tokens_rows() {
     );
     // (name, body, wanted fields, unchanged)
     let rows: Vec<ClampRow> = vec![
-        ("glm-5 max_tokens above ceiling is clamped", r#"{"model":"glm-5","max_tokens":8192,"messages":[{"role":"user","content":"hi"}]}"#, vec![("max_tokens", 4096)], false),
-        ("glm-5 max_tokens at ceiling preserved", r#"{"model":"glm-5","max_tokens":4096,"messages":[]}"#, vec![("max_tokens", 4096)], false),
+        ("glm-5 max_tokens above ceiling is clamped", r#"{"model":"glm-5","max_tokens":200000,"messages":[{"role":"user","content":"hi"}]}"#, vec![("max_tokens", 128000)], false),
+        ("glm-5 max_tokens at ceiling preserved", r#"{"model":"glm-5","max_tokens":128000,"messages":[]}"#, vec![("max_tokens", 128000)], false),
         ("glm-5 max_tokens below ceiling preserved", r#"{"model":"glm-5","max_tokens":2048,"messages":[]}"#, vec![("max_tokens", 2048)], false),
-        ("glm-5 max_completion_tokens above ceiling is clamped", r#"{"model":"glm-5","max_completion_tokens":8192,"messages":[]}"#, vec![("max_completion_tokens", 4096)], false),
-        ("glm-5 max_output_tokens above ceiling is clamped", r#"{"model":"glm-5","max_output_tokens":8192,"messages":[]}"#, vec![("max_output_tokens", 4096)], false),
+        ("glm-5 max_completion_tokens above ceiling is clamped", r#"{"model":"glm-5","max_completion_tokens":200000,"messages":[]}"#, vec![("max_completion_tokens", 128000)], false),
+        ("glm-5 max_output_tokens above ceiling is clamped", r#"{"model":"glm-5","max_output_tokens":200000,"messages":[]}"#, vec![("max_output_tokens", 128000)], false),
         (
             "glm-5 all three fields above ceiling clamped",
-            r#"{"model":"glm-5","max_tokens":16384,"max_completion_tokens":8192,"max_output_tokens":12288,"messages":[]}"#,
-            vec![("max_tokens", 4096), ("max_completion_tokens", 4096), ("max_output_tokens", 4096)],
+            r#"{"model":"glm-5","max_tokens":300000,"max_completion_tokens":200000,"max_output_tokens":250000,"messages":[]}"#,
+            vec![("max_tokens", 128000), ("max_completion_tokens", 128000), ("max_output_tokens", 128000)],
             false,
         ),
-        ("doubao glm-5 model clamped", r#"{"model":"doubao-glm-5-256k","max_tokens":8192,"messages":[]}"#, vec![("max_tokens", 4096)], false),
-        ("zai-org GLM-5.2 clamped", r#"{"model":"zai-org/GLM-5.2","max_tokens":8192,"messages":[]}"#, vec![("max_tokens", 4096)], false),
-        ("GLM-5.1 uppercase clamped", r#"{"model":"GLM-5.1","max_tokens":8192,"messages":[]}"#, vec![("max_tokens", 4096)], false),
-        ("glm-5-turbo clamped", r#"{"model":"glm-5-turbo","max_tokens":8192,"messages":[]}"#, vec![("max_tokens", 4096)], false),
+        ("doubao glm-5 model clamped", r#"{"model":"doubao-glm-5-256k","max_tokens":200000,"messages":[]}"#, vec![("max_tokens", 128000)], false),
+        ("zai-org GLM-5.2 clamped", r#"{"model":"zai-org/GLM-5.2","max_tokens":200000,"messages":[]}"#, vec![("max_tokens", 128000)], false),
+        ("GLM-5.1 uppercase clamped", r#"{"model":"GLM-5.1","max_tokens":200000,"messages":[]}"#, vec![("max_tokens", 128000)], false),
+        ("glm-5-turbo clamped", r#"{"model":"glm-5-turbo","max_tokens":200000,"messages":[]}"#, vec![("max_tokens", 128000)], false),
         ("non-glm5 model untouched above ceiling", r#"{"model":"gpt-4o","max_tokens":8192,"messages":[]}"#, vec![("max_tokens", 8192)], false),
         ("non-prefixed glm model untouched", r#"{"model":"glm-4","max_tokens":8192,"messages":[]}"#, vec![("max_tokens", 8192)], true),
         ("glm-5 with no budget unchanged", r#"{"model":"glm-5","messages":[]}"#, vec![], true),

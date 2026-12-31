@@ -4,7 +4,8 @@
 use serde_json::{Map, Value, json};
 
 /// Volcengine Ark's output-token ceiling for GLM-5 models; a larger budget answers HTTP 400.
-const VOLCENGINE_ARK_GLM5_OUTPUT_CEILING: u32 = 4096;
+/// Busbar 1 measured it on GLM-5.2.
+const VOLCENGINE_ARK_GLM5_OUTPUT_CEILING: u32 = 128_000;
 /// Ark's ceiling for the Kimi family, far below the maxOutput the catalogue advertises.
 const VOLCENGINE_ARK_KIMI_OUTPUT_CEILING: u32 = 32768;
 
