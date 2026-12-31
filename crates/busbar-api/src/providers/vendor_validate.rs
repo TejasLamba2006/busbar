@@ -1627,14 +1627,15 @@ pub(super) async fn validate_node_connection(
     if is_auth_status(status) {
         return verdict(false, Some("Invalid API key"));
     }
-    if status == 404 {
+    let assigned = psd_str(psd, &["assignedModel"]);
+    let no_list = status == 404;
+    if no_list && assigned.is_empty() {
         return verdict(false, Some("/models endpoint not found - try chat validation with model ID"));
     }
-    if !(200..300).contains(&status) {
+    if !no_list && !(200..300).contains(&status) {
         return verdict(false, Some(&format!("Unexpected status ({status})")));
     }
     // Public proxies answer GET /models without auth: prove the key on /chat/completions.
-    let assigned = psd_str(psd, &["assignedModel"]);
     let model = if assigned.is_empty() {
         first_listed_model(&body)
     } else {
@@ -1643,7 +1644,7 @@ pub(super) async fn validate_node_connection(
     let Some(model) = model else {
         return json!({"valid":false,"supported":false,"error":"No model available for validation"});
     };
-    if let Ok((chat_status, _)) = probe_do(
+    let chat = probe_do(
         client,
         "POST",
         &chat_completions_url(base),
@@ -1653,14 +1654,16 @@ pub(super) async fn validate_node_connection(
         ]),
         chat_probe_payload(&model, true),
     )
-    .await
-        && is_auth_status(chat_status)
-    {
-        return verdict(false, Some("Invalid API key"));
-    }
-    if status == 200 {
-        verdict(true, None)
-    } else {
-        verdict(false, Some(&format!("Unexpected status ({status})")))
+    .await;
+    match chat {
+        Ok((chat_status, _)) if is_auth_status(chat_status) => verdict(false, Some("Invalid API key")),
+        // Without a list, the chat answer is the only proof.
+        Ok((200..=299, _)) if no_list => verdict(true, None),
+        Ok((chat_status, _)) if no_list => {
+            verdict(false, Some(&format!("Unexpected status ({chat_status})")))
+        }
+        Err(error) if no_list => verdict(false, Some(node_network_message(&error))),
+        _ if status == 200 => verdict(true, None),
+        _ => verdict(false, Some(&format!("Unexpected status ({status})"))),
     }
 }

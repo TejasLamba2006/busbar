@@ -935,6 +935,37 @@ async fn validate_provider_node_openai_models404_without_model_id() {
     assert_eq!(guard.calls().len(), 1);
 }
 
+// The message above sends the user to a model ID, so one has to work.
+#[tokio::test]
+async fn a_node_without_a_model_list_is_checked_with_the_assigned_model() {
+    for (chat, want_valid, want_error) in [
+        (200, true, Value::Null),
+        (401, false, json!("Invalid API key")),
+        (404, false, json!("Unexpected status (404)")),
+    ] {
+        let guard = with_probe_stub(move |call, _| Ok((if call == 0 { 404 } else { chat }, Vec::new())));
+        let (_file, state) = test_state();
+        create_node(
+            &state,
+            "openai-compatible-chat-no-list",
+            "openai-compatible",
+            "No List Node",
+            json!({"baseUrl":"https://api.example.com/v1","prefix":"nolist"}),
+        );
+        let (_, out) = post_to(
+            &state,
+            "/api/providers/validate",
+            r#"{"provider":"openai-compatible-chat-no-list","apiKey":"k","providerSpecificData":{"assignedModel":"my-model"}}"#,
+        )
+        .await;
+        assert_eq!(out["valid"], want_valid, "chat answered {chat}: {out}");
+        assert_eq!(out["error"], want_error, "chat answered {chat}");
+        let calls = guard.calls();
+        assert_eq!(calls[1].url, "https://api.example.com/v1/chat/completions");
+        assert!(calls[1].body.contains(r#""model":"my-model""#), "{}", calls[1].body);
+    }
+}
+
 // go: internal/handlers/dashboard/provider_nodes_validate_test.go::TestValidateProviderNode_AnthropicUsesXAPIKeyHeaders
 #[tokio::test]
 async fn validate_provider_node_anthropic_uses_x_api_key_headers() {
