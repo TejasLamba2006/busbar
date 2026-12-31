@@ -83,3 +83,14 @@ fn go_catalog_limits_alias_resolves_to_canonical_provider() {
         (before.context_window, before.max_output)
     );
 }
+
+#[test]
+fn a_limit_the_provider_publishes_cuts_the_default_claude_limit() {
+    use busbar_providers::{caps::default_claude_max_tokens, live_limits::register_live_provider_token_limits};
+    let model = "a-model-of-my-own";
+    assert_eq!(default_claude_max_tokens("limit-test", model), 64_000);
+    for (published, expected) in [(16_000, 16_000), (0, 64_000), (128_000, 64_000)] {
+        register_live_provider_token_limits("limit-test", [(model.to_owned(), (200_000, published))].into());
+        assert_eq!(default_claude_max_tokens("limit-test", model), expected);
+    }
+}

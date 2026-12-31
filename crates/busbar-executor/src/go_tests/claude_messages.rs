@@ -929,18 +929,46 @@ fn thinking_max_tokens() {
             parsed["max_tokens"].as_f64().unwrap_or(0.0),
         )
     };
-    // default max_tokens is raised
+    // the default (Busbar 1's, Go has 4096) leaves room for the budget
     let out = ensure_claude_messages(
         br#"{"reasoning_effort":"high","messages":[{"role":"user","content":"hi"}]}"#,
         "claude-haiku-4-5",
     );
-    assert_eq!(numbers(&out), (24576.0, 25600.0), "{}", text(&out));
+    assert_eq!(numbers(&out), (24576.0, 64000.0), "{}", text(&out));
     // a larger client max_tokens is untouched
     let out = ensure_claude_messages(
         br#"{"reasoning_effort":"low","max_tokens":8000,"messages":[{"role":"user","content":"hi"}]}"#,
         "claude-haiku-4-5",
     );
     assert_eq!(numbers(&out), (1024.0, 8000.0), "{}", text(&out));
+}
+
+// Busbar 1 `adjustMaxTokens` and `prepareClaudeRequest`.
+#[test]
+fn a_client_without_a_limit_gets_64000_or_the_models_own_limit() {
+    let numbers = |provider: &str, model: &str, fields: &str| {
+        let body = format!(r#"{{{fields}"messages":[{{"role":"user","content":"hi"}}]}}"#);
+        let sent = parse(&ensure_claude_messages_for(body.as_bytes(), provider, model));
+        (sent["max_tokens"].as_i64().unwrap(), sent["thinking"]["budget_tokens"].as_i64())
+    };
+    for (model, limit) in [
+        ("claude-sonnet-5-5", 64_000),
+        ("claude-sonnet-4-5-20250929", 64_000),
+        ("claude-opus-4-1-20250805", 32_000),
+        ("claude-opus-4-20250514", 32_000),
+        ("claude-3-5-haiku-20241022", 8_192),
+        ("claude-3-haiku-20240307", 4_096),
+        ("a-model-of-my-own", 64_000),
+    ] {
+        assert_eq!(numbers("anthropic", model, ""), (limit, None), "{model}");
+        assert_eq!(numbers("anthropic", model, r#""max_tokens":0,"#), (limit, None), "{model}");
+        assert_eq!(numbers("anthropic", model, r#""max_tokens":900,"#), (900, None), "{model}");
+    }
+    assert_eq!(numbers("anthropic", "claude-sonnet-5-5", r#""max_tokens":100000,"#), (100_000, None));
+    // The largest effort stays below the limit and leaves room for the answer.
+    let max = r#""reasoning_effort":"max","#;
+    assert_eq!(numbers("anthropic", "claude-sonnet-4-5", max), (64_000, Some(62_976)));
+    assert_eq!(numbers("anthropic", "claude-opus-4-1", max), (32_000, Some(30_976)));
 }
 
 #[test]

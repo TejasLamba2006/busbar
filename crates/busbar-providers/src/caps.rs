@@ -531,6 +531,24 @@ pub fn get_capabilities_detail_for_model(provider: &str, model: &str) -> Capabil
     detail
 }
 
+/// The answer limit of a Claude request whose client set none (Busbar 1 `DEFAULT_MAX_TOKENS`).
+const DEFAULT_CLAUDE_MAX_TOKENS: u32 = 64_000;
+
+/// [`DEFAULT_CLAUDE_MAX_TOKENS`], cut to the lowest limit known for the model. A model without a
+/// known limit gets the whole default, as in Busbar 1.
+pub fn default_claude_max_tokens(provider: &str, model: &str) -> u32 {
+    let base = model.rsplit('/').next().unwrap_or(model);
+    [
+        Some(get_capabilities_for_model(provider, model).max_output),
+        crate::live_limits::lookup_live_provider_token_limits(provider, model, base).map(|limits| limits.1),
+        crate::catalog::get_catalog_limits(provider, model).map(|limits| limits.max_output),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|limit| *limit > 0)
+    .fold(DEFAULT_CLAUDE_MAX_TOKENS, u32::min)
+}
+
 /// Context window and maximum output tokens a model family declares.
 pub fn get_model_token_limits(model: &str) -> (u32, u32) {
     let m = model.to_lowercase();

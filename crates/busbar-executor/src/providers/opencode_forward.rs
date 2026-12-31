@@ -2313,12 +2313,13 @@ mod opencode_batch_tests {
         }
     }
 
-    // go: internal/proxy/executor/opencode_test.go::TestEnsureMessagesMaxTokens
+    // go: internal/proxy/executor/opencode_test.go::TestEnsureMessagesMaxTokens, with the default of
+    // Busbar 1 in place of Go's 4096.
     #[test]
     fn ensure_messages_max_tokens_matches_go_cases() {
         for (name, input, expected) in [
-            ("missing defaults", json!({"model":"oc/claude-sonnet-4-5","messages":[{"role":"user","content":"hi"}]}), 4096),
-            ("zero defaults", json!({"model":"claude-sonnet-4-5","max_tokens":0,"messages":[{"role":"user","content":"hi"}]}), 4096),
+            ("missing defaults", json!({"model":"oc/claude-sonnet-4-5","messages":[{"role":"user","content":"hi"}]}), 64_000),
+            ("zero defaults", json!({"model":"claude-sonnet-4-5","max_tokens":0,"messages":[{"role":"user","content":"hi"}]}), 64_000),
             ("completion token fallback", json!({"model":"claude-sonnet-4-5","max_completion_tokens":2048,"messages":[{"role":"user","content":"hi"}]}), 2048),
             ("positive preserved", json!({"model":"claude-sonnet-4-5","max_tokens":1024,"messages":[{"role":"user","content":"hi"}]}), 1024),
         ] {

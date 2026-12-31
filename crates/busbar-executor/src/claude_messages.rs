@@ -34,8 +34,9 @@ pub fn ensure_claude_messages_for(body: &[u8], provider: &str, model: &str) -> V
     if max_tokens <= 0 {
         max_tokens = positive("max_completion_tokens");
     }
-    if max_tokens <= 0 {
-        max_tokens = 4096;
+    let limit_sent = max_tokens > 0;
+    if !limit_sent {
+        max_tokens = i64::from(busbar_providers::caps::default_claude_max_tokens(provider, model));
     }
     // Anthropic answers 400 above the model's ceiling; an unknown model has none here.
     let ceiling = i64::from(busbar_providers::caps::get_capabilities_for_model(provider, model).max_output);
@@ -97,7 +98,7 @@ pub fn ensure_claude_messages_for(body: &[u8], provider: &str, model: &str) -> V
     }
 
     apply_claude_thinking_display(&mut req);
-    apply_claude_thinking_type(&mut req, provider, model);
+    apply_claude_thinking_type(&mut req, provider, model, limit_sent);
     sanitize_claude_thinking(&mut req);
     apply_claude_thinking_off_and_tool_choice(&mut req, provider, model);
     enforce_claude_thinking_sampling(&mut req);
@@ -632,7 +633,12 @@ fn openai_reasoning_effort(req: &Map<String, Value>) -> String {
 }
 
 /// Go `applyClaudeThinkingType`: gives the `thinking` object the `type` the Messages API requires.
-fn apply_claude_thinking_type(req: &mut Map<String, Value>, provider: &str, model: &str) {
+fn apply_claude_thinking_type(
+    req: &mut Map<String, Value>,
+    provider: &str,
+    model: &str,
+    limit_sent: bool,
+) {
     let has_thinking = req.get("thinking").is_some_and(Value::is_object);
     if req
         .get("thinking")
@@ -699,6 +705,8 @@ fn apply_claude_thinking_type(req: &mut Map<String, Value>, provider: &str, mode
         if max_tokens < want {
             if caps.max_output > 0 && want > i64::from(caps.max_output) {
                 want = i64::from(caps.max_output);
+            } else if caps.max_output == 0 && !limit_sent {
+                want = max_tokens;
             }
             if want > max_tokens {
                 max_tokens = want;
@@ -706,7 +714,7 @@ fn apply_claude_thinking_type(req: &mut Map<String, Value>, provider: &str, mode
             }
         }
         if budget >= max_tokens {
-            budget = max_tokens - 1;
+            budget = max_tokens - THINKING_OUTPUT_HEADROOM;
         }
     }
     if budget < MIN_THINKING_BUDGET {
