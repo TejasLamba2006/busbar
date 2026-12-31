@@ -84,7 +84,6 @@ pub fn cline_identity_headers(
 }
 /// Returns configuration for a canonical provider ID.
 pub fn get(id: &str) -> Option<&'static ProviderConfig> {
-    #[cfg(feature = "test-overrides")]
     if let Some(config) = thread_overrides::get(id) {
         return Some(config);
     }
@@ -98,13 +97,11 @@ fn known(id: &str) -> Option<&'static ProviderConfig> {
         .map(|index| &KNOWN_PROVIDERS[index].1)
 }
 
-#[cfg(feature = "test-overrides")]
 pub use thread_overrides::{Endpoints, override_for_thread};
 
 /// Test hook: a provider's lane URLs swapped for loopback ones on the calling thread (Go tests
 /// mutate `providers.KnownProviders` the same way). Slots are a fixed static pool, so nothing is
 /// leaked; each override uses one slot for the life of the process.
-#[cfg(feature = "test-overrides")]
 mod thread_overrides {
     use super::{AuthScheme, HttpMethod, ProviderConfig, known};
     use std::{
