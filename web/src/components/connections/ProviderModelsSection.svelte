@@ -198,6 +198,7 @@
     return rows.sort((a, b) => a.id.localeCompare(b.id, undefined, { sensitivity: 'base' }))
   })
   let modelListFilter = $state<ModelListFilter>({ ...EMPTY_MODEL_LIST_FILTER })
+  let showFilters = $state(false)
   let selectedModelIds = $state<Set<string>>(new Set())
 
   // Both lists as the toolbar's row shape. The registered grid maps
@@ -1172,6 +1173,7 @@
     // rows; carrying them over would select ids that do not exist here and
     // hide the new provider's models behind a stale chip set.
     modelListFilter = { ...EMPTY_MODEL_LIST_FILTER }
+    showFilters = false
     selectedModelIds = new Set()
   })
 
@@ -1690,12 +1692,31 @@
            Same bordered panel as the registered branch, so the two lists
            read as the same control surface rather than two inventions. -->
       <div class="flex flex-col gap-2 border-b border-border-subtle pb-3">
-        <ModelSearchBar bind:value={modelListFilter.query} onSearch={(q) => (modelListFilter = { ...modelListFilter, query: q })} />
-        <ModelFilterChips
-          filter={modelListFilter}
-          onChange={(f) => (modelListFilter = f)}
-          {availableCaps}
-        />
+        <div class="flex items-center gap-2">
+          <div class="min-w-0 flex-1">
+            <ModelSearchBar bind:value={modelListFilter.query} onSearch={(q) => (modelListFilter = { ...modelListFilter, query: q })} />
+          </div>
+          <button
+            type="button"
+            onclick={() => (showFilters = !showFilters)}
+            aria-expanded={showFilters}
+            aria-controls="compatible-model-filters"
+            aria-label={showFilters ? 'Hide filters' : 'Show filters'}
+            title={showFilters ? 'Hide filters' : 'Show filters'}
+            class="inline-flex size-8 shrink-0 items-center justify-center rounded border border-field bg-surface transition-colors cursor-pointer {showFilters ? 'text-brand-600 bg-brand-500/10 dark:text-brand-400' : 'text-text-muted hover:bg-surface-2 hover:text-text-main'}"
+          >
+            <span class="material-symbols-outlined text-[18px]">filter_list</span>
+          </button>
+        </div>
+        {#if showFilters}
+          <div id="compatible-model-filters">
+            <ModelFilterChips
+              filter={modelListFilter}
+              onChange={(f) => (modelListFilter = f)}
+              {availableCaps}
+            />
+          </div>
+        {/if}
         <ModelBatchBar
           selection={currentSelection}
           busy={compatibleTestAllRunning}
@@ -1968,8 +1989,27 @@
          the two chip rows and the batch bar are one control surface, and
          separating them made the grid look like it started twice. -->
     <div class="mb-3 flex flex-col gap-2 border-b border-border-subtle pb-3">
-      <ModelSearchBar bind:value={modelListFilter.query} onSearch={(q) => (modelListFilter = { ...modelListFilter, query: q })} />
-      <ModelFilterChips filter={modelListFilter} onChange={(f) => (modelListFilter = f)} {availableCaps} />
+      <div class="flex items-center gap-2">
+        <div class="min-w-0 flex-1">
+          <ModelSearchBar bind:value={modelListFilter.query} onSearch={(q) => (modelListFilter = { ...modelListFilter, query: q })} />
+        </div>
+        <button
+          type="button"
+          onclick={() => (showFilters = !showFilters)}
+          aria-expanded={showFilters}
+          aria-controls="provider-model-filters"
+          aria-label={showFilters ? 'Hide filters' : 'Show filters'}
+          title={showFilters ? 'Hide filters' : 'Show filters'}
+          class="inline-flex size-8 shrink-0 items-center justify-center rounded border border-field bg-surface transition-colors cursor-pointer {showFilters ? 'text-brand-600 bg-brand-500/10 dark:text-brand-400' : 'text-text-muted hover:bg-surface-2 hover:text-text-main'}"
+        >
+          <span class="material-symbols-outlined text-[18px]">filter_list</span>
+        </button>
+      </div>
+      {#if showFilters}
+        <div id="provider-model-filters">
+          <ModelFilterChips filter={modelListFilter} onChange={(f) => (modelListFilter = f)} {availableCaps} />
+        </div>
+      {/if}
       <ModelBatchBar
         selection={currentSelection}
         busy={isCheckingAll}
