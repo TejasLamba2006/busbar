@@ -45,6 +45,7 @@ async fn claude_gets_64000_tokens_when_the_client_sets_no_limit() {
             }
             assert_eq!(sent(provider, model, path, Some(900), None).await, 900, "{provider}/{model} {path}");
         }
+        assert_eq!(sent("anthropic", "claude-opus-5-5(low)", path, None, None).await, 64_000, "{path}");
         let limit = sent("anthropic", "claude-opus-4-20250514", path, None, Some("max")).await;
         assert_eq!(limit, 32_000, "{path}");
     }

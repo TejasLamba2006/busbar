@@ -109,6 +109,31 @@ fn an_effort_does_not_shrink_the_default_claude_limit() {
     }
 }
 
+// Busbar 1 writes no limit for an effort. The provider's own default is the model's limit.
+#[test]
+fn an_effort_writes_no_limit_for_gpt_and_command_code() {
+    use ProviderFamily::{ClaudeBudget, OpenAi, OpenAiResponses};
+    let limit = |family, provider: &str, model: &str, own: Value| {
+        let mut body = json!({"model":model,"thinking_provider":provider,"max_tokens":own});
+        apply(&mut body, family, &Intent::Level("low".into()));
+        body.get("max_output_tokens").or(body.get("max_tokens")).and_then(Value::as_i64)
+    };
+    for family in [OpenAi, OpenAiResponses, ClaudeBudget] {
+        for (provider, model) in [
+            ("openai", "gpt-6-luna"),
+            ("openai", "gpt-5.3-codex"),
+            ("openai", "o3"),
+            ("openrouter", "openai/gpt-6-luna"),
+            ("commandcode-goat", "deepseek/deepseek-v4-pro"),
+        ] {
+            assert_eq!(limit(family, provider, model, json!(null)), None, "{provider}/{model}");
+            assert_eq!(limit(family, provider, model, json!(900)), Some(2_048), "{provider}/{model}");
+            assert_eq!(limit(family, provider, model, json!(9_000)), Some(9_000), "{provider}/{model}");
+        }
+    }
+    assert_eq!(limit(OpenAiResponses, "anthropic", "claude-opus-5-5", json!(null)), None);
+}
+
 // go: internal/thinking/format_responses_test.go::TestApplyOpenAIResponsesWritesNestedReasoning
 #[test]
 fn responses_writer_uses_nested_reasoning() {
