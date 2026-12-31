@@ -67,7 +67,7 @@ mod tests {
     }
 
     #[test]
-    fn wellflow_limits_state_only_published_bounds_and_unverified_free_quota() {
+    fn wellflow_limits_include_plan_requirements_and_published_bounds() {
         let wellflow = free_limits("wellflow").unwrap();
         assert_eq!(
             wellflow.source.as_deref(),
@@ -76,7 +76,15 @@ mod tests {
         assert!(wellflow
             .limits
             .iter()
-            .any(|limit| limit.value.contains("429 may occur")));
+            .any(|limit| limit.value == "10M requests per day"));
+        assert!(wellflow
+            .limits
+            .iter()
+            .any(|limit| limit.value == "10 requests per minute"));
+        assert!(wellflow
+            .limits
+            .iter()
+            .any(|limit| limit.label == "Concurrency" && limit.value == "1"));
         assert!(wellflow
             .limits
             .iter()
@@ -88,6 +96,10 @@ mod tests {
         assert!(wellflow
             .limits
             .iter()
-            .any(|limit| limit.value.contains("unpublished or unverified")));
+            .any(|limit| limit.value == "Discord and Telegram must be verified"));
+        assert!(wellflow
+            .limits
+            .iter()
+            .any(|limit| limit.value.contains("wellflow.dev/dashboard/profile/#plan")));
     }
 }

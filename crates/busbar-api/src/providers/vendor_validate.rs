@@ -390,7 +390,7 @@ pub(super) async fn validate_provider_key(
             };
             let mut request_headers = auth_headers(cfg, api_key);
             request_headers.insert("Content-Type".into(), "application/json".into());
-            let payload = chat_probe_payload("gpt-6.2-sol-free", false);
+            let payload = chat_probe_payload("deepseek-v4.1-flash-1017-free", false);
             let probe = probe_do(client, "POST", url, request_headers, payload).await;
             return status_outcome(probe, |status| {
                 (status == 401).then(|| "Invalid API key".to_owned())

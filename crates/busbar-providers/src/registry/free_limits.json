@@ -109,7 +109,7 @@
   "unorouter": {"limits": [{"label": "Requests per minute", "value": "about one request per minute per model", "applies": "free models"}], "source": "https://unorouter.com/en", "checked": "2026-12-28"},
   "vertex": {"limits": [], "source": "https://cloud.google.com/vertex-ai", "checked": "2026-12-28"},
   "void-ai": {"limits": [], "source": "https://voidai.app/", "checked": "2026-12-28"},
-  "wellflow": {"limits": [{"label": "Requests per minute", "value": "Varies with load; HTTP 429 may occur"}, {"label": "Request body", "value": "Maximum 32 MB"}, {"label": "Active API keys", "value": "Maximum 50 per account"}, {"label": "Free access", "value": "Requirements and quota unpublished or unverified"}], "source": "https://wellflow.dev/docs/rate-limits/", "checked": "2026-12-30"},
+  "wellflow": {"limits": [{"label": "Requests per day", "value": "10M requests per day"}, {"label": "Requests per minute", "value": "10 requests per minute"}, {"label": "Concurrency", "value": "1"}, {"label": "Request body", "value": "Maximum 32 MB"}, {"label": "Active API keys", "value": "Maximum 50 per account"}, {"label": "Verification", "value": "Discord and Telegram must be verified", "applies": "Free models"}, {"label": "Daily confirmation", "value": "Confirm free usage every day at https://wellflow.dev/dashboard/profile/#plan under \"Free models\"", "applies": "Free models"}], "source": "https://wellflow.dev/docs/rate-limits/", "checked": "2026-12-31"},
   "xkiro": {"limits": [], "source": "https://xkiro.com/", "checked": "2026-12-28"},
   "yi": {"limits": [], "source": "https://01.ai/", "checked": "2026-12-28"},
   "yolo-auto": {"limits": [], "source": "https://yolo-auto.com/", "checked": "2026-12-28"},

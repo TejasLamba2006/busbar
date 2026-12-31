@@ -5638,7 +5638,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         id: "wellflow",
         name: "Wellflow",
         alias: "wf",
-        category: Category::FreeTier,
+        category: Category::ApiKey,
         auth_type: Some(AuthType::ApiKey),
         color: Some("#0EA5E9"),
         icon: Some("water_drop"),
@@ -5658,7 +5658,7 @@ pub(super) static PROVIDER_META: &[ProviderMeta] = &[
         website: Some("https://wellflow.dev"),
         notice: Some(Notice {
             text: Some(
-                "Bring your own Wellflow API key (wf_...). Request rate varies with load and HTTP 429 may occur. Maximum request body is 32 MB and each account allows 50 active API keys. Free access requirements and quota remain unpublished or unverified.",
+                "Bring your own Wellflow API key (wf_...). Free deepseek-v4.1-flash-1017-free for an unknown period; Discord and Telegram must be verified, and free usage must be confirmed daily at https://wellflow.dev/dashboard/profile/#plan under \"Free models\". Limits: 10M requests/day, 10/min, concurrency 1; maximum request body 32 MB and maximum 50 active API keys per account.",
             ),
             api_key_url: Some("https://wellflow.dev/dashboard"),
             signup_url: Some("https://wellflow.dev/register/"),
