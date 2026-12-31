@@ -931,7 +931,13 @@ fn commandcode_body(body: &Value, model: &str, session: &str) -> Value {
                 .filter(|value| !value.is_null())
         })
         .cloned()
-        .unwrap_or(json!(1024));
+        .unwrap_or_else(|| {
+            json!(if model.to_ascii_lowercase().contains("claude") {
+                busbar_providers::caps::default_claude_max_tokens("commandcode", model)
+            } else {
+                1024
+            })
+        });
     if max_tokens.as_u64().is_some_and(|value| value > 200_000) {
         max_tokens = json!(200_000);
     }
@@ -1876,6 +1882,17 @@ mod ports_c02 {
             "session",
         );
         assert_eq!(body["params"]["max_tokens"], 1024);
+    }
+
+    // Busbar 1 `COMMAND_CODE_MAX_TOKENS`.
+    #[test]
+    fn claude_on_command_code_gets_the_default_claude_limit() {
+        for model in ["claude-sonnet-5-6", "anthropic/claude-haiku-5-5"] {
+            for (own, expected) in [(json!(null), 64_000), (json!(900), 900)] {
+                let body = commandcode_body(&json!({"messages":[],"max_tokens":own}), model, "session");
+                assert_eq!(body["params"]["max_tokens"], expected, "{model}");
+            }
+        }
     }
 
     // go: internal/handlers/chat/commandcode_handler_test.go::TestBuildCommandcodeChunk
