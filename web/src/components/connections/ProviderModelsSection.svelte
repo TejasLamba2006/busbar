@@ -1763,7 +1763,7 @@
                 {@const tError = compatibleTestErrors[row.id]}
                 {@const isTestingRow = compatibleTesting[row.id]}
                 <tr
-                  class="border-l-2 align-top transition-colors hover:bg-sidebar/50 {tStatus === 'ok'
+                  class="border-l-2 align-middle transition-colors hover:bg-sidebar/50 {tStatus === 'ok'
                     ? 'border-l-green-500/60'
                     : tStatus === 'blocked'
                       ? 'border-l-amber-500/60'
@@ -1772,16 +1772,16 @@
                         : 'border-l-transparent'}"
                 >
                   <td class="px-3 py-2">
-                    <div class="flex items-start gap-2">
+                    <div class="flex items-center gap-2">
                       <input
                         type="checkbox"
                         checked={selectedModelIds.has(row.id)}
                         onchange={() => toggleModelSelected(row.id)}
-                        class="mt-0.5 size-3.5 shrink-0 accent-brand-500 cursor-pointer"
+                        class="size-3.5 shrink-0 accent-brand-500 cursor-pointer"
                         aria-label="Select {row.id}"
                       />
                       <div class="flex min-w-0 flex-col gap-1">
-                        <span class="max-w-[260px] truncate font-medium text-text-main" title={row.id}>{row.id}</span>
+                        <span class="max-w-[260px] truncate text-sm font-medium text-text-main" title={row.id}>{row.id}</span>
                         {#if row.disabled}
                           <span class="inline-flex w-fit items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-2xs font-semibold text-amber-600 dark:text-amber-400">
                             <span class="material-symbols-outlined text-sm leading-none">visibility_off</span>
@@ -1796,7 +1796,7 @@
                   </td>
                   <td class="px-3 py-2">
                     <code
-                      class="inline-block max-w-[280px] truncate rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted align-middle"
+                      class="inline-block max-w-[280px] truncate rounded bg-sidebar px-1.5 py-0.5 font-mono text-sm text-text-muted align-middle"
                       title={fullModelId}
                       aria-label={fullModelId}
                     ><span class="hidden sm:inline">{displayAlias()}/</span>{row.id}{level ? `(${level})` : ''}</code>
@@ -2062,7 +2062,7 @@
             {@const liveOutcome = liveOutcomeFor(model.id)}
             {@const isSessionActive = checkIsActiveSession(model.id)}
             <tr
-              class="border-l-2 align-top transition-colors hover:bg-sidebar/50 {probeStale
+              class="border-l-2 align-middle transition-colors hover:bg-sidebar/50 {probeStale
                 ? 'border-l-amber-500/60'
                 : testStatus === 'ok'
                   ? 'border-l-green-500/60'
@@ -2073,16 +2073,16 @@
                       : 'border-l-transparent'}"
             >
               <td class="px-3 py-2">
-                <div class="flex items-start gap-2">
+                <div class="flex items-center gap-2">
                   <input
                     type="checkbox"
                     checked={selectedModelIds.has(model.id)}
                     onchange={() => toggleModelSelected(model.id)}
-                    class="mt-0.5 size-3.5 shrink-0 accent-brand-500 cursor-pointer"
+                    class="size-3.5 shrink-0 accent-brand-500 cursor-pointer"
                     aria-label="Select {model.id}"
                   />
                   <div class="flex min-w-0 flex-col gap-1">
-                    <span class="max-w-[260px] truncate font-medium text-text-main" title={model.name || model.id}>
+                    <span class="max-w-[260px] truncate text-sm font-medium text-text-main" title={model.name || model.id}>
                       {model.name || model.id}
                     </span>
                     <div class="flex flex-wrap items-center gap-1">
@@ -2116,7 +2116,7 @@
               </td>
               <td class="px-3 py-2">
                 <code
-                  class="inline-block max-w-[280px] truncate rounded bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted align-middle"
+                  class="inline-block max-w-[280px] truncate rounded bg-sidebar px-1.5 py-0.5 font-mono text-sm text-text-muted align-middle"
                   title={fullModelId}
                   aria-label={fullModelId}
                 >
