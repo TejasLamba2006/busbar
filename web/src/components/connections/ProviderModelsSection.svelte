@@ -2125,20 +2125,20 @@
                 </code>
               </td>
               <td class="px-3 py-2">
-                <div class="flex items-center gap-1">
+                <div class="flex items-center gap-1.5">
                   {#if rowCaps?.free}
                     <span class="inline-flex items-center text-2xs font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                       FREE
                     </span>
                   {/if}
                   {#if rowCaps?.vision}
-                    <span class="material-symbols-outlined leading-none text-text-muted/70" style="font-size: 14px;" title="Vision: Supports image input">visibility</span>
+                    <span class="material-symbols-outlined leading-none text-text-muted/70" style="font-size: 18px;" title="Vision: Supports image input">visibility</span>
                   {/if}
                   {#if rowCaps?.reasoning}
-                    <span class="material-symbols-outlined leading-none text-text-muted/70" style="font-size: 14px;" title="Reasoning: Supports reasoning / thinking">neurology</span>
+                    <span class="material-symbols-outlined leading-none text-text-muted/70" style="font-size: 18px;" title="Reasoning: Supports reasoning / thinking">neurology</span>
                   {/if}
                   {#if rowCaps?.jailbreak}
-                    <span class="material-symbols-outlined leading-none text-red-500/80" style="font-size: 14px;" title="Jailbreak: Uncensored / unrestricted">local_fire_department</span>
+                    <span class="material-symbols-outlined leading-none text-red-500/80" style="font-size: 18px;" title="Jailbreak: Uncensored / unrestricted">local_fire_department</span>
                   {/if}
                   {#if !rowCaps?.free && !rowCaps?.vision && !rowCaps?.reasoning && !rowCaps?.jailbreak}
                     <span class="text-text-muted">—</span>
@@ -2152,32 +2152,32 @@
                     type="button"
                     onclick={() => testModel(model.id)}
                     disabled={isTestingThis}
-                    class="rounded p-1 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
+                    class="rounded p-1.5 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
                     title={modelTestErrors[model.id] || (isTestingThis ? 'Testing...' : testStatus === 'ok' ? 'Test Passed' : testStatus === 'blocked' ? (modelTestErrors[model.id] || 'Blocked: account in cooldown') : testStatus === 'error' ? (modelTestErrors[model.id] || 'Failed') : 'Test')}
                   >
                     {#if isTestingThis}
-                      <span class="material-symbols-outlined text-sm animate-spin text-primary">progress_activity</span>
+                      <span class="material-symbols-outlined text-lg animate-spin text-primary">progress_activity</span>
                     {:else if testStatus === 'ok'}
-                      <span class="material-symbols-outlined text-sm text-green-500">check</span>
+                      <span class="material-symbols-outlined text-lg text-green-500">check</span>
                     {:else if testStatus === 'blocked'}
-                      <span class="material-symbols-outlined text-sm text-amber-500">schedule</span>
+                      <span class="material-symbols-outlined text-lg text-amber-500">schedule</span>
                     {:else if testStatus === 'error'}
-                      <span class="material-symbols-outlined text-sm text-red-500">error</span>
+                      <span class="material-symbols-outlined text-lg text-red-500">error</span>
                     {:else}
-                      <span class="material-symbols-outlined text-sm">science</span>
+                      <span class="material-symbols-outlined text-lg">science</span>
                     {/if}
                   </button>
                   <!-- Copy button -->
                   <button
                     type="button"
                     onclick={() => copyModelId(model.id)}
-                    class="rounded p-1 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
+                    class="rounded p-1.5 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
                     title="Copy model id"
                   >
                     {#if copiedModelId === model.id}
-                      <span class="material-symbols-outlined text-sm text-green-500">check</span>
+                      <span class="material-symbols-outlined text-lg text-green-500">check</span>
                     {:else}
-                      <span class="material-symbols-outlined text-sm">content_copy</span>
+                      <span class="material-symbols-outlined text-lg">content_copy</span>
                     {/if}
                   </button>
                   {#if model.isCustom}
@@ -2187,10 +2187,10 @@
                         editingModel = providerCustomModels.find((c) => c.id === model.id) ?? null
                         showAddCustomModelModal = !!editingModel
                       }}
-                      class="shrink-0 rounded p-1 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
+                      class="shrink-0 rounded p-1.5 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
                       title="Edit model"
                     >
-                      <span class="material-symbols-outlined text-sm">edit</span>
+                      <span class="material-symbols-outlined text-lg">edit</span>
                     </button>
                   {/if}
                   <!-- Capability editor: works on registry models too, which have no
@@ -2204,19 +2204,19 @@
                       capsEditorModel = model.id
                       showCapsEditor = true
                     }}
-                    class="shrink-0 rounded p-1 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
+                    class="shrink-0 rounded p-1.5 text-text-muted hover:bg-sidebar hover:text-primary cursor-pointer"
                     title="Edit capabilities"
                   >
-                    <span class="material-symbols-outlined text-sm">tune</span>
+                    <span class="material-symbols-outlined text-lg">tune</span>
                   </button>
                   <!-- Disable button -->
                   <button
                     type="button"
                     onclick={() => (model.isCustom ? handleDeleteModel(model.id) : handleDisableModel(model.id))}
-                    class="rounded p-1 text-text-muted hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
+                    class="rounded p-1.5 text-text-muted hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
                     title={model.isCustom ? 'Delete this custom model' : 'Disable this model'}
                   >
-                    <span class="material-symbols-outlined text-sm">close</span>
+                    <span class="material-symbols-outlined text-lg">close</span>
                   </button>
                   {#if testStatus === 'error'}
                     <!-- Unusable model: delete it. Custom models are removed from the
@@ -2225,10 +2225,10 @@
                     <button
                       type="button"
                       onclick={() => handleDeleteModel(model.id)}
-                      class="rounded p-1 text-red-500 hover:bg-red-500/10 hover:text-red-600 cursor-pointer"
+                      class="rounded p-1.5 text-red-500 hover:bg-red-500/10 hover:text-red-600 cursor-pointer"
                       title={model.isCustom ? 'Delete unusable model' : 'Unusable: disable this registry model'}
                     >
-                      <span class="material-symbols-outlined text-sm">delete</span>
+                      <span class="material-symbols-outlined text-lg">delete</span>
                     </button>
                   {/if}
                 </div>
