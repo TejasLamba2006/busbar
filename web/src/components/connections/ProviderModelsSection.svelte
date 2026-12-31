@@ -295,6 +295,9 @@
       )
   )
   let currentSelection = $derived(selectionState(selectedModelIds, filteredRows))
+  let selectedRows = $derived(filteredRows.filter((r) => selectedModelIds.has(r.id)))
+  let selectedHasEnabled = $derived(selectedRows.some((r) => !r.disabled))
+  let selectedHasDisabled = $derived(selectedRows.some((r) => r.disabled))
   // Which capabilities the current rows actually carry, so the chips can
   // hide the ones that would empty the list. Computed from toolbarRows —
   // the unfiltered set — so turning a chip on never makes its siblings
@@ -1731,7 +1734,8 @@
         <ModelBatchBar
           selection={currentSelection}
           busy={compatibleTestAllRunning}
-          canDisable
+          canDisable={selectedHasEnabled}
+          canEnable={selectedHasDisabled}
           canDelete={selectedRowsHaveCustom}
           onTest={handleTestSelectedCompatibleModels}
           onDisable={handleDisableSelectedModels}
@@ -2040,7 +2044,8 @@
       <ModelBatchBar
         selection={currentSelection}
         busy={isCheckingAll}
-        canDisable
+        canDisable={selectedHasEnabled}
+        canEnable={selectedHasDisabled}
         canDelete={selectedRowsHaveCustom}
         onTest={handleTestSelectedModels}
         onDisable={handleDisableSelectedModels}

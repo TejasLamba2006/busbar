@@ -4,8 +4,9 @@
   interface Props {
     selection: SelectionState
     busy?: boolean
-    /** Compatible nodes cannot disable models; the caller hides those actions. */
+    /** Whether showing the selected models is offered (selected rows include disabled ones). */
     canDisable?: boolean
+    canEnable?: boolean
     /** True when at least one selected row is a custom model (deletable). */
     canDelete?: boolean
     onTest: () => void
@@ -19,6 +20,7 @@
     selection,
     busy = false,
     canDisable = true,
+    canEnable = true,
     canDelete = true,
     onTest,
     onDisable,
@@ -52,6 +54,8 @@
       <span class="material-symbols-outlined text-[14px]">block</span>
       Disable selected
     </button>
+  {/if}
+  {#if canEnable}
     <button type="button" class={actionClass()} onclick={onEnable} disabled={busy} title="Show the selected models again">
       <span class="material-symbols-outlined text-[14px]">visibility</span>
       Enable selected
