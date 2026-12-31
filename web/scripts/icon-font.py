@@ -57,9 +57,18 @@ font = FontBuilder(UNITS, isTTF=True)
 font.setupGlyphOrder(list(glyphs))
 font.setupCharacterMap({32: "space"} | {ord(c): char[c] for c in letters})
 font.setupGlyf(glyphs)
-font.setupHorizontalMetrics(
-    {g: (UNITS if g.startswith("icon_") else 0, 0) for g in glyphs}
-)
+# The left side bearing must match the outline's xMin. With 0, rasterizers
+# translate each glyph left by its xMin, so icons whose ink does not start at
+# the left edge of the 24-unit grid render off-centre (the ellipsis glyphs
+# were the visible case).
+metrics = {}
+for name, glyph in glyphs.items():
+    if name.startswith("icon_") and glyph.numberOfContours != 0:
+        glyph.recalcBounds(font["glyf"])
+        metrics[name] = (UNITS, glyph.xMin)
+    else:
+        metrics[name] = (UNITS if name.startswith("icon_") else 0, 0)
+font.setupHorizontalMetrics(metrics)
 font.setupHorizontalHeader(ascent=UNITS, descent=0)
 font.setupOS2(sTypoAscender=UNITS, sTypoDescender=0, usWinAscent=UNITS, usWinDescent=0)
 font.setupNameTable({"familyName": "Dashboard Icons", "styleName": "Regular"})
