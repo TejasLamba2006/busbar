@@ -584,6 +584,10 @@ fn client_body(req: &ExecRequest, upstream_claude: bool) -> Result<Value> {
     if upstream_claude {
         if req.client_format != ClientFormat::Claude {
             body = claude::translate_openai_to_claude_request(&body);
+            // Required on Bedrock.
+            if body.get("max_tokens").is_none() {
+                body["max_tokens"] = json!(busbar_providers::caps::default_claude_max_tokens(&req.provider, &req.model));
+            }
         }
     } else if req.client_format == ClientFormat::Claude {
         body = claude::translate_claude_to_openai_request_for(&body, &req.provider, &req.model);
@@ -1149,6 +1153,41 @@ pub(crate) mod tests {
             assert_eq!((usage.prompt_tokens, usage.completion_tokens), (9, 5), "{client:?}");
             server.abort();
         }
+    }
+
+    // Bedrock requires `max_tokens` of Claude; a Messages client has to send it itself.
+    #[tokio::test]
+    async fn claude_gets_the_default_limit_when_the_client_sets_none() {
+        let reply: Reply = Arc::new(|| (200, "application/json", br#"{"content":[]}"#.to_vec()));
+        let (base, wire, server) = upstream(reply).await;
+        for client in [ClientFormat::Chat, ClientFormat::Responses] {
+            for (model, own, expected) in [
+                ("global.anthropic.claude-opus-5-5", None, 64_000),
+                ("us.anthropic.claude-opus-4-1-20250805-v1:0", None, 32_000),
+                ("us.anthropic.claude-3-haiku-20240307-v1:0", None, 4_096),
+                ("global.anthropic.claude-opus-5-5", Some(900), 900),
+            ] {
+                let mut body = json!({"messages":[{"role":"user","content":"hi"}],"input":"hi"});
+                if let Some(own) = own {
+                    body["max_tokens"] = json!(own);
+                    body["max_output_tokens"] = json!(own);
+                }
+                let req = request(RequestOptions {
+                    base: &base,
+                    format: ProviderFormat::Claude,
+                    model: &format!("br/{model}"),
+                    body,
+                    stream: false,
+                    client,
+                    conn: json!({}),
+                    secret: "secret",
+                });
+                BedrockExecutor.execute(req).await.unwrap();
+                let sent: Value = serde_json::from_str(&wire.lock().body).unwrap();
+                assert_eq!(sent["max_tokens"], expected, "{client:?} {model}: {sent}");
+            }
+        }
+        server.abort();
     }
 
     #[tokio::test]
