@@ -938,12 +938,17 @@ async fn validate_provider_node_openai_models404_without_model_id() {
 // The message above sends the user to a model ID, so one has to work.
 #[tokio::test]
 async fn a_node_without_a_model_list_is_checked_with_the_assigned_model() {
-    for (chat, want_valid, want_error) in [
-        (200, true, Value::Null),
-        (401, false, json!("Invalid API key")),
-        (404, false, json!("Unexpected status (404)")),
+    let refused_cap = r#"{"error":{"message":"Unsupported parameter: 'max_tokens' is not supported with this model."}}"#;
+    for (chat, answer, want_valid, want_error) in [
+        (200, "", true, Value::Null),
+        (401, "", false, json!("Invalid API key")),
+        (404, "", false, json!("Unexpected status (404)")),
+        (400, refused_cap, true, Value::Null),
+        (400, "unknown model", false, json!("Unexpected status (400)")),
     ] {
-        let guard = with_probe_stub(move |call, _| Ok((if call == 0 { 404 } else { chat }, Vec::new())));
+        let guard = with_probe_stub(move |call, _| {
+            Ok(if call == 0 { (404, Vec::new()) } else { (chat, answer.as_bytes().to_vec()) })
+        });
         let (_file, state) = test_state();
         create_node(
             &state,

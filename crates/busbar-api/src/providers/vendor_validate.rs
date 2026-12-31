@@ -1659,6 +1659,10 @@ pub(super) async fn validate_node_connection(
         Ok((chat_status, _)) if is_auth_status(chat_status) => verdict(false, Some("Invalid API key")),
         // Without a list, the chat answer is the only proof.
         Ok((200..=299, _)) if no_list => verdict(true, None),
+        // Newer GPT models refuse the cap of this probe, which they only say to a good key.
+        Ok((400, answer)) if no_list && String::from_utf8_lossy(&answer).contains("max_tokens") => {
+            verdict(true, None)
+        }
         Ok((chat_status, _)) if no_list => {
             verdict(false, Some(&format!("Unexpected status ({chat_status})")))
         }
