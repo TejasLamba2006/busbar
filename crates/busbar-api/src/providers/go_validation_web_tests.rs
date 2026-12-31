@@ -873,6 +873,40 @@ async fn anthropic_assigned_model_transport_error_is_not_proved_by_public_models
     assert_eq!(guard.calls().len(), 1, "must not fall back to a public model list");
 }
 
+// Chat requests go to the same addresses: `compatible_node_lane_url`.
+#[tokio::test]
+async fn an_anthropic_node_is_checked_at_the_address_its_chats_use() {
+    for (base, root) in [
+        ("https://ac.example", "https://ac.example/v1"),
+        ("https://ac.example/v1", "https://ac.example/v1"),
+        ("https://ac.example/v1/", "https://ac.example/v1"),
+        ("https://ac.example/v1/messages", "https://ac.example/v1"),
+        ("https://ac.example/anthropic", "https://ac.example/anthropic"),
+    ] {
+        let guard = with_probe_stub(|call, _| {
+            let list: &[u8] = br#"{"data":[{"id":"claude-listed"}]}"#;
+            Ok((200, if call == 0 { list.to_vec() } else { br#"{"content":[]}"#.to_vec() }))
+        });
+        let (_file, state) = test_state();
+        create_node(
+            &state,
+            "anthropic-compatible-address",
+            "anthropic-compatible",
+            "Address Node",
+            json!({"baseUrl": base, "prefix": "address"}),
+        );
+        for psd in [json!({}), json!({"assignedModel": "claude-test"})] {
+            let body = json!({"provider": "anthropic-compatible-address", "apiKey": "k", "providerSpecificData": psd});
+            let (_, out) = post_to(&state, "/api/providers/validate", &body.to_string()).await;
+            assert!(valid(&out), "{base}: {out}");
+        }
+        let calls = guard.calls();
+        let urls: Vec<&str> = calls.iter().map(|call| call.url.as_str()).collect();
+        let (models, messages) = (format!("{root}/models"), format!("{root}/messages"));
+        assert_eq!(urls, [&models, &messages, &messages], "{base}");
+    }
+}
+
 // go: internal/handlers/dashboard/provider_nodes_validate_test.go::TestValidateProviderNode_OpenAIModels404WithoutModelID
 #[tokio::test]
 async fn validate_provider_node_openai_models404_without_model_id() {

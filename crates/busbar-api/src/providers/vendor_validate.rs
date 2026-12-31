@@ -1531,8 +1531,13 @@ pub(super) async fn validate_node_connection(
     }
 
     if node_id.starts_with("anthropic-compatible-") || node_type == "anthropic-compatible" {
-        let base = base_url.trim_end_matches('/');
-        let base = base.strip_suffix("/messages").unwrap_or(base);
+        // The address a chat request goes to; the model list stands beside it.
+        let messages_url = busbar_chat::lanes::compat::compatible_node_lane_url(
+            "anthropic-compatible-node",
+            "",
+            base_url,
+        );
+        let root = messages_url.strip_suffix("/messages").unwrap_or(&messages_url);
         let assigned = psd_str(psd, &["assignedModel"]);
         let anthropic_headers = |content_type: bool| {
             let mut out = headers([
@@ -1549,7 +1554,7 @@ pub(super) async fn validate_node_connection(
             let (status, body) = match probe_do(
                 client,
                 "GET",
-                &format!("{base}/v1/models"),
+                &format!("{root}/models"),
                 anthropic_headers(false),
                 None,
             )
@@ -1571,7 +1576,7 @@ pub(super) async fn validate_node_connection(
             return match probe_do(
                 client,
                 "POST",
-                &format!("{base}/v1/messages"),
+                &messages_url,
                 anthropic_headers(true),
                 payload,
             )
@@ -1589,7 +1594,7 @@ pub(super) async fn validate_node_connection(
         let first = probe_do(
             client,
             "POST",
-            &format!("{base}/v1/messages"),
+            &messages_url,
             anthropic_headers(true),
             payload,
         )
