@@ -1703,7 +1703,7 @@
             aria-controls="compatible-model-filters"
             aria-label={showFilters ? 'Hide filters' : 'Show filters'}
             title={showFilters ? 'Hide filters' : 'Show filters'}
-            class="inline-flex size-8 shrink-0 items-center justify-center rounded border border-field bg-surface transition-colors cursor-pointer {showFilters ? 'text-brand-600 bg-brand-500/10 dark:text-brand-400' : 'text-text-muted hover:bg-surface-2 hover:text-text-main'}"
+            class="inline-flex size-8 shrink-0 items-center justify-center rounded border border-field transition-colors cursor-pointer {showFilters ? 'bg-brand-500 text-white hover:bg-brand-600' : 'bg-surface text-text-muted hover:bg-surface-2 hover:text-text-main'}"
           >
             <span class="material-symbols-outlined text-[18px]">filter_list</span>
           </button>
@@ -2005,7 +2005,7 @@
           aria-controls="provider-model-filters"
           aria-label={showFilters ? 'Hide filters' : 'Show filters'}
           title={showFilters ? 'Hide filters' : 'Show filters'}
-          class="inline-flex size-8 shrink-0 items-center justify-center rounded border border-field bg-surface transition-colors cursor-pointer {showFilters ? 'text-brand-600 bg-brand-500/10 dark:text-brand-400' : 'text-text-muted hover:bg-surface-2 hover:text-text-main'}"
+          class="inline-flex size-8 shrink-0 items-center justify-center rounded border border-field transition-colors cursor-pointer {showFilters ? 'bg-brand-500 text-white hover:bg-brand-600' : 'bg-surface text-text-muted hover:bg-surface-2 hover:text-text-main'}"
         >
           <span class="material-symbols-outlined text-[18px]">filter_list</span>
         </button>
