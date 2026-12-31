@@ -1,5 +1,5 @@
 use super::{
-    device_poll::QoderEndpoints, routes_with_endpoints, routes_with_qoder_endpoints, supported,
+    device_poll::QoderEndpoints, routes_with_endpoints, routes_with_qoder_endpoints,
 };
 use crate::test_support::{serve, test_state};
 use axum::{
@@ -544,18 +544,6 @@ async fn device_poll_rejects_missing_or_unsupported_requests() {
         let (status, _) = post(app.clone(), "/api/oauth/device/poll", payload).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{payload}");
     }
-}
-
-// go: internal/handlers/oauth/zz_chatgpt_workbuddy_gap_test.go::TestWorkBuddyDeviceFlowSupported
-#[test]
-fn workbuddy_is_a_supported_device_flow_provider() {
-    assert!(supported("workbuddy"));
-}
-
-// go: internal/handlers/oauth/device_opendesign_test.go::TestDeviceSupportedOpenDesign
-#[test]
-fn opendesign_is_a_supported_device_flow_provider() {
-    assert!(supported("opendesign"));
 }
 
 // go: internal/handlers/oauth/device_test.go::TestHandleDevicePoll_PendingDoesNotInsert

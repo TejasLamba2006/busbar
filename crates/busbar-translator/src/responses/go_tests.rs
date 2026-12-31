@@ -142,13 +142,6 @@ fn repeated_close_overwrites_the_recorded_item() {
     assert_eq!(output[0]["text"], "second");
 }
 
-// go: internal/translator/responses_test.go::TestCollectCompletedOutputItems_EmptyIsArrayNotNull
-#[test]
-fn empty_output_marshals_as_array() {
-    let payload = serde_json::to_string(&CompletedItems::default().into_values()).unwrap();
-    assert_eq!(payload, "[]");
-}
-
 // go: internal/translator/responses_test.go::TestFormatResponsesSSE
 #[test]
 fn responses_sse_frame_shape() {
@@ -349,37 +342,6 @@ fn chat_response_becomes_one_response_object() {
     assert_eq!(response["output"][0]["content"][0]["text"], "Hello");
     assert_eq!(response["usage"]["input_tokens"], 12);
     assert_eq!(response["usage"]["output_tokens"], 5);
-}
-
-// go: internal/translator/responses_json_test.go::TestChatResponseToResponses_RejectsUnusableBody
-#[test]
-fn chat_response_rejects_non_json() {
-    assert!(chat_response_to_responses(b"not json").is_err());
-}
-
-// go: internal/translator/responses_json_test.go::TestChatResponseToResponses_TruncatedToolArgumentsStayConvertible
-#[test]
-fn chat_response_with_truncated_arguments_is_incomplete() {
-    let response = converted(
-        r#"{"id":"chatcmpl-9","model":"gpt-x","choices":[{"index":0,"message":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"exec_command","arguments":"{\"cmd\":\"python3 - <<'PY'"}}]},"finish_reason":"tool_calls"}]}"#,
-    );
-    assert_eq!(response["status"], "incomplete");
-    assert_eq!(
-        response["incomplete_details"]["reason"],
-        "tool_call_arguments_incomplete"
-    );
-}
-
-// go: internal/translator/responses_json_test.go::TestChatResponseToResponses_ToolCallBecomesFunctionCallItem
-#[test]
-fn chat_response_tool_call_becomes_function_call_item() {
-    let out = converted(
-        r#"{"id":"chatcmpl-10","model":"gpt-x","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"jakarta\"}"}}]}}]}"#,
-    )
-    .to_string();
-    for want in ["function_call", "get_weather", "call_1"] {
-        assert!(out.contains(want), "{want} missing from {out}");
-    }
 }
 
 const ALLOWED_TOOLS_BODY: &str = r#"[

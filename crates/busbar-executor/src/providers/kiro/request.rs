@@ -223,12 +223,6 @@ mod identity_tests {
     use super::*;
     use serde_json::json;
 
-    // go: internal/proxy/kiroidentity/kiroidentity_test.go::TestIDEVersion
-    #[test]
-    fn ide_version_matches_go_client_floor() {
-        assert_eq!(super::super::IDE_VERSION, "1.4.154");
-    }
-
     // go: internal/proxy/kiroidentity/kiroidentity_test.go::TestHeadersExact
     #[test]
     fn identity_headers_match_go_exact_strings() {

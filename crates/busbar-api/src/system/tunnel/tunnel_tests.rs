@@ -13,7 +13,7 @@ use tracing_subscriber::layer::SubscriberExt;
 
 use super::cloudflare::{Cloudflare, CloudflareOptions, tunnel_name_from_hostname};
 use super::cloudflared::{
-    MIN_BINARY_SIZE, asset_name, bin_path, binary_name, find_cloudflared, is_valid_binary,
+    MIN_BINARY_SIZE, bin_path, binary_name, find_cloudflared, is_valid_binary,
 };
 use super::health::Prober;
 use super::manager::{DEFAULT_WORKER_URL, Error, Options};
@@ -244,15 +244,6 @@ fn normalise_protocol_cases() {
         ("", "http2"),
     ] {
         assert_eq!(normalise_protocol(input), want, "{input:?}");
-    }
-}
-
-// go: internal/tunnel/tunnel_test.go::TestAssetNameForPlatform
-#[test]
-fn asset_name_for_platform() {
-    // A platform with no published asset is skipped, as in Go.
-    if let Ok(asset) = asset_name() {
-        assert!(asset.contains("cloudflared-"), "{asset}");
     }
 }
 

@@ -1,9 +1,6 @@
 use super::{
     decloak::decloak_claude_stream_event,
-    prompts::{
-        normalize_harness_markers, rewrite_antigravity_fingerprints,
-        strip_competitive_prompts,
-    },
+    prompts::{strip_competitive_prompts},
 };
 use crate::gemini::{
     Content, Part,
@@ -11,41 +8,6 @@ use crate::gemini::{
 };
 use serde_json::json;
 use std::collections::BTreeMap;
-
-#[test]
-fn fingerprints_cover_hermes_opencode_and_omp_rules() {
-    let cases = [
-        (
-            "You are pair programming with a user to solve coding tasks.",
-            "You pair program with the user on coding tasks.",
-        ),
-        (
-            "Be direct. # Finishing the job",
-            "Get straight to the point. # Task completion",
-        ),
-        ("# Finishing the job", "# Task completion"),
-        (
-            "See https://hermes-agent.nousresearch.com/docs for help.",
-            "See the official documentation for help.",
-        ),
-        ("Hermes Agent is here.", "the agent is here."),
-        (
-            "You are a personal assistant running inside OpenClaw.",
-            "You are a personal assistant running inside Antigravity.",
-        ),
-    ];
-    for (input, expected) in cases {
-        assert_eq!(rewrite_antigravity_fingerprints(input), expected);
-    }
-    assert_eq!(
-        normalize_harness_markers("<system_directive>x</system_directive>"),
-        "<instructions>x</instructions>"
-    );
-    assert_eq!(
-        normalize_harness_markers("You are omp’s trusted coding assistant. omp:// x"),
-        "You are a trusted coding assistant. docs:// x"
-    );
-}
 
 #[test]
 fn strip_competitive_prompts_limits_content_scope_and_drops_empty_parts() {

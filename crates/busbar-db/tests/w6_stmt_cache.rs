@@ -145,15 +145,3 @@ fn stmt_cache_cap_bounded() {
     })
     .unwrap();
 }
-
-#[test]
-// go: internal/db/stmt_cache_test.go::TestStmtCachePing
-fn stmt_cache_ping() {
-    let (_dir, db) = open();
-    db.with(|c| {
-        let one: i64 = c.query_row("SELECT 1", [], |r| r.get(0)).db()?;
-        assert_eq!(one, 1);
-        Ok(())
-    })
-    .unwrap();
-}

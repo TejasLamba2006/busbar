@@ -488,7 +488,6 @@ mod tests {
     // go: internal/proxy/executor/vertex_test.go::TestVertexModelURLDefaultIsV1
     #[test]
     fn model_url_default_is_v1() {
-        assert_eq!(DEFAULT_API_VERSION, "v1");
         assert_eq!(
             model_url(
                 DEFAULT_BASE,

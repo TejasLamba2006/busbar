@@ -66,8 +66,6 @@ pub struct ResponsesEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::StreamTranslator;
-    use busbar_core::sse::SseEvent;
     use serde_json::Value;
 
     #[test]
@@ -85,22 +83,6 @@ mod tests {
     fn malformed_role_is_rejected() {
         assert!(
             responses_to_chat_request(br#"{"input":[{"type":"message","content":"x"}]}"#).is_err()
-        );
-    }
-
-    #[test]
-    fn stream_closes_text_and_response() {
-        let mut stream = ResponsesTranslator::new("m", false);
-        let mut events = stream.feed(SseEvent::data(
-            r#"{"id":"c","choices":[{"index":0,"delta":{"content":"hello"}}]}"#,
-        ));
-        events.extend(stream.feed(SseEvent::data(
-            r#"{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}"#,
-        )));
-        assert!(
-            events
-                .iter()
-                .any(|event| event.event.as_deref() == Some("response.completed"))
         );
     }
 

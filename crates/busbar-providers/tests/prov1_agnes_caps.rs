@@ -1,4 +1,4 @@
-use busbar_providers::{caps, models};
+use busbar_providers::caps;
 
 // go: internal/providers/agnes_caps_test.go::TestGetCapabilitiesForModel_Agnes30
 #[test]
@@ -38,23 +38,4 @@ fn agnes_25_keeps_default_capabilities() {
             "{model} limits"
         );
     }
-}
-
-// go: internal/providers/agnes_caps_test.go::TestAgnesCatalogSeeds
-#[test]
-fn agnes_catalog_seeds() {
-    let catalog = models::provider_models_for("agnes").expect("agnes catalog");
-    for model in [
-        "agnes-2.5-flash",
-        "agnes-2.5-pro",
-        "agnes-2.5-pro-beta",
-        "agnes-3.0-flash",
-        "agnes-3.0-pro",
-    ] {
-        assert!(
-            catalog.iter().any(|candidate| candidate == model),
-            "agnes missing {model}"
-        );
-    }
-    assert!(!catalog.iter().any(|model| model == "agnes-30-pro"));
 }

@@ -63,18 +63,6 @@ async fn post_form_honours_cancelled_future() {
     );
 }
 
-// go: internal/handlers/oauth/device_context_test.go::TestHelpersHonourDeadline
-#[tokio::test]
-async fn helpers_honour_deadline() {
-    let origin = serve(Router::new().route(
-        "/",
-        get(|| async { std::future::pending::<axum::Json<Value>>().await }),
-    ))
-    .await;
-    let (state, _dir) = test_state();
-    assert!(assert_cancelled(device_poll::get_json(&state, &origin, HashMap::new())).await);
-}
-
 // go: internal/handlers/oauth/device_context_test.go::TestHelpersSucceedOnLiveContext
 #[tokio::test]
 async fn helpers_succeed_on_live_context() {

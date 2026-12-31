@@ -93,10 +93,6 @@ fn go_github_copilot_chat_headers() {
     ] {
         assert!(!headers.contains_key(absent), "unexpected {absent}");
     }
-    assert_eq!(
-        registry::github_copilot_machine_id(),
-        registry::github_copilot_machine_id()
-    );
 }
 
 // go: internal/providers/catalog_filters_test.go::TestGitHubCopilotCLIVersionOverride

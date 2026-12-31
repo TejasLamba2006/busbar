@@ -537,24 +537,12 @@ fn str_value(map: &serde_json::Map<String, Value>, keys: &[&str]) -> String {
 }
 
 #[cfg(test)]
-#[path = "oauth1_device_opencode_gate.rs"]
-mod opencode_gate_tests;
-#[cfg(test)]
 #[path = "oauth1_device_opencode.rs"]
 mod opencode_tests;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn device_provider_dispatch_accepts_known_families() {
-        assert!(supported("qoder"));
-        assert!(supported("opencode-zen"));
-        assert!(supported("minimax-code"));
-        assert_eq!(canonical("kimi-coding"), "kimi");
-        assert!(!supported("google"));
-    }
 
     #[test]
     fn jwt_email_extraction_requires_email_shaped_claim() {

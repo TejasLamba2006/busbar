@@ -322,13 +322,4 @@ mod tests {
         );
         assert_eq!(jwt_email(&format!("h.{payload}.s")), "User@Example.com");
     }
-    #[test]
-    fn muse_retry_cache_expires() {
-        let old = PendingMint {
-            token: "secret".into(),
-            created: Instant::now() - TTL - Duration::from_secs(1),
-            attempts: 0,
-        };
-        assert!(old.created.elapsed() > TTL);
-    }
 }

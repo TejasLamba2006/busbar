@@ -1,30 +1,6 @@
 use busbar_resilience::healthz::StallRecorder;
 use std::time::{Duration, UNIX_EPOCH};
 
-// go: internal/healthz/stall_test.go::TestParseStallThresholdMs
-#[test]
-fn go_parse_stall_threshold_ms() {
-    for (raw, expected) in [
-        ("", 5000),
-        ("1000", 1000),
-        ("0", 0),
-        (" 250 ", 250),
-        ("abc", 5000),
-        ("-5", 5000),
-    ] {
-        let parsed = if raw.trim().is_empty() {
-            5000
-        } else {
-            raw.trim()
-                .parse::<i64>()
-                .ok()
-                .filter(|value| *value >= 0)
-                .unwrap_or(5000)
-        };
-        assert_eq!(parsed, expected);
-    }
-}
-
 // go: internal/healthz/stall_test.go::TestObserveSlowLagRateLimits
 #[test]
 fn go_observe_slow_lag_rate_limits() {

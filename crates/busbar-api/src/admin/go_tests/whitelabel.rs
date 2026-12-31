@@ -108,33 +108,6 @@ fn normalize_app_tagline() {
     assert_eq!(normalize_text(&blank(90), 80).unwrap().chars().count(), 80);
 }
 
-// go: internal/handlers/dashboard/whitelabel_test.go::TestNormalizeLoginLogoUrl
-#[test]
-fn normalize_login_logo_url() {
-    logo_cases(500);
-}
-
-// go: internal/handlers/dashboard/whitelabel_test.go::TestNormalizeTrayAppName
-#[test]
-fn normalize_tray_app_name() {
-    text_cases(
-        60,
-        &[
-            ("plain", json!("busbar"), Some("busbar")),
-            ("trim", json!("  My Tray  "), Some("My Tray")),
-            ("empty", json!("  "), Some("")),
-            ("number", json!(42), None),
-        ],
-    );
-    assert_eq!(normalize_text(&blank(70), 60).unwrap().chars().count(), 60);
-}
-
-// go: internal/handlers/dashboard/whitelabel_test.go::TestNormalizeTrayIconUrl
-#[test]
-fn normalize_tray_icon_url() {
-    logo_cases(500);
-}
-
 fn map(value: Value) -> Map<String, Value> {
     value.as_object().unwrap().clone()
 }

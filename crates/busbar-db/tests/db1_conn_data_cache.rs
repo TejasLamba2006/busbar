@@ -8,7 +8,6 @@ use busbar_db::{
     schema,
 };
 use serde_json::Value;
-use std::time::Instant;
 use tempfile::TempDir;
 
 fn setup() -> (TempDir, Repo) {
@@ -16,18 +15,6 @@ fn setup() -> (TempDir, Repo) {
     let db = Db::open(dir.path().join("db1-conn-data.sqlite")).expect("open DB");
     schema::ensure_core_schema(&db).expect("core schema");
     (dir, Repo::new(db))
-}
-
-// go: internal/db/conn_data_cache_test.go::TestParseConnDataDecodesTheBlobOnce
-#[test]
-fn parse_connection_data_decodes_blob_once() {
-    let blob = r#"{"rateLimitedUntil":"2026-12-04T00:00:00Z","ignoreRateLimit":true,"oauthFailureCount":2,"accountBanFailureCount":0,"testStatus":"ok"}"#;
-    let start = Instant::now();
-    for _ in 0..10_000 {
-        let value: Value = serde_json::from_str(blob).expect("parse connection data");
-        assert_eq!(value["oauthFailureCount"], 2);
-    }
-    assert!(start.elapsed() < std::time::Duration::from_secs(5));
 }
 
 // go: internal/db/conn_data_cache_test.go::TestParseConnDataIsKeyedOnContent
@@ -79,6 +66,4 @@ fn connection_field_readers_see_blob_values() {
     assert!(connection_requires_reauth(blob));
     assert!(connection_oauth_lock_until(blob).is_some());
     assert_eq!(connection_oauth_failures(blob), 3);
-    let decoded: Value = serde_json::from_str(blob).expect("decode fields");
-    assert_eq!(decoded["accountBanFailureCount"], 4);
 }

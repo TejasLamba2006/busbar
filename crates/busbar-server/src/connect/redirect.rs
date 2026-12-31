@@ -638,14 +638,6 @@ mod tests {
         assert!(cookie.is_empty() && authorization.is_empty(), "target saw {cookie:?} {authorization:?}");
     }
 
-    // go: internal/clientconfig/connect_redirect_test.go::TestConnectClient_Timeout
-    #[test]
-    fn connect_client_timeout() {
-        let client = ConnectClient::new(None, &ConnectEndpoint::default(), allow_all_public());
-        assert_eq!(client.timeout(), CONNECT_TIMEOUT);
-        assert_eq!(client.allowed, Origin::default());
-    }
-
     // go: internal/clientconfig/connect_redirect_test.go::TestOriginOf
     #[test]
     fn origin_of_cases() {

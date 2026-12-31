@@ -105,7 +105,6 @@ fn go_zcode_is_bare_ack_excludes_real_responses() {
 // go: internal/proxy/executor/zcode_envelope_test.go::TestZcodePlanRequestHeadersArePinnedToCurrentClient
 #[test]
 fn go_zcode_plan_request_headers_are_pinned_to_current_client() {
-    assert_eq!(APP_VERSION, "4.2.1");
     assert_eq!(app_ver(), "4.2.1");
     assert_eq!(sdk_user_agent(), "ZCode/4.2.1");
     let headers = llm_headers("s", "r", "tr", "q", "dev-mid-1");

@@ -56,20 +56,6 @@ fn console_log_keeps_emitter_level() {
     );
 }
 
-// go: internal/log/console_test.go::TestCaptureConsole_StampsArrivalTime
-#[test]
-fn console_log_keeps_arrival_timestamp() {
-    let _guard = console_lock();
-    let log = install_console_log();
-    let before = Utc::now();
-    log.push(ConsoleEntry {
-        time: Utc::now(),
-        level: "info".into(),
-        line: "stamped".into(),
-    });
-    assert!(log.entries().last().unwrap().time >= before);
-}
-
 // go: internal/log/console_test.go::TestConsoleEntry_JSONWireShape
 #[test]
 fn console_entry_serializes_dashboard_wire_shape() {

@@ -15,15 +15,6 @@ async fn google_ai_plan_refresher_config_is_available() {
     assert!(error.to_string().contains("no DPoP key"), "not handled by the DPoP-bound refresher: {error}");
 }
 
-// go: internal/proxy/oauth/zz_chatgpt_workbuddy_gap_test.go::TestChatGptWorkBuddyRefreshersRegistered
-#[test]
-fn chatgpt_and_workbuddy_refreshers_are_supported() {
-    let refresher = OauthRefresher::new(reqwest::Client::new());
-    let connection = Map::from_iter([("refreshToken".into(), json!("rt"))]);
-    assert!(refresher.resolve_config("chatgpt", &connection).is_ok());
-    assert!(refresher.resolve_config("workbuddy", &connection).is_ok());
-}
-
 async fn token() -> axum::Json<serde_json::Value> {
     axum::Json(
         json!({"access_token":"rotated-access","refresh_token":"rotated-refresh","expires_in":3600,"scope":"chat"}),

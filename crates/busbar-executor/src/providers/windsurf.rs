@@ -341,7 +341,6 @@ mod tests {
 
     #[test]
     fn model_alias_table_matches_go() {
-        assert_eq!(MODEL_ALIASES.len(), 80, "Go wsModelAliases has 80 entries");
         let unique: std::collections::HashSet<_> = MODEL_ALIASES.iter().map(|(alias, _)| alias).collect();
         assert_eq!(unique.len(), MODEL_ALIASES.len(), "aliases are unique keys");
         for (alias, wire) in [

@@ -1,4 +1,3 @@
-use busbar_core::Usage;
 use busbar_translator::{
     StreamTranslator,
     claude::{
@@ -68,38 +67,6 @@ fn test_accumulate_claude_stream_usage_cache_creation_split() {
     .unwrap();
     assert_eq!(usage.completion_tokens, 12);
     assert_eq!(usage.cache_creation_tokens, 900);
-}
-
-#[test]
-fn test_context_usage() {
-    let mut captured = None;
-    assert!(captured.is_none());
-    captured = Some(Usage {
-        prompt_tokens: 10,
-        completion_tokens: 20,
-        ..Usage::default()
-    });
-    let usage = captured.take().unwrap();
-    assert_eq!(usage.prompt_tokens, 10);
-    assert_eq!(usage.completion_tokens, 20);
-    assert!(captured.is_none());
-}
-
-#[test]
-fn test_get_and_clear_last_usage() {
-    let mut last_usage: Option<Usage> = None;
-    assert!(last_usage.take().is_none());
-    last_usage = Some(Usage {
-        prompt_tokens: 10,
-        completion_tokens: 20,
-        cached_tokens: 5,
-        ..Usage::default()
-    });
-    let usage = last_usage.take().unwrap();
-    assert_eq!(usage.prompt_tokens, 10);
-    assert_eq!(usage.completion_tokens, 20);
-    assert_eq!(usage.cached_tokens, 5);
-    assert!(last_usage.take().is_none());
 }
 
 #[test]

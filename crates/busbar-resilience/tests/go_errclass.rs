@@ -1,25 +1,5 @@
 use busbar_resilience::errclass::{self, Kind, Scope};
 
-// go: internal/errclass/classify_test.go::TestEffectiveScopeDefaults
-#[test]
-fn go_effective_scope_defaults() {
-    for (kind, expected) in [
-        (Kind::ModelUnavailable, Scope::Model),
-        (Kind::ContextWindow, Scope::Model),
-        (Kind::RateLimit, Scope::Account),
-        (Kind::Upstream, Scope::Provider),
-        (Kind::BadRequest, Scope::Request),
-    ] {
-        let class = errclass::Classification {
-            kind,
-            scope: expected,
-            status_code: 0,
-            message: String::new(),
-        };
-        assert_eq!(class.scope, expected);
-    }
-}
-
 // go: internal/errclass/credits_gate_test.go::TestClassifyDetail_400CreditsNeedStructuredCode
 #[test]
 fn go_classify_detail_400_credits_need_structured_code() {

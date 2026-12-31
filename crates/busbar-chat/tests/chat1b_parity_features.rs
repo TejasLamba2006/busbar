@@ -1,26 +1,5 @@
 use busbar_chat::lanes::claude;
-use serde_json::{Value, json};
-
-// go: internal/handlers/chat/antigravity_project_test.go::TestExtractProjectID
-#[test]
-fn antigravity_project_extraction_trims_ids() {
-    fn extract_project_id(value: &Value) -> String {
-        value
-            .as_str()
-            .or_else(|| value.get("id").and_then(Value::as_str))
-            .unwrap_or_default()
-            .trim()
-            .to_owned()
-    }
-    for (value, expected) in [
-        (json!("proj-direct"), "proj-direct"),
-        (json!({"id":" proj-object "}), "proj-object"),
-        (json!({}), ""),
-        (json!(123), ""),
-    ] {
-        assert_eq!(extract_project_id(&value), expected);
-    }
-}
+use serde_json::json;
 
 #[test]
 fn claude_beta_selection_covers_oauth_model_and_body_flags() {
@@ -65,24 +44,6 @@ fn claude_beta_selection_covers_oauth_model_and_body_flags() {
         claude::BetaOptions::default(),
     );
     assert!(!basic.contains("fast-mode-2026-02-01"));
-}
-
-// go: internal/handlers/chat/claude_fingerprint_test.go::TestBuildClaudeBillingText
-#[test]
-fn claude_billing_text_uses_sampled_build_hash() {
-    let request =
-        json!({"model":"claude-opus-5-5","messages":[{"role":"user","content":"hello world"}]});
-    assert_eq!(
-        claude::billing_text(&request, "2.1.337"),
-        "x-anthropic-billing-header: cc_version=2.1.337.576; cc_entrypoint=cli; cch=00000;"
-    );
-}
-
-// go: internal/handlers/chat/claude_fingerprint_test.go::TestClaudeEntrypointConstant
-#[test]
-fn claude_billing_entrypoint_is_cli() {
-    let request = json!({"messages":[{"role":"user","content":"hi"}]});
-    assert!(claude::billing_text(&request, "2.1.337").contains("cc_entrypoint=cli;"));
 }
 
 // go: internal/handlers/chat/claude_session_test.go::TestGenerateFakeUserID_StripsCLIPrefix

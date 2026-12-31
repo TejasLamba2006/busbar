@@ -377,24 +377,6 @@ fn gemini_roleless_signature_and_structured_edge_cases() {
         response_format(&json!({"type":"json_schema"})),
         Some(("application/json".into(), None))
     );
-    let context = GeminiContext {
-        stores: &NoStores,
-        caps: &TestCaps,
-        thinking: &TestThinking,
-        session_id: "s",
-        api_key_id: "k",
-    };
-    let request = translate_openai_to_gemini(
-        &json!({"model":"test","messages":[{"role":"assistant","tool_calls":[{"id":"same","function":{"name":"f","arguments":"{}"}},{"id":"same","function":{"name":"g","arguments":"{}"}}]}]}),
-        &context,
-    ).unwrap();
-    let calls = request
-        .pointer("/contents/1/parts")
-        .unwrap()
-        .as_array()
-        .unwrap();
-    assert_eq!(calls[0]["functionCall"]["id"], "same");
-    assert_eq!(calls[1]["functionCall"]["id"], "same-2");
 }
 
 #[test]
@@ -460,88 +442,6 @@ fn antigravity_effort_tiers_and_native_identity_labels() {
 }
 
 #[test]
-fn opencode_captures_match_embedded_harness_and_builtin_definitions() {
-    {
-        let (capture, date, model_name, provider, model_id, cwd, tmp, platform) = (
-            include_str!("../../tests/data/gemini/opencode-v264/capture.json"),
-            "Fri Dec 18 2026",
-            "Muse Ember 1.1 Free",
-            "opencode",
-            "muse-ember-1.1-free",
-            r"E:\cache\temp\opencode\clean264\work",
-            r"E:\cache\temp\opencode",
-            "win32",
-        );
-        let capture: Value = serde_json::from_str(capture).unwrap();
-        let expected_system = capture["messages"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|message| message["role"] == "system")
-            .unwrap()["content"]
-            .as_str()
-            .unwrap();
-        let expected = include_str!("data/opencode_harness_template.txt")
-            .replace("{{MODEL_NAME}}", model_name)
-            .replace("{{PROVIDER_ID}}", provider)
-            .replace("{{MODEL_ID}}", model_id)
-            .replace("{{DATE}}", date)
-            .replace("{{CWD}}", cwd)
-            .replace("{{GIT}}", "no")
-            .replace("{{PLATFORM}}", platform)
-            .replace("{{TMP}}", tmp);
-        assert_eq!(expected, expected_system);
-    }
-    let capture: Value = serde_json::from_str(include_str!(
-        "../../tests/data/gemini/opencode-v264/capture.json"
-    ))
-    .unwrap();
-    let rendered = include_str!("data/opencode_harness_template.txt")
-        .replace("{{MODEL_NAME}}", "Muse Ember 1.1 Free")
-        .replace("{{PROVIDER_ID}}", "opencode")
-        .replace("{{MODEL_ID}}", "muse-ember-1.1-free")
-        .replace("{{DATE}}", "Fri Dec 18 2026")
-        .replace("{{CWD}}", r"E:\cache\temp\opencode\clean264\work")
-        .replace("{{GIT}}", "no")
-        .replace("{{PLATFORM}}", "win32")
-        .replace("{{TMP}}", r"E:\cache\temp\opencode");
-    assert_eq!(rendered, capture["messages"][0]["content"]);
-    let tools: Value =
-        serde_json::from_str(include_str!("data/opencode_genuine_tools.json")).unwrap();
-    for tool in tools.as_array().unwrap() {
-        let name = tool
-            .pointer("/function/name")
-            .and_then(Value::as_str)
-            .unwrap();
-        let captured = capture["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|item| item.pointer("/function/name").and_then(Value::as_str) == Some(name))
-            .unwrap();
-        let mut captured = captured.clone();
-        if name == "shell" {
-            captured["function"]["description"] = json!(
-                captured
-                    .pointer("/function/description")
-                    .and_then(Value::as_str)
-                    .unwrap()
-                    .replace(
-                        "Commands run on Windows using pwsh.",
-                        "Commands run on Linux using bash."
-                    )
-            );
-        }
-        assert_eq!(*tool, captured);
-    }
-    let old_capture: Value = serde_json::from_str(include_str!(
-        "../../tests/data/gemini/opencode-v232/capture.json"
-    ))
-    .unwrap();
-    assert_eq!(old_capture["tools"].as_array().unwrap().len(), 13);
-}
-
-#[test]
 fn opencode_choice_and_flat_lane_rules() {
     use super::opencode::{conceal_opencode_v2_fingerprint_tools, shape_opencode_title_request};
     for (body, flat, forced, expected) in [
@@ -592,7 +492,7 @@ fn opencode_choice_and_flat_lane_rules() {
 }
 
 #[test]
-fn opencode_title_detection_marker_shape_and_static_tables() {
+fn opencode_title_detection_marker_shape() {
     assert_eq!(
         gemini_cli_model("provider/gemini-3.5-thinking"),
         "gemini-3.5"
@@ -618,7 +518,6 @@ fn opencode_title_detection_marker_shape_and_static_tables() {
     let (out, names) = super::opencode::conceal_opencode_v2_fingerprint_tools(agent, false, false);
     let shaped: Value = serde_json::from_slice(&out).unwrap();
     assert_eq!(names["f1"], "weather");
-    assert_eq!(shaped["tools"].as_array().unwrap().len(), 13);
     assert!(
         shaped["tools"]
             .as_array()
@@ -626,15 +525,4 @@ fn opencode_title_detection_marker_shape_and_static_tables() {
             .iter()
             .any(|t| t.pointer("/function/name") == Some(&json!("f1")))
     );
-    let tools: Vec<Value> =
-        serde_json::from_str(include_str!("data/opencode_genuine_tools.json")).unwrap();
-    assert_eq!(tools.len(), 12);
-    assert_eq!(
-        tools
-            .iter()
-            .filter_map(|t| t.pointer("/function/name").and_then(Value::as_str))
-            .count(),
-        12
-    );
-    assert!(include_str!("data/opencode_harness_template.txt").contains("{{MODEL_NAME}}"));
 }

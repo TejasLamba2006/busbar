@@ -362,36 +362,6 @@ mod tests {
         assert_eq!(find_browser_in(&[dir.path().to_path_buf()]), Some(fake));
     }
 
-    // go: internal/browserlogin/browserlogin_test.go::TestFindBrowserFindsNothingWhenThereIsNone
-    #[test]
-    fn find_browser_finds_nothing_when_there_is_none() {
-        let dir = tempfile::tempdir().unwrap();
-        if let Some(found) = find_browser_in(&[dir.path().to_path_buf()]) {
-            assert!(found.exists(), "{} does not exist", found.display());
-        }
-    }
-
-    // go: internal/browserlogin/browserlogin_test.go::TestBrowserNamesCoverTheBrowsersTheFlowCanDrive
-    #[test]
-    fn browser_names_cover_the_browsers_the_flow_can_drive() {
-        let want: &[&str] = if cfg!(windows) {
-            &["chrome", "chromium", "brave", "msedge"]
-        } else {
-            &["google-chrome", "chromium", "brave-browser", "microsoft-edge"]
-        };
-        for name in want {
-            assert!(browser_names().contains(name), "{:?} does not name {name}", browser_names());
-        }
-    }
-
-    // go: internal/browserlogin/browserlogin_test.go::TestPlatformBrowserPathsAreAbsolute
-    #[test]
-    fn platform_browser_paths_are_absolute() {
-        for path in platform_browser_paths() {
-            assert!(path.starts_with('/') || path.contains(r":\"), "{path} is not absolute");
-        }
-    }
-
     // go: internal/browserlogin/browserlogin_test.go::TestReadSessionNeedsBothSessionCookies
     #[tokio::test]
     async fn read_session_rejects_a_browser_it_cannot_reach() {

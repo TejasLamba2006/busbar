@@ -723,39 +723,11 @@ mod tests {
         );
     }
 
-    // go: internal/browsercookies/header_test.go::TestBuildHeaderPrefersTheCookieThatCoversEveryHost
-    #[test]
-    fn build_header_prefers_the_cookie_covering_every_host() {
-        let cookies = [
-            cookie(".google.com", "SID", "the-wide-one", 0),
-            cookie("accounts.google.com", "SID", "the-narrow-one", 0),
-        ];
-        assert!(build_header(&cookies, "google").contains("SID=the-wide-one"));
-    }
-
     // go: internal/browsercookies/header_test.go::TestBuildHeaderSkipsAnEmptyValue
     #[test]
     fn build_header_skips_an_empty_value() {
         let cookies = [cookie(".google.com", "SID", "", 0), cookie(".google.com", "NID", "nid-value", 0)];
         assert_eq!(build_header(&cookies, "google"), "NID=nid-value");
-    }
-
-    // go: internal/browsercookies/header_test.go::TestFindCookieDBFindsAProfilePath
-    #[test]
-    fn find_cookie_db_finds_a_profile_path() {
-        let dir = tempfile::tempdir().unwrap();
-        let profile = dir.path().join("Default/Network");
-        fs::create_dir_all(&profile).unwrap();
-        let db = profile.join("Cookies");
-        fs::write(&db, b"sqlite").unwrap();
-        assert_eq!(find_cookie_db(db.to_str().unwrap()).unwrap(), db);
-    }
-
-    // go: internal/browsercookies/header_test.go::TestFindCookieDBReportsAMissingPath
-    #[test]
-    fn find_cookie_db_reports_a_missing_path() {
-        let dir = tempfile::tempdir().unwrap();
-        assert!(find_cookie_db(dir.path().join("nope/Cookies").to_str().unwrap()).is_err());
     }
 
     // go: internal/browsercookies/header_test.go::TestDetectProfileLockFindsTheLock

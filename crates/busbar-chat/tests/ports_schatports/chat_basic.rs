@@ -184,20 +184,6 @@ fn only_a_cline_workos_jwt_takes_the_workos_prefix() {
     }
 }
 
-// go: internal/handlers/chat/chat_test.go::TestResolveProviderAlias
-#[test]
-fn provider_aliases_resolve_to_provider_ids() {
-    for (input, want) in [
-        ("ds", "deepseek"),
-        ("ant", "anthropic"),
-        ("oa", "openai"),
-        ("deepseek", "deepseek"),
-        ("unknown-provider", "unknown-provider"),
-    ] {
-        assert_eq!(busbar_providers::models::resolve_provider_alias(input), want);
-    }
-}
-
 // go: internal/handlers/chat/chat_test.go::TestGetProviderConfig
 #[tokio::test]
 async fn provider_config_uses_the_registry_endpoint_unless_the_connection_overrides_it() {

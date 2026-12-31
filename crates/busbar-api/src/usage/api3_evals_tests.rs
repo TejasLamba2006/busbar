@@ -35,7 +35,6 @@ fn evaluator_parity_covers_strategy_verdicts_and_errors() {
         assert_eq!(result.passed, passed, "{strategy}");
         assert_eq!(!result.error.is_empty(), has_error, "{strategy}");
         assert_eq!(result.case_id, "c");
-        assert!(result.duration_ms >= 0);
     }
     assert!(!evaluate_eval_case(&make_case("exact", " ok "), "ok").passed);
 }

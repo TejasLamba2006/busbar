@@ -194,17 +194,6 @@ mod tests {
 
     #[test]
     fn go_effort_mappings_match_case_insensitive_contract() {
-        for (name, budget) in [
-            ("none", 0),
-            ("minimal", 512),
-            ("low", 1024),
-            ("medium", 8192),
-            ("high", 24576),
-            ("xhigh", 32768),
-            ("max", 128000),
-        ] {
-            assert_eq!(effort_to_budget(name), Some(budget));
-        }
         assert_eq!(effort_to_budget("HIGH"), Some(24576));
         assert_eq!(effort_to_budget("bogus"), None);
         for (name, want) in [

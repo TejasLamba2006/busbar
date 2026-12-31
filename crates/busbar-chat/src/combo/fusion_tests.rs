@@ -1,15 +1,6 @@
 use super::*;
 use serde_json::json;
 
-#[test]
-fn empty_fusion_is_rejected_and_quorum_defaults_match_go() {
-    let tuning = FusionTuning::default();
-    assert_eq!(tuning.min_panel, 2);
-    assert_eq!(tuning.straggler_grace, Duration::from_millis(8000));
-    assert_eq!(tuning.panel_hard_timeout, Duration::from_millis(90000));
-    assert!(tuning.min_panel >= 1);
-}
-
 // go: internal/handlers/chat/combo_test.go::TestFlattenToolHistory_noTools
 #[test]
 fn panel_body_keeps_plain_conversation_history() {

@@ -13,30 +13,6 @@ fn setup() -> (TempDir, Repo) {
 }
 
 #[test]
-// go: internal/db/repos_test.go::TestGetString
-fn test_get_string() {
-    let value =
-        serde_json::json!({"name":"pool-1","strategy":"round-robin","count":3,"active":true});
-    assert_eq!(
-        value.get("name").and_then(serde_json::Value::as_str),
-        Some("pool-1")
-    );
-    assert_eq!(
-        value.get("strategy").and_then(serde_json::Value::as_str),
-        Some("round-robin")
-    );
-    assert_eq!(
-        value.get("missing").and_then(serde_json::Value::as_str),
-        None
-    );
-    assert_eq!(value.get("count").and_then(serde_json::Value::as_str), None);
-    assert_eq!(
-        value.get("active").and_then(serde_json::Value::as_str),
-        None
-    );
-}
-
-#[test]
 // go: internal/db/repos_test.go::TestNextURL_Empty
 fn test_next_url_empty() {
     assert_eq!(

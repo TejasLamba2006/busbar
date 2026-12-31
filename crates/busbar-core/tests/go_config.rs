@@ -123,21 +123,6 @@ fn go_env_precedence_over_dot_env() {
     assert!(cfg.rtk_enabled && cfg.caveman_enabled && cfg.ponytail_enabled && cfg.adhd_enabled);
 }
 
-// go: internal/config/config_test.go::TestProvideViper
-#[test]
-fn go_provide_viper() {
-    let cfg = load(&[], "");
-    assert!(cfg.port > 0);
-    assert!(!cfg.api_key_secret.is_empty());
-    assert!(!cfg.machine_id_salt.is_empty());
-}
-
-// go: internal/config/config_test.go::TestProvideConfig
-#[test]
-fn go_provide_config() {
-    assert_eq!(load(&[], "").port, 20128);
-}
-
 // go: internal/config/config_test.go::TestLoadConfig_HostAndBindAddr
 #[test]
 fn go_load_config_host_and_bind_addr() {

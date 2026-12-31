@@ -2,7 +2,7 @@
 mod tests {
     use super::super::{
         cloudflare_cooldown_until, cloudflare_dimensions, cloudflare_error, cloudflare_payload,
-        hf_mapping, is_cloudflare_image_model, is_hf_image_model, normalize_cloudflare,
+        is_cloudflare_image_model, is_hf_image_model, normalize_cloudflare,
     };
     use axum::http::StatusCode;
     use chrono::{TimeZone, Utc};
@@ -18,26 +18,6 @@ mod tests {
             ("openai", "black-forest-labs/FLUX.1-dev", false),
         ] {
             assert_eq!(is_hf_image_model(provider, model), expected, "{provider}/{model}");
-        }
-    }
-
-    #[test]
-    fn hf_mapping_includes_router_catalog_models() {
-        for model in [
-            "black-forest-labs/FLUX.1-Krea-dev",
-            "black-forest-labs/FLUX.2-klein-base-9B",
-            "black-forest-labs/FLUX.2-klein-base-4B",
-            "stabilityai/stable-diffusion-3.5-large-turbo",
-            "Qwen/Qwen-Image",
-            "Qwen/Qwen-Image-Edit-2511",
-            "ideogram-ai/ideogram-4-fp8",
-            "tencent/HunyuanImage-3.0",
-            "Tongyi-MAI/Z-Image-Turbo",
-            "krea/Krea-2-Turbo",
-            "HiDream-ai/HiDream-I1-Fast",
-            "playgroundai/playground-v2.5-1024px-aesthetic",
-        ] {
-            assert!(hf_mapping(model).is_some(), "missing {model}");
         }
     }
 

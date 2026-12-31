@@ -584,13 +584,5 @@ mod tests {
                 assert_eq!(got, mode & !ENABLE_ECHO_INPUT, "{name}: only the echo bit may be cleared");
             }
         }
-
-        #[test]
-        fn echo_off_windows_does_not_mutate_input() {
-            let mode = ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT;
-            let before = mode;
-            let _ = echo_off_windows(mode);
-            assert_eq!(mode, before);
-        }
     }
 }

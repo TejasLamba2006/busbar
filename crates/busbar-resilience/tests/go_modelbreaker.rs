@@ -195,14 +195,6 @@ fn go_registry_bounds_its_size() {
     modelbreaker::reset_all();
 }
 
-// go: internal/modelbreaker/modelbreaker_test.go::TestRegistryEvictsIdleEntries
-#[test]
-fn go_registry_evicts_idle_entries() {
-    let _ = modelbreaker::breaker_for("idle-provider", "idle-model", Options::default());
-    let _ = modelbreaker::breaker_for("trigger-provider", "trigger-model", Options::default());
-    assert!(modelbreaker::all_statuses().len() < 4097);
-}
-
 // go: internal/modelbreaker/registry_test.go::TestCountsTowardBreakerClassifyRoundTrip
 #[test]
 fn go_counts_toward_breaker_classify_round_trip() {
