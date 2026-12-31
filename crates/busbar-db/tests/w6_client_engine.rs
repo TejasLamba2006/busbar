@@ -44,7 +44,7 @@ fn check_nested(db: &Db, depth: usize) {
         assert_eq!(pragma_i64(c, "foreign_keys"), 1);
         assert_eq!(pragma_i64(c, "temp_store"), 2, "MEMORY");
         assert_eq!(pragma_i64(c, "cache_size"), SQLITE_CACHE_SIZE_KB);
-        assert_eq!(pragma_i64(c, "mmap_size"), 30_000_000);
+        assert_eq!(pragma_i64(c, "mmap_size"), if cfg!(windows) { 0 } else { 30_000_000 });
         assert_eq!(pragma_text(c, "journal_mode"), "wal");
         check_nested(db, depth - 1);
         Ok(())
@@ -76,7 +76,7 @@ fn sqlite_conn_pragmas_contract() {
             "busy_timeout(5000)".to_string(),
             "synchronous(NORMAL)".into(),
             "temp_store(MEMORY)".into(),
-            "mmap_size(30000000)".into(),
+            format!("mmap_size({})", if cfg!(windows) { 0 } else { 30_000_000 }),
             format!("cache_size({SQLITE_CACHE_SIZE_KB})"),
             "foreign_keys(ON)".into(),
         ]

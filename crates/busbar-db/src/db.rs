@@ -57,7 +57,9 @@ pub const CONN_PRAGMAS: &[(&str, &str)] = &[
     ("busy_timeout", "5000"),
     ("synchronous", "NORMAL"),
     ("temp_store", "MEMORY"),
-    ("mmap_size", "30000000"),
+    // Windows cannot shrink a file that a connection has mapped, and SQLite does not report it:
+    // compacting would seem to work and give nothing back.
+    ("mmap_size", if cfg!(windows) { "0" } else { "30000000" }),
     ("cache_size", "-4000"),
     ("foreign_keys", "ON"),
 ];
