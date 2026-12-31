@@ -77,8 +77,7 @@ struct ComboInput {
     kind: Option<String>,
     models: Option<Value>,
     strategy: Option<String>,
-    #[serde(default)]
-    custom_prompt: String,
+    custom_prompt: Option<String>,
     match_rules: Option<Value>,
     fallback_status_codes: Option<Vec<i64>>,
 }
@@ -215,7 +214,7 @@ async fn create_combo(State(state): State<ApiState>, request: axum::extract::Req
         &req.name,
         req.kind.as_deref(),
         &models,
-        &req.custom_prompt,
+        req.custom_prompt.as_deref().unwrap_or_default(),
         strategy.unwrap_or("fallback"),
     ) {
         Ok(()) => {
@@ -265,7 +264,7 @@ async fn update_combo(
         Ok(None) => existing.models.clone(),
         Err(message) => return error(StatusCode::BAD_REQUEST, message),
     };
-    let prompt = req.custom_prompt;
+    let prompt = req.custom_prompt.unwrap_or(existing.custom_prompt);
     let rules = match super::combos_extra::decode_combo_rules(req.match_rules.as_ref()) {
         Ok(v) => v,
         Err(response) => return response,

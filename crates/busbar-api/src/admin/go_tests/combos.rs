@@ -41,7 +41,8 @@ async fn combo_create_read_update_matches_dashboard_contract() {
     let combo = state.repo.get_combo_by_id(id).unwrap().unwrap();
     assert_eq!(combo.strategy, "fallback");
     assert_eq!(combo.name, "managed");
-    assert_eq!(combo.custom_prompt, "");
+    // Go cleared the prompt here.
+    assert_eq!(combo.custom_prompt, "keep this");
     assert!(combo.match_rules.contains("rule-1"));
     assert_eq!(
         state
@@ -50,6 +51,25 @@ async fn combo_create_read_update_matches_dashboard_contract() {
             .unwrap(),
         "[429,503]"
     );
+}
+
+/// The dashboard's strategy menu sends the strategy alone.
+#[tokio::test]
+async fn an_update_without_a_prompt_keeps_the_combos_prompt() {
+    let (_file, state) = test_state();
+    let create = json!({"id": "c", "name": "mix", "models": ["openai/a", "openai/b"], "customPrompt": "Answer in French."});
+    let (status, body) = call(&state, "POST", "/api/combos", Some(&create.to_string())).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let prompt = || state.repo.get_combo_by_id("c").unwrap().unwrap().custom_prompt;
+    for (update, want) in [
+        (json!({"strategy": "round-robin"}), "Answer in French."),
+        (json!({"customPrompt": "Answer in Hindi."}), "Answer in Hindi."),
+        (json!({"customPrompt": ""}), ""),
+    ] {
+        let (status, body) = call(&state, "PUT", "/api/combos/c", Some(&update.to_string())).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(prompt(), want, "after {update}");
+    }
 }
 
 #[tokio::test]
