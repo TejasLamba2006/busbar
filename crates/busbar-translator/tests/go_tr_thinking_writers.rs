@@ -131,7 +131,14 @@ fn an_effort_writes_no_limit_for_gpt_and_command_code() {
             assert_eq!(limit(family, provider, model, json!(9_000)), Some(9_000), "{provider}/{model}");
         }
     }
-    assert_eq!(limit(OpenAiResponses, "anthropic", "claude-opus-5-5", json!(null)), None);
+    for family in [OpenAi, OpenAiResponses] {
+        for (provider, model) in [("anthropic", "claude-opus-5-5"), ("xai", "grok-4.7"), ("glm", "glm-5.3")] {
+            assert_eq!(limit(family, provider, model, json!(null)), None, "{provider}/{model}");
+            assert_eq!(limit(family, provider, model, json!(900)), Some(2_048), "{provider}/{model}");
+        }
+    }
+    // Claude on Command Code in Claude's format keeps a limit, which that format requires.
+    assert_eq!(limit(ClaudeBudget, "commandcode", "claude-haiku-4-5", json!(null)), Some(64_000));
 }
 
 // go: internal/thinking/format_responses_test.go::TestApplyOpenAIResponsesWritesNestedReasoning

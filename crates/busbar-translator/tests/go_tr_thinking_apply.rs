@@ -462,7 +462,8 @@ fn openai_output_floor() {
         json!({"reasoning_effort": "high"}),
         None,
     );
-    assert_eq!(out["max_tokens"], 25600, "{out}");
+    // Go writes 25600 here; Busbar 1 writes no limit when the client sets none.
+    absent(&out, &["max_tokens", "max_completion_tokens"]);
 }
 
 // go: internal/thinking/format_writers_test.go::TestApplyZai

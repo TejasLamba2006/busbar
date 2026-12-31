@@ -166,7 +166,8 @@ pub fn apply(body: &mut Value, family: ProviderFamily, intent: &Intent) {
                     json!(openai_level_for(&level, &ctx.supported)),
                 );
             }
-            if limit_stays_open(object, &ctx) {
+            // As in Busbar 1: without a limit of the client the answer may be as long as the model allows.
+            if !limit_sent(object) {
                 return;
             }
             ensure_floor(
@@ -196,7 +197,8 @@ pub fn apply(body: &mut Value, family: ProviderFamily, intent: &Intent) {
                 object.insert("reasoning".into(), Value::Object(reasoning));
             }
             object.remove("reasoning_effort");
-            if limit_stays_open(object, &ctx) {
+            // As in Busbar 1: without a limit of the client the answer may be as long as the model allows.
+            if !limit_sent(object) {
                 return;
             }
             ensure_floor(
@@ -446,13 +448,14 @@ fn limit_sent(object: &Map<String, Value>) -> bool {
         .any(|field| object.get(*field).and_then(number).is_some_and(|limit| limit > 0))
 }
 
-/// Busbar 1 writes no limit for an effort when the client set none, so the answer may be as long as
-/// the model allows. A Claude request that is turned into Claude's format later gets its default there.
+/// Whether a request in Claude's format goes on to a model on OpenAI's format, which needs no limit
+/// when the client set none.
 fn limit_stays_open(object: &Map<String, Value>, ctx: &Ctx) -> bool {
     let model = ctx.model.to_ascii_lowercase();
     let name = model.rsplit('/').next().unwrap_or_default();
     !limit_sent(object)
-        && (["claude", "gpt", "codex"].iter().any(|family| name.contains(family))
+        && !name.contains("claude")
+        && (["gpt", "codex"].iter().any(|family| name.contains(family))
             || ["o1", "o3", "o4"].iter().any(|family| name.starts_with(family))
             || ["commandcode", "cmc"].iter().any(|id| ctx.provider.starts_with(id)))
 }
@@ -533,7 +536,7 @@ fn write_claude_budget(object: &mut Map<String, Value>, ctx: &Ctx, off: bool, ef
         .unwrap_or(8192)
         .max(CLAUDE_MIN_BUDGET);
     // A Claude client's request to a model on OpenAI's format takes this form on the way.
-    if !ctx.model.to_ascii_lowercase().contains("claude") && limit_stays_open(object, ctx) {
+    if limit_stays_open(object, ctx) {
         object.insert("thinking".into(), json!({"type":"enabled","budget_tokens":budget}));
         return;
     }
