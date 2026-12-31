@@ -23,12 +23,15 @@ mod audio_test;
 mod busbar_audio_test;
 #[path = "elevenlabs_models.rs"]
 mod elevenlabs_models;
+#[path = "speech_live.rs"]
+mod speech_live;
+pub(super) use speech_live::live_streams_closed;
 #[path = "voices.rs"]
 mod voices;
 pub(super) use voices::language_name;
 
 pub fn routes() -> Router<ApiState> {
-    Router::new()
+    speech_live::routes()
         .route("/audio/speech", post(speech))
         .route("/audio/transcriptions", post(transcription))
         .route("/audio/translations", post(translation))

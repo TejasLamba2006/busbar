@@ -1,6 +1,14 @@
 //! Media, audio, video, web tools, and OpenAI batch-compatible file routes.
 
 mod audio;
+/// Speech models with no request and answer form, only a live stream.
+pub(crate) fn is_live_only(model: &str) -> bool {
+    matches!(model, "stt-rt-v6" | "saaras:v3-realtime" | "dictate-v1" | "scribe_v2_realtime" | "scribe_v3_live")
+}
+/// The server waits for this before it flushes usage rows on the way down.
+pub async fn live_streams_closed() {
+    audio::live_streams_closed().await;
+}
 mod batches;
 pub mod clientconfig;
 #[path = "embeddings.rs"]

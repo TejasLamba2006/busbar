@@ -32,15 +32,18 @@ To go back: `busbar stop`, then `npm install -g busbar-ai@1`. If you set `ROUTER
 - The Logs page filters by key, provider, status and duration, and searches messages and replies.
 - The Usage page breaks costs down by key, provider and model, and exports CSV.
 - "Update now" installs a new version from the dashboard on Linux and macOS. Automatic updates are off by default.
-- A client who signs in with their key can use the models you gave that key. They see the use under Usage, and never your providers, credentials or addresses. They can add a Claude or Codex account of their own by signing in.
+- A client who signs in with their key can use the models you gave that key. They see the use under Usage, and never your providers, credentials or addresses. They can add a Claude or Codex account of their own by signing in. You see it, and it stays off for your own keys until you turn it on.
 - An account can have a limit for requests at the same time, with a short queue.
 - Soniox and Smallest AI are new for speech, and Sarvam speaks too. The speech pages have a voice picker and every option a provider takes.
+- Live speech over WebSocket: stream audio in and get text back, or stream text in and get audio back, with your Busbar key. It works with Soniox, Smallest AI, Sarvam and ElevenLabs, and Deepgram for transcription (not tested). The addresses are `/v1/audio/transcriptions/stream` and `/v1/audio/speech/stream`. These streams count as requests, but their cost shows as 0.
+- Adaption Labs, bypassed.sh and Jarvislabs are new providers. "Sync Models" on a provider page fetches its current model list.
 
 #### Fixed
 
 - Claude Code and other Anthropic-format clients work with more providers, including tool calls on Gemini.
 - New GPT models work on every provider: a setting the model refuses is left out and the request sent again. On AWS Bedrock they can use tools.
 - When one OpenRouter model is full, your other OpenRouter models keep working.
+- The first piece of a streamed Claude answer carries the right model name and id for OpenAI-format clients.
 - A refused request says which upstream error caused it and when the next try is.
 
 Downloads for each system are attached below. With npm: `npm install -g busbar-ai`.

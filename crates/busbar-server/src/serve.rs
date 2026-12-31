@@ -76,6 +76,8 @@ pub async fn serve(state: AppState) -> anyhow::Result<()> {
         },
     )
     .await?;
+    // Live streams end on the same signal, outside any HTTP connection, and write their rows then.
+    let _ = tokio::time::timeout(Duration::from_secs(5), busbar_api::media::live_streams_closed()).await;
     let _ =
         tokio::task::spawn_blocking(move || usage_writer.flush(std::time::Duration::from_secs(5)))
             .await;

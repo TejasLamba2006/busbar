@@ -156,6 +156,13 @@ impl Drop for Slot {
     }
 }
 
+/// The key's concurrency slot, in the request's extensions. A handler whose work outlives the
+/// response body (an upgraded socket) keeps a clone for as long as it runs.
+#[derive(Clone)]
+pub struct KeySlot {
+    _slot: Arc<Slot>,
+}
+
 /// Admission control for authenticated API keys. Requests without a resolved key pass untouched.
 pub async fn require_rate_limit(
     State(state): State<RateLimitState>,
@@ -229,10 +236,15 @@ pub async fn require_rate_limit(
             queue_scope(&limits),
         );
     }
-    let slot = (limits.concurrency > 0).then(|| Slot {
-        limiter: Arc::clone(limiter),
-        key: key.id.clone(),
+    let slot = (limits.concurrency > 0).then(|| KeySlot {
+        _slot: Arc::new(Slot {
+            limiter: Arc::clone(limiter),
+            key: key.id.clone(),
+        }),
     });
+    if let Some(slot) = &slot {
+        request.extensions_mut().insert(slot.clone());
+    }
 
     let remaining = limiter.remaining_quota(&key.id, &limits);
     if limits.tpm > 0 {

@@ -76,3 +76,20 @@ By default, raw audio bytes (Content-Type `audio/mp3`).
 | `nvidia`, `inworld`, `cartesia`, `playht` | `model/voice` | Provider-specific auth header |
 | `coqui`, `tortoise` | speaker / voice id | Localhost noAuth |
 | `hyperbolic` | model id | Body = `{text}` only |
+
+## Live speech (WebSocket)
+
+`GET /v1/audio/speech/stream?model=<provider>/<model>` speaks text as you send it. Messages are the provider's own, so its documentation applies. Authenticate with `Authorization: Bearer <Busbar key>`, or `?key=<Busbar key>` in a browser. Never send a provider key.
+
+Providers: `soniox`, `smallest`, `sarvam`, `elevenlabs` (add `&voice=<voice id>`; `eleven_v3` and `eleven_v4` models name voices in the messages instead; `&multi=true` allows several contexts on one socket).
+
+```js
+const ws = new WebSocket('ws://localhost:20128/v1/audio/speech/stream?model=soniox/tts-rt-v2&key=YOUR_KEY')
+ws.onopen = () => {
+  ws.send(JSON.stringify({ stream_id: 's1', language: 'en', voice: 'Adrian', audio_format: 'pcm_s16le', sample_rate: 24000 }))
+  ws.send(JSON.stringify({ stream_id: 's1', text: 'Hello!', text_end: true }))
+}
+ws.onmessage = (event) => console.log(event.data) // JSON with base64 audio
+```
+
+A `model` in any message is replaced with the one in the address. Errors before the stream opens are normal HTTP errors. A live stream does not go through an outbound proxy.

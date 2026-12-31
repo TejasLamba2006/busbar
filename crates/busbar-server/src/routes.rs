@@ -223,7 +223,10 @@ fn build_inner_router(state: AppState, json_limit: i64) -> Router {
         .layer(middleware::from_fn(
             busbar_auth::middleware::idempotency::capture_caller_key,
         ))
-        .layer(TraceLayer::new_for_http())
+        // The default span carries the whole URI, and a stream URL may carry the key in `?key=`.
+        .layer(TraceLayer::new_for_http().make_span_with(|request: &axum::http::Request<axum::body::Body>| {
+            tracing::debug_span!("request", method = %request.method(), path = %request.uri().path())
+        }))
         .with_state(state)
         .layer(CatchPanicLayer::new())
 }

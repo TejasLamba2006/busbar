@@ -34,7 +34,7 @@ pub(crate) fn max_concurrent(data: &str) -> Option<usize> {
 }
 
 /// An account at its cap: its id and the cap.
-pub(crate) type FullAccount = (String, usize);
+pub type FullAccount = (String, usize);
 
 struct Waiter {
     accounts: Vec<FullAccount>,
@@ -63,7 +63,7 @@ impl Gate {
 
 /// One request in flight on a capped account; dropping it (answer finished, failed, or the
 /// client gone) gives the place to the request that has waited longest for it.
-pub(crate) struct InFlight(String);
+pub struct InFlight(String);
 
 impl InFlight {
     pub(crate) fn account(&self) -> &str {
@@ -98,14 +98,14 @@ impl Drop for InFlight {
     }
 }
 
-pub(crate) enum Entry {
+pub enum Entry {
     /// The account has no cap: nothing needs counting.
     Unlimited,
     Entered(InFlight),
     Full(FullAccount),
 }
 
-pub(crate) fn enter(connection: &ProviderConnection) -> Entry {
+pub fn enter(connection: &ProviderConnection) -> Entry {
     let Some(cap) = max_concurrent(&connection.data) else {
         return Entry::Unlimited;
     };

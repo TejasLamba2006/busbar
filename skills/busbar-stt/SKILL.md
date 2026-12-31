@@ -76,3 +76,18 @@ Default (`response_format=json`):
 | `nvidia` | `nvidia/parakeet-ctc-1.1b-asr` | NIM endpoint |
 | `huggingface` | `openai/whisper-large-v3`, `openai/whisper-small` | HF Inference API |
 | `elevenlabs` | `scribe_v1`, `scribe_v2` | Whisper-compatible shape; `xi-api-key` auth, not Bearer. Extra params: `timestamps_granularity` (`word`/`character`/`none`), `tag_audio_events`, and speaker labelling via **either** `diarize=true` **or** `num_speakers` (1 to 32), sending both makes the request invalid, so `diarize` wins and `num_speakers` is dropped. Blank `language` is omitted upstream for auto-detect. `srt`/`vtt` and `verbose_json` segments are served from Scribe's own `additional_formats` render, so `segments[]` is omitted when the upstream render is unavailable rather than synthesized. Does not accept `temperature` or `prompt`, those are not forwarded. |
+
+## Live transcription (WebSocket)
+
+`GET /v1/audio/transcriptions/stream?model=<provider>/<model>` transcribes audio as you send it. Messages are the provider's own, so partials, diarization, translation and endpointing work as its documentation says. Authenticate with `Authorization: Bearer <Busbar key>`, or `?key=<Busbar key>` in a browser. Never send a provider key.
+
+Providers and models: `soniox/stt-rt-v6`, `smallest/pulse`, `sarvam/saaras:v4` (also `saaras:v3-realtime`, `saaras:v3`, `saarika:v2.5`, `dictate-v1`), `elevenlabs/scribe_v2_realtime`, `deepgram/nova-3` (not tested). The provider's query parameters (language, encoding, sample rate and so on) go in the same address.
+
+```js
+const ws = new WebSocket('ws://localhost:20128/v1/audio/transcriptions/stream?model=soniox/stt-rt-v6&key=YOUR_KEY')
+ws.onopen = () => {
+  ws.send(JSON.stringify({ audio_format: 'auto' }))
+  // Then send audio as binary messages, and an empty text message at the end.
+}
+ws.onmessage = (event) => console.log(JSON.parse(event.data))
+```

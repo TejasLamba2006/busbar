@@ -178,3 +178,25 @@ export function sttOptions(providerId: string, params: string[]): SpeechOption[]
     ...STT_DIFFERENCES[providerId]?.[option.field],
   }))
 }
+
+const LIVE_STT_MODELS: Record<string, string> = {
+  soniox: 'stt-rt-v6',
+  smallest: 'pulse',
+  sarvam: 'saaras:v4',
+  elevenlabs: 'scribe_v2_realtime',
+  deepgram: 'nova-3',
+}
+const LIVE_TTS_PROVIDERS = ['soniox', 'smallest', 'sarvam', 'elevenlabs']
+
+/** The WebSocket path of live speech, or '' when the provider has none. */
+export function livePath(kind: 'stt' | 'tts', providerId: string, model = '', voice = ''): string {
+  if (kind === 'stt') {
+    const live = LIVE_STT_MODELS[providerId]
+    return live ? `/v1/audio/transcriptions/stream?model=${providerId}/${live}` : ''
+  }
+  if (!LIVE_TTS_PROVIDERS.includes(providerId) || !model) return ''
+  // ElevenLabs v3 and v4 name their voices in the messages, the others in the address.
+  const inAddress = providerId === 'elevenlabs' && !/^eleven_v[34]/.test(model)
+  const chosen = inAddress ? `&voice=${encodeURIComponent(voice || 'VOICE_ID')}` : ''
+  return `/v1/audio/speech/stream?model=${providerId}/${model}${chosen}`
+}

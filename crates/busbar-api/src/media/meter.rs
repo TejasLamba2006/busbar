@@ -141,6 +141,89 @@ pub(crate) async fn record(
     response
 }
 
+/// The row of a live stream, which outlives its request: written once, when the stream is refused
+/// or ends. Dropped unsettled, it counts as a caller that went away.
+pub(crate) struct LiveRow {
+    state: ApiState,
+    key: Option<ApiKey>,
+    headers: HeaderMap,
+    endpoint: &'static str,
+    kind: &'static str,
+    body: Bytes,
+    served: Served,
+    started: Instant,
+    open: bool,
+}
+
+impl LiveRow {
+    pub(crate) fn new(
+        state: ApiState,
+        key: Option<ApiKey>,
+        headers: HeaderMap,
+        endpoint: &'static str,
+        kind: &'static str,
+        requested: &str,
+    ) -> Self {
+        let body = Bytes::from(json!({"model": requested}).to_string());
+        Self { state, key, headers, endpoint, kind, body, served: Served::default(), started: Instant::now(), open: true }
+    }
+
+    pub(crate) fn target(&mut self, provider: &str, model: &str) {
+        provider.clone_into(&mut self.served.provider);
+        model.clone_into(&mut self.served.model);
+    }
+
+    pub(crate) fn connection(&mut self, id: &str) {
+        id.clone_into(&mut self.served.connection_id);
+    }
+
+    /// Records a stream refused before the upgrade and hands the answer back.
+    pub(crate) async fn refuse(mut self, response: Response) -> Response {
+        let status = response.status();
+        let (parts, body) = response.into_parts();
+        let bytes = to_bytes(body, 64 * 1024).await.unwrap_or_default();
+        self.settle(Some((status, "application/json", &bytes, None)));
+        Response::from_parts(parts, Body::from(bytes))
+    }
+
+    pub(crate) fn succeeded(mut self, summary: &Value) {
+        let summary = summary.to_string();
+        self.settle(Some((StatusCode::OK, "application/json", summary.as_bytes(), None)));
+    }
+
+    pub(crate) fn failed(mut self, status: StatusCode, message: &str) {
+        self.settle(Some((status, "text/plain", message.as_bytes(), None)));
+    }
+
+    pub(crate) fn canceled(mut self) {
+        self.settle(None);
+    }
+
+    fn settle(&mut self, answer: Option<Answer<'_>>) {
+        self.open = false;
+        Pending {
+            state: &self.state,
+            key: self.key.as_ref(),
+            headers: &self.headers,
+            endpoint: self.endpoint.to_owned(),
+            kind: self.kind,
+            body: &self.body,
+            served: Arc::new(Mutex::new(std::mem::take(&mut self.served))),
+            started: self.started,
+            open: true,
+        }
+        .settle(answer);
+    }
+}
+
+impl Drop for LiveRow {
+    fn drop(&mut self) {
+        if self.open {
+            self.settle(None);
+        }
+    }
+}
+
 /// Status, content type, buffered body and the size of an unbuffered one.
 type Answer<'a> = (StatusCode, &'a str, &'a [u8], Option<u64>);
 

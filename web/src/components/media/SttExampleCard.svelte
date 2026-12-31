@@ -6,6 +6,7 @@
   import { getModelKind, getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from '../../lib/models'
   import { parseCustomModelsResponse, subscribeCustomModelsChanged } from '../../lib/customModels'
   import {
+    livePath,
     optionError,
     optionFields,
     STT_FILE_NOTES,
@@ -30,7 +31,7 @@
   const uid = $props.id()
   let customModels = $state<any[]>([])
   const models = $derived([
-    ...getModelsByProviderId(providerId).filter((m) => getModelKind(m) === 'stt'),
+    ...getModelsByProviderId(providerId).filter((m) => getModelKind(m) === 'stt' && !m.live),
     ...customModels,
   ])
   let model = $state('')
@@ -134,6 +135,7 @@
 
     <SpeechRequest
       path="/v1/audio/transcriptions"
+      live={livePath('stt', providerId)}
       {providerId}
       {apiKeys}
       {connections}

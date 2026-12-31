@@ -4,7 +4,7 @@
   import { responseErrorMessage } from '../../api/runtime'
   import { getModelKind, getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from '../../lib/models'
   import { parseCustomModelsResponse, subscribeCustomModelsChanged } from '../../lib/customModels'
-  import { optionBody, optionError, speechCurl, type OptionValues } from '../../lib/speechOptions'
+  import { optionBody, optionError, livePath, speechCurl, type OptionValues } from '../../lib/speechOptions'
   import { audioExtension, isRawAudio, TTS_PROVIDER_CONFIG } from '../../lib/ttsProviders'
   import { voiceRows, type Voice, type VoiceRow } from '../../lib/voices'
   import Button from '../../lib/ui/Button.svelte'
@@ -210,6 +210,7 @@
 
     <SpeechRequest
       path="/v1/audio/speech{query}"
+      live={livePath('tts', providerId, config.hasModelSelector ? model.trim() : '', voice)}
       {providerId}
       {apiKeys}
       {connections}

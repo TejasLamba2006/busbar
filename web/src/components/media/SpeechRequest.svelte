@@ -16,6 +16,7 @@
     blocked = '',
     running,
     onRun,
+    live = '',
   }: {
     path: string
     providerId: string
@@ -26,6 +27,8 @@
     blocked?: string
     running: boolean
     onRun: (url: string, headers: Record<string, string>) => void
+    /** WebSocket path of live speech, when the provider has it. */
+    live?: string
   } = $props()
 
   let tunnel = $state('')
@@ -35,6 +38,7 @@
 
   const accounts = $derived(connections.filter((c) => c.provider === providerId && c.isActive !== 0).length)
   const url = $derived(`${useTunnel && tunnel ? tunnel : window.location.origin}${path}`)
+  const liveUrl = $derived(live ? `${new URL(url).origin.replace(/^http/, 'ws')}${live}` : '')
   const hiddenKey = $derived(apiKey ? `${apiKey.slice(0, 8)}${'•'.repeat(12)}` : 'YOUR_KEY')
 
   onMount(() => {
@@ -62,6 +66,11 @@
       {/if}
     </div>
   </FieldRow>
+  {#if liveUrl}
+    <FieldRow label="Live endpoint">
+      <span class="block break-all rounded-control bg-sidebar px-3 py-2 font-mono text-xs text-text-main">{liveUrl}</span>
+    </FieldRow>
+  {/if}
   <FieldRow label="API key">
     <span class="block truncate rounded-control bg-sidebar px-3 py-2 text-xs text-text-muted">
       {#if apiKey}

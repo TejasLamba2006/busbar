@@ -82,7 +82,7 @@ impl Reach {
         }
     }
 
-    fn admits(self, ip: IpAddr) -> bool {
+    pub(crate) fn admits(self, ip: IpAddr) -> bool {
         match self {
             Self::Private => true,
             Self::Loopback => ip.to_canonical().is_loopback() || !is_private_ip(ip),

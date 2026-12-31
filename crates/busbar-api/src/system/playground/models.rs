@@ -64,7 +64,8 @@ fn offered(state: &ApiState, kind: &str) -> busbar_core::Result<Vec<String>> {
         let catalog = busbar_providers::models::provider_model_kinds_for(provider)
             .into_iter()
             .flatten()
-            .filter(|(_, declared)| *declared == kind)
+            // A live-only model answers on the stream route alone, which the playground has not.
+            .filter(|(model, declared)| *declared == kind && !crate::media::is_live_only(model))
             .map(|(model, _)| model.as_str());
         let custom = customs
             .iter()

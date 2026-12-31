@@ -13,7 +13,7 @@ mod tokens;
 mod tpm;
 
 pub use ip::{IpLimits, ip_scope_key};
-pub use layer::{RateLimitState, require_rate_limit};
+pub use layer::{KeySlot, RateLimitState, require_rate_limit};
 pub use limits::{DEFAULT_QUEUE_TIMEOUT, Defaults, Limits, effective_tpm, limits_for};
 pub use provider::{ProviderRefusal, ProviderSlot, provider_scope_key};
 pub use quota::{

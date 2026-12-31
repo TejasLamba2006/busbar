@@ -8855,6 +8855,12 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
         "diarize"
       ],
       "kind": "stt"
+    },
+    {
+      "id": "stt-rt-v6",
+      "name": "STT v6 live",
+      "live": true,
+      "kind": "stt"
     }
   ],
   "sarvam": [
@@ -8895,6 +8901,29 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "params": [
         "language",
         "response_format"
+      ],
+      "kind": "stt"
+    },
+    {
+      "id": "saaras:v3-realtime",
+      "name": "Saaras v3 live (old)",
+      "live": true,
+      "kind": "stt"
+    },
+    {
+      "id": "dictate-v1",
+      "name": "Dictate v1 live",
+      "live": true,
+      "kind": "stt"
+    },
+    {
+      "id": "saaras:v3",
+      "name": "Saaras v3 (old)",
+      "params": [
+        "language",
+        "response_format",
+        "mode",
+        "keyterms"
       ],
       "kind": "stt"
     }
@@ -8978,6 +9007,18 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
         "temperature",
         "seed"
       ],
+      "kind": "stt"
+    },
+    {
+      "id": "scribe_v2_realtime",
+      "name": "Scribe v2 live",
+      "live": true,
+      "kind": "stt"
+    },
+    {
+      "id": "scribe_v3_live",
+      "name": "Scribe v3 live",
+      "live": true,
       "kind": "stt"
     }
   ],

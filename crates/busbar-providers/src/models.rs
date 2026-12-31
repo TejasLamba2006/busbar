@@ -705,7 +705,7 @@ mod tests {
         let go_models: BTreeMap<String, Vec<String>> =
             serde_json::from_str(include_str!("provider_models.json")).unwrap();
         assert_eq!(go_models.len(), 209);
-        assert_eq!(go_models.values().map(Vec::len).sum::<usize>(), 2911);
+        assert_eq!(go_models.values().map(Vec::len).sum::<usize>(), 2919);
         let busbar_rows = crate::registry::BUSBAR_MODELS
             .iter()
             .filter(|(provider, _)| !go_models.contains_key(*provider))
@@ -722,7 +722,7 @@ mod tests {
         let go_kinds: NestedStringMap =
             serde_json::from_str(include_str!("provider_model_kinds.json")).unwrap();
         assert_eq!(go_kinds.len(), 77);
-        assert_eq!(go_kinds.values().map(BTreeMap::len).sum::<usize>(), 569);
+        assert_eq!(go_kinds.values().map(BTreeMap::len).sum::<usize>(), 577);
         let busbar_kinds = crate::registry::BUSBAR_MODEL_KINDS
             .iter()
             .filter(|(provider, _)| !go_kinds.contains_key(*provider))

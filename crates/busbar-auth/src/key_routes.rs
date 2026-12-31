@@ -28,6 +28,8 @@ pub fn enforces_key_rules(path: &str) -> bool {
             | "/images/generations"
             | "/images/edits"
             | "/audio/speech"
+            | "/audio/speech/stream"
+            | "/audio/transcriptions/stream"
             | "/audio/transcriptions"
             | "/audio/translations"
             | "/audio/music"
