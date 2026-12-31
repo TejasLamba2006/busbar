@@ -1733,7 +1733,6 @@
           busy={compatibleTestAllRunning}
           canDisable
           canDelete={selectedRowsHaveCustom}
-          onToggleAll={handleToolbarToggleAll}
           onTest={handleTestSelectedCompatibleModels}
           onDisable={handleDisableSelectedModels}
           onEnable={handleEnableSelectedModels}
@@ -1749,7 +1748,20 @@
           <table class="w-full min-w-[640px] border-collapse text-left text-xs">
             <thead class="border-b border-border-subtle bg-surface-2/50 text-2xs uppercase tracking-wide text-text-muted">
               <tr>
-                <th scope="col" class="px-3 py-2 font-semibold">Name</th>
+                <th scope="col" class="px-3 py-2 font-semibold">
+                  <label class="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={currentSelection.allSelected}
+                      indeterminate={currentSelection.indeterminate}
+                      onchange={handleToolbarToggleAll}
+                      disabled={filteredRows.length === 0}
+                      class="size-3.5 accent-brand-500 cursor-pointer disabled:cursor-not-allowed"
+                      aria-label="Select all visible models"
+                    />
+                    Name
+                  </label>
+                </th>
                 <th scope="col" class="px-3 py-2 font-semibold">ID</th>
                 <th scope="col" class="px-3 py-2 font-semibold">Capabilities</th>
                 <th scope="col" class="px-3 py-2 text-right font-semibold">Actions</th>
@@ -2030,7 +2042,6 @@
         busy={isCheckingAll}
         canDisable
         canDelete={selectedRowsHaveCustom}
-        onToggleAll={handleToolbarToggleAll}
         onTest={handleTestSelectedModels}
         onDisable={handleDisableSelectedModels}
         onEnable={handleEnableSelectedModels}
@@ -2045,7 +2056,20 @@
       <table class="w-full min-w-[640px] border-collapse text-left text-xs">
         <thead class="border-b border-border-subtle bg-surface-2/50 text-2xs uppercase tracking-wide text-text-muted">
           <tr>
-            <th scope="col" class="px-3 py-2 font-semibold">Name</th>
+            <th scope="col" class="px-3 py-2 font-semibold">
+                  <label class="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={currentSelection.allSelected}
+                      indeterminate={currentSelection.indeterminate}
+                      onchange={handleToolbarToggleAll}
+                      disabled={filteredRows.length === 0}
+                      class="size-3.5 accent-brand-500 cursor-pointer disabled:cursor-not-allowed"
+                      aria-label="Select all visible models"
+                    />
+                    Name
+                  </label>
+                </th>
             <th scope="col" class="px-3 py-2 font-semibold">ID</th>
             <th scope="col" class="px-3 py-2 font-semibold">Capabilities</th>
             <th scope="col" class="px-3 py-2 text-right font-semibold">Actions</th>
