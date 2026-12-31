@@ -401,6 +401,10 @@ async fn execute_inner(
                 );
             }
             if req.upstream.format == ProviderFormat::OpenAi && req.client_format != ClientFormat::Chat {
+                // The chat layer did this on the client's own body; a converted one needs it again.
+                if let Some(object) = body.as_object_mut() {
+                    crate::transform_reasoning::inject_reasoning_content_into(object, &req.provider);
+                }
                 crate::filter_chat_body(&req.provider, &req.model, &mut body)?;
             }
             if req.upstream.format == ProviderFormat::Claude {

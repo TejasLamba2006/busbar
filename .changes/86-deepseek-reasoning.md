@@ -1,0 +1,1 @@
+DeepSeek accepts a conversation with tools from a Messages or Responses client when an earlier answer has no reasoning text. It refuses such an answer, so Busbar fills in a blank, as it already did for Chat clients.

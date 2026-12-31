@@ -65,3 +65,32 @@ async fn claude_before_4_6_gets_a_thinking_budget_in_place_of_adaptive() {
     assert_eq!(newer["thinking"], json!({"type": "adaptive"}));
     assert_eq!(newer["output_config"], json!({"effort": "high"}));
 }
+
+#[tokio::test]
+async fn deepseek_gets_a_reasoning_text_on_every_answer_from_all_clients() {
+    let messages = json!([
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_1", "name": "run", "input": {}}]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "ok"}]}
+    ]);
+    let schema = json!({"type": "object", "properties": {}});
+    let claude = json!({"max_tokens": 900, "messages": messages, "tools": [{"name": "run", "input_schema": schema}]});
+    let responses = json!({"tools": [{"type": "function", "name": "run", "parameters": schema}], "input": [
+        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]},
+        {"type": "function_call", "call_id": "call_1", "name": "run", "arguments": "{}"},
+        {"type": "function_call_output", "call_id": "call_1", "output": "ok"}
+    ]});
+    for provider in ["openrouter", "openai-compatible-chat-x"] {
+        for (path, body) in [("/messages", &claude), ("/responses", &responses)] {
+            let sent = sent(provider, "deepseek-v4-pro", path, body.clone()).await;
+            assert_eq!(sent["messages"][1]["role"], "assistant", "{provider} {path}: {sent}");
+            assert_eq!(sent["messages"][1]["reasoning_content"], " ", "{provider} {path}: {sent}");
+        }
+    }
+    // The client's own thinking text goes on as it is.
+    let mut own = claude.clone();
+    let thinking = json!({"type": "thinking", "thinking": "Run it.", "signature": "s"});
+    own["messages"][1]["content"].as_array_mut().expect("blocks").insert(0, thinking);
+    let sent = sent("openrouter", "deepseek-v4-pro", "/messages", own).await;
+    assert_eq!(sent["messages"][1]["reasoning_content"], "Run it.");
+}
