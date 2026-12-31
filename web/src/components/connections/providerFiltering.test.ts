@@ -161,6 +161,13 @@ describe('served catalog', () => {
       const group = p.category as ProviderGroup
       return getSectionId(p, group, p.id) === 'promo'
     })
-    expect(promoEntries.map((provider) => provider.id).sort()).toEqual(['adaptionlabs', 'agentastic', 'free-pi', 'workbuddy'])
+    expect(promoEntries.map((provider) => provider.id).sort()).toEqual([
+      'adaptionlabs',
+      'agentastic',
+      'bypassed',
+      'free-pi',
+      'jarvislabs',
+      'workbuddy',
+    ])
   })
 })
