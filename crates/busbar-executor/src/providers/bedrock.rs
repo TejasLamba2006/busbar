@@ -407,13 +407,11 @@ fn decode_chunk(payload: &[u8]) -> std::result::Result<String, String> {
 }
 
 /// A non-null finish_reason on any choice ends an OpenAI-wire stream.
-fn chunk_finished(inner: &str) -> bool {
-    serde_json::from_str::<Value>(inner).is_ok_and(|chunk| {
-        chunk["choices"].as_array().is_some_and(|choices| {
-            choices
-                .iter()
-                .any(|c| c.get("finish_reason").is_some_and(|f| !f.is_null()))
-        })
+fn chunk_finished(chunk: &Value) -> bool {
+    chunk["choices"].as_array().is_some_and(|choices| {
+        choices
+            .iter()
+            .any(|c| c.get("finish_reason").is_some_and(|f| !f.is_null()))
     })
 }
 
@@ -500,7 +498,7 @@ impl BedrockStream {
                         )
                     })?;
                 event.event = Some(kind.to_owned());
-                self.saw_terminal = kind == TERMINAL_EVENT;
+                self.saw_terminal |= kind == TERMINAL_EVENT;
                 if let Some(usage) = parsed
                     .get("usage")
                     .or_else(|| parsed.pointer("/message/usage"))
@@ -508,7 +506,12 @@ impl BedrockStream {
                     self.metrics.set_usage(claude::parse_claude_usage(usage));
                 }
             } else {
-                self.saw_terminal = chunk_finished(&inner);
+                // The token counts can follow the finish reason in a chunk of their own.
+                let chunk: Value = serde_json::from_str(&inner).unwrap_or_default();
+                self.saw_terminal |= chunk_finished(&chunk);
+                if let Some(usage) = chunk.get("usage").filter(|usage| !usage.is_null()) {
+                    self.metrics.set_usage(claude::parse_openai_usage(usage));
+                }
             }
             let events = self.run_chain(event);
             out.extend(self.encode(events));
@@ -1112,6 +1115,39 @@ pub(crate) mod tests {
         assert!(!out.contains("event: "), "{out}");
         assert!(!out.contains("api_error"), "{out}");
         server.abort();
+    }
+
+    // Busbar asks for the token counts, and OpenAI's wire sends them after the finish reason, in
+    // a chunk without choices.
+    #[tokio::test]
+    async fn an_openai_wire_stream_with_a_usage_chunk_last_ends_well_and_counts_its_tokens() {
+        let body = chunks(&[
+            r#"{"id":"chatcmpl-1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"Hi"}}]}"#,
+            r#"{"id":"chatcmpl-1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}"#,
+            r#"{"id":"chatcmpl-1","object":"chat.completion.chunk","choices":[],"usage":{"prompt_tokens":9,"completion_tokens":5}}"#,
+        ]);
+        for client in [ClientFormat::Chat, ClientFormat::Claude, ClientFormat::Responses] {
+            let (base, wire, server) = upstream(stream_reply(body.clone())).await;
+            let req = request(RequestOptions {
+                base: &base,
+                format: ProviderFormat::OpenAi,
+                model: "brx/global.xai.grok-4.6",
+                body: json!({"messages":[{"role":"user","content":"hi"}],"input":"hi","max_tokens":9}),
+                stream: true,
+                client,
+                conn: json!({}),
+                secret: "secret",
+            });
+            let response = BedrockExecutor.execute(req).await.unwrap();
+            let metrics = Arc::clone(&response.metrics);
+            let (out, error) = collect(response).await;
+            let sent: Value = serde_json::from_str(&wire.lock().body).unwrap();
+            assert_eq!(sent["stream_options"]["include_usage"], true, "{client:?}: {sent}");
+            assert!(error.is_none(), "{client:?}: {error:?}\n{out}");
+            let usage = metrics.usage().unwrap_or_else(|| panic!("{client:?}: no usage"));
+            assert_eq!((usage.prompt_tokens, usage.completion_tokens), (9, 5), "{client:?}");
+            server.abort();
+        }
     }
 
     #[tokio::test]
