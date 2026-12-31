@@ -5,7 +5,7 @@ dashboard serves this file.
 
 ## [Unreleased]
 
-## [v2.0.0] - 2026-12-31
+## [v2.0.0-beta.10] - 2027-01-01
 
 ### Busbar 2
 
@@ -37,6 +37,8 @@ To go back: `busbar stop`, then `npm install -g busbar-ai@1`. If you set `ROUTER
 - Soniox and Smallest AI are new for speech, and Sarvam speaks too. The speech pages have a voice picker and every option a provider takes.
 - Live speech over WebSocket: stream audio in and get text back, or stream text in and get audio back, with your Busbar key. It works with Soniox, Smallest AI, Sarvam and ElevenLabs, and Deepgram for transcription (not tested). The addresses are `/v1/audio/transcriptions/stream` and `/v1/audio/speech/stream`. These streams count as requests, but their cost shows as 0.
 - Adaption Labs, bypassed.sh and Jarvislabs are new providers. "Sync Models" on a provider page fetches its current model list.
+- Provider cards show how many connections you have, coloured by their state.
+- Wellflow: the free model is `deepseek-v4.1-flash-1017-free`, and its page lists the limits and what an account needs for it.
 
 #### Fixed
 
@@ -46,7 +48,7 @@ To go back: `busbar stop`, then `npm install -g busbar-ai@1`. If you set `ROUTER
 - The first piece of a streamed Claude answer carries the right model name and id for OpenAI-format clients.
 - A refused request says which upstream error caused it and when the next try is.
 
-Downloads for each system are attached below. With npm: `npm install -g busbar-ai`.
+Downloads for each system are attached below. With npm: `npm install -g busbar-ai@beta`.
 
 ## [v0.1.0] - 2026-12-19
 
