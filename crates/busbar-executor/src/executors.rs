@@ -244,6 +244,15 @@ fn codex_stream_provider(provider: &str) -> bool {
     matches!(provider, "codex" | "agentastic" | "opencode" | "opencode-go" | "opencode-zen")
 }
 
+/// Google's OpenAI-compatible address documents efforts up to `high`. A higher one stays only for a
+/// model that has it.
+fn clamp_gemini_effort(body: &mut Value, provider: &str, model: &str) {
+    if matches!(body.get("reasoning_effort").and_then(Value::as_str), Some("xhigh" | "max" | "ultra")) {
+        let levels = busbar_providers::caps::get_thinking_levels(provider, model);
+        body["reasoning_effort"] = json!(if levels.contains(&"xhigh") { "xhigh" } else { "high" });
+    }
+}
+
 async fn execute_inner(
     mut req: ExecRequest,
     mode: ExecutorMode,
@@ -346,6 +355,10 @@ async fn execute_inner(
                 && req.client_format != ClientFormat::Chat
             {
                 crate::filter_chat_body(&req.provider, &req.model, &mut body)?;
+            }
+            // Every conversion has run, so this covers all three clients.
+            if req.upstream.format == ProviderFormat::GeminiOpenAi {
+                clamp_gemini_effort(&mut body, &req.provider, &req.model);
             }
             // Go `fallback_forward.go`: Hydrogen's output floor on the OpenAI-compat wire, after
             // every conversion so a Messages client's body is floored too.

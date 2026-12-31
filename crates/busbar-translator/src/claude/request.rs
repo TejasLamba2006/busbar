@@ -217,7 +217,7 @@ pub fn translate_claude_to_openai_request_for(
     {
         result.insert("parallel_tool_calls".into(), json!(false));
     }
-    if let Some(effort) = thinking_effort(body) {
+    if let Some(effort) = thinking_effort(body, target_provider, target_model) {
         result.insert("reasoning_effort".into(), json!(effort));
     }
     let mut result = Value::Object(result);
@@ -621,7 +621,7 @@ fn convert_tool_choice(choice: &Value) -> Value {
     }
 }
 
-fn thinking_effort(body: &Value) -> Option<String> {
+fn thinking_effort(body: &Value, provider: &str, model: &str) -> Option<String> {
     let thinking = body.get("thinking");
     match thinking
         .and_then(|value| value.get("type"))
@@ -632,6 +632,8 @@ fn thinking_effort(body: &Value) -> Option<String> {
             body.pointer("/output_config/effort")
                 .and_then(Value::as_str)
                 .unwrap_or("high"),
+            provider,
+            model,
         )),
         Some("enabled") => {
             let budget = thinking
@@ -647,10 +649,20 @@ fn thinking_effort(body: &Value) -> Option<String> {
     }
 }
 
-fn adaptive_effort(effort: &str) -> String {
-    match normalize_effort(effort).as_str() {
-        "xhigh" | "auto" => "high".to_owned(),
-        effort => effort.to_owned(),
+/// The effort of an adaptive request; `xhigh` and `max` become the highest one the model has.
+fn adaptive_effort(effort: &str, provider: &str, model: &str) -> String {
+    let effort = effort.to_ascii_lowercase();
+    match effort.as_str() {
+        "xhigh" | "max" => {
+            let levels = busbar_providers::caps::get_thinking_levels(provider, model);
+            [effort.as_str(), "xhigh", "max"]
+                .into_iter()
+                .find(|wanted| levels.contains(wanted))
+                .unwrap_or("high")
+                .to_owned()
+        }
+        "auto" => "high".to_owned(),
+        _ => normalize_effort(&effort),
     }
 }
 

@@ -162,9 +162,10 @@ fn test_default_claude_tool_type() {
     assert_eq!(typed["tools"][1]["type"], "computer_use");
 }
 // go: internal/translator/request_test.go::TestTranslateClaudeToOpenAI_AdaptiveEffortNormalization
+// Go lowered `xhigh` to `high`; Busbar 1 keeps it for a model that has it.
 #[test]
 fn test_translate_claude_to_openai_adaptive_effort_normalization() {
-    for (effort, want) in [("auto", "high"), ("xhigh", "high"), ("low", "low")] {
+    for (effort, want) in [("auto", "high"), ("xhigh", "xhigh"), ("max", "max"), ("low", "low")] {
         let source = json!({"model":"claude-3-7-sonnet","thinking":{"type":"adaptive"},"output_config":{"effort":effort},"messages":[{"role":"user","content":"hi"}]});
         assert_eq!(
             translate_claude_to_openai_request(&source)["reasoning_effort"],

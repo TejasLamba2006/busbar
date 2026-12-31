@@ -94,3 +94,28 @@ async fn deepseek_gets_a_reasoning_text_on_every_answer_from_all_clients() {
     let sent = sent("openrouter", "deepseek-v4-pro", "/messages", own).await;
     assert_eq!(sent["messages"][1]["reasoning_content"], "Run it.");
 }
+
+#[tokio::test]
+async fn the_highest_effort_is_one_the_model_has() {
+    let ask = |path: &str, effort: &str| match path {
+        "/messages" => json!({"max_tokens": 900, "messages": hi(), "thinking": {"type": "adaptive"}, "output_config": {"effort": effort}}),
+        "/responses" => json!({"input": "hi", "reasoning": {"effort": effort}}),
+        _ => json!({"messages": hi(), "reasoning_effort": effort}),
+    };
+    for path in ["/chat/completions", "/responses", "/messages"] {
+        for effort in ["xhigh", "max"] {
+            for model in ["gemini-4-argon", "gemini-2.5-pro"] {
+                let sent = sent("gemini", model, path, ask(path, effort)).await;
+                assert_eq!(sent["reasoning_effort"], "high", "{model} {path} {effort}");
+            }
+        }
+    }
+    for (provider, model, want) in [
+        ("openai", "gpt-6-luna", "xhigh"),
+        ("openrouter", "anthropic/claude-opus-5.5", "max"),
+        ("openrouter", "deepseek/deepseek-v4-pro", "max"),
+    ] {
+        let sent = sent(provider, model, "/messages", ask("/messages", "max")).await;
+        assert_eq!(sent["reasoning_effort"], want, "{provider}/{model}");
+    }
+}

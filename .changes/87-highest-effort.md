@@ -1,0 +1,1 @@
+The efforts `xhigh` and `max` work as intended: Gemini gets `high`, the most that its address documents, and other models get the highest one they have when the client speaks the Messages format. Busbar sent Gemini an effort it does not know, and gave the other models only `high`.
