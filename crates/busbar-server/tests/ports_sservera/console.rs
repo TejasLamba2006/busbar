@@ -98,7 +98,7 @@ async fn console_log_distinguishes_accounts_in_rotation() {
     let all = lines_with(&console_entries(&env).await, "usage");
     let lines: Vec<&String> = all
         .iter()
-        .filter(|l| l.contains(&name_a) || l.contains(&name_b) || l.contains("conn-a") || l.contains("conn-b"))
+        .filter(|l| l.contains(&name_a) || l.contains(&name_b))
         .collect();
     assert_eq!(lines.len(), 2, "want one usage line per request, got {lines:?}");
     let served_a = lines.iter().any(|l| l.contains(&format!("connName={name_a}")));
