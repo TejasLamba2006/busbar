@@ -9,4 +9,7 @@ describe('single connection name fallback', () => {
     expect(singleConnectionName([], () => 'abc123', 'Directionally Local')).toBe('Directionally Local abc123')
     expect(singleConnectionName(['Directionally Local abc123'], () => 'abc123', 'Directionally Local')).toBe('Directionally Local abc123 (2)')
   })
+  it('uses only the first segment of a UUID', () => {
+    expect(singleConnectionName([], () => '123e4567-e89b-12d3-a456-426614174000', 'FlyRouter')).toBe('FlyRouter 123e4567')
+  })
 })

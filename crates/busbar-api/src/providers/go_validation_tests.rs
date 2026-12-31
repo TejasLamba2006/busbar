@@ -61,7 +61,7 @@ async fn wellflow_key_is_checked_with_a_chat_request() {
     assert_eq!(wrong["valid"], false, "{wrong}");
     let (_, right) = validate(r#"{"provider":"wellflow","apiKey":"wf_good"}"#).await;
     assert_eq!(right["valid"], true, "{right}");
-    assert!(find(&guard.calls(), 0).body.contains("gpt-6.2-sol-free"));
+    assert!(find(&guard.calls(), 0).body.contains("deepseek-v4.1-flash-1017-free"));
 }
 
 fn find(calls: &[Captured], index: usize) -> &Captured {

@@ -705,7 +705,7 @@ mod tests {
         let go_models: BTreeMap<String, Vec<String>> =
             serde_json::from_str(include_str!("provider_models.json")).unwrap();
         assert_eq!(go_models.len(), 209);
-        assert_eq!(go_models.values().map(Vec::len).sum::<usize>(), 2919);
+        assert_eq!(go_models.values().map(Vec::len).sum::<usize>(), 2918);
         let busbar_rows = crate::registry::BUSBAR_MODELS
             .iter()
             .filter(|(provider, _)| !go_models.contains_key(*provider))
@@ -735,7 +735,7 @@ mod tests {
             UPSTREAM_IDS.values().map(BTreeMap::len).sum::<usize>(),
             8 + crate::registry::BUSBAR_UPSTREAM_IDS.iter().map(|(_, rows)| rows.len()).sum::<usize>()
         );
-        assert_eq!(FREE_MODELS.len(), 70);
+        assert_eq!(FREE_MODELS.len(), 69);
         assert_eq!(OPEN_CODE_FREE_MODELS.len(), 11);
         assert!(free_budget_grants_access("regimeKeyless"));
         assert!(!free_budget_grants_access("regimeDiscontinued"));

@@ -9900,10 +9900,6 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     "name": "Claude Sonnet 5 6"
   },
   {
-    "id": "gpt-6.2-sol-free",
-    "name": "Gpt 6.2 Sol Free"
-  },
-  {
     "id": "glm-5.3-flash-uncensored",
     "name": "Glm 5.3 Flash Uncensored"
   },

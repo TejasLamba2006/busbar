@@ -194,9 +194,23 @@
           : 'w-9 justify-center px-0'
         : ''}"
   >
-    <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">
-      {triggerIcon}
-    </span>
+    {#if triggerIcon === 'more_horiz' || triggerIcon === 'more_vert'}
+      <svg class="size-[18px] shrink-0 text-text-muted" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        {#if triggerIcon === 'more_horiz'}
+          <circle cx="5" cy="12" r="1.75" />
+          <circle cx="12" cy="12" r="1.75" />
+          <circle cx="19" cy="12" r="1.75" />
+        {:else}
+          <circle cx="12" cy="5" r="1.75" />
+          <circle cx="12" cy="12" r="1.75" />
+          <circle cx="12" cy="19" r="1.75" />
+        {/if}
+      </svg>
+    {:else}
+      <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">
+        {triggerIcon}
+      </span>
+    {/if}
     {#if !hideLabel}
       <!-- Below `sm` a table row has no room for the label, so it collapses to
            the glyph. A full-width trigger is a card's whole row: the space is

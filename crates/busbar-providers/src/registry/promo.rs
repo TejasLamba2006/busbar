@@ -44,6 +44,13 @@ pub(super) const PROMOS: &[(&str, Promo)] = &[
         },
     ),
     (
+        "wellflow",
+        Promo {
+            ends_at: None,
+            note: Some("Free deepseek-v4.1-flash-1017-free for an unknown period; confirm free usage daily at https://wellflow.dev/dashboard/profile/#plan under \"Free models\""),
+        },
+    ),
+    (
         "bypassed",
         Promo {
             ends_at: None,

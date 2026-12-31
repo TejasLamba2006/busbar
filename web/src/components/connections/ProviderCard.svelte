@@ -35,6 +35,26 @@
 
   let isProviderTogglePersistent = $state(readProviderTogglePersistent())
   let isAllDisabled = $derived(stats.allDisabled)
+  let boxClass = $derived(
+    isAllDisabled
+      ? 'bg-surface-2 text-text-muted'
+      : stats.total > 0 && stats.errorCount === stats.total
+        ? 'bg-red-500 text-white'
+        : stats.errorCount > 0
+          ? 'bg-amber-400 text-black'
+          : 'bg-emerald-300 text-white',
+  )
+  let nameClass = $derived(
+    stats.total === 0
+      ? isAllDisabled ? 'text-text-muted' : 'text-text-main'
+      : isAllDisabled
+        ? 'text-text-muted'
+        : stats.errorCount === stats.total
+          ? 'text-red-500'
+          : stats.errorCount > 0
+            ? 'text-amber-400'
+            : 'text-emerald-300',
+  )
   let toggleClass = $derived(
     isProviderTogglePersistent ? 'opacity-100 transition-opacity' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity'
   )
@@ -54,22 +74,21 @@
 >
   <ProviderIcon {id} {apiType} size="md" class={isAllDisabled ? 'opacity-50' : ''} />
   <div class="min-w-0 flex-1">
-    <h3 class="truncate text-sm font-semibold {isAllDisabled ? 'text-text-muted' : 'text-text-main'}">{name}</h3>
+    <div class="flex min-w-0 items-center gap-1.5">
+      <h3 class="truncate text-sm font-semibold {nameClass}">{name}</h3>
+      {#if stats.total > 0}
+        <span class="inline-flex min-w-5 items-center justify-center rounded-sm px-1.5 py-0.5 text-2xs font-medium tabular-nums {boxClass}">{stats.total}<span class="sr-only">&nbsp;{stats.total === 1 ? 'connection' : 'connections'}</span></span>
+      {/if}
+    </div>
     <div class="flex min-w-0 flex-wrap items-center gap-x-2 text-xs">
       {#if isAllDisabled}
         <span class="text-text-muted">Disabled</span>
       {:else if stats.errorCount > 0}
         <span class="font-medium text-danger">{stats.errorCount} failing</span>
-        {#if stats.connected > 0}<span class="text-text-muted">{stats.connected} connected</span>{/if}
       {:else if noAuth}
         <span class="text-success">Ready</span>
-      {:else if stats.connected > 0}
-        <span class="text-success">{stats.connected} connected</span>
-        {#if apiType}
-          <Badge variant="default" size="sm">{apiType === 'responses' ? 'Responses' : 'Chat'}</Badge>
-        {/if}
-      {:else}
-        <span class="text-text-subtle">No connections</span>
+      {:else if stats.connected > 0 && apiType}
+        <Badge variant="default" size="sm">{apiType === 'responses' ? 'Responses' : 'Chat'}</Badge>
       {/if}
       <TierTag item={tier} />
     </div>

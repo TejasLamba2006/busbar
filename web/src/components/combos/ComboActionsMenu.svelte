@@ -106,9 +106,17 @@
     onkeydown={onKeydown}
     class="inline-flex h-11 sm:h-8 w-11 sm:w-8 items-center justify-center rounded-lg border border-border bg-surface-2 text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 cursor-pointer"
   >
-    <span class="material-symbols-outlined text-[18px] {isTesting ? 'animate-spin' : ''}" aria-hidden="true">
-      {isTesting ? 'progress_activity' : 'more_vert'}
-    </span>
+    {#if isTesting}
+      <span class="material-symbols-outlined text-[18px] animate-spin" aria-hidden="true">
+        progress_activity
+      </span>
+    {:else}
+      <svg class="size-[18px] shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <circle cx="12" cy="5" r="1.75" />
+        <circle cx="12" cy="12" r="1.75" />
+        <circle cx="12" cy="19" r="1.75" />
+      </svg>
+    {/if}
   </button>
 
   {#if open}

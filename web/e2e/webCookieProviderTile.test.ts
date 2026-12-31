@@ -9,8 +9,8 @@
  *
  * Driven through the dashboard's own create route and read off the rendered
  * tile: a unit test on the section list would still pass if a caller passed the
- * fixed list again, which is the regression. The tile asserting "Connected" is
- * the observable contract.
+ * fixed list again, which is the regression. The count on the tile is the
+ * observable contract.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -57,6 +57,6 @@ describe('browser-login provider tile (#352)', () => {
 
     const text = (await tile.innerText()).replace(/\s+/g, ' ')
     expect(text).not.toContain('No connections')
-    expect(text).toContain('1 connected')
+    expect(text).toContain('1 connection')
   }, 60_000)
 })

@@ -14,11 +14,6 @@ reqwest.workspace = true
 regex.workspace = true
 url.workspace = true
 
-[features]
-# Lets a test point one provider at a loopback server for the current thread (Go tests mutate
-# `providers.KnownProviders` the same way).
-test-overrides = []
-
 [dev-dependencies]
 tokio.workspace = true
 busbar-policy = { path = "../busbar-policy" }

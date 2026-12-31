@@ -167,6 +167,7 @@ describe('served catalog', () => {
       'bypassed',
       'free-pi',
       'jarvislabs',
+      'wellflow',
       'workbuddy',
     ])
   })

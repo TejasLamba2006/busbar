@@ -1793,7 +1793,7 @@
       ]
     },
     {
-      "count": 114,
+      "count": 113,
       "key": "freeTier",
       "label": "Free Tier Providers",
       "providers": [
@@ -5450,54 +5450,6 @@
           "website": "https://voidai.app"
         },
         {
-          "alias": "wf",
-          "authType": "apikey",
-          "category": "freeTier",
-          "color": "#0EA5E9",
-          "freeLimits": {
-            "checked": "2026-12-30",
-            "limits": [
-              {
-                "label": "Requests per minute",
-                "value": "Varies with load; HTTP 429 may occur"
-              },
-              {
-                "label": "Request body",
-                "value": "Maximum 32 MB"
-              },
-              {
-                "label": "Active API keys",
-                "value": "Maximum 50 per account"
-              },
-              {
-                "label": "Free access",
-                "value": "Requirements and quota unpublished or unverified"
-              }
-            ],
-            "source": "https://wellflow.dev/docs/rate-limits/"
-          },
-          "hidden": false,
-          "icon": "water_drop",
-          "id": "wellflow",
-          "mediaPriority": 0,
-          "modelPrefix": "wf",
-          "name": "Wellflow",
-          "noAuth": false,
-          "notice": {
-            "apiKeyUrl": "https://wellflow.dev/dashboard",
-            "signupUrl": "https://wellflow.dev/register/",
-            "text": "Bring your own Wellflow API key (wf_...). Request rate varies with load and HTTP 429 may occur. Maximum request body is 32 MB and each account allows 50 active API keys. Free access requirements and quota remain unpublished or unverified."
-          },
-          "passthroughModels": false,
-          "priority": 0,
-          "serviceKinds": [
-            "llm"
-          ],
-          "tier": "free",
-          "usage": false,
-          "website": "https://wellflow.dev"
-        },
-        {
           "alias": "xkiro",
           "authModes": [
             "apikey"
@@ -6108,7 +6060,7 @@
       "providers": []
     },
     {
-      "count": 176,
+      "count": 177,
       "key": "apikey",
       "label": "API Key Providers",
       "providers": [
@@ -9816,6 +9768,72 @@
           "tier": "standard",
           "usage": false,
           "website": "https://wandb.ai"
+        },
+        {
+          "alias": "wf",
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#0EA5E9",
+          "freeLimits": {
+            "checked": "2026-12-31",
+            "limits": [
+              {
+                "label": "Requests per day",
+                "value": "10M requests per day"
+              },
+              {
+                "label": "Requests per minute",
+                "value": "10 requests per minute"
+              },
+              {
+                "label": "Concurrency",
+                "value": "1"
+              },
+              {
+                "label": "Request body",
+                "value": "Maximum 32 MB"
+              },
+              {
+                "label": "Active API keys",
+                "value": "Maximum 50 per account"
+              },
+              {
+                "applies": "Free models",
+                "label": "Verification",
+                "value": "Discord and Telegram must be verified"
+              },
+              {
+                "applies": "Free models",
+                "label": "Daily confirmation",
+                "value": "Confirm free usage every day at https://wellflow.dev/dashboard/profile/#plan under \"Free models\""
+              }
+            ],
+            "source": "https://wellflow.dev/docs/rate-limits/"
+          },
+          "hidden": false,
+          "icon": "water_drop",
+          "id": "wellflow",
+          "mediaPriority": 0,
+          "modelPrefix": "wf",
+          "name": "Wellflow",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://wellflow.dev/dashboard",
+            "signupUrl": "https://wellflow.dev/register/",
+            "text": "Bring your own Wellflow API key (wf_...). Free deepseek-v4.1-flash-1017-free for an unknown period; Discord and Telegram must be verified, and free usage must be confirmed daily at https://wellflow.dev/dashboard/profile/#plan under \"Free models\". Limits: 10M requests/day, 10/min, concurrency 1; maximum request body 32 MB and maximum 50 active API keys per account."
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "promo": {
+            "endsAt": null,
+            "note": "Free deepseek-v4.1-flash-1017-free for an unknown period; confirm free usage daily at https://wellflow.dev/dashboard/profile/#plan under \"Free models\""
+          },
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "promo",
+          "usage": false,
+          "website": "https://wellflow.dev"
         },
         {
           "alias": "writer",
