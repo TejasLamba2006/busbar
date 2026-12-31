@@ -33,8 +33,10 @@ test('required dialog fields show markers only for active required modes', () =>
   has('connections/AddCompatibleNodeModal.svelte', /required=\{config\.prefixRequired\}/)
   has('connections/AddCompatibleNodeModal.svelte', /label="Name"[\s\S]*required/)
   has('connections/AddCompatibleNodeModal.svelte', /label="Base URL"[\s\S]*required/)
-  lacks('connections/AddCompatibleNodeModal.svelte', /label="Model ID \(for Check\)"[\s\S]{0,100}required/)
-  lacks('connections/AddCompatibleNodeModal.svelte', /label="API Key \(for Check\)"[\s\S]{0,120}required/)
+  lacks('connections/AddCompatibleNodeModal.svelte', /label="Model ID"[\s\S]{0,100}required/)
+  lacks('connections/AddCompatibleNodeModal.svelte', /label="API Key"[\s\S]{0,120}required/)
+  lacks('connections/AddCompatibleNodeModal.svelte', /\(for Check\)/i)
+  lacks('connections/EditCompatibleNodeModal.svelte', /\(for Check\)/i)
   has('connections/AddCustomModelModal.svelte', /Model ID <span class="text-red-500">\*<\/span>/)
   lacks('connections/AddCustomModelModal.svelte', /Tokens limits \(optional\)[\s\S]{0,180}required/)
   has('connections/EditCompatibleNodeModal.svelte', /id="edit-node-name"[\s\S]*?label="Name"[\s\S]*?required/)
@@ -112,4 +114,10 @@ test('other dialog and modal required fields have visible markers', () => {
   lacks('connections/AddConnectionModal.svelte', /for="awsProfile"[^\n]*\*/)
   lacks('connections/AddConnectionModal.svelte', /for="awsSessionToken"[^\n]*\*/)
   lacks('connections/AddConnectionModal.svelte', /for="azureApiVersion"[^\n]*\*/)
+})
+
+test('WorkBuddy is available to suggested-model refresh', () => {
+  has('connections/ProviderModelsSection.svelte', /providerId === 'workbuddy' \? 'Refresh WorkBuddy Models'/)
+  has('connections/ProviderModelsSection.svelte', /onSelect=\{handleSyncModels\}/)
+  has('connections/ProviderDetailView.svelte', /modelsFetcher=\{selectedCatalogItem\?\.modelsFetcher\}/)
 })

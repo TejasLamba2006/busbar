@@ -191,7 +191,7 @@
       : iconOnly
         ? compact
           ? 'size-9 justify-center rounded-lg bg-transparent p-0 sm:px-0'
-          : 'w-9 justify-center bg-transparent px-0'
+          : 'w-9 justify-center px-0'
         : ''}"
   >
     <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">

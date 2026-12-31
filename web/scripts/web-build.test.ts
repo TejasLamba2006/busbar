@@ -57,6 +57,20 @@ describe('fingerprint', () => {
     expect(fingerprint(root)).not.toBe(before)
   })
 
+  it('changes when the Vite configuration moves', () => {
+    const root = scaffold()
+    const before = fingerprint(root)
+    writeFileSync(join(root, 'vite.config.ts'), 'export default { build: { rolldownOptions: { output: { codeSplitting: { groups: [{ name: "markdown", test: /marked/ }] } } } } }')
+    expect(fingerprint(root)).not.toBe(before)
+  })
+
+  it('changes when Svelte compiler configuration moves', () => {
+    const root = scaffold()
+    const before = fingerprint(root)
+    writeFileSync(join(root, 'svelte.config.js'), 'export default { compilerOptions: { runes: true } }')
+    expect(fingerprint(root)).not.toBe(before)
+  })
+
   it('changes when the dependency manifest moves, even with no source edit', () => {
     // A dependency bump changes the emitted bundle without touching web/src,
     // which is exactly the case a src-only watcher would miss.

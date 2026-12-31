@@ -30,6 +30,10 @@
       urlSuffix: string
       /** Capacity limits to apply once the node exists; all zero means unlimited. */
       limits: ProviderNodeLimitsPatch
+      /** API key from the dialog, saved as a connection when filled. */
+      apiKey?: string
+      /** Model id from the dialog, saved on the connection and node models. */
+      modelId?: string
     }) => Promise<void> | void
   }
 
@@ -285,6 +289,8 @@
       type: selectedType,
       urlSuffix: formUrlSuffix.trim(),
       limits: nodeLimitsPatchOf(limitsDraft),
+      apiKey: checkKey.trim() || undefined,
+      modelId: checkModelId.trim() || undefined,
     })).finally(() => {
       submitting = false
     })
@@ -406,13 +412,13 @@
     />
 
     <Input
-      label="API Key (for Check)"
+      label="API Key"
       type="password"
       bind:value={checkKey}
     />
 
     <Input
-      label="Model ID (for Check)"
+      label="Model ID"
       bind:value={checkModelId}
       placeholder={config.modelIdPlaceholder}
       hint={config.modelIdHint}

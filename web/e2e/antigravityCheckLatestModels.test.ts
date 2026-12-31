@@ -1,5 +1,5 @@
 /**
- * "Check Latest Models" on the Antigravity page must report an upstream
+ * "Sync Models" on the Antigravity page must report an upstream
  * rejection instead of logging the operator out.
  *
  * The dashboard's models endpoint mirrored the provider's own status, so an
@@ -40,7 +40,7 @@ beforeAll(async () => {
     },
   })
   // The gateway's answer to a 401 from Google, without calling Google: `ports_pool_c04.rs` covers it.
-  await page.route('**/api/providers/*/models', (route) =>
+  await page.route('**/api/models/sync*', (route) =>
     route.fulfill({ status: 502, json: { error: 'failed to fetch models: 401' } }),
   )
   if (!res.ok()) throw new Error(`seed antigravity: ${res.status()} ${await res.text()}`)
@@ -50,7 +50,7 @@ afterAll(async () => {
   await app.stop()
 })
 
-describe('Check Latest Models on Antigravity', () => {
+describe('Sync Models on Antigravity', () => {
   test('an upstream rejection keeps the operator on the provider page', async () => {
     await page.goto(`${app.baseURL}/dashboard/providers/antigravity`)
 
@@ -73,7 +73,7 @@ describe('Check Latest Models on Antigravity', () => {
     await menu.waitFor({ state: 'hidden' })
     expect(await actions.evaluate((el) => el === document.activeElement)).toBe(true)
     await actions.click()
-    const button = page.getByRole('menuitem', { name: 'Check Latest Models' })
+    const button = page.getByRole('menuitem', { name: 'Sync Models' })
     // The toolbar only renders once the connection poll has answered, so the
     // wait is about the page settling rather than the button being late work.
     await button.waitFor({ state: 'visible', timeout: 15_000 })

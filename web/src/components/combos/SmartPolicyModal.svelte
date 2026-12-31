@@ -130,8 +130,6 @@
           {#if p.id === 'custom' && isSelected}
             <div
               class="mt-3 pl-6 pt-3 border-t border-border/40 flex flex-col gap-2.5"
-              onclick={(e) => e.stopPropagation()}
-              onkeydown={(e) => e.stopPropagation()}
             >
               <div class="flex items-center justify-between text-xs">
                 <span class="font-medium text-text-muted">Switch Confidence Threshold:</span>
@@ -144,6 +142,8 @@
                 max="95"
                 step="1"
                 bind:value={threshold}
+                onclick={(e) => e.stopPropagation()}
+                onkeydown={(e) => e.stopPropagation()}
                 class="w-full accent-primary cursor-pointer h-1.5 bg-surface-2 rounded-lg appearance-none"
                 aria-label="Switch confidence threshold percent"
               />
@@ -153,7 +153,11 @@
                 {#each QUICK_THRESHOLDS as pct (pct)}
                   <button
                     type="button"
-                    onclick={() => (threshold = pct)}
+                    onclick={(e) => {
+                      e.stopPropagation()
+                      threshold = pct
+                    }}
+                    onkeydown={(e) => e.stopPropagation()}
                     class={`px-2 py-0.5 rounded text-2xs font-mono transition-colors cursor-pointer ${
                       threshold === pct
                         ? 'bg-strip text-on-strip font-semibold'

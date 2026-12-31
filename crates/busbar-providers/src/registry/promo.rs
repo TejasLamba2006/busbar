@@ -22,6 +22,34 @@ pub(super) const PROMOS: &[(&str, Promo)] = &[
             ),
         },
     ),
+    (
+        "jarvislabs",
+        Promo {
+            ends_at: None,
+            note: Some("Free $25 in Token Factory credits; claim at https://free-tokens.jarvislabs.net/"),
+        },
+    ),
+    (
+        "adaptionlabs",
+        Promo {
+            ends_at: None,
+            note: Some("1,000 free credits on sign-up; unused credits stay on the organization balance"),
+        },
+    ),
+    (
+        "workbuddy",
+        Promo {
+            ends_at: None,
+            note: None,
+        },
+    ),
+    (
+        "bypassed",
+        Promo {
+            ends_at: None,
+            note: Some("Free pass: 20M tokens per day for 7 days on deepseek-v4.1-flash-unlocked-free; two concurrent requests"),
+        },
+    ),
     // ("provider-id", Promo { ends_at: Some("2027-01-31"), note: Some("Free credits for new accounts") }),
 ];
 

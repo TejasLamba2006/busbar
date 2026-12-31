@@ -263,6 +263,13 @@ fn workbuddy_provider_matches_upstream_contract() {
     assert_eq!(config.base_url, Some("https://www.workbuddy.ai/v2/chat/completions"));
     assert!(config.static_headers.contains(&("X-IDE-Type", "WorkBuddy")));
     assert_eq!(registry::get_metadata("workbuddy").unwrap().category, busbar_providers::registry::Category::OAuth);
+    assert_eq!(
+        registry::get_metadata("workbuddy").unwrap().models_fetcher,
+        Some(busbar_providers::registry::Fetcher {
+            url: "https://www.workbuddy.ai/v3/config",
+            kind: busbar_providers::registry::FetcherKind::Openai,
+        })
+    );
 }
 
 // go: internal/providers/zz_chatgpt_workbuddy_gap_test.go::TestChatGptAliasesResolve

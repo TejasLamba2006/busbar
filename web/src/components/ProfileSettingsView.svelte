@@ -756,7 +756,7 @@
   <div class="grid grid-cols-1 gap-x-10 gap-y-4 xl:grid-cols-[13rem_minmax(0,1fr)]">
     <SectionList {sections} sticky="xl:top-20" />
 
-    <div class="min-w-0" oninput={handleSettingsInput} onchange={handleSettingsInput} onclick={handleSettingsInput}>
+    <div class="min-w-0" role="presentation" oninput={handleSettingsInput} onchange={handleSettingsInput} onclick={handleSettingsInput}>
       {#if settingsLoading}
         <Skeleton variant="lines" rows={12} />
       {:else if settingsError}

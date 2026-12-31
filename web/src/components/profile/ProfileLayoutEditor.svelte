@@ -194,6 +194,7 @@
             'nav' && dragId === entry.id
               ? 'opacity-40'
               : ''}"
+            role="group"
             ondragover={(event) => trackRowDrop(event, 'nav', entry.id)}
             ondragleave={(event) => leaveRowDrop(event, entry.id)}
             ondrop={(event) => dropOnRow(event, 'nav', entry.id)}
@@ -356,6 +357,7 @@
                 itemId
                   ? 'opacity-40'
                   : ''}"
+                role="group"
                 ondragover={(event) => trackRowDrop(event, 'panel', itemId, group.id)}
                 ondragleave={(event) => leaveRowDrop(event, itemId)}
                 ondrop={(event) => dropOnRow(event, 'panel', itemId, group.id)}

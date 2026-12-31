@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import type { Combo, ComboRulesPreview, SmartRule } from '../../api/client'
   import { api } from '../../api/client'
   import { getModelCaps } from '../../lib/models'
@@ -62,14 +63,14 @@
     onUpdateModels,
   }: Props = $props()
 
-  let modalName = $state(editingCombo?.name || '')
+  let modalName = $state(untrack(() => editingCombo?.name || ''))
   let modalNameError = $state('')
   // Seeded once per open: the modal is remounted by the {#key} in CombosView.
-  let timeoutInput = $state<string | number | null>(String(timeoutMsToSeconds(responseTimeoutMs) || ''))
+  let timeoutInput = $state<string | number | null>(untrack(() => String(timeoutMsToSeconds(responseTimeoutMs) || '')))
   let timeoutMs = $derived(secondsToTimeoutMs(timeoutInput))
-  let graceInput = $state<string | number | null>(graceMsToSeconds(responseGraceMs))
+  let graceInput = $state<string | number | null>(untrack(() => graceMsToSeconds(responseGraceMs)))
   let graceMs = $derived(graceSecondsToMs(graceInput))
-  let customPrompt = $state(editingCombo?.customPrompt || '')
+  let customPrompt = $state(untrack(() => editingCombo?.customPrompt || ''))
   let graceError = $derived(
     graceMs === null
       ? `Enter 0–${MAX_FIRST_TOKEN_TIMEOUT_SECONDS} seconds, or leave empty for the default`
@@ -87,7 +88,7 @@
 
   // Smart rules. The modal is remounted per open (the {#key} block in
   // CombosView), so reading the stored list once here is the reset.
-  let rules = $state<SmartRule[]>(parseSmartRules(editingCombo?.matchRules))
+  let rules = $state<SmartRule[]>(untrack(() => parseSmartRules(editingCombo?.matchRules)))
   let rulePreview = $state<ComboRulesPreview | null>(null)
   let rulePreviewError = $state('')
   // Load matching models: the write half of the preview. The button only
@@ -355,6 +356,10 @@
     editDraft = model
   }
 
+  function focusEditInput(node: HTMLInputElement) {
+    node.focus()
+  }
+
   function commitEdit(idx: number) {
     const trimmed = editDraft.trim()
     if (trimmed && trimmed !== models[idx]) {
@@ -390,13 +395,14 @@
 
     <!-- Custom system prompt: optional per-combo override of the global system prompt. -->
     <div>
-      <label class="text-sm font-medium text-text-main">Custom System Prompt</label>
+      <label for="combo-custom-prompt" class="text-sm font-medium text-text-main">Custom System Prompt</label>
       <textarea
+        id="combo-custom-prompt"
         bind:value={customPrompt}
         placeholder="Leave empty to use the global system prompt"
         rows={3}
         class="w-full min-h-[80px] rounded px-2.5 py-1.5 text-sm text-text-main border border-field bg-surface"
-      />
+      ></textarea>
       <p class="text-2xs text-text-muted mt-0.5">
         Optional system prompt used only by this combo. When set, it replaces the
         global custom prompt prefix/suffix for requests routed through this combo.
@@ -460,7 +466,7 @@
          reach the mechanism that produced it. -->
     <div>
       <div class="flex items-center justify-between mb-1.5">
-        <label class="text-sm font-medium">Smart rules</label>
+        <span class="text-sm font-medium">Smart rules</span>
         <button
           type="button"
           onclick={addRule}
@@ -635,7 +641,7 @@
     <!-- Models -->
     <div>
       <div class="flex flex-wrap items-center justify-between gap-y-1.5 mb-1.5">
-        <label class="text-sm font-medium">Models</label>
+        <span class="text-sm font-medium">Models</span>
         <div class="flex flex-wrap items-center gap-1.5">
           <!-- Sort: a one-shot reorder of the stored list. The operator picks
                an option, the list is rewritten, and anything can be dragged
@@ -693,11 +699,12 @@
           <p class="text-xs text-text-muted">No models added yet</p>
         </div>
       {:else}
-        <div class="flex flex-col gap-1 max-h-[55vh] overflow-y-auto sm:max-h-[350px]">
+        <div class="flex flex-col gap-1 max-h-[55vh] overflow-y-auto sm:max-h-[350px]" role="list">
           {#each models as model, idx}
             {@const caps = getModelCaps(model)}
             <div
               class="group flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 transition-colors {draggedIdx === idx ? 'opacity-40 bg-brand-500/10' : dragOverIdx === idx ? 'border-2 border-brand-500 bg-brand-500/5' : 'bg-black/[0.02] hover:bg-black/[0.04] dark:bg-white/[0.02] dark:hover:bg-white/[0.04]'}"
+              role="listitem"
               draggable="true"
               ondragstart={(e) => handleDragStart(e, idx)}
               ondragover={(e) => handleDragOver(e, idx)}
@@ -709,7 +716,7 @@
               <span class="text-2xs font-medium text-text-muted w-3 text-center shrink-0">{idx + 1}</span>
               {#if editingIdx === idx}
                 <input
-                  autofocus
+                  use:focusEditInput
                   bind:value={editDraft}
                   onblur={() => commitEdit(idx)}
                   onkeydown={(e) => {

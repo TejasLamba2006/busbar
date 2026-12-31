@@ -783,7 +783,7 @@ let supportsReconnect = $derived(
 
     <!-- Connection tabs: Active / Error / Banned. Every connection belongs to
          exactly one tab; banned connections are excluded from Error. -->
-    <div class="flex gap-1 border border-border rounded-lg bg-surface px-1 py-1 sm:px-2">
+    <div class="flex gap-1 sm:gap-2 border border-border rounded-lg bg-surface p-1 sm:p-2">
       <button
         type="button"
         onclick={() => (connTab = 'active')}
@@ -836,63 +836,6 @@ let supportsReconnect = $derived(
               </p>
             {/if}
           </div>
-        </div>
-        <div class="flex gap-2">
-        {#if providerId === 'freebuff'}
-          <button
-            type="button"
-            onclick={onFreebuffAuthorize}
-            disabled={isAuthorizingFreebuff}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-lg"
-          >
-            <span class="material-symbols-outlined text-[18px]">vpn_key</span>
-            {isAuthorizingFreebuff ? 'Polling Authorization...' : 'Authorize Freebuff CLI'}
-          </button>
-        {:else if providerId === 'antigravity' || providerId === 'agy-acp'}
-          <button
-            type="button"
-            onclick={onAddOAuth}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-lg"
-          >
-            <span class="material-symbols-outlined text-[18px]">login</span>
-            Connect Google Account
-          </button>
-        {:else if providerId === 'kiro'}
-          <button
-            type="button"
-            onclick={onAddOAuth}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-lg"
-          >
-            <span class="material-symbols-outlined text-[18px]">login</span>
-            Connect Kiro
-          </button>
-        {:else if hasDualAuthModes}
-          <button
-            type="button"
-            onclick={onAddOAuth}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-8 px-4 text-xs rounded-lg"
-          >
-            <span class="material-symbols-outlined text-[18px]">lock</span>
-            {oauthButtonLabel}
-          </button>
-          <button
-            type="button"
-            onclick={onAddKey}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-lg"
-          >
-            <span class="material-symbols-outlined text-[18px]">key</span>
-            {apiKeyButtonLabel}
-          </button>
-        {:else}
-          <button
-            type="button"
-            onclick={onAddOAuth}
-            class="inline-flex items-center justify-center gap-2 font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-lg"
-          >
-            <span class="material-symbols-outlined text-[18px]">add</span>
-            Add Connection
-          </button>
-        {/if}
         </div>
       </div>
     {:else}
@@ -1341,6 +1284,15 @@ let supportsReconnect = $derived(
           <span class="material-symbols-outlined text-[18px]">login</span>
           Connect Kiro
         </button>
+      {:else if providerId === 'antigravity' || providerId === 'agy-acp'}
+        <button
+          type="button"
+          onclick={onAddOAuth}
+          class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
+        >
+          <span class="material-symbols-outlined text-[18px]">login</span>
+          Connect Google Account
+        </button>
       {:else if isLeaseProvider}
         <button
           type="button"
@@ -1387,7 +1339,7 @@ let supportsReconnect = $derived(
           class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
         >
           <span class="material-symbols-outlined text-[18px]">add</span>
-          Add
+          Add Connection
         </button>
       {/if}
       {#if providerConnections.length > 0}

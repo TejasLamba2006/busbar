@@ -177,7 +177,7 @@ describe('Gemini CLI reconnect', () => {
       // ordinary Connect on this page must carry no reconnectConnectionId.
       await page.reload()
       await page.getByText(CONN_NAME, { exact: true }).filter({ visible: true }).first().waitFor({ timeout: SLOW })
-      const connectButton = page.getByRole('button', { name: 'add Add' }).first()
+      const connectButton = page.getByRole('button', { name: /Add Connection$/ }).first()
       await connectButton.waitFor({ timeout: SLOW })
       const ordinaryExchange = nextExchangeBody()
       await connectButton.click()

@@ -1482,9 +1482,11 @@ fn cline_static_fallback(
 fn live_models_url(provider: &str) -> Option<&'static str> {
     Some(match provider {
         "agentastic" => busbar_providers::agentastic::MODELS_URL,
+        "adaptionlabs" => "https://api.prod.adaptionlabs.ai/api/v1/models",
         "free-pi" => "https://api.freepi.ai/client-version",
         "tokenharbor" => "https://tokenharbor.ai/v1/models",
         "dahl" => "https://inference.dahl.global/v1/models",
+        "directionally-local" => "https://api.dl.new/v1/models",
         "atria" => "https://api.atria-asi.ai/v1/models",
         "agnes" => "https://apihub.agnes-ai.com/v1/models",
         "bai" => "https://api.b.ai/v1/models",
@@ -1499,10 +1501,12 @@ fn live_models_url(provider: &str) -> Option<&'static str> {
         "commandcode" | "commandcode-goat" => "https://api.commandcode.ai/provider/v1/models",
         "vercel-ai-gateway" => "https://ai-gateway.vercel.sh/v1/models",
         "wellflow" => "https://api.wellflow.dev/v1/models",
+        "bypassed" => "https://api.bypassed.sh/v1/models",
         "chutes" => "https://llm.chutes.ai/v1/models",
         "nvidia" => "https://integrate.api.nvidia.com/v1/models",
         "ollama" => "https://ollama.com/api/tags",
         "openrouter" => "https://openrouter.ai/api/v1/models",
+        "jarvislabs" => "https://models.jarvislabs.net/v1/models",
         "hcnsec" => "https://api.hcnsec.cn/v1/models",
         _ => return None,
     })

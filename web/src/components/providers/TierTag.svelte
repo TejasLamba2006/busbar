@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ProviderCatalogItem } from '../../lib/providers'
-  import { shortLimit, tierLabel } from '../../lib/providerTier'
+  import { tierLabel } from '../../lib/providerTier'
 
   interface Props {
     item: Partial<Pick<ProviderCatalogItem, 'tier' | 'promo' | 'freeLimits'>> | undefined
@@ -10,7 +10,7 @@
 
   let { item, short = false }: Props = $props()
   const label = $derived(tierLabel(item))
-  const detail = $derived(label && !short ? [label.detail, shortLimit(item)].filter(Boolean).join(', ') : '')
+  const detail = $derived(label && !short ? label.detail : '')
 </script>
 
 {#if label}

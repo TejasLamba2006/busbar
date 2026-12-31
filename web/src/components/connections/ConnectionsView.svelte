@@ -4,6 +4,7 @@
   import ProvidersOverviewGrid from './ProvidersOverviewGrid.svelte'
   import ProviderDetailView from './ProviderDetailView.svelte'
   import AddCompatibleNodeModal from './AddCompatibleNodeModal.svelte'
+  import { saveCompatibleNodeConnection } from './compatibleNodeConnection'
 
   interface Props {
     connections?: ProviderConnection[]
@@ -70,6 +71,8 @@
     type: string
     urlSuffix: string
     limits: ProviderNodeLimitsPatch
+    apiKey?: string
+    modelId?: string
   }) {
     try {
       const node = await api.createProviderNode({
@@ -89,6 +92,21 @@
         } catch (err) {
           alert(
             `Provider node created, but its capacity limits did not save: ${err instanceof Error ? err.message : String(err)}`,
+          )
+        }
+      }
+      if (data.apiKey?.trim()) {
+        try {
+          await saveCompatibleNodeConnection({
+            nodeId: node.id,
+            nodeName: data.name,
+            apiKey: data.apiKey,
+            modelId: data.modelId,
+            nodeType: data.type,
+          })
+        } catch (err) {
+          alert(
+            `Provider node created, but its connection did not save: ${err instanceof Error ? err.message : String(err)}`,
           )
         }
       }

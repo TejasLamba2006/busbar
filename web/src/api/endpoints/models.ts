@@ -163,11 +163,20 @@ const modelsEndpoints = {
       `/api/models/deprecations${provider ? `?provider=${encodeURIComponent(provider)}` : ''}`,
     ),
   /**
-   * Re-reads every connection's upstream catalogue and clears the badge of any
-   * model the provider still publishes. Omitting the provider syncs them all.
+   * Re-reads every connection's upstream catalogue, clears the badge of any
+   * model the provider still publishes, and returns the discovered catalogue.
+   * Omitting the provider syncs them all.
    */
   syncProviderModels: (provider?: string) =>
-    request<{ success: boolean; provider: string; synced: number; failed: number; revived: number; lastError?: string }>(
+    request<{
+      success: boolean
+      provider: string
+      synced: number
+      failed: number
+      revived: number
+      lastError?: string
+      models: Array<{ id: string; name?: string }>
+    }>(
       `/api/models/sync${provider ? `?provider=${encodeURIComponent(provider)}` : ''}`,
       { method: 'POST' },
     ),

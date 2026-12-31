@@ -6,7 +6,7 @@ use crate::{
     Executor,
     executors::{ClaudeExecutor, GeminiExecutor, OpenAiExecutor, Unported},
     providers::{
-        agentastic::AgentasticExecutor, agentrouter::AgentRouterExecutor, agy_acp::AgyAcpExecutor, autoclaw::AutoclawExecutor, azure::AzureExecutor,
+        adaptionlabs::AdaptionLabsExecutor, agentastic::AgentasticExecutor, agentrouter::AgentRouterExecutor, agy_acp::AgyAcpExecutor, autoclaw::AutoclawExecutor, azure::AzureExecutor,
         bedrock::BedrockExecutor, chatgpt::ChatGptExecutor, codebuddy::CodeBuddyExecutor,
         codex::CodexExecutor, commandcode::CommandCodeExecutor, cursor::CursorExecutor,
         deepseek::DeepseekExecutor, deepseek_web::DeepseekWebExecutor, free_pi::FreePiExecutor,
@@ -99,6 +99,9 @@ const DEDICATED_UNPORTED: &[&str] = &[];
 pub fn executor_for(provider: &str) -> Arc<dyn Executor> {
     if matches!(provider, "codebuddy-cn" | "codebuddy-intl") {
         return Arc::new(CodeBuddyExecutor);
+    }
+    if provider == "adaptionlabs" {
+        return Arc::new(AdaptionLabsExecutor);
     }
     if provider == "workbuddy" {
         return Arc::new(WorkBuddyExecutor);

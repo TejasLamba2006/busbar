@@ -15,12 +15,26 @@ const appVersion = (() => {
 })()
 
 export default defineConfig({
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'markdown',
+              test: /[\\/]node_modules[\\/]marked[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
     // The logos that exist, so a provider without one never costs a request.
     __PROVIDER_ARTWORK__: JSON.stringify(fs.readdirSync(path.resolve(__dirname, 'public/providers'))),
   },
-  plugins: [svelte(), tailwindcss()],
+  plugins: [svelte({ configFile: path.resolve(__dirname, 'svelte.config.js') }), tailwindcss()],
   server: {
     proxy: {
       '/api': 'http://localhost:20130',

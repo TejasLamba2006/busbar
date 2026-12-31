@@ -143,6 +143,8 @@
     "0w0",
     "1min",
     "aai",
+    "adaptionlabs",
+    "adp",
     "af",
     "ag",
     "agcpy",
@@ -211,10 +213,12 @@
     "bluesminds",
     "bm",
     "bpm",
+    "bps",
     "br",
     "brave",
     "brave-search",
     "brx",
+    "bypassed",
     "byteplus",
     "bytez",
     "bzl",
@@ -378,10 +382,12 @@
     "infron",
     "internlm",
     "inworld",
+    "jarvislabs",
     "jev",
     "jina",
     "jina-ai",
     "jina-reader",
+    "jl",
     "kc",
     "keenable",
     "kenari",
@@ -1320,11 +1326,16 @@
           "authType": "",
           "category": "oauth",
           "color": "#1A73E8",
+          "freeLimits": null,
           "hidden": false,
           "icon": "smart_toy",
           "id": "workbuddy",
           "mediaPriority": 0,
           "modelPrefix": "wb",
+          "modelsFetcher": {
+            "type": "openai",
+            "url": "https://www.workbuddy.ai/v3/config"
+          },
           "name": "WorkBuddy",
           "noAuth": false,
           "notice": {
@@ -1333,10 +1344,13 @@
           },
           "passthroughModels": true,
           "priority": 0,
+          "promo": {
+            "endsAt": null
+          },
           "serviceKinds": [
             "llm"
           ],
-          "tier": "standard",
+          "tier": "promo",
           "usage": false,
           "website": "https://www.workbuddy.ai"
         },
@@ -6127,6 +6141,41 @@
           "usage": false
         },
         {
+          "alias": "adp",
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#1A1718",
+          "freeLimits": null,
+          "hidden": false,
+          "icon": "auto_awesome",
+          "id": "adaptionlabs",
+          "mediaPriority": 0,
+          "modelPrefix": "adaptionlabs",
+          "modelsFetcher": {
+            "type": "openai",
+            "url": "https://api.prod.adaptionlabs.ai/api/v1/models"
+          },
+          "name": "Adaption Labs",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://adaptionlabs.ai/app/auth",
+            "signupUrl": "https://adaptionlabs.ai/app/auth",
+            "text": "New accounts receive 1,000 free credits on sign-up; unused credits stay on the organization balance. The Responses endpoint is served at https://api.prod.adaptionlabs.ai/api/v1/responses."
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "promo": {
+            "endsAt": null,
+            "note": "1,000 free credits on sign-up; unused credits stay on the organization balance"
+          },
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "promo",
+          "usage": false,
+          "website": "https://adaptionlabs.ai"
+        },
+        {
           "alias": "aihubmix",
           "authModes": [
             "apikey"
@@ -6669,6 +6718,41 @@
           "tier": "standard",
           "usage": false,
           "website": "https://bluesminds.com"
+        },
+        {
+          "alias": "bps",
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#F1F4FA",
+          "freeLimits": null,
+          "hidden": false,
+          "icon": "lock_open",
+          "id": "bypassed",
+          "mediaPriority": 0,
+          "modelPrefix": "bps",
+          "modelsFetcher": {
+            "type": "openai",
+            "url": "https://api.bypassed.sh/v1/models"
+          },
+          "name": "bypassed.sh",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://bypassed.sh/app/keys",
+            "signupUrl": "https://bypassed.sh/sign-up",
+            "text": "Free pass: 20M tokens per day for 7 days on deepseek-v4.1-flash-unlocked-free (524,288 input / 64,000 output per request, text and tools, two concurrent requests). Paid models use prepaid credit."
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "promo": {
+            "endsAt": null,
+            "note": "Free pass: 20M tokens per day for 7 days on deepseek-v4.1-flash-unlocked-free; two concurrent requests"
+          },
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "promo",
+          "usage": false,
+          "website": "https://bypassed.sh"
         },
         {
           "alias": "cartesia",
@@ -7783,6 +7867,41 @@
           "tier": "standard",
           "usage": false,
           "website": "https://inworld.ai"
+        },
+        {
+          "alias": "jl",
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#3276D0",
+          "freeLimits": null,
+          "hidden": false,
+          "icon": "bolt",
+          "id": "jarvislabs",
+          "mediaPriority": 0,
+          "modelPrefix": "jl",
+          "modelsFetcher": {
+            "type": "openai",
+            "url": "https://models.jarvislabs.net/v1/models"
+          },
+          "name": "Jarvislabs",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://jarvislabs.ai/settings/api-keys",
+            "signupUrl": "https://free-tokens.jarvislabs.net/",
+            "text": "Free $25 in Token Factory credits; claim at https://free-tokens.jarvislabs.net/. OpenAI-compatible Chat Completions API for open-weight models on Jarvislabs GPUs in India, billed per token from your wallet after credits."
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "promo": {
+            "endsAt": null,
+            "note": "Free $25 in Token Factory credits; claim at https://free-tokens.jarvislabs.net/"
+          },
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "promo",
+          "usage": false,
+          "website": "https://jarvislabs.ai"
         },
         {
           "alias": "jina",

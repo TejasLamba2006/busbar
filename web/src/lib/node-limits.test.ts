@@ -96,6 +96,8 @@ describe('a draft holding numbers from number inputs', () => {
   it('summarises and gates the same as the string form', () => {
     assert.ok(hasAnyNodeLimit(typed()))
     assert.strictEqual(nodeLimitsSummary(typed()), '60 rpm · 90k tpm · 4 conc · 15000 ms queue · 30000 ms upstream · 5M tok')
+    assert.strictEqual(nodeLimitsSummary({ ...typed(), tokenQuota: 2_000_000_000 }), '60 rpm · 90k tpm · 4 conc · 15000 ms queue · 30000 ms upstream · 2B tok')
+    assert.strictEqual(nodeLimitsSummary({ ...typed(), tokenQuota: 2_250_000_000_000 }), '60 rpm · 90k tpm · 4 conc · 15000 ms queue · 30000 ms upstream · 2.25T tok')
   })
 
   it('treats 0, negatives and fractions as unlimited', () => {

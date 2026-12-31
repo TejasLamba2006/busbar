@@ -220,6 +220,7 @@
 {#if isOpen}
   <div
     class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
+    role="presentation"
     onclick={(e) => {
       // Clicking the backdrop closes, matching every other overlay on this
       // dashboard (Tunnel Settings below). The handler sits on the backdrop
@@ -398,7 +399,7 @@
             rows={7}
             placeholder={'office | m-abc-123\nlaptop\n| m-def-456'}
             class="w-full px-3 py-2 rounded-lg text-xs font-mono text-text-main placeholder:text-text-subtle resize-y border border-field bg-surface"
-          />
+          ></textarea>
           <p class="text-2xs text-text-subtle">
             Enter at least one valid line. Both halves are optional. A blank name becomes <span class="font-code">Key N</span>.
           </p>
@@ -473,6 +474,7 @@
 {#if bulkKeyResults.length > 0}
   <div
     class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
+    role="presentation"
     onclick={(e) => {
       if (e.target === e.currentTarget) {
         bulkKeyResults = []
@@ -552,6 +554,7 @@
 {#if newlyCreatedKey}
   <div
     class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
+    role="presentation"
     onclick={(e) => {
       if (e.target === e.currentTarget) newlyCreatedKey = null
     }}

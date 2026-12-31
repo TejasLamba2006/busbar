@@ -6,7 +6,7 @@
   //
   // Credentials and the blocked-key rule are shared with credential.ts
   // (issue #154).
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { api, type ProviderConnection } from '../../api/client'
   import { pushEscapeHandler } from '../../lib/ui/escapeStack'
   import {
@@ -79,25 +79,25 @@
   // field actually opened with — save compares against that rather than
   // re-deriving the mask from live store state, which would go stale the
   // moment masking is toggled elsewhere while this modal is open.
-  let originalName = $state(connection.name || '')
-  let seededName = $state(formatEmailLabel(connection.name || '', $emailPrivacy))
+  let originalName = $state(untrack(() => connection.name || ''))
+  let seededName = $state(untrack(() => formatEmailLabel(connection.name || '', $emailPrivacy)))
   let name = $state(seededName)
-  let priority = $state<number>(connection.priority ?? 1)
+  let priority = $state<number>(untrack(() => connection.priority ?? 1))
   // The value the priority field was seeded with. Saving sends priority only
   // when the field actually changed: a NULL-priority row has no number of its
   // own, so seeding the input with 1 and always sending it turned a plain
   // rename into an assignment of rank 1, colliding with whichever row already
   // held it.
-  let seededPriority = $state<number>(connection.priority ?? 1)
-  let ignoreRateLimit = $state<boolean>(connection.ignoreRateLimit === true)
-  let seededIgnoreRateLimit = $state<boolean>(connection.ignoreRateLimit === true)
+  let seededPriority = $state<number>(untrack(() => connection.priority ?? 1))
+  let ignoreRateLimit = $state<boolean>(untrack(() => connection.ignoreRateLimit === true))
+  let seededIgnoreRateLimit = $state<boolean>(untrack(() => connection.ignoreRateLimit === true))
   // On unless stored as `false`: the server blocks paid extra usage by default.
-  let blockExtraUsage = $state(connection.providerSpecificData?.blockExtraUsage !== false)
-  const seededBlockExtraUsage = connection.providerSpecificData?.blockExtraUsage !== false
+  let blockExtraUsage = $state(untrack(() => connection.providerSpecificData?.blockExtraUsage !== false))
+  const seededBlockExtraUsage = untrack(() => connection.providerSpecificData?.blockExtraUsage !== false)
   // Blank or 0 is no limit; the server reads both places, the dashboard writes this one.
-  const seededMaxConcurrent = Number(connection.providerSpecificData?.maxConcurrent) || null
+  const seededMaxConcurrent = untrack(() => Number(connection.providerSpecificData?.maxConcurrent) || null)
   let maxConcurrent = $state<number | null>(seededMaxConcurrent)
-  const seededSearchEngineId = String(connection.providerSpecificData?.cx ?? '')
+  const seededSearchEngineId = untrack(() => String(connection.providerSpecificData?.cx ?? ''))
   let searchEngineId = $state(seededSearchEngineId)
   let testStatus = $state<TestStatus>(null)
   let testError = $state<string | null>(null)

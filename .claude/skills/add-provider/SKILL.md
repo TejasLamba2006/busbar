@@ -18,7 +18,7 @@ From the provider's own docs, with a link for each. A fact without a link is rep
 - Free tier or time-limited promo: terms, end date if published, source link.
 - Website, page where a user creates a key, and the logo.
 
-Pick a lowercase id (`a-z0-9.-`) and check it and any short alias are free: `rg '"<id>"' crates/busbar-providers/src`.
+Pick a lowercase id (`a-z0-9.-`) and check it and any short alias are free in `registry/alias_data.rs`, `registry_aliases.json`, `provider_aliases.json`, and `web/src/lib/models.ts` (`PROVIDER_ID_TO_ALIAS` and `PROVIDER_MODELS`): `rg '"(<id>|<alias>)"' crates/busbar-providers/src web/src/lib/models.ts`.
 
 ## 2. Write the facts into `crates/busbar-providers/src`
 
@@ -28,14 +28,17 @@ Pick a lowercase id (`a-z0-9.-`) and check it and any short alias are free: `rg 
 |---|---|
 | URL, auth, headers, wire format, extra lanes | `registry/known_data.rs`, one `ProviderConfig` row (fields in `registry/config.rs`, start from `..ProviderConfig::EMPTY`) |
 | Name, category, color, website, key page, service kinds, live model list (`models_fetcher`) | `registry/meta_data.rs`, one `ProviderMeta` row |
-| Short alias to id, and id to published model prefix | `registry/alias_data.rs`; repeat the id to prefix pair in `registry_aliases.json` |
-| Chat model ids, keyed by the published prefix | `provider_models.json` |
+| Live catalogue endpoint wiring | `crates/busbar-api/src/providers/models_list.rs` (`live_models_url`) and `web/src/components/connections/modelActions.ts` (`LIVE_CATALOG_PROVIDERS`) |
+| Short alias to id, and id to published model prefix | `registry/alias_data.rs`: `PROVIDER_ALIASES` is alias -> canonical id, `REGISTRY_ALIASES` is canonical id -> published prefix; repeat the id -> prefix pair in `registry_aliases.json` |
+| Chat model ids, keyed by the canonical provider id | `provider_models.json` |
 | Non-chat model kinds | `provider_model_kinds.json` |
 | Public model id differs from the upstream id | `provider_model_upstream_ids.json` |
 | Context window, output limit, `tools`, `vision`, `reasoning` | `capabilities_static.json`, `provider.<id>.<model>` |
-| Static model list on the dashboard provider page | `web/src/lib/models.ts`: `PROVIDER_MODELS` and `PROVIDER_ID_TO_ALIAS` |
+| Static model list on the dashboard provider page | `web/src/lib/models.ts`: `PROVIDER_MODELS` keyed by the published prefix, plus the id -> prefix row in `PROVIDER_ID_TO_ALIAS` |
 
 Copy the nearest existing provider of the same wire format. Keep each table in its existing order.
+Model table keys differ by layer: backend tables (`provider_models.json`, `capabilities_static.json`) use the canonical provider id (`bypassed`), while `web/src/lib/models.ts` keys `PROVIDER_MODELS` by the published prefix (`bps`) and maps `PROVIDER_ID_TO_ALIAS` from id to prefix (`bypassed` -> `bps`). Copy the `bypassed` / `bps` pair for a provider whose prefix differs from its id. Keep `PROVIDER_ALIASES` and `REGISTRY_ALIASES` sorted; put `(alias, id)` only in `PROVIDER_ALIASES` and `(id, prefix)` only in `REGISTRY_ALIASES`.
+Set `maxOutput` equal to `contextWindow` when the API has no separate output cap and allows `max_tokens` up to the context length.
 
 Wire format fields:
 
@@ -44,8 +47,12 @@ Wire format fields:
 - Chat plus native Messages or Responses: set `claude_messages_url` / `responses_url` (and `claude_auth_header` / `claude_auth_scheme` if they differ) so those clients are passed straight through.
 
 `cloudflare-ai` removes tools from requests to models that lack `"tools": true` in the capabilities; give its new tool-capable models that flag.
+A `models_fetcher` in `meta_data.rs` is only the dashboard metadata. For the Sync Models button and `GET /api/connections/:id/models` to work, also add the provider id and its `/models` URL to `live_models_url` in `crates/busbar-api/src/providers/models_list.rs` and the id to `LIVE_CATALOG_PROVIDERS` in `web/src/components/connections/modelActions.ts`. For a plain OpenAI-compatible `GET /models` endpoint use `FetcherKind::Openai` and `auth = "bearer"` (the default branch); the live picker then sends `Authorization: Bearer <key>`.
 
-Two tests pin hand-written counts, so raise them by what you added: `registry/mod.rs` (`KNOWN_PROVIDERS.len()`, `PROVIDER_META.len()`) and `models.rs` (`generated_model_table_counts_match_go_source`).
+Two tests pin hand-written counts, so raise them by what you added:
+- `registry/mod.rs`: raise `KNOWN_PROVIDERS.len()`, `PROVIDER_META.len()`, `iter().len()`, and `metadata().len()` by 1 per provider.
+- `models.rs` (`generated_model_table_counts_match_go_source`): raise `go_models.len()` by 1 per new provider row, the total model count by the number of new models, `PROVIDER_MODELS.len()` by the same `go_models` amount, and `REGISTRY_ALIASES.len()` by 1 when a new id -> prefix pair was added.
+The live catalogue may hide some models (for example a free-pass model): list every documented default model in `provider_models.json` and `web/src/lib/models.ts` so it is present before any sync.
 
 ### Free or promo
 
@@ -61,13 +68,14 @@ Time-limited offer on a paid provider: one line in `PROMOS` in `registry/promo.r
 
 ### Logo
 
-Use the provider's own logo (the SVG or apple-touch-icon from its website, or its official GitHub organisation) as `web/public/providers/<id>.svg` or `<id>.png`, at most 128 x 128 and about 8 KB. If there is none, add no file: the dashboard draws a tile from the initials and the catalog color. Never make a PNG with letters.
+Use the provider's own logo (the `/favicon.svg`, SVG wordmark or apple-touch-icon from its website, or its official GitHub organisation) as `web/public/providers/<id>.svg` or `<id>.png`, at most 128 x 128 and about 8 KB. The artwork test allows up to 512 x 512 and 60 KB, but keep the smaller skill budget; a detailed PNG may need palette quantization (`quantize`) to fit. If there is none, add no file: the dashboard draws a tile from the initials and the catalog color. Never make a PNG with letters.
 
 ## 3. Decide on an executor
 
 None is needed for Chat Completions or Messages with a fixed key in a header: `executor_for` in `crates/busbar-executor/src/registry.rs` picks the generic one.
 
 Write one in `crates/busbar-executor/src/providers/` (export it in `mod.rs`, add the branch in `executor_for`) when the provider signs requests, exchanges a token first, needs computed headers or a changed body, or streams its own protocol. A `Responses` or `Gemini` `format` on a new provider resolves to `Unported`, so it needs one too. Start from the closest existing executor.
+If capabilities show reasoning support but the provider expects reasoning controls in a field such as `chat_template_kwargs`, the generic OpenAI path sends `reasoning_effort` in the wrong place. Add an executor that rewrites the body, or leave thinking controls unwired and report that limitation. Do not set `thinkingFormat: "openai"` when the provider rejects top-level `reasoning_effort`.
 
 ## 4. Regenerate and test
 
@@ -75,8 +83,9 @@ Write one in `crates/busbar-executor/src/providers/` (export it in `mod.rs`, add
 UPDATE_FIXTURES=1 cargo test -p busbar-api --lib catalog_fixture   # rewrites web/src/lib/provider-catalog.fixture.json
 cargo test -p busbar-providers
 cargo test -p busbar-executor    # only if you touched it
-cd web && bun test src/lib/providers.test.ts src/lib/models.test.ts src/lib/providerArtwork.test.ts
+cd web && bun test src/lib/providers.test.ts src/lib/models.test.ts src/lib/providerArtwork.test.ts src/components/connections/modelActions.test.ts
 ```
+Run the fixture regeneration before the web tests, not in parallel: a stale fixture fails `providers.test.ts` with `resolves every provider alias to a catalog with an entry`.
 
 ## 5. Check it against the fake upstream
 
@@ -111,7 +120,7 @@ curl http://127.0.0.1:20999/v1/chat/completions -H 'content-type: application/js
   -d '{"model":"<prefix>/<model>","messages":[{"role":"user","content":"Say ok"}],"stream":true}'
 ```
 
-Add `-H "authorization: Bearer $BUSBAR_KEY"` if the server asks for a key. Remove `$dir` afterwards.
+Add `-H "authorization: Bearer $BUSBAR_KEY"` if the server asks for a key: a fresh server rejects client requests until you add an API key in the dashboard (or seed one into `apiKeys` / set `requireApiKey=false`). Keep the provider key out of the chat with `openchamber_secret` when the harness has it. Remove `$dir` afterwards.
 
 ## 7. Report
 
@@ -119,3 +128,4 @@ Add `-H "authorization: Bearer $BUSBAR_KEY"` if the server asks for a key. Remov
 - Each fact with its source link; anything unconfirmed.
 - The check output, including `not covered` and `no-tools` lines.
 - Test results, and whether the real request ran and what came back.
+- Any unwired provider features, such as reasoning controls that need a custom executor.

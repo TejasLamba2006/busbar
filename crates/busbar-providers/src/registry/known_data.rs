@@ -131,6 +131,17 @@ pub(super) static KNOWN_PROVIDERS: &[(&str, ProviderConfig)] = &[
         },
     ),
     (
+        "adaptionlabs",
+        ProviderConfig {
+            base_url: Some("https://api.prod.adaptionlabs.ai/api/v1/responses"),
+            validate_url: Some("https://api.prod.adaptionlabs.ai/api/v1/models"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            format: Some(ProviderFormat::OpenAiResponses),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
         "assemblyai",
         ProviderConfig {
             base_url: Some("https://api.assemblyai.com"),
@@ -278,6 +289,19 @@ pub(super) static KNOWN_PROVIDERS: &[(&str, ProviderConfig)] = &[
             auth_scheme: Some(AuthScheme::Raw),
             search_url: Some("https://api.search.brave.com/res/v1/web/search"),
             search_method: Some(HttpMethod::Get),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
+        "bypassed",
+        ProviderConfig {
+            base_url: Some("https://api.bypassed.sh/v1/chat/completions"),
+            validate_url: Some("https://api.bypassed.sh/v1/models"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            claude_messages_url: Some("https://api.bypassed.sh/v1/messages"),
+            claude_auth_header: Some("x-api-key"),
+            claude_auth_scheme: Some(AuthScheme::Raw),
             ..ProviderConfig::EMPTY
         },
     ),
@@ -893,6 +917,16 @@ pub(super) static KNOWN_PROVIDERS: &[(&str, ProviderConfig)] = &[
             auth_header: Some("Authorization"),
             auth_scheme: Some(AuthScheme::Bearer),
             tts_url: Some("https://api.inworld.ai/tts/v1/voice"),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
+        "jarvislabs",
+        ProviderConfig {
+            base_url: Some("https://models.jarvislabs.net/v1/chat/completions"),
+            validate_url: Some("https://models.jarvislabs.net/v1/models"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
             ..ProviderConfig::EMPTY
         },
     ),

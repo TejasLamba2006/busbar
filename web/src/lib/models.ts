@@ -14,6 +14,7 @@ export interface ProviderModel {
 }
 
 export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
+  "jarvislabs": "jl",
   "zcode": "zcode",
   "wellflow": "wf",
   "agentastic": "ast",
@@ -38,6 +39,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "antigravity": "ag",
   "agy-acp": "agcpy",
   "opencode-acp": "ocacp",
+  "adaptionlabs": "adp",
   "api-airforce": "af",
   "assemblyai": "aai",
   "aws-polly": "aws-polly",
@@ -49,6 +51,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "black-forest-labs": "bfl",
   "blackbox": "bb",
   "bluesminds": "bm",
+  "bypassed": "bps",
   "byteplus": "bpm",
   "cartesia": "cartesia",
   "cerebras": "cerebras",
@@ -846,6 +849,11 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       ]
     }
   ],
+  "adp": [
+    {
+      "id": "stack/deepseek-v4-1-flash-1017"
+    }
+  ],
   "assemblyai": [
     {
       "id": "universal-3-pro",
@@ -1005,6 +1013,68 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "id": "grok-4.3",
       "name": "Grok 4.3",
       "upstreamModelId": "blackboxai/x-ai/grok-4.3"
+    }
+  ],
+  "bps": [
+    {
+      "id": "deepseek-v4.1-flash-unlocked-free",
+      "name": "DeepSeek V4.1 Flash Unlocked Free",
+      "contextLength": 524288,
+      "capabilities": ["tools"]
+    },
+    {
+      "id": "glm-5.4-unlocked",
+      "name": "GLM 5.4 Unlocked",
+      "contextLength": 1048576,
+      "capabilities": ["tools"]
+    },
+    {
+      "id": "glm-5.3-unlocked",
+      "name": "GLM 5.3 Unlocked",
+      "contextLength": 1048576,
+      "capabilities": ["tools"]
+    },
+    {
+      "id": "glm-5.3-flash-unlocked",
+      "name": "GLM 5.3 Flash Unlocked",
+      "contextLength": 1048576,
+      "capabilities": ["tools"]
+    },
+    {
+      "id": "kimi-k3.1-pro-unlocked",
+      "name": "Kimi K3.1 Pro Unlocked",
+      "contextLength": 1048576,
+      "capabilities": ["tools", "vision"]
+    },
+    {
+      "id": "deepseek-v4.1-flash-unlocked",
+      "name": "DeepSeek V4.1 Flash Unlocked",
+      "contextLength": 1048576,
+      "capabilities": ["tools", "vision"]
+    },
+    {
+      "id": "deepseek-v4.1-flash-unlocked-fast",
+      "name": "DeepSeek V4.1 Flash Unlocked Fast",
+      "contextLength": 1048576,
+      "capabilities": ["tools", "vision"]
+    },
+    {
+      "id": "glm-5.3",
+      "name": "GLM 5.3",
+      "contextLength": 1048576,
+      "capabilities": ["tools"]
+    },
+    {
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek V4.1 Flash",
+      "contextLength": 1048576,
+      "capabilities": ["tools", "vision"]
+    },
+    {
+      "id": "kimi-k3.1-pro",
+      "name": "Kimi K3.1 Pro",
+      "contextLength": 1048576,
+      "capabilities": ["tools", "vision"]
     }
   ],
   "byteplus": [
@@ -4268,6 +4338,50 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "id": "inworld-tts-1.5-max",
       "name": "Inworld TTS 1.5 Max",
       "kind": "tts"
+    }
+  ],
+  "jl": [
+    {
+      "id": "deepseek-v4.1-flash-1017",
+      "name": "DeepSeek V4.1 Flash",
+      "contextLength": 1048576,
+      "capabilities": ["tools", "vision", "reasoning"]
+    },
+    {
+      "id": "deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash",
+      "contextLength": 1048576,
+      "capabilities": ["tools", "vision", "reasoning"]
+    },
+    {
+      "id": "gemma-4-31b-it",
+      "name": "Gemma 4 31B IT",
+      "contextLength": 262144,
+      "capabilities": ["tools", "vision", "reasoning"]
+    },
+    {
+      "id": "glm-5.3-flash",
+      "name": "GLM-5.3 Flash",
+      "contextLength": 1048576,
+      "capabilities": ["tools", "vision", "reasoning"]
+    },
+    {
+      "id": "glm-5.4",
+      "name": "GLM-5.4",
+      "contextLength": 1048576,
+      "capabilities": ["tools", "vision", "reasoning"]
+    },
+    {
+      "id": "qwen-3.8-27b-fp8",
+      "name": "Qwen 3.8 27B FP8",
+      "contextLength": 262144,
+      "capabilities": ["tools", "vision", "reasoning"]
+    },
+    {
+      "id": "qwen-4-35b-a3b",
+      "name": "Qwen 4 35B A3B",
+      "contextLength": 1048576,
+      "capabilities": ["tools", "vision", "reasoning"]
     }
   ],
   "jina-ai": [

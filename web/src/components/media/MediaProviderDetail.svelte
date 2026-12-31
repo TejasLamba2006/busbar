@@ -1319,8 +1319,9 @@
         </div>
       {/if}
       <div class="flex flex-col gap-1.5">
-        <label class="text-xs font-medium text-text-muted">Display Name (optional)</label>
+        <label for="media-new-connection-name" class="text-xs font-medium text-text-muted">Display Name (optional)</label>
         <input
+          id="media-new-connection-name"
           type="text"
           bind:value={newConnName}
           placeholder="e.g. Primary Account"
@@ -1368,8 +1369,9 @@
         </button>
       </div>
       <div class="flex flex-col gap-1.5">
-        <label class="text-xs font-medium text-text-muted">Display Name</label>
+        <label for="media-edit-connection-name" class="text-xs font-medium text-text-muted">Display Name</label>
         <input
+          id="media-edit-connection-name"
           type="text"
           bind:value={editConnName}
           class="w-full px-3 py-2 text-sm rounded-lg bg-background text-text-main border border-field bg-surface"

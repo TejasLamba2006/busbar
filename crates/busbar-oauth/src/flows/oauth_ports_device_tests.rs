@@ -10,6 +10,7 @@ use axum::{
     http::{HeaderMap, StatusCode, Uri},
     routing::{get, post},
 };
+use base64::Engine as _;
 use busbar_api::ApiState;
 use serde_json::{Map, Value, json};
 use std::{
@@ -165,7 +166,7 @@ async fn workbuddy_start_and_poll_against_a_fake_gateway() {
                     if state == "st-pending" {
                         return axum::Json(json!({"code":11217,"msg":"pending"}));
                     }
-                    axum::Json(json!({"code":0,"data":{"accessToken":"at-1","refreshToken":"rt-1"}}))
+                    axum::Json(json!({"code":0,"data":{"accessToken":format!("header.{}.sig", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(r#"{"sub":"workbuddy-user-7"}"#)),"refreshToken":"rt-1"}}))
                 }),
             ),
     )
@@ -184,7 +185,13 @@ async fn workbuddy_start_and_poll_against_a_fake_gateway() {
             let tokens = poll(&state, "workbuddy", "st-1", &Map::new())
                 .await
                 .expect("workbuddy poll");
-            assert_eq!((tokens.access.as_str(), tokens.refresh.as_str()), ("at-1", "rt-1"));
+            assert_eq!(tokens.refresh, "rt-1");
+            assert_eq!(
+                super::super::pkce_core::decode_jwt_claims(&tokens.access)
+                    .unwrap()["sub"],
+                "workbuddy-user-7"
+            );
+            assert_eq!(tokens.extra["userId"], "workbuddy-user-7");
             assert_eq!(seen.lock().unwrap().token_state, "st-1");
             // The endpoint omits expiresIn: the long-lived default applies rather than a short
             // window that would force a refresh loop.

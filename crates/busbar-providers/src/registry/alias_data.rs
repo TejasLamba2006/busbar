@@ -3,6 +3,7 @@
 // Alias -> canonical provider id, used when resolving incoming model ids.
 pub(super) static PROVIDER_ALIASES: &[(&str, &str)] = &[
     ("aai", "assemblyai"),
+    ("adp", "adaptionlabs"),
     ("af", "api-airforce"),
     ("ag", "antigravity"),
     ("agcpy", "agy-acp"),
@@ -26,6 +27,7 @@ pub(super) static PROVIDER_ALIASES: &[(&str, &str)] = &[
     ("bfl", "black-forest-labs"),
     ("bm", "bluesminds"),
     ("bpm", "byteplus"),
+    ("bps", "bypassed"),
     ("br", "bedrock"),
     ("brave", "brave-search"),
     ("brx", "bedrock-xai"),
@@ -81,6 +83,7 @@ pub(super) static PROVIDER_ALIASES: &[(&str, &str)] = &[
     ("hyp", "hyperbolic"),
     ("if", "iflow"),
     ("jina", "jina-ai"),
+    ("jl", "jarvislabs"),
     ("kc", "kilocode"),
     ("kgw", "kilo-gateway"),
     ("ki", "kenari"),
@@ -159,6 +162,7 @@ pub(super) static PROVIDER_ALIASES: &[(&str, &str)] = &[
 
 // Provider id -> alias upstream publishes it under (the `/v1/models` prefix).
 pub(super) static REGISTRY_ALIASES: &[(&str, &str)] = &[
+    ("adaptionlabs", "adp"),
     ("agentastic", "ast"),
     ("agy-acp", "agcpy"),
     ("antigravity", "ag"),
@@ -174,6 +178,7 @@ pub(super) static REGISTRY_ALIASES: &[(&str, &str)] = &[
     ("bluesminds", "bm"),
     ("brave-search", "brave"),
     ("byteplus", "bpm"),
+    ("bypassed", "bps"),
     ("chatgpt", "cgt"),
     ("chutes", "ch"),
     ("claude", "cc"),
@@ -208,6 +213,7 @@ pub(super) static REGISTRY_ALIASES: &[(&str, &str)] = &[
     ("huggingface", "hf"),
     ("hyperbolic", "hyp"),
     ("iflow", "if"),
+    ("jarvislabs", "jl"),
     ("jina-ai", "jina"),
     ("kenari", "ki"),
     ("kilo-gateway", "kgw"),

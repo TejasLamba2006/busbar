@@ -14,6 +14,7 @@
   import ClaudeCacheTtl from '../quota/ClaudeCacheTtl.svelte'
   import { PROVIDER_ID_TO_ALIAS } from '../../lib/models'
   import { emailPrivacy, formatEmailLabel } from '../../lib/privacy'
+  import { refreshDeprecations } from '../../lib/modelDeprecations.svelte'
   import AddConnectionModal from './AddConnectionModal.svelte'
   import ProviderModelsSection from './ProviderModelsSection.svelte'
   import ProviderConnectionsCard from './ProviderConnectionsCard.svelte'
@@ -28,6 +29,7 @@
   import FreePiConnectModal from './FreePiConnectModal.svelte'
   import FreePiAdBanner from './FreePiAdBanner.svelte'
   import EditCompatibleNodeModal from './EditCompatibleNodeModal.svelte'
+  import { saveCompatibleNodeConnection } from './compatibleNodeConnection'
   import ExportKeysModal from './ExportKeysModal.svelte'
   import ShareProviderModal from './ShareProviderModal.svelte'
   import FreebuffSessionBanner from './FreebuffSessionBanner.svelte'
@@ -337,6 +339,26 @@
     return res
   }
 
+  // The provider last seen without a connection. Opening a page that already has some must not sync:
+  // a sync asks the provider once per account.
+  let emptyProvider = ''
+  $effect(() => {
+    if (connectionsLoading) return
+    if (providerConnections.length === 0) emptyProvider = providerId
+    else if (emptyProvider === providerId) {
+      emptyProvider = ''
+      void syncFirstConnection(providerId)
+    }
+  })
+  /** Sync Models once when the provider's first connection is added. */
+  async function syncFirstConnection(pid: string) {
+    try {
+      await api.syncProviderModels(pid)
+      await refreshDeprecations()
+    } catch {
+      // A catalog sync is best-effort; the connection itself already saved.
+    }
+  }
   async function loadData() {
     const pid = providerId
     if (!proxyPoolsLoaded) localSettingsLoading = true
@@ -467,6 +489,8 @@
     baseUrl: string
     urlSuffix: string
     limits: ProviderNodeLimitsPatch
+    apiKey?: string
+    modelId?: string
   }) {
     if (!selectedNode) return
     const previousId = selectedNode.id
@@ -490,6 +514,21 @@
         alert(
           `Provider node saved, but its capacity limits did not: ${err instanceof Error ? err.message : String(err)}`,
         )
+      }
+      if (data.apiKey?.trim()) {
+        try {
+          await saveCompatibleNodeConnection({
+            nodeId: savedId,
+            nodeName: data.name,
+            apiKey: data.apiKey,
+            modelId: data.modelId,
+            nodeType: selectedNode.type,
+          })
+        } catch (err) {
+          alert(
+            `Provider node saved, but its connection did not save: ${err instanceof Error ? err.message : String(err)}`,
+          )
+        }
       }
       showEditNodeModal = false
       if (savedId !== previousId) {
