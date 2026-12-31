@@ -297,6 +297,7 @@ fn responses_request(req: &ExecRequest, model: &str) -> Result<Vec<u8>> {
     }
     body["model"] = json!(model);
     body["stream"] = json!(req.stream);
+    crate::openai_normalize::drop_rejected_temperature(model, &mut body);
     Ok(serde_json::to_vec(&body)?)
 }
 
@@ -1187,7 +1188,7 @@ pub(crate) mod tests {
             "tools":[{"type":"function","function":{"name":"get_weather","parameters":schema}}]});
         let messages = json!({"messages":[{"role":"user","content":"weather"}],"max_tokens":400,
             "tools":[{"name":"get_weather","input_schema":schema}]});
-        let responses = json!({"input":"weather","tools":[{"type":"web_search"},{"type":"custom","name":"get_weather"}]});
+        let responses = json!({"input":"weather","temperature":0.5,"tools":[{"type":"web_search"},{"type":"custom","name":"get_weather"}]});
         for (client, body, called) in [
             (ClientFormat::Chat, chat, "/choices/0/message/tool_calls/0/function/name"),
             (ClientFormat::Claude, messages, "/content/0/name"),
@@ -1212,10 +1213,10 @@ pub(crate) mod tests {
             assert_eq!(sent["stream"], false);
             assert_eq!(sent["tools"].as_array().unwrap().len(), 1, "{sent}");
             assert_eq!(sent["tools"][0]["name"], "get_weather");
+            assert!(sent.get("temperature").is_none(), "{client:?}: {sent}");
             if client == ClientFormat::Chat {
                 assert_eq!(sent["max_output_tokens"], 16);
                 assert_eq!(sent["reasoning"]["effort"], "max");
-                assert!(sent.get("temperature").is_none(), "{sent}");
             }
             let ExecBody::Buffered(body) = response.body else { panic!("expected buffered body") };
             let body: Value = serde_json::from_slice(&body).unwrap();
