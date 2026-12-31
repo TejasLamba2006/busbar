@@ -163,7 +163,7 @@
       aria-label="Models"
       class="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-lg border border-border bg-surface py-1 shadow-[var(--shadow-elev)] custom-scrollbar"
     >
-      {#if flat.length === 0}
+      {#if filtered.length === 0}
         <p class="px-3 py-2 text-xs text-text-muted">
           {loading ? 'Loading models…' : query.trim() ? `No model matches "${query.trim()}". Press Enter to use it anyway.` : 'No models available.'}
         </p>
