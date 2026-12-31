@@ -10,6 +10,7 @@ const LIVE_CATALOG_PROVIDERS = new Set([
   'bai',
   'bedrock',
   'bedrock-xai',
+  'bypassed',
   'chutes',
   'claude',
   'cline',

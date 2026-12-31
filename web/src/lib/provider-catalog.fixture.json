@@ -213,10 +213,12 @@
     "bluesminds",
     "bm",
     "bpm",
+    "bps",
     "br",
     "brave",
     "brave-search",
     "brx",
+    "bypassed",
     "byteplus",
     "bytez",
     "bzl",
@@ -6136,7 +6138,7 @@
       "providers": []
     },
     {
-      "count": 171,
+      "count": 172,
       "key": "apikey",
       "label": "API Key Providers",
       "providers": [
@@ -6746,6 +6748,41 @@
           "tier": "standard",
           "usage": false,
           "website": "https://bluesminds.com"
+        },
+        {
+          "alias": "bps",
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#F1F4FA",
+          "freeLimits": null,
+          "hidden": false,
+          "icon": "lock_open",
+          "id": "bypassed",
+          "mediaPriority": 0,
+          "modelPrefix": "bps",
+          "modelsFetcher": {
+            "type": "openai",
+            "url": "https://api.bypassed.sh/v1/models"
+          },
+          "name": "bypassed.sh",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://bypassed.sh/app/keys",
+            "signupUrl": "https://bypassed.sh/sign-up",
+            "text": "Free pass: 20M tokens per day for 7 days on deepseek-v4.1-flash-unlocked-free (524,288 input / 64,000 output per request, text and tools, two concurrent requests). Paid models use prepaid credit."
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "promo": {
+            "endsAt": null,
+            "note": "Free pass: 20M tokens per day for 7 days on deepseek-v4.1-flash-unlocked-free; two concurrent requests"
+          },
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "promo",
+          "usage": false,
+          "website": "https://bypassed.sh"
         },
         {
           "alias": "cartesia",

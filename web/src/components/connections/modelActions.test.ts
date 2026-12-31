@@ -19,7 +19,7 @@ const baseState: ModelActionState = {
 
 describe('live model catalogue support', () => {
   test('matches providers with a backend catalogue endpoint', () => {
-    for (const provider of ['gemini-cli', 'github', 'minimax', 'bedrock', 'agentastic', 'hcnsec']) {
+    for (const provider of ['gemini-cli', 'github', 'minimax', 'bedrock', 'agentastic', 'hcnsec', 'bypassed']) {
       expect(supportsLiveModelCatalog(provider, false)).toBe(true)
     }
   })

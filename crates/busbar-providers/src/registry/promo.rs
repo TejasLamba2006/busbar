@@ -36,6 +36,13 @@ pub(super) const PROMOS: &[(&str, Promo)] = &[
             note: None,
         },
     ),
+    (
+        "bypassed",
+        Promo {
+            ends_at: None,
+            note: Some("Free pass: 20M tokens per day for 7 days on deepseek-v4.1-flash-unlocked-free; two concurrent requests"),
+        },
+    ),
     // ("provider-id", Promo { ends_at: Some("2027-01-31"), note: Some("Free credits for new accounts") }),
 ];
 

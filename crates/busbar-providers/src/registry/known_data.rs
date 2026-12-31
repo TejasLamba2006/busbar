@@ -293,6 +293,19 @@ pub(super) static KNOWN_PROVIDERS: &[(&str, ProviderConfig)] = &[
         },
     ),
     (
+        "bypassed",
+        ProviderConfig {
+            base_url: Some("https://api.bypassed.sh/v1/chat/completions"),
+            validate_url: Some("https://api.bypassed.sh/v1/models"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            claude_messages_url: Some("https://api.bypassed.sh/v1/messages"),
+            claude_auth_header: Some("x-api-key"),
+            claude_auth_scheme: Some(AuthScheme::Raw),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
         "byteplus",
         ProviderConfig {
             base_url: Some(

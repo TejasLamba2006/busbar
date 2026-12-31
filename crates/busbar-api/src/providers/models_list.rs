@@ -1500,6 +1500,7 @@ fn live_models_url(provider: &str) -> Option<&'static str> {
         "commandcode" | "commandcode-goat" => "https://api.commandcode.ai/provider/v1/models",
         "vercel-ai-gateway" => "https://ai-gateway.vercel.sh/v1/models",
         "wellflow" => "https://api.wellflow.dev/v1/models",
+        "bypassed" => "https://api.bypassed.sh/v1/models",
         "chutes" => "https://llm.chutes.ai/v1/models",
         "nvidia" => "https://integrate.api.nvidia.com/v1/models",
         "ollama" => "https://ollama.com/api/tags",
