@@ -1,7 +1,7 @@
 //! Go `usage_providers_test.go` and the allowlist tests of the per-provider usage test files.
 
-use chrono::TimeZone;
 use busbar_db::repo::ProviderConnection;
+use chrono::TimeZone;
 use serde_json::json;
 
 use super::*;
@@ -70,8 +70,15 @@ fn usage_reset_time_naive_local() {
 fn is_usage_eligible_connection_cases() {
     for (provider, auth_type, want) in [
         ("codex", "oauth", true),
-        ("kimi", "apikey", true),
-        ("kimi", "oauth", true),
+        ("deepseek", "apikey", true),
+        // Listed upstream but no live handler in this build: hidden from the Quota Tracker.
+        ("kimi", "apikey", false),
+        ("kimi", "oauth", false),
+        ("trae", "oauth", false),
+        ("gemini-web", "apikey", false),
+        ("vercel-ai-gateway", "apikey", false),
+        ("xiaomi-mimo", "apikey", false),
+        ("opencode-go", "apikey", false),
         ("openai", "apikey", false),
         ("deepseek", "apikey", true),
         ("comfyui", "apikey", false),

@@ -728,7 +728,7 @@
                  AnalyticsView renders all four sections under one header. -->
             <AnalyticsView {connections} {providerNodes} tab={activeTab} onNavigate={(next) => navigate(next)} />
           {:else if activeTab === 'quota'}
-            <QuotaTrackerView {connections} connectionsLoading={connectionsLoading} connectionsError={connectionsError} retryConnections={retryConnections} />
+            <QuotaTrackerView connectionsLoading={connectionsLoading} connectionsError={connectionsError} retryConnections={retryConnections} />
           {:else if activeTab === 'token-saver'}
             <TokenSaverView {settings} settingsLoading={settingsLoading} settingsError={settingsError} retrySettings={retrySettings} onRefresh={loadData} />
           {:else if activeTab === 'cli-tools'}
