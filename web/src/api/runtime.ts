@@ -94,13 +94,16 @@ export function handleUnauthorized(path?: string) {
   // a session it answers 401 while every other call succeeds — bouncing the
   // operator to the login screen and clearing the stored key there was wrong;
   // the storage card reports the 401 and offers a retry instead. A genuinely
-  // expired session still logs out through any other request.
+  // expired session still logs out through any other request. The Security
+  // tab's lockouts probe answers 401 the same way on a local open install, and
+  // the panel already shows the error in its banner.
   if (
     path === '/api/auth/login' ||
     path === '/api/auth/status' ||
     path === '/api/settings/require-login' ||
     path === '/api/changelog' ||
-    path === '/api/settings/database/stats'
+    path === '/api/settings/database/stats' ||
+    path === '/api/security/lockouts'
   ) {
     return
   }
