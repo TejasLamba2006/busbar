@@ -7,6 +7,7 @@
   import Composer from './playground/Composer.svelte'
   import MessageList from './playground/MessageList.svelte'
   import ModeTabs from './playground/ModeTabs.svelte'
+  import PlaygroundModelPicker from './playground/PlaygroundModelPicker.svelte'
   import SessionRail from './playground/SessionRail.svelte'
   import Skeleton from './Skeleton.svelte'
   import { openSessionStore, type SessionStore } from './playground/storage'
@@ -370,11 +371,8 @@
       {/if}
       <label class="flex min-w-0 flex-1 basis-56 flex-col gap-1 text-xs text-text-muted">
         Model
-        <input bind:value={session.model} list="playground-models" placeholder={modelsLoading ? 'Loading models…' : 'Pick or type a model'} class="h-10 w-full rounded-control px-3 font-code text-xs text-text-main outline-none sm:h-8 border border-field bg-surface" />
+        <PlaygroundModelPicker bind:value={session.model} {models} loading={modelsLoading} />
       </label>
-      <datalist id="playground-models">
-        {#each models as model (model)}<option value={model}></option>{/each}
-      </datalist>
       {#if mode === 'chat' && session.messages.length}
         <Button variant="ghost" size="sm" onclick={() => (raw = !raw)}>{raw ? 'Show formatted' : 'Show raw'}</Button>
       {/if}
