@@ -14,6 +14,7 @@ export interface ProviderModel {
 }
 
 export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
+  "jarvislabs": "jl",
   "zcode": "zcode",
   "wellflow": "wf",
   "agentastic": "ast",
@@ -4324,6 +4325,50 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "id": "inworld-tts-1.5-max",
       "name": "Inworld TTS 1.5 Max",
       "kind": "tts"
+    }
+  ],
+  "jl": [
+    {
+      "id": "deepseek-v4.1-flash-1017",
+      "name": "DeepSeek V4.1 Flash",
+      "contextLength": 1048576,
+      "capabilities": ["tools", "vision", "reasoning"]
+    },
+    {
+      "id": "deepseek-v4.1-flash-1214",
+      "name": "DeepSeek V4.1 Flash",
+      "contextLength": 1048576,
+      "capabilities": ["tools", "vision", "reasoning"]
+    },
+    {
+      "id": "gemma-4-31b-it",
+      "name": "Gemma 4 31B IT",
+      "contextLength": 262144,
+      "capabilities": ["tools", "vision", "reasoning"]
+    },
+    {
+      "id": "glm-5.3-flash",
+      "name": "GLM-5.3 Flash",
+      "contextLength": 1048576,
+      "capabilities": ["tools", "vision", "reasoning"]
+    },
+    {
+      "id": "glm-5.4",
+      "name": "GLM-5.4",
+      "contextLength": 1048576,
+      "capabilities": ["tools", "vision", "reasoning"]
+    },
+    {
+      "id": "qwen-3.8-27b-fp8",
+      "name": "Qwen 3.8 27B FP8",
+      "contextLength": 262144,
+      "capabilities": ["tools", "vision", "reasoning"]
+    },
+    {
+      "id": "qwen-4-35b-a3b",
+      "name": "Qwen 4 35B A3B",
+      "contextLength": 1048576,
+      "capabilities": ["tools", "vision", "reasoning"]
     }
   ],
   "jina-ai": [

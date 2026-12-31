@@ -921,6 +921,16 @@ pub(super) static KNOWN_PROVIDERS: &[(&str, ProviderConfig)] = &[
         },
     ),
     (
+        "jarvislabs",
+        ProviderConfig {
+            base_url: Some("https://models.jarvislabs.net/v1/chat/completions"),
+            validate_url: Some("https://models.jarvislabs.net/v1/models"),
+            auth_header: Some("Authorization"),
+            auth_scheme: Some(AuthScheme::Bearer),
+            ..ProviderConfig::EMPTY
+        },
+    ),
+    (
         "jina-ai",
         ProviderConfig {
             base_url: Some("https://api.jina.ai/v1/embeddings"),

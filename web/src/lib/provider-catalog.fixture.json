@@ -382,10 +382,12 @@
     "infron",
     "internlm",
     "inworld",
+    "jarvislabs",
     "jev",
     "jina",
     "jina-ai",
     "jina-reader",
+    "jl",
     "kc",
     "keenable",
     "kenari",
@@ -6138,7 +6140,7 @@
       "providers": []
     },
     {
-      "count": 172,
+      "count": 173,
       "key": "apikey",
       "label": "API Key Providers",
       "providers": [
@@ -7881,6 +7883,41 @@
           "tier": "standard",
           "usage": false,
           "website": "https://inworld.ai"
+        },
+        {
+          "alias": "jl",
+          "authType": "apikey",
+          "category": "apikey",
+          "color": "#3276D0",
+          "freeLimits": null,
+          "hidden": false,
+          "icon": "bolt",
+          "id": "jarvislabs",
+          "mediaPriority": 0,
+          "modelPrefix": "jl",
+          "modelsFetcher": {
+            "type": "openai",
+            "url": "https://models.jarvislabs.net/v1/models"
+          },
+          "name": "Jarvislabs",
+          "noAuth": false,
+          "notice": {
+            "apiKeyUrl": "https://jarvislabs.ai/settings/api-keys",
+            "signupUrl": "https://free-tokens.jarvislabs.net/",
+            "text": "Free $25 in Token Factory credits; claim at https://free-tokens.jarvislabs.net/. OpenAI-compatible Chat Completions API for open-weight models on Jarvislabs GPUs in India, billed per token from your wallet after credits."
+          },
+          "passthroughModels": false,
+          "priority": 0,
+          "promo": {
+            "endsAt": null,
+            "note": "Free $25 in Token Factory credits; claim at https://free-tokens.jarvislabs.net/"
+          },
+          "serviceKinds": [
+            "llm"
+          ],
+          "tier": "promo",
+          "usage": false,
+          "website": "https://jarvislabs.ai"
         },
         {
           "alias": "jina",

@@ -1505,6 +1505,7 @@ fn live_models_url(provider: &str) -> Option<&'static str> {
         "nvidia" => "https://integrate.api.nvidia.com/v1/models",
         "ollama" => "https://ollama.com/api/tags",
         "openrouter" => "https://openrouter.ai/api/v1/models",
+        "jarvislabs" => "https://models.jarvislabs.net/v1/models",
         "hcnsec" => "https://api.hcnsec.cn/v1/models",
         _ => return None,
     })

@@ -26,6 +26,7 @@ const LIVE_CATALOG_PROVIDERS = new Set([
   'github',
   'helbi',
   'hcnsec',
+  'jarvislabs',
   'minimax',
   'muse',
   'nodecode',

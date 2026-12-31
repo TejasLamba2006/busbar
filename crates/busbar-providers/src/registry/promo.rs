@@ -23,6 +23,13 @@ pub(super) const PROMOS: &[(&str, Promo)] = &[
         },
     ),
     (
+        "jarvislabs",
+        Promo {
+            ends_at: None,
+            note: Some("Free $25 in Token Factory credits; claim at https://free-tokens.jarvislabs.net/"),
+        },
+    ),
+    (
         "adaptionlabs",
         Promo {
             ends_at: None,
