@@ -26,6 +26,7 @@ pub(crate) const USAGE_SUPPORTED_PROVIDERS: &[&str] = &[
     "glm-cn",
     "grok-cli",
     "groq",
+    "jarvislabs",
     "kimi",
     "kiro",
     "minimax",
@@ -66,6 +67,7 @@ pub(crate) const USAGE_APIKEY_PROVIDERS: &[&str] = &[
     "glm",
     "glm-cn",
     "groq",
+    "jarvislabs",
     "kimi",
     "kiro",
     "minimax",
@@ -92,10 +94,32 @@ pub(crate) fn usage_provider_rank(provider: &str) -> usize {
         .unwrap_or(USAGE_SUPPORTED_PROVIDERS.len())
 }
 
+/// Jarvislabs Token Factory, either as the catalog provider or as a custom
+/// compatible node whose base URL points at the Token Factory API.
+pub(crate) fn is_jarvislabs_connection(provider: &str, data: &Value) -> bool {
+    if busbar_providers::registry::resolve_alias(provider) == "jarvislabs" {
+        return true;
+    }
+    let base = data
+        .get("baseUrl")
+        .and_then(Value::as_str)
+        .filter(|url| !url.trim().is_empty())
+        .or_else(|| {
+            data.pointer("/providerSpecificData/baseUrl")
+                .and_then(Value::as_str)
+        })
+        .unwrap_or_default();
+    url::Url::parse(base.trim())
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+        .is_some_and(|host| host.eq_ignore_ascii_case("models.jarvislabs.net"))
+}
+
 /// A connection that can feed the header-quota cache: preset declares header names or its own data does.
 fn connection_has_quota_headers(connection: &ProviderConnection) -> bool {
-    let preset =
-        busbar_providers::registry::get(busbar_providers::registry::resolve_alias(&connection.provider));
+    let preset = busbar_providers::registry::get(busbar_providers::registry::resolve_alias(
+        &connection.provider,
+    ));
     if preset.is_some_and(|config| config.quota_headers.enabled()) {
         return true;
     }
@@ -114,7 +138,12 @@ pub(crate) fn is_usage_eligible_connection(connection: &ProviderConnection) -> b
     let listed =
         |list: &[&str]| list.contains(&connection.provider.as_str()) || list.contains(&canonical);
     if !listed(USAGE_SUPPORTED_PROVIDERS) {
-        return connection_has_quota_headers(connection);
+        if connection_has_quota_headers(connection) {
+            return true;
+        }
+        return serde_json::from_str::<Value>(&connection.data)
+            .ok()
+            .is_some_and(|data| is_jarvislabs_connection(&connection.provider, &data));
     }
     connection.auth_type == "oauth"
         || connection.auth_type == "mcode-lease"

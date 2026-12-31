@@ -6,8 +6,8 @@ use serde_json::Value;
 use super::{
     UsageResult, antigravity, autoclaw, claude, clinepass, cloudflare, codebuddy, codex,
     connection_base_url, cursor, deepseek, first_non_empty, free_pi, freebuff, glm, google_ai_plan,
-    grokcli, groq_commandcode, kiro, minimax, ollama, opencode_zen, opendesign, openrouter, psd_str, qoder,
-    usage_creds, zcode, zed,
+    grokcli, groq_commandcode, jarvislabs, kiro, minimax, ollama, opencode_zen, opendesign,
+    openrouter, psd_str, qoder, usage_creds, zcode, zed,
 };
 
 /// Upstream URLs; tests point individual fields at a local server.
@@ -27,6 +27,7 @@ pub(crate) struct Endpoints {
     pub opencode_zen: String,
     pub clinepass: String,
     pub(in crate::usage) glm: glm::GlmUrls,
+    pub(in crate::usage) jarvislabs: jarvislabs::JarvislabsUrls,
     pub synthetic: String,
     pub zed: String,
     pub(in crate::usage) opendesign: opendesign::OpenDesign,
@@ -59,6 +60,7 @@ impl Default for Endpoints {
             opencode_zen: opencode_zen::USAGE_URL.into(),
             clinepass: clinepass::USAGE_URL.into(),
             glm: glm::GlmUrls::default(),
+            jarvislabs: jarvislabs::JarvislabsUrls::default(),
             synthetic: "https://api.synthetic.new/v2/quotas".into(),
             zed: zed::CLOUD_BASE_URL.into(),
             opendesign: opendesign::OpenDesign::new(opendesign::CONTROL_HOST),
@@ -85,6 +87,19 @@ pub(in crate::usage) async fn fetch_provider_usage(
     let (access_token, api_key, psd) = usage_creds(data);
     let (access_token, api_key) = (access_token.as_str(), api_key.as_str());
     let token_or_key = first_non_empty(&[access_token, api_key]);
+    // Both the catalog provider and a compatible node pointed at Jarvislabs
+    // share the same account usage API.
+    if crate::providers::usage_eligible::is_jarvislabs_connection(provider, data) {
+        return Some(
+            jarvislabs::fetch_jarvislabs_usage(
+                client,
+                &endpoints.jarvislabs,
+                token_or_key,
+                &connection_base_url(data),
+            )
+            .await,
+        );
+    }
     Some(match provider {
         "cloudflare-ai" => {
             cloudflare::fetch_cloudflare_ai_usage(client, &endpoints.cloudflare, api_key, &psd).await

@@ -21,6 +21,7 @@ mod glm;
 mod google_ai_plan;
 mod grokcli;
 mod groq_commandcode;
+mod jarvislabs;
 mod kiro;
 pub(crate) mod minimax;
 mod ollama;
