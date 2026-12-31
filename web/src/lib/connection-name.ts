@@ -4,7 +4,7 @@ export function singleConnectionName(
   baseName: string = 'Connection'
 ): string {
   const taken = new Set(existingNames.map((name) => name.trim().toLowerCase()).filter(Boolean))
-  const base = `${baseName.trim() || 'Connection'} ${createId()}`
+  const base = `${baseName.trim() || 'Connection'} ${createId().split('-')[0]}`
   if (!taken.has(base.toLowerCase())) return base
 
   let suffix = 2
