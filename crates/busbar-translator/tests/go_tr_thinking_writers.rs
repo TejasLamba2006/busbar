@@ -86,6 +86,29 @@ fn claude_adaptive_output_floor() {
     assert_eq!(out["max_tokens"], 25600);
 }
 
+// Busbar 1 sets the default limit before the effort, so the effort never makes it smaller.
+#[test]
+fn an_effort_does_not_shrink_the_default_claude_limit() {
+    let sent = |family, level: &str, model: &str, mut body: Value| {
+        body["model"] = json!(model);
+        apply(&mut body, family, &Intent::Level(level.into()));
+        (body["max_tokens"].as_i64(), body["thinking"]["budget_tokens"].as_i64())
+    };
+    use ProviderFamily::{ClaudeAdaptive, ClaudeBudget, OpenAi};
+    for level in ["low", "high", "max"] {
+        assert_eq!(sent(ClaudeAdaptive, level, "claude-opus-5-5", json!({})).0, Some(64_000), "{level}");
+    }
+    assert_eq!(sent(ClaudeBudget, "low", "claude-haiku-4-5", json!({})), (Some(64_000), Some(1_024)));
+    assert_eq!(sent(ClaudeBudget, "max", "claude-haiku-4-5", json!({})), (Some(64_000), Some(62_976)));
+    assert_eq!(sent(ClaudeBudget, "max", "claude-opus-4-1", json!({})), (Some(32_000), Some(30_976)));
+    // On OpenAI's format no limit is written: the provider's own default counts.
+    assert_eq!(sent(OpenAi, "low", "claude-opus-5-5", json!({})).0, None);
+    // A limit of the client is still raised above the budget, as before.
+    for family in [ClaudeAdaptive, ClaudeBudget, OpenAi] {
+        assert_eq!(sent(family, "high", "claude-haiku-4-5", json!({"max_tokens":512})).0, Some(25_600));
+    }
+}
+
 // go: internal/thinking/format_responses_test.go::TestApplyOpenAIResponsesWritesNestedReasoning
 #[test]
 fn responses_writer_uses_nested_reasoning() {

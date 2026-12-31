@@ -166,6 +166,10 @@ pub fn apply(body: &mut Value, family: ProviderFamily, intent: &Intent) {
                     json!(openai_level_for(&level, &ctx.supported)),
                 );
             }
+            // Some of these requests are turned into Claude's format later, which adds the default.
+            if ctx.model.to_ascii_lowercase().contains("claude") && !limit_sent(object) {
+                return;
+            }
             ensure_floor(
                 object,
                 levels::budget_for_level(&level) + HEADROOM,
@@ -434,6 +438,19 @@ fn with_display(mut thinking: Value, display: &str) -> Value {
 const CLAUDE_OUTPUT_FIELDS: [&str; 3] =
     ["max_tokens", "max_completion_tokens", "max_output_tokens"];
 
+fn limit_sent(object: &Map<String, Value>) -> bool {
+    CLAUDE_OUTPUT_FIELDS
+        .iter()
+        .any(|field| object.get(*field).and_then(number).is_some_and(|limit| limit > 0))
+}
+
+/// The default answer limit, when the client set none.
+fn default_claude_limit(object: &Map<String, Value>, ctx: &Ctx) -> Option<i64> {
+    (!limit_sent(object)).then(|| {
+        busbar_providers::caps::default_claude_max_tokens(&ctx.provider, &ctx.model).into()
+    })
+}
+
 fn write_claude_adaptive(object: &mut Map<String, Value>, ctx: &Ctx, off: bool, level: &str) {
     if off {
         object.insert("thinking".into(), json!({"type":"disabled"}));
@@ -464,6 +481,10 @@ fn write_claude_adaptive(object: &mut Map<String, Value>, ctx: &Ctx, off: bool, 
         other => level_for(other, &ctx.supported),
     };
     object.insert("output_config".into(), json!({"effort":effort}));
+    if let Some(limit) = default_claude_limit(object, ctx) {
+        object.insert("max_tokens".into(), json!(limit));
+        return;
+    }
     // Reasoning runs inside max_tokens; a small client budget is eaten whole on a model that
     // cannot disable, so guarantee a level-sized output floor.
     ensure_floor(
@@ -494,10 +515,16 @@ fn write_claude_budget(object: &mut Map<String, Value>, ctx: &Ctx, off: bool, ef
         return;
     }
     // The Messages API rejects budgets below 1024, and the none->minimal clamp feeds 512 here.
-    let budget = budget
+    let mut budget = budget
         .filter(|b| *b > 0)
         .unwrap_or(8192)
         .max(CLAUDE_MIN_BUDGET);
+    // The budget must stay below the limit, and the limit within what the model takes.
+    if let Some(limit) = default_claude_limit(object, ctx) {
+        let limit = limit.max((budget + HEADROOM).min(ctx.max_output.unwrap_or(limit)));
+        budget = budget.min(limit - HEADROOM);
+        object.insert("max_tokens".into(), json!(limit));
+    }
     object.insert(
         "thinking".into(),
         with_display(
