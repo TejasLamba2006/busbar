@@ -1,1 +1,0 @@
-Claude can answer with up to 64,000 tokens when the client sets no limit, as in Busbar 1, or up to the limit of the model where that is lower. Busbar cut these answers at 4,096 tokens, at 2,048 with low effort, and at 1,024 on Command Code.

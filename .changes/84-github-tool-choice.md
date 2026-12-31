@@ -1,1 +1,0 @@
-Claude Opus 5.5 and Sonnet 5.5 on GitHub Copilot work again with tools for a client that speaks the Messages format and sends `tool_choice`, like `{"type": "auto"}`. Busbar sent it as plain text, which Claude refuses.

@@ -1,1 +1,0 @@
-A provider's page keeps its name, notices and OAuth and API key buttons when it is opened by its address or reloaded. It could draw before the list of providers had arrived and then showed the raw id and one plain "Add Connection" button.

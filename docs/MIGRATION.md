@@ -69,7 +69,7 @@ credential sealing exception to rollback compatibility is described below.
 ## 1. Install Busbar 2
 
 ```sh
-npm install -g busbar-ai@beta      # 2.0.0 itself will carry the tag `latest`
+npm install -g busbar-ai@latest
 busbar --version
 ```
 

@@ -1,1 +1,0 @@
-A model that was switched off and on again on another dashboard page is offered again. Busbar kept two lists when a provider has two names, such as `brx` and `bedrock-xai`, and the older one kept hiding it.

@@ -1,1 +1,0 @@
-ElevenLabs transcription answers `verbose_json`, `srt` and `vtt` again, and takes a speaker count together with speaker labels. Sarvam FLAC files play to the end. The ElevenLabs voice list leaves out voices that ElevenLabs refuses to use.

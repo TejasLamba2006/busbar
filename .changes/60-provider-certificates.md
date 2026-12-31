@@ -1,1 +1,0 @@
-A provider whose certificate fails the check is now refused. Busbar used to try again without the check, so somebody on the network could read your keys and prompts. If your network replaces certificates, set `STRICT_SSL=false` to get the old behaviour back; the error names this setting.

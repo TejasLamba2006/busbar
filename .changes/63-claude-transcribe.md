@@ -1,1 +1,0 @@
-Speech to text works with a Claude subscription again: use `cc/transcribe` on `/v1/audio/transcriptions`, as in Busbar 1. It needs ffmpeg and takes up to 2 minutes of audio. Claude and Codex are now listed on the Speech to Text page.
