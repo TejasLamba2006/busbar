@@ -70,15 +70,8 @@ fn usage_reset_time_naive_local() {
 fn is_usage_eligible_connection_cases() {
     for (provider, auth_type, want) in [
         ("codex", "oauth", true),
-        ("deepseek", "apikey", true),
-        // Listed upstream but no live handler in this build: hidden from the Quota Tracker.
-        ("kimi", "apikey", false),
-        ("kimi", "oauth", false),
-        ("trae", "oauth", false),
-        ("gemini-web", "apikey", false),
-        ("vercel-ai-gateway", "apikey", false),
-        ("xiaomi-mimo", "apikey", false),
-        ("opencode-go", "apikey", false),
+        ("kimi", "apikey", true),
+        ("kimi", "oauth", true),
         ("openai", "apikey", false),
         ("deepseek", "apikey", true),
         ("comfyui", "apikey", false),

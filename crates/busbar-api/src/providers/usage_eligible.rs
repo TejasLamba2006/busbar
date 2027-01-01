@@ -94,52 +94,6 @@ pub(crate) fn usage_provider_rank(provider: &str) -> usize {
         .unwrap_or(USAGE_SUPPORTED_PROVIDERS.len())
 }
 
-/// Providers whose usage this build can actually read live (or through the
-/// antigravity quota path). Listed providers without a handler stay out of the
-/// Quota Tracker instead of rendering an empty card.
-pub(crate) fn has_live_usage_handler(provider: &str) -> bool {
-    let resolved = busbar_providers::registry::resolve_alias(provider);
-    matches!(provider, "cline-pass" | "cp")
-        || matches!(
-            resolved,
-            "antigravity"
-                | "agy-acp"
-                | "autoclaw"
-                | "claude"
-                | "clinepass"
-                | "cloudflare-ai"
-                | "codebuddy-intl"
-                | "codex"
-                | "commandcode"
-                | "commandcode-go"
-                | "commandcode-goat"
-                | "cursor"
-                | "deeprelay"
-                | "deepseek"
-                | "glm"
-                | "glm-cn"
-                | "grok-cli"
-                | "groq"
-                | "google-ai-plan"
-                | "jarvislabs"
-                | "kiro"
-                | "minimax-code"
-                | "minimax-code-global"
-                | "ollama"
-                | "opendesign"
-                | "free-pi"
-                | "freebuff"
-                | "opencode-zen"
-                | "openrouter"
-                | "qoder"
-                | "qoder-cn"
-                | "qoder-team"
-                | "synthetic"
-                | "zed"
-                | "zcode"
-        )
-}
-
 /// A connection that can feed the header-quota cache: preset declares header names or its own data does.
 fn connection_has_quota_headers(connection: &ProviderConnection) -> bool {
     let preset = busbar_providers::registry::get(busbar_providers::registry::resolve_alias(
@@ -162,13 +116,10 @@ pub(crate) fn is_usage_eligible_connection(connection: &ProviderConnection) -> b
     let canonical = busbar_providers::registry::resolve_alias(&connection.provider);
     let listed =
         |list: &[&str]| list.contains(&connection.provider.as_str()) || list.contains(&canonical);
-    if listed(USAGE_SUPPORTED_PROVIDERS)
-        && has_live_usage_handler(&connection.provider)
-        && (connection.auth_type == "oauth"
-            || connection.auth_type == "mcode-lease"
-            || listed(USAGE_APIKEY_PROVIDERS))
-    {
-        return true;
+    if !listed(USAGE_SUPPORTED_PROVIDERS) {
+        return connection_has_quota_headers(connection);
     }
-    connection_has_quota_headers(connection)
+    connection.auth_type == "oauth"
+        || connection.auth_type == "mcode-lease"
+        || listed(USAGE_APIKEY_PROVIDERS)
 }
