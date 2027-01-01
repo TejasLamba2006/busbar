@@ -87,20 +87,16 @@ pub(in crate::usage) async fn fetch_provider_usage(
     let (access_token, api_key, psd) = usage_creds(data);
     let (access_token, api_key) = (access_token.as_str(), api_key.as_str());
     let token_or_key = first_non_empty(&[access_token, api_key]);
-    // Both the catalog provider and a compatible node pointed at Jarvislabs
-    // share the same account usage API.
-    if crate::providers::usage_eligible::is_jarvislabs_connection(provider, data) {
-        return Some(
+    Some(match provider {
+        "jarvislabs" | "jl" => {
             jarvislabs::fetch_jarvislabs_usage(
                 client,
                 &endpoints.jarvislabs,
                 token_or_key,
                 &connection_base_url(data),
             )
-            .await,
-        );
-    }
-    Some(match provider {
+            .await
+        }
         "cloudflare-ai" => {
             cloudflare::fetch_cloudflare_ai_usage(client, &endpoints.cloudflare, api_key, &psd).await
         }

@@ -140,27 +140,6 @@ pub(crate) fn has_live_usage_handler(provider: &str) -> bool {
         )
 }
 
-/// Jarvislabs Token Factory, either as the catalog provider or as a custom
-/// compatible node whose base URL points at the Token Factory API.
-pub(crate) fn is_jarvislabs_connection(provider: &str, data: &Value) -> bool {
-    if busbar_providers::registry::resolve_alias(provider) == "jarvislabs" {
-        return true;
-    }
-    let base = data
-        .get("baseUrl")
-        .and_then(Value::as_str)
-        .filter(|url| !url.trim().is_empty())
-        .or_else(|| {
-            data.pointer("/providerSpecificData/baseUrl")
-                .and_then(Value::as_str)
-        })
-        .unwrap_or_default();
-    url::Url::parse(base.trim())
-        .ok()
-        .and_then(|url| url.host_str().map(str::to_owned))
-        .is_some_and(|host| host.eq_ignore_ascii_case("models.jarvislabs.net"))
-}
-
 /// A connection that can feed the header-quota cache: preset declares header names or its own data does.
 fn connection_has_quota_headers(connection: &ProviderConnection) -> bool {
     let preset = busbar_providers::registry::get(busbar_providers::registry::resolve_alias(
@@ -191,10 +170,5 @@ pub(crate) fn is_usage_eligible_connection(connection: &ProviderConnection) -> b
     {
         return true;
     }
-    if connection_has_quota_headers(connection) {
-        return true;
-    }
-    serde_json::from_str::<Value>(&connection.data)
-        .ok()
-        .is_some_and(|data| is_jarvislabs_connection(&connection.provider, &data))
+    connection_has_quota_headers(connection)
 }

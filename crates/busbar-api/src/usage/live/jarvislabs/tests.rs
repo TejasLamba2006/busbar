@@ -126,7 +126,7 @@ async fn dispatch_handles_the_catalog_provider_and_its_alias() {
     assert_eq!(mock.calls_to("/usage/models").len(), 2);
 }
 #[test]
-fn jarvislabs_is_usage_eligible_for_catalog_and_compatible_nodes() {
+fn jarvislabs_is_usage_eligible_as_catalog_provider() {
     use crate::providers::usage_eligible::{
         USAGE_APIKEY_PROVIDERS, USAGE_SUPPORTED_PROVIDERS, is_usage_eligible_connection,
     };
@@ -144,12 +144,8 @@ fn jarvislabs_is_usage_eligible_for_catalog_and_compatible_nodes() {
         "jarvislabs",
         serde_json::json!({})
     )));
-    assert!(is_usage_eligible_connection(&conn(
+    assert!(!is_usage_eligible_connection(&conn(
         "openai-compatible-chat-jarvis",
         serde_json::json!({"providerSpecificData": {"baseUrl": "https://models.jarvislabs.net/v1"}})
-    )));
-    assert!(!is_usage_eligible_connection(&conn(
-        "openai-compatible-chat-other",
-        serde_json::json!({"providerSpecificData": {"baseUrl": "https://example.com/v1"}})
     )));
 }
