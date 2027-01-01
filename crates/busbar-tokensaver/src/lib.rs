@@ -290,26 +290,44 @@ struct Filter {
     description: String,
     category: String,
     priority: i32,
-    commands: Vec<Regex>,
-    patterns: Vec<Regex>,
-    include: Vec<Regex>,
-    drop: Vec<Regex>,
-    collapse: Vec<Regex>,
-    match_output: Vec<(Regex, String, Option<Regex>)>,
-    errors: Vec<Regex>,
-    summaries: Vec<Regex>,
+    commands: Vec<Pattern>,
+    patterns: Vec<Pattern>,
+    include: Vec<Pattern>,
+    drop: Vec<Pattern>,
+    collapse: Vec<Pattern>,
+    match_output: Vec<(Pattern, String, Option<Pattern>)>,
+    errors: Vec<Pattern>,
+    summaries: Vec<Pattern>,
     rules: Rules,
 }
-fn compile(s: &str) -> Option<Regex> {
-    if s.is_empty() {
-        return None;
+/// A filter pattern, compiled when it is first matched: all of them together hold 28 MB, and most
+/// servers only ever meet a few filters.
+#[derive(Debug)]
+struct Pattern {
+    source: String,
+    regex: std::sync::OnceLock<Option<Regex>>,
+}
+impl Pattern {
+    fn new(source: &str) -> Option<Self> {
+        (!source.is_empty()).then(|| Self {
+            source: source.to_owned(),
+            regex: std::sync::OnceLock::new(),
+        })
     }
+    fn regex(&self) -> Option<&Regex> {
+        self.regex.get_or_init(|| compile(&self.source)).as_ref()
+    }
+    fn is_match(&self, text: &str) -> bool {
+        self.regex().is_some_and(|regex| regex.is_match(text))
+    }
+}
+fn compile(s: &str) -> Option<Regex> {
     Regex::new(&format!("(?im){s}"))
         .or_else(|_| Regex::new(s))
         .ok()
 }
-fn compile_list(a: &[String]) -> Vec<Regex> {
-    a.iter().filter_map(|s| compile(s)).collect()
+fn pattern_list(a: &[String]) -> Vec<Pattern> {
+    a.iter().filter_map(|s| Pattern::new(s)).collect()
 }
 fn filters() -> &'static [Filter] {
     static FILTERS: LazyLock<Vec<Filter>> = LazyLock::new(|| {
@@ -322,21 +340,21 @@ fn filters() -> &'static [Filter] {
                 description: f.description,
                 category: normalize_category(&f.category).into(),
                 priority: f.priority,
-                commands: compile_list(&f.matcher.commands),
-                patterns: compile_list(&f.matcher.patterns),
-                include: compile_list(&f.rules.include_patterns),
-                drop: compile_list(&f.rules.drop_patterns),
-                collapse: compile_list(&f.rules.collapse_patterns),
+                commands: pattern_list(&f.matcher.commands),
+                patterns: pattern_list(&f.matcher.patterns),
+                include: pattern_list(&f.rules.include_patterns),
+                drop: pattern_list(&f.rules.drop_patterns),
+                collapse: pattern_list(&f.rules.collapse_patterns),
                 match_output: f
                     .rules
                     .match_output
                     .iter()
                     .filter_map(|m| {
-                        Some((compile(&m.pattern)?, m.message.clone(), compile(&m.unless)))
+                        Some((Pattern::new(&m.pattern)?, m.message.clone(), Pattern::new(&m.unless)))
                     })
                     .collect(),
-                errors: compile_list(&f.preserve.error_patterns),
-                summaries: compile_list(&f.preserve.summary_patterns),
+                errors: pattern_list(&f.preserve.error_patterns),
+                summaries: pattern_list(&f.preserve.summary_patterns),
                 rules: f.rules,
             })
             .collect::<Vec<_>>();
@@ -1885,6 +1903,17 @@ mod tests {
         );
         let mut b = serde_json::json!({"messages":[{"role":"assistant","tool_calls":[{"id":"c","type":"function","function":{"name":"shell","arguments":"{\"command\":\"git diff\"}"}}]},{"role":"tool","tool_call_id":"c","content":text}]});
         assert!(apply(&mut b, &RTKConfig::default()).changed);
+    }
+    // A pattern that does not compile matches nothing, and nobody would notice.
+    #[test]
+    fn every_built_in_pattern_compiles() {
+        for f in filters() {
+            let lists = [&f.commands, &f.patterns, &f.include, &f.drop, &f.collapse, &f.errors, &f.summaries];
+            let outputs = f.match_output.iter().flat_map(|(p, _, unless)| std::iter::once(p).chain(unless));
+            for p in lists.into_iter().flatten().chain(outputs) {
+                assert!(p.regex().is_some(), "{}: {}", f.id, p.source);
+            }
+        }
     }
     #[test]
     fn golden_filter_samples() {

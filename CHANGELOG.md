@@ -47,6 +47,7 @@ To go back: `busbar stop`, then `npm install -g busbar-ai@1`. If you set `ROUTER
 - When one OpenRouter model is full, your other OpenRouter models keep working.
 - The first piece of a streamed Claude answer carries the right model name and id for OpenAI-format clients.
 - A refused request says which upstream error caused it and when the next try is.
+- The token saver needs about 27 MB less memory: it loads a filter when your tool output first needs it.
 
 Downloads for each system are attached below. With npm: `npm install -g busbar-ai@beta`.
 
