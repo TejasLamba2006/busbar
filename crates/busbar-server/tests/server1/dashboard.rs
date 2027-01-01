@@ -37,7 +37,7 @@ async fn connection_lifecycle() {
     let rows = list_connections(&env).await;
     let found = find(&rows, &id);
     assert_eq!(found["provider"], "deepseek");
-    assert_eq!(found["name"], "DeepSeek Primary");
+    assert_eq!(found["name"], "DeepSeek P***");
     assert_eq!(found["isActive"], 1);
     assert_eq!(found["priority"], 1);
     let listing = env.get("/api/connections").await;
@@ -55,7 +55,7 @@ async fn connection_lifecycle() {
     .await
     .assert_status(200);
     let rows = list_connections(&env).await;
-    assert_eq!(find(&rows, &id)["name"], "DeepSeek Renamed");
+    assert_eq!(find(&rows, &id)["name"], "DeepSeek R***");
 
     env.delete(&format!("/api/connections/{id}"))
         .await

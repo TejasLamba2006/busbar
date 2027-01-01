@@ -64,7 +64,7 @@ async fn providers_client_pagination() {
     assert_eq!(out["providerOptions"].as_array().unwrap().len(), 3);
     for c in &list {
         if c["provider"] == "trae" {
-            assert_eq!(c["name"], "abcdefgh***");
+            assert_eq!(c["name"], "abcdefghij***");
         }
         if c["id"] == "c-kimi" {
             assert_eq!(c["authType"], "apikey");
