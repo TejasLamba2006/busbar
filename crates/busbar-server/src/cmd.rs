@@ -89,8 +89,9 @@ pub fn start_detached(
             writeln!(out, "{} already running (pid {pid}) → {url}", binary_name())?;
             Ok(())
         }
-        Err(StartError::PortHeld { url, .. }) => {
-            writeln!(out, "{} already running (pid 0) → {url}", binary_name())?;
+        // A Busbar no pid file names, such as a service. Anything else on the port is an error.
+        Err(StartError::PortHeld { url, .. }) if daemon::is_busbar(&url) => {
+            writeln!(out, "{} already running → {url}", binary_name())?;
             Ok(())
         }
         Err(e) => Err(e.into()),
@@ -154,6 +155,32 @@ pub fn status_detached(out: &mut dyn Write, paths: &Paths, url: &str) -> anyhow:
     Ok(())
 }
 
+/// `stop`, `restart` or `status` for a gateway the init system runs. `false`: a `busbar start`
+/// daemon of this data directory runs, or no service does, and the caller handles the daemon.
+pub fn control_service(
+    out: &mut dyn Write,
+    host: &Host,
+    paths: &Paths,
+    url: &str,
+    verb: &str,
+) -> anyhow::Result<bool> {
+    if daemon::running_pid(paths).is_some() {
+        return Ok(false);
+    }
+    let Some(info) = host.status().filter(|info| info.active) else {
+        return Ok(false);
+    };
+    if verb == "status" {
+        writeln!(out, "{} is running as a service ({})", binary_name(), info.backend)?;
+        writeln!(out, "  Dashboard: {url}")?;
+        writeln!(out, "  Inspect:   {}", info.backend.inspect_hint())?;
+    } else {
+        let info = host.control(verb)?;
+        print_supervised(out, verb, &info)?;
+    }
+    Ok(true)
+}
+
 pub fn logs_detached(out: &mut dyn Write, paths: &Paths, lines: Option<i64>) -> anyhow::Result<()> {
     let lines = lines.filter(|n| *n > 0).unwrap_or(40) as usize;
     let tail = daemon::log_tail(paths, lines);
@@ -172,9 +199,15 @@ pub fn service_install(
     host: &Host,
     exe: &std::path::Path,
     paths: &Paths,
+    port: u16,
     forward: &[String],
 ) -> anyhow::Result<()> {
-    let info = host.install(exe, forward)?;
+    // The service starts without this shell's environment, so the entry carries both.
+    let data_dir = std::path::absolute(&paths.data_dir)?;
+    let mut args: Vec<String> = forward.iter().filter(|a| !a.starts_with("--port=")).cloned().collect();
+    args.push(format!("--port={port}"));
+    args.push(format!("--data-dir={}", data_dir.display()));
+    let info = host.install(exe, &args)?;
     warn_pid_conflict(out, paths)?;
     writeln!(out, "Autostart installed via {}", info.backend)?;
     writeln!(out, "  Entry:   {}", info.path)?;

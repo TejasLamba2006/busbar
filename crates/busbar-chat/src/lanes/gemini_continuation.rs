@@ -268,11 +268,22 @@ fn set_event_usage(event: &mut SseEvent, usage: &Map<String, Value>) {
         .get("promptTokenCount")
         .and_then(Value::as_u64)
         .unwrap_or(0);
-    let completion = usage
-        .get("candidatesTokenCount")
-        .and_then(Value::as_u64)
-        .unwrap_or(0);
+    let mut counts = busbar_core::Usage {
+        prompt_tokens: prompt,
+        completion_tokens: usage
+            .get("candidatesTokenCount")
+            .and_then(Value::as_u64)
+            .unwrap_or(0),
+        ..busbar_core::Usage::default()
+    };
+    if let Some(thoughts) = usage.get("thoughtsTokenCount").and_then(Value::as_u64) {
+        counts.add_thoughts(thoughts, usage.get("totalTokenCount").and_then(Value::as_u64));
+    }
+    let completion = counts.completion_tokens;
     let mut translated = json!({"prompt_tokens":prompt,"completion_tokens":completion,"total_tokens":prompt + completion});
+    if counts.reasoning_tokens > 0 {
+        translated["completion_tokens_details"] = json!({"reasoning_tokens":counts.reasoning_tokens});
+    }
     if let Some(cached) = usage.get("cachedContentTokenCount") {
         translated["prompt_tokens_details"] = json!({"cached_tokens":cached});
     }

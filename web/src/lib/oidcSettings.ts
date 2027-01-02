@@ -1,3 +1,16 @@
+const AUTH_MODES = ['password', 'oidc', 'saml', 'sso', 'both'] as const
+
+/** `sso` and `both` come from version 1 installs; `ssoType` names their protocol. */
+export type AuthMode = (typeof AUTH_MODES)[number]
+
+export function toAuthMode(stored: string | undefined): AuthMode {
+  return AUTH_MODES.find((mode) => mode === stored) ?? 'password'
+}
+
+export function toSsoType(ssoType: string | undefined, authMode: string | undefined): 'oidc' | 'saml' {
+  return ssoType === 'saml' || (!ssoType && authMode === 'saml') ? 'saml' : 'oidc'
+}
+
 // OIDC client-secret handling for the SSO settings form (issue #1749).
 //
 // The server strips `oidcClientSecret` from GET /api/settings responses, so

@@ -72,7 +72,7 @@ async function mockFreePi(): Promise<void> {
 /** Opens the modal, accepts consent, and leaves it on the "code" phase. */
 async function openAndStart(): Promise<void> {
   await page.goto(`${app.baseURL}/dashboard/providers/free-pi`)
-  await page.getByRole('button', { name: 'Add Connection' }).click()
+  await page.getByRole('button', { name: 'Add account' }).click()
   const dialog = page.getByRole('dialog', { name: 'Connect Free Pi' })
   await dialog.waitFor({ state: 'visible' })
   await dialog.getByRole('checkbox').check()

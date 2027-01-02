@@ -30,12 +30,9 @@ const OPTION_LABEL = 'Expiry First: spend the quota that resets soonest'
 let app: Dashboard
 let page: Page
 
-/**
- * The strategy <select> of the combo card. Cards are Cards, not list items, so
- * the select is the combobox inside the card that carries the combo's name.
- */
+/** The strategy <select> of the combo row. */
 function strategySelect(page: Page) {
-  return page.locator('div.rounded-panel').filter({ hasText: COMBO_NAME }).getByRole('combobox').first()
+  return page.getByRole('combobox', { name: `Strategy for ${COMBO_NAME}` })
 }
 
 beforeAll(async () => {

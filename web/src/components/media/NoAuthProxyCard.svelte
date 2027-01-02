@@ -62,43 +62,35 @@
   })
 
   async function save(poolId: string, strategy: string) {
-    if (saving || loading) return
+    if (saving || loading || error) return
+    const previousPool = proxyPoolId
+    const previousStrategy = rotateStrategy
+    proxyPoolId = poolId
+    rotateStrategy = strategy
     saving = true
     try {
-      const res = await fetch('/api/settings', { cache: 'no-store' })
-      const data = res.ok ? await res.json() : {}
-      const current = data.providerStrategies || {}
-      const override = { ...(current[providerId] || {}) }
-      if (poolId === NONE_PROXY_POOL_VALUE) delete override.proxyPoolId
-      else override.proxyPoolId = poolId
-      if (strategy === 'none') delete override.rotateStrategy
-      else override.rotateStrategy = strategy
-      const updated = { ...current }
-      if (Object.keys(override).length === 0) delete updated[providerId]
-      else updated[providerId] = override
-      await fetch('/api/settings', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ providerStrategies: updated }),
+      await api.updateProviderStrategy(providerId, (entry) => {
+        if (poolId === NONE_PROXY_POOL_VALUE) delete entry.proxyPoolId
+        else entry.proxyPoolId = poolId
+        if (strategy === 'none') delete entry.rotateStrategy
+        else entry.rotateStrategy = strategy
       })
       savedFlash = true
       setTimeout(() => { savedFlash = false }, 1500)
     } catch (e) {
-      console.error('Save proxy config error:', e)
+      proxyPoolId = previousPool
+      rotateStrategy = previousStrategy
+      alert(`Failed to save proxy config: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       saving = false
     }
   }
 
   function handlePoolChange(newPoolId: string) {
-    if (saving || loading) return
-    proxyPoolId = newPoolId
     save(newPoolId, rotateStrategy)
   }
 
   function handleStrategyChange(newStrategy: string) {
-    if (saving || loading) return
-    rotateStrategy = newStrategy
     save(proxyPoolId, newStrategy)
   }
 
@@ -129,7 +121,7 @@
       id="no-auth-proxy-pool"
       value={proxyPoolId}
       onchange={(e) => handlePoolChange(e.currentTarget.value)}
-      disabled={saving || loading || isRotation}
+      disabled={saving || loading || isRotation || !!error}
       class="py-2 px-3 text-sm text-text-main bg-surface rounded-control transition disabled:opacity-50 border border-field bg-surface"
     >
       <option value={NONE_PROXY_POOL_VALUE}>None (direct)</option>
@@ -148,7 +140,7 @@
       id="no-auth-rotation-strategy"
       value={rotateStrategy}
       onchange={(e) => handleStrategyChange(e.currentTarget.value)}
-      disabled={saving || loading}
+      disabled={saving || loading || !!error}
       class="py-2 px-3 text-sm text-text-main bg-surface rounded-control transition disabled:opacity-50 border border-field bg-surface"
     >
       {#each STRATEGIES as s}

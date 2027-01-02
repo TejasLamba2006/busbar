@@ -40,7 +40,6 @@ struct ProbeOutcome {
     valid: bool,
     message: Option<String>,
     refreshed: bool,
-    tokens: Option<busbar_auth::token_refresh::RefreshedToken>,
 }
 
 pub(super) struct OAuthClassification {
@@ -90,7 +89,7 @@ async fn test_connection(
             }
         }
     };
-    let mut data = serde_json::from_str::<Map<String, Value>>(&connection.data).unwrap_or_default();
+    let data = serde_json::from_str::<Map<String, Value>>(&connection.data).unwrap_or_default();
     let mut psd = data
         .get("providerSpecificData")
         .and_then(Value::as_object)
@@ -134,78 +133,65 @@ async fn test_connection(
         &request,
     )
     .await;
-    if !psd.is_empty() {
-        data.insert("providerSpecificData".into(), Value::Object(psd.clone()));
-    }
-
     if outcome.valid {
         // A passing test proves the account usable again: drop the ban-failure streak.
         let _ = state.repo.clear_connection_account_ban_lock(&connection.id);
-        data.insert("testStatus".into(), json!("active"));
-        if let Some(message) = &outcome.message {
-            data.insert("lastError".into(), json!(message));
-            data.insert("lastErrorAt".into(), json!(chrono::Utc::now().to_rfc3339()));
+    }
+    let verification = psd.get("verificationUrl").filter(|url| {
+        data.get("providerSpecificData")
+            .and_then(|stored| stored.get("verificationUrl"))
+            != Some(*url)
+    });
+    // The probe waited on the provider and may have refreshed the token: only the test's own
+    // fields go onto the row as it is now.
+    let _lock = busbar_chat::service::lock_oauth_connection(&connection.id).await;
+    if let Err(error) = state.repo.edit_connection_data(&connection.id, |data| {
+        // A dead grant stays dead whatever the access token still answers.
+        let parked = data.get("testStatus").and_then(Value::as_str) == Some("reauth_required");
+        let mut test_status = None;
+        if outcome.valid {
+            test_status = Some("active");
+            if let Some(message) = &outcome.message {
+                data.insert("lastError".into(), json!(message));
+                data.insert("lastErrorAt".into(), json!(chrono::Utc::now().to_rfc3339()));
+            } else {
+                data.insert("lastError".into(), Value::Null);
+                data.insert("lastErrorAt".into(), Value::Null);
+            }
+        } else if outcome.message.as_deref() == Some("Provider test not supported") {
+            // An unsupported probe must not mark the connection broken.
+            let status = data
+                .get("testStatus")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            if status.is_empty() || status == "error" {
+                test_status = Some("active");
+            }
+            if data.get("lastError").and_then(Value::as_str) == Some("Provider test not supported") {
+                data.insert("lastError".into(), Value::Null);
+                data.insert("lastErrorAt".into(), Value::Null);
+            }
         } else {
-            data.insert("lastError".into(), Value::Null);
-            data.insert("lastErrorAt".into(), Value::Null);
+            test_status = Some("error");
+            data.insert(
+                "lastError".into(),
+                json!(outcome.message.as_deref().unwrap_or("Invalid API key")),
+            );
+            data.insert("lastErrorAt".into(), json!(chrono::Utc::now().to_rfc3339()));
         }
-    } else if outcome.message.as_deref() == Some("Provider test not supported") {
-        // An unsupported probe must not mark the connection broken.
-        let status = data
-            .get("testStatus")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        if status.is_empty() || status == "error" {
-            data.insert("testStatus".into(), json!("active"));
+        if let Some(status) = test_status.filter(|_| !parked) {
+            data.insert("testStatus".into(), json!(status));
         }
-        if data.get("lastError").and_then(Value::as_str) == Some("Provider test not supported") {
-            data.insert("lastError".into(), Value::Null);
-            data.insert("lastErrorAt".into(), Value::Null);
+        if let Some(url) = verification {
+            let specific = data
+                .entry("providerSpecificData")
+                .or_insert_with(|| json!({}));
+            if let Some(specific) = specific.as_object_mut() {
+                specific.insert("verificationUrl".into(), url.clone());
+            }
         }
-    } else {
-        data.insert("testStatus".into(), json!("error"));
-        data.insert(
-            "lastError".into(),
-            json!(outcome.message.as_deref().unwrap_or("Invalid API key")),
-        );
-        data.insert("lastErrorAt".into(), json!(chrono::Utc::now().to_rfc3339()));
-    }
-    if outcome.refreshed
-        && let Some(tokens) = &outcome.tokens
-    {
-        let previous = data
-            .get("accessToken")
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        data.insert("accessToken".into(), json!(tokens.access_token));
-        if data
-            .get("apiKey")
-            .and_then(Value::as_str)
-            .is_some_and(|api_key| previous.as_deref() == Some(api_key))
-        {
-            data.insert("apiKey".into(), json!(tokens.access_token));
-        }
-        if let Some(token) = &tokens.refresh_token {
-            data.insert("refreshToken".into(), json!(token));
-        }
-        if let Some(expiry) = tokens
-            .expires_at
-            .and_then(|seconds| chrono::DateTime::from_timestamp(seconds, 0))
-        {
-            data.insert("expiresAt".into(), json!(expiry.to_rfc3339()));
-        }
-        data.extend(tokens.extra.clone());
-    }
-    if !psd.is_empty() {
-        data.insert("providerSpecificData".into(), Value::Object(psd));
-    }
-    if let Err(error) = state.repo.update_provider_connection(
-        &connection.id,
-        connection.name.as_deref().unwrap_or_default(),
-        connection.priority,
-        connection.is_active == 1,
-        &data,
-    ) {
+        true
+    }) {
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({"error":error.to_string()})),
@@ -695,63 +681,40 @@ async fn probe_oauth(
                 .is_some_and(|expiry| connection_token_expired(provider, Some(expiry), now))
         });
     let mut refreshed = false;
-    let mut tokens = None;
     let expiry_only = matches!(
         provider,
         "claude" | "kiro" | "kimi" | "kimi-coding" | "minimax-code" | "minimax-code-global"
     );
     if refreshable && token_expired && data_has_refresh_token(connection) {
         match refresh_for_probe(state, connection, &token).await {
-            Some(result) => {
-                token.clone_from(&result.access_token);
-                tokens = Some(result);
+            Some(fresh) => {
+                token = fresh;
                 refreshed = true;
             }
-            None => {
-                return ProbeOutcome {
-                    valid: false,
-                    message: Some("Token expired and refresh failed".into()),
-                    refreshed: false,
-                    tokens: None,
-                };
-            }
+            None => return failed("Token expired and refresh failed"),
         }
     }
     if expiry_only {
-        return if token_expired {
+        return if token_expired && !refreshed {
             failed("Token expired")
         } else {
-            ProbeOutcome {
-                valid: true,
-                message: None,
-                refreshed,
-                tokens,
-            }
+            ProbeOutcome { refreshed, ..success() }
         };
     }
     let Some(target) = oauth_probe_url(provider, psd).map(str::to_owned) else {
-        return ProbeOutcome {
-            valid: true,
-            message: None,
-            refreshed,
-            tokens,
-        };
+        return ProbeOutcome { refreshed, ..success() };
     };
     let response = oauth_request(client, provider, psd, &target, &token).await;
     let (mut result, status) = classify_probe(response, provider, psd, refreshed).await;
-    if refreshed {
-        result.tokens = tokens;
-    }
+    result.refreshed = refreshed;
     if status == Some(401)
         && refreshable
         && !refreshed
         && let Some(fresh) = refresh_for_probe(state, connection, &token).await
     {
-        let retry = oauth_request(client, provider, psd, &target, &fresh.access_token).await;
+        let retry = oauth_request(client, provider, psd, &target, &fresh).await;
         (result, _) = classify_probe(retry, provider, psd, true).await;
-        tokens = Some(fresh);
         result.refreshed = true;
-        result.tokens = tokens;
         if !result.valid && !is_cloud_code_assist(provider) {
             result.message = Some("Token invalid or revoked".into());
         }
@@ -823,7 +786,7 @@ async fn refresh_for_probe(
     state: &ApiState,
     connection: &ProviderConnection,
     rejected: &str,
-) -> Option<busbar_auth::token_refresh::RefreshedToken> {
+) -> Option<String> {
     let mode = busbar_chat::service::RefreshMode::Forced {
         rejected_access_token: rejected.to_owned(),
     };
@@ -832,39 +795,12 @@ async fn refresh_for_probe(
         .ok()
         .flatten()?;
     let fresh: Map<String, Value> = serde_json::from_str(&row.data).ok()?;
-    let access = fresh.get("accessToken").and_then(Value::as_str)?;
-    if access.is_empty() || access == rejected {
-        return None;
-    }
-    let stale: Map<String, Value> = serde_json::from_str(&connection.data).unwrap_or_default();
-    // What the exchange changed besides the standard token fields rides along as extra.
-    let extra = fresh
-        .iter()
-        .filter(|(key, value)| {
-            !matches!(
-                key.as_str(),
-                "accessToken" | "refreshToken" | "expiresAt" | "providerSpecificData"
-            ) && stale.get(*key) != Some(*value)
-        })
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect();
-    Some(busbar_auth::token_refresh::RefreshedToken {
-        access_token: access.to_owned(),
-        refresh_token: fresh
-            .get("refreshToken")
-            .and_then(Value::as_str)
-            .filter(|token| !token.is_empty())
-            .map(str::to_owned),
-        expires_at: fresh
-            .get("expiresAt")
-            .and_then(Value::as_str)
-            .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
-            .map(|expiry| expiry.timestamp()),
-        extra,
-    })
+    fresh
+        .get("accessToken")
+        .and_then(Value::as_str)
+        .filter(|access| !access.is_empty() && *access != rejected)
+        .map(str::to_owned)
 }
-
-
 async fn oauth_request(
     client: &reqwest::Client,
     provider: &str,
@@ -1121,10 +1057,10 @@ async fn classify_response(
             let codex = provider == "codex";
             let soft_fail = (status == 402 && grok_cli).then_some("Connected, but Grok Build credits are exhausted (spending limit). Add credits or upgrade SuperGrok.");
             let classification = classify_oauth_status(status, if grok_cli { &[402] } else if codex { &[400] } else { &[] }, soft_fail);
-            let outcome = ProbeOutcome { valid: classification.valid, message: classification.message, refreshed, tokens: None };
+            let outcome = ProbeOutcome { valid: classification.valid, message: classification.message, refreshed };
             (outcome, Some(classification.status))
         }
-        Err(error) => (ProbeOutcome { valid: false, message: Some(error.to_string()), refreshed, tokens: None }, None),
+        Err(error) => (ProbeOutcome { valid: false, message: Some(error.to_string()), refreshed }, None),
     }
 }
 
@@ -1146,7 +1082,6 @@ fn success() -> ProbeOutcome {
         valid: true,
         message: None,
         refreshed: false,
-        tokens: None,
     }
 }
 fn failed(message: impl Into<String>) -> ProbeOutcome {
@@ -1154,7 +1089,6 @@ fn failed(message: impl Into<String>) -> ProbeOutcome {
         valid: false,
         message: Some(message.into()),
         refreshed: false,
-        tokens: None,
     }
 }
 fn unsupported() -> ProbeOutcome {

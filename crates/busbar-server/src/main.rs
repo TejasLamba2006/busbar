@@ -14,6 +14,11 @@ fn main() {
     allocator::keep_memory_low();
     // SAFETY: start of `main`: no runtime and no other thread exist yet.
     unsafe { busbar_core::config::sync_env_from_dotenv() };
+    // SAFETY: as above.
+    if let Err(error) = unsafe { busbar_executor::egress::ensure_ca_roots() } {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
     let mut runtime = tokio::runtime::Builder::new_multi_thread();
     #[cfg(target_env = "musl")]
     runtime

@@ -133,10 +133,15 @@ pub(super) async fn acquire(
     let id = selected.conn.id.as_str();
     if id != "noauth" {
         let next = with_rotated_client(cookie, &session.rotated_client);
-        if !next.is_empty()
-            && let Some(data) = swap_api_key(&selected.conn.data, &next)
-        {
-            let _ = state.repo.update_connection_data_context(id, &data);
+        if !next.is_empty() {
+            // Minting waited on the network: replace only the cookie it was made from.
+            let _ = state.repo.edit_connection_data(id, |data| {
+                let unchanged = data.get("apiKey").and_then(Value::as_str) == Some(cookie);
+                if unchanged {
+                    data.insert("apiKey".into(), json!(next));
+                }
+                unchanged
+            });
         }
         let _ = state.repo.update_connection_last_used(id);
     }
@@ -427,14 +432,6 @@ fn detect_content_type(bytes: &[u8]) -> &'static str {
     } else {
         "application/octet-stream"
     }
-}
-
-/// The stored data blob with `apiKey` swapped for `next_cookie`; `None` when the blob is not a
-/// JSON object.
-fn swap_api_key(conn_data: &str, next_cookie: &str) -> Option<String> {
-    let mut data: Value = serde_json::from_str(conn_data).ok()?;
-    data.as_object_mut()?.insert("apiKey".into(), json!(next_cookie));
-    serde_json::to_string(&data).ok()
 }
 
 /// The cookie header with the rotated `__client` swapped in, or "" when there is nothing to

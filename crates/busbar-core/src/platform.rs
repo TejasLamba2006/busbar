@@ -64,8 +64,7 @@ pub fn canonicalize(path: &Path) -> std::io::Result<PathBuf> {
     Ok(resolved)
 }
 
-/// Bytes this process may still write to the disk that holds `path`; `None` where that is unknown
-/// (always on Windows).
+/// Bytes this process may still write to the disk that holds `path`; `None` where that is unknown.
 pub fn free_disk_space(path: &Path) -> Option<u64> {
     #[cfg(unix)]
     {
@@ -82,7 +81,23 @@ pub fn free_disk_space(path: &Path) -> Option<u64> {
         #[allow(clippy::unnecessary_cast)] // 32 bits wide on some systems
         Some((disk.f_bavail as u64).saturating_mul(disk.f_frsize as u64))
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        let mut free = 0u64;
+        // SAFETY: `path` ends in a NUL, `free` is a valid out-parameter, the others may be null.
+        let ok = unsafe {
+            windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+                path.as_ptr(),
+                &mut free,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        (ok != 0).then_some(free)
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = path;
         None

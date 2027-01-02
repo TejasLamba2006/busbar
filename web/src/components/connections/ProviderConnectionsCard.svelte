@@ -7,10 +7,14 @@
     type ConnectionUsageResponse,
     type FreebuffSessionStatusResponse,
     type ProviderConnection,
+    type ProviderStrategyConfig,
     type ProxyPool,
     type Settings,
   } from '../../api/client'
   import { emailPrivacy, formatEmailLabel } from '../../lib/privacy'
+  import Button from '../../lib/ui/Button.svelte'
+  import ConfirmModal from '../../lib/ui/ConfirmModal.svelte'
+  import Modal from '../../lib/ui/Modal.svelte'
   import Menu from '../../lib/ui/Menu.svelte'
   import MenuItem from '../../lib/ui/MenuItem.svelte'
   import { isConnectionError } from './types'
@@ -27,6 +31,7 @@
   } from './connectionProbe'
   import EditConnectionModal, { type ConnectionUpdate } from './EditConnectionModal.svelte'
   import ApplyProxyModal from './ApplyProxyModal.svelte'
+  import { cooldownInfo } from './accountCooldown'
 
   interface Props {
     providerId: string
@@ -55,6 +60,8 @@
     onSelectFreebuffAccount: (connId: string) => void
     onStrategiesChange: (strategies: Settings['providerStrategies']) => void
   }
+
+  const UNSUPPORTED = 'Provider test not supported'
 
   let {
     providerId,
@@ -96,46 +103,6 @@ let supportsReconnect = $derived(
   let isLeaseConnecting = $state(false)
   let leaseError = $state('')
 
-  // Connection tab partition: every connection appears in exactly one tab.
-  let connTab = $state<'active' | 'error' | 'banned'>('active')
-  let bannedConnections = $derived(providerConnections.filter(isBannedConnection))
-  let errorConnections = $derived(
-    providerConnections.filter((c) => !isBannedConnection(c) && isConnectionError(c))
-  )
-  let activeConnections = $derived(
-    providerConnections.filter((c) => !isBannedConnection(c) && !isConnectionError(c))
-  )
-  let tabConnections = $derived(
-    connTab === 'banned'
-      ? bannedConnections
-      : connTab === 'error'
-        ? errorConnections
-        : activeConnections
-  )
-  let tabCounts = $derived({
-    active: activeConnections.length,
-    error: errorConnections.length,
-    banned: bannedConnections.length,
-  })
-  function tabMatches(c: ProviderConnection): boolean {
-    if (connTab === 'banned') return isBannedConnection(c)
-    if (connTab === 'error') return !isBannedConnection(c) && isConnectionError(c)
-    return !isBannedConnection(c) && !isConnectionError(c)
-  }
-
-  // Quota & Cooldown tracking state
-  let connectionQuotas = $state<Record<string, ConnectionUsageResponse>>({})
-  let currentTime = $state(Date.now())
-
-  let isRoundRobin = $state(false)
-  let stickyLimit = $state('1')
-
-  // Selection state
-  let selectedConnIds = $state<string[]>([])
-  let isAllSelected = $derived(
-    providerConnections.length > 0 && selectedConnIds.length === providerConnections.length
-  )
-
   // One-by-One Health Check state
   // ONE_BY_ONE_DELAY_MS mirrors upstream: a pause between connections so a
   // provider is not hit with back-to-back probes.
@@ -151,13 +118,75 @@ let supportsReconnect = $derived(
   // ProbeStatus keeps those two writers from drifting apart.
   let oneByOneStatuses = $state<Record<string, ProbeStatus>>({})
 
+  // Rows that need attention. A probe still in flight does not count, so a
+  // filtered row does not vanish while Test all is running.
+  function isFailing(c: ProviderConnection): boolean {
+    if (isBannedConnection(c)) return false
+    const probe = oneByOneStatuses[c.id]
+    const done = probe?.state === 'success' || probe?.state === 'failed' ? probe : undefined
+    const lastErr = normalizeLastError(c.lastError || done?.error) || ''
+    if (lastErr === UNSUPPORTED) return false
+    return badgeFor(done, c.testStatus, lastErr) === 'error' || (!done && isConnectionError(c))
+  }
+
+  function rowState(c: ProviderConnection) {
+    const probe = oneByOneStatuses[c.id]
+    if (probe?.state === 'queued' || probe?.state === 'testing') return probe.state
+    if (isBannedConnection(c)) return 'banned'
+    if (isFailing(c)) return 'failing'
+    if (c.isActive !== 1) return 'off'
+    return probe?.state === 'success' || c.testStatus === 'active' || c.testStatus === 'passed' ? 'working' : 'untested'
+  }
+
+  const STATES = {
+    queued: { label: 'Queued', icon: 'schedule', tone: 'text-text-muted' },
+    testing: { label: 'Testing', icon: 'progress_activity', tone: 'text-text-muted' },
+    banned: { label: 'Banned', icon: 'block', tone: 'text-danger' },
+    failing: { label: 'Failing', icon: 'error', tone: 'text-danger' },
+    off: { label: 'Off', icon: 'pause_circle', tone: 'text-text-muted' },
+    working: { label: 'Working', icon: 'check', tone: 'text-success' },
+    untested: { label: 'Not tested', icon: 'remove', tone: 'text-text-muted' },
+  }
+
+  let failingOnly = $state(false)
+  let failingCount = $derived(providerConnections.filter(isFailing).length)
+  let bannedCount = $derived(providerConnections.filter(isBannedConnection).length)
+  let shownConnections = $derived(
+    failingOnly
+      ? providerConnections.filter((c) => isBannedConnection(c) || isFailing(c))
+      : providerConnections
+  )
+  let positions = $derived(new Map(providerConnections.map((c, i) => [c.id, i])))
+
+  // Quota & Cooldown tracking state
+  let connectionQuotas = $state<Record<string, ConnectionUsageResponse>>({})
+  let currentTime = $state(Date.now())
+
+  let isRoundRobin = $state(false)
+  let stickyLimit = $state('1')
+  let isSavingStrategy = $state(false)
+  // An empty object is the placeholder before the settings request answers.
+  let settingsLoaded = $derived(!!settings && Object.keys(settings).length > 0)
+
+  // Selection state. Only rows on screen count, whatever the id list holds.
+  let selectedConnIds = $state<string[]>([])
+  let selectedIdSet = $derived(new Set(selectedConnIds))
+  let selectedShown = $derived(shownConnections.filter((c) => selectedIdSet.has(c.id)))
+  let isAllSelected = $derived(
+    shownConnections.length > 0 && selectedShown.length === shownConnections.length
+  )
+
+  // The rows the open delete dialog names; exactly these are deleted.
+  let pendingDelete = $state<ProviderConnection[]>([])
+  let isDeleting = $state(false)
+
   // Row UI state
-  let activeProxyDropdownId = $state<string | null>(null)
-  let dropdownPos = $state<{ top: number; right: number }>({ top: 0, right: 0 })
+  let proxyPickerConn = $state<ProviderConnection | null>(null)
   let updatingProxyConnId = $state<string | null>(null)
+  let showAddChoice = $state(false)
 
   let showApplyProxyModal = $state(false)
-  // Non-null while a reorder request is in flight; the chevrons disable on it
+  // Non-null while a reorder request is in flight; Move up/down disable on it
   // so a second click cannot fire a swap computed from a stale list.
   let reorderingConnId = $state<string | null>(null)
 
@@ -165,10 +194,24 @@ let supportsReconnect = $derived(
   // modal owns its own fields and payload (issue #158).
   let editingConnection = $state<ProviderConnection | null>(null)
 
+  $effect(() => {
+    void providerId
+    untrack(() => {
+      selectedConnIds = []
+      failingOnly = false
+      pendingDelete = []
+      oneByOneSummary = null
+      proxyPickerConn = null
+      showAddChoice = false
+      showApplyProxyModal = false
+      editingConnection = null
+      leaseError = ''
+    })
+  })
+
   function openAppeal(url: string) {
     window.open(url, '_blank', 'noopener,noreferrer')
   }
-
 
   onMount(() => {
     let timer: ReturnType<typeof setInterval> | undefined
@@ -191,19 +234,20 @@ let supportsReconnect = $derived(
     }
   })
 
-  // Quotas belong to the connection list, so the card reads them when the list
-  // changes instead of making the page load carry them.
+  // Quotas are read once per account, and again only when the set of accounts
+  // changes: the page polls the connection list, and a read can go upstream.
+  let accountIds = $derived(providerConnections.map((c) => c.id).sort().join('\n'))
   $effect(() => {
-    const conns = providerConnections
+    const ids = accountIds ? accountIds.split('\n') : []
     untrack(() => {
-      const live = new Set(conns.map((c) => c.id))
+      const live = new Set(ids)
       for (const id of Object.keys(connectionQuotas)) {
         if (!live.has(id)) delete connectionQuotas[id]
       }
-      for (const c of conns) {
-        api.getConnectionUsage(c.id).then((usage) => {
+      for (const id of ids) {
+        api.getConnectionUsage(id).then((usage) => {
           if (usage && !usage.error) {
-            connectionQuotas[c.id] = usage
+            connectionQuotas[id] = usage
           }
         }).catch(() => {})
       }
@@ -218,145 +262,39 @@ let supportsReconnect = $derived(
     stickyLimit = String(strategy?.stickyRoundRobinLimit ?? 1)
   })
 
-  function getCooldownInfo(conn: ProviderConnection): { label: string; title: string; isExhausted: boolean; isLock?: boolean } | null {
-    // 1. Check modelLock_* and rateLimitedUntil across conn, conn.data, and providerSpecificData (matching upstream ⏱ {timeLeft})
-    const dataObj = conn.providerSpecificData as Record<string, unknown> | undefined
-    const rawData = (conn as unknown as { data?: Record<string, unknown> }).data
-    const allProps = {
-      ...(typeof rawData === 'object' && rawData ? rawData : {}),
-      ...(typeof dataObj === 'object' && dataObj ? dataObj : {}),
-      ...conn
-    }
-    const locks = Object.entries(allProps).filter(
-      ([k, v]) => (k.startsWith('modelLock_') || k === 'rateLimitedUntil') && v && new Date(v as string).getTime() > currentTime
-    )
-    if (locks.length > 0) {
-      let maxLock = 0
-      for (const [_, v] of locks) {
-        const t = new Date(v as string).getTime()
-        if (t > maxLock) maxLock = t
-      }
-      const diff = Math.max(0, Math.floor((maxLock - currentTime) / 1000))
-      const timeLeft =
-        diff < 60
-          ? `${diff}s`
-          : diff < 3600
-            ? `${Math.floor(diff / 60)}m ${diff % 60}s`
-            : `${Math.floor(diff / 3600)}h ${Math.floor((diff % 3600) / 60)}m`
-      return {
-        label: `⏱ ${timeLeft}`,
-        title: `Model rate limit lock active until ${new Date(maxLock).toLocaleTimeString()}`,
-        isExhausted: false,
-        isLock: true
-      }
-    }
-
-    // 2. Check live quota data for exhausted models (remaining <= 0) and resetAt.
-    //    A pool with total <= 0 is not an exhausted pool — it means the account
-    //    has no allocation at all (Qoder credits report total 0, and its
-    //    "expiresAt" is a 9999-12-31 sentinel), so counting it produced
-    //    "Quota Exhausted (0%): Resets in 2912172d 1h" on a perfectly healthy
-    //    connection. Only a pool that was actually granted something can run
-    //    out of it.
-    const usage = connectionQuotas[conn.id]
-    if (usage?.quotas) {
-      const quotaEntries = Object.entries(usage.quotas)
-      const exhausted = quotaEntries.filter(([_, q]) => {
-        const total = Number(q.total)
-        if (!Number.isFinite(total) || total <= 0) return false
-        return (
-          (q.remainingPercentage !== undefined && Number(q.remainingPercentage) <= 0) ||
-          (q.remaining !== undefined && Number(q.remaining) <= 0)
-        )
-      })
-      if (exhausted.length > 0) {
-        let earliestReset = 0
-        let resetModel = ''
-        for (const [m, q] of exhausted) {
-          if (q.resetAt) {
-            const t = new Date(q.resetAt).getTime()
-            if (t > currentTime && (earliestReset === 0 || t < earliestReset)) {
-              earliestReset = t
-              resetModel = q.displayName || m
-            }
-          }
-        }
-        if (earliestReset > currentTime) {
-          const diff = earliestReset - currentTime
-          const hours = Math.floor(diff / (1000 * 60 * 60))
-          const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))
-          const secs = Math.floor((diff % (1000 * 60)) / 1000)
-          const timeStr =
-            hours >= 24
-              ? `${Math.floor(hours / 24)}d ${hours % 24}h`
-              : hours > 0
-                ? `${hours}h ${mins}m`
-                : `${mins}m ${secs}s`
-          return {
-            label: `Quota Exhausted (0%): Resets in ${timeStr}`,
-            title: `Quota exhausted for ${resetModel}. Reset at ${new Date(earliestReset).toLocaleString()}`,
-            isExhausted: true
-          }
-        }
-      }
-    }
-    // 4. Check errorCode 429 or lastError indicating rate limit / quota
-    const errCode = (conn as unknown as { errorCode?: number }).errorCode
-    const lastErr = normalizeLastError(conn.lastError) || ''
-    if (
-      errCode === 429 ||
-      lastErr.includes('429') ||
-      lastErr.toLowerCase().includes('quota') ||
-      lastErr.toLowerCase().includes('exhausted')
-    ) {
-      const match = lastErr.match(/Resets in ([^.]+)/i)
-      if (match) {
-        return {
-          label: `Quota Exhausted (429): Resets in ${match[1].trim()}`,
-          title: lastErr,
-          isExhausted: true
-        }
-      }
-      return {
-        label: 'Quota Exhausted (429)',
-        title: lastErr || 'HTTP 429 Rate Limit / Quota Exhausted',
-        isExhausted: true
-      }
-    }
-
-    return null
-  }
-
-  // Strategy saves
+  // Strategy saves. The server replaces the whole providerStrategies key, so
+  // the other providers' entries are read fresh before every write.
   async function saveProviderStrategy(fallback: 'round-robin' | null, sticky: string) {
+    if (!settingsLoaded) return
+    isSavingStrategy = true
+    const id = providerId
     try {
-      const current = settings?.providerStrategies || {}
-      const updated = { ...current }
+      const updated: Record<string, ProviderStrategyConfig> = { ...(await api.getSettings()).providerStrategies }
+      const entry: ProviderStrategyConfig = { ...updated[id] }
       if (fallback === 'round-robin') {
-        // Upstream saves `Number(sticky) || 3`; the entry is merged (not
-        // replaced) so the proxy/rotate keys saved by the free-provider card
-        // survive a round-robin toggle.
-        updated[providerId] = {
-          ...(updated[providerId] || {}),
-          fallbackStrategy: 'round-robin',
-          stickyRoundRobinLimit: Number(sticky) || 3
-        }
+        // Upstream saves `Number(sticky) || 3`.
+        entry.fallbackStrategy = 'round-robin'
+        entry.stickyRoundRobinLimit = Number(sticky) || 3
       } else {
-        delete updated[providerId]
+        delete entry.fallbackStrategy
+        delete entry.stickyRoundRobinLimit
       }
-      onStrategiesChange(updated)
+      // The entry also holds the proxy and model assignment keys; keep those.
+      if (Object.keys(entry).length > 0) updated[id] = entry
+      else delete updated[id]
       await api.updateSettings({ providerStrategies: updated })
+      onStrategiesChange(updated)
     } catch (err) {
-      console.error('Error saving provider strategy:', err)
+      isRoundRobin = settings?.providerStrategies?.[id]?.fallbackStrategy === 'round-robin'
+      alert(`Saving the account order failed: ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      isSavingStrategy = false
     }
   }
 
-  async function toggleRoundRobin() {
-    isRoundRobin = !isRoundRobin
-    if (isRoundRobin && !stickyLimit) {
-      stickyLimit = '1'
-    }
-    await saveProviderStrategy(isRoundRobin ? 'round-robin' : null, stickyLimit)
+  async function handleOrderChange(event: Event) {
+    isRoundRobin = (event.currentTarget as HTMLSelectElement).value === 'turns'
+    await saveProviderStrategy(isRoundRobin ? 'round-robin' : null, stickyLimit || '1')
   }
 
   async function handleStickyLimitChange() {
@@ -365,36 +303,37 @@ let supportsReconnect = $derived(
     }
   }
 
-
   // Selection handlers
   function toggleSelectAll() {
-    if (isAllSelected) {
-      selectedConnIds = []
-    } else {
-      selectedConnIds = providerConnections.map((c) => c.id)
-    }
+    selectedConnIds = isAllSelected ? [] : shownConnections.map((c) => c.id)
   }
 
   function toggleSelect(id: string) {
-    if (selectedConnIds.includes(id)) {
+    if (selectedIdSet.has(id)) {
       selectedConnIds = selectedConnIds.filter((x) => x !== id)
     } else {
       selectedConnIds = [...selectedConnIds, id]
     }
   }
 
-  async function handleDeleteSelected() {
-    if (selectedConnIds.length === 0) return
-    if (!confirm(`Delete ${selectedConnIds.length} selected connection(s)? This cannot be undone.`)) return
+  function toggleFailingOnly() {
+    failingOnly = !failingOnly
+    selectedConnIds = []
+  }
+
+  async function confirmDelete() {
+    isDeleting = true
     let failed = 0
-    for (const id of selectedConnIds) {
+    for (const c of pendingDelete) {
       try {
-        await api.deleteConnection(id)
+        await api.deleteConnection(c.id)
       } catch (e) {
         console.error('Error deleting connection:', e)
         failed++
       }
     }
+    isDeleting = false
+    pendingDelete = []
     selectedConnIds = []
     onRefresh()
     if (failed > 0) {
@@ -405,10 +344,13 @@ let supportsReconnect = $derived(
   // One-by-One Health Test (upstream handleRunOneByOneTest): sequential probes
   // with a pause between them, a live summary, and a cooperative stop.
   async function runOneByOneTest() {
-    if (isTestingOneByOne || providerConnections.length === 0) return
+    // A snapshot: the page polls the list, and the run covers the rows shown now.
+    const targets = shownConnections
+    const startedFor = providerId
+    if (isTestingOneByOne || targets.length === 0) return
 
     const queued: Record<string, { state: 'queued' | 'testing' | 'success' | 'failed'; error?: string | null }> = {}
-    for (const c of providerConnections) {
+    for (const c of targets) {
       queued[c.id] = { state: 'queued', error: null }
     }
 
@@ -417,7 +359,7 @@ let supportsReconnect = $derived(
     oneByOneCurrentId = null
     oneByOneStatuses = queued
     oneByOneSummary = {
-      total: providerConnections.length,
+      total: targets.length,
       completed: 0,
       passed: 0,
       failed: 0,
@@ -429,10 +371,11 @@ let supportsReconnect = $derived(
     let failed = 0
 
     try {
-      for (let index = 0; index < providerConnections.length; index += 1) {
+      for (let index = 0; index < targets.length; index += 1) {
+        if (providerId !== startedFor) break
         if (isStopTesting) {
           oneByOneSummary = {
-            total: providerConnections.length,
+            total: targets.length,
             completed: index,
             passed,
             failed,
@@ -441,7 +384,7 @@ let supportsReconnect = $derived(
           break
         }
 
-        const conn = providerConnections[index]
+        const conn = targets[index]
         oneByOneCurrentId = conn.id
         oneByOneStatuses = { ...oneByOneStatuses, [conn.id]: testingStatus() }
 
@@ -458,15 +401,16 @@ let supportsReconnect = $derived(
           oneByOneStatuses = { ...oneByOneStatuses, [conn.id]: probeOutcomeFromError(err) }
         }
 
+        if (providerId !== startedFor) break
         oneByOneSummary = {
-          total: providerConnections.length,
+          total: targets.length,
           completed: index + 1,
           passed,
           failed,
           stopped: false
         }
 
-        if (index < providerConnections.length - 1) {
+        if (index < targets.length - 1) {
           await new Promise((r) => setTimeout(r, ONE_BY_ONE_DELAY_MS))
         }
       }
@@ -526,18 +470,13 @@ let supportsReconnect = $derived(
   // Single server-side transactional call instead of two independent PUTs:
   // a partial failure between those two writes left two rows sharing a
   // priority, and a stable sort over tied priorities made every later click a
-  // literal no-op — the pair became permanently un-reorderable through the UI.
-  // The in-flight flag also stops a second click from firing a swap computed
-  // from the same stale list (last-write-wins, so the list appeared frozen).
-  async function swapPriority(idx: number, delta: -1 | 1) {
-    const conn = providerConnections[idx]
-    if (!conn || reorderingConnId) return
-    const target = providerConnections[idx + delta]
-    if (!target) return
-
+  // literal no-op. The in-flight flag also stops a second click from firing a
+  // swap computed from the same stale list.
+  async function movePriority(conn: ProviderConnection, direction: 'up' | 'down') {
+    if (reorderingConnId) return
     reorderingConnId = conn.id
     try {
-      await api.reorderConnection(conn.id, delta < 0 ? 'up' : 'down')
+      await api.reorderConnection(conn.id, direction)
       onRefresh()
     } catch (err) {
       alert(`Reorder failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -546,23 +485,13 @@ let supportsReconnect = $derived(
     }
   }
 
-  // Single connection toggling & deleting
+  // Single connection toggling
   async function toggleConnectionActive(conn: ProviderConnection) {
     try {
       await api.updateConnection(conn.id, { isActive: conn.isActive === 1 ? 0 : 1 })
       onRefresh()
     } catch (err) {
       alert(`Toggle failed: ${err instanceof Error ? err.message : String(err)}`)
-    }
-  }
-
-  async function handleDeleteConnection(conn: ProviderConnection) {
-    if (!confirm(`Delete connection "${formatEmailLabel(conn.name || conn.id, $emailPrivacy)}"? This cannot be undone.`)) return
-    try {
-      await api.deleteConnection(conn.id)
-      onRefresh()
-    } catch (err) {
-      alert(`Delete failed: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -583,7 +512,7 @@ let supportsReconnect = $derived(
   }
 
   async function assignProxyPool(conn: ProviderConnection, poolId: string | null) {
-    activeProxyDropdownId = null
+    proxyPickerConn = null
     updatingProxyConnId = conn.id
     try {
       await api.updateConnection(conn.id, proxyAssignmentPayload(poolId))
@@ -595,6 +524,16 @@ let supportsReconnect = $derived(
     }
   }
 
+  function poolIdOf(conn: ProviderConnection): string | null {
+    const id = (conn.providerSpecificData as Record<string, unknown> | undefined)?.proxyPoolId
+    return typeof id === 'string' && id ? id : null
+  }
+
+  function proxyName(conn: ProviderConnection): string {
+    const id = poolIdOf(conn)
+    if (!id) return proxyBadgeFor(conn).hasAnyProxy ? 'legacy' : 'none'
+    return ROTATING_POOLS.find((p) => p.id === id)?.name ?? proxyPools.find((p) => p.id === id)?.name ?? 'missing'
+  }
 
   // Edit connection modal. Every field, the probe and the payload live in
   // EditConnectionModal; this only decides when it opens and who refreshes.
@@ -627,6 +566,7 @@ let supportsReconnect = $derived(
         leaseError = 'Could not create the lease connection'
         return
       }
+      showAddChoice = false
       onRefresh()
     } catch (err) {
       leaseError = err instanceof Error ? err.message : 'Could not reach the MiniMax Code desktop app'
@@ -634,12 +574,9 @@ let supportsReconnect = $derived(
       isLeaseConnecting = false
     }
   }
-  // Add Connection Button flow
-
-  // stored name differs from it, otherwise the displayName when that differs.
-  // The Qoder device flow stores name === email, so the displayName ("Luqmanul
-  // Hakim") is what upstream shows underneath — the same reason our card used to
-  // show the email twice over.
+  // The second line shows the email when the stored name differs from it,
+  // otherwise the displayName when that differs. The Qoder device flow stores
+  // name === email, so the displayName is what upstream shows underneath.
   function secondaryConnLabel(c: {
     name?: string | null
     email?: string | null
@@ -652,717 +589,386 @@ let supportsReconnect = $derived(
     if (name && display && name !== display) return display
     return ''
   }
+
+  function accountName(c: ProviderConnection): string {
+    return formatEmailLabel(c.name || c.email || (c.authType === 'oauth' ? 'OAuth Account' : 'API Key Slot'), $emailPrivacy)
+  }
+
+  // Every way this provider takes a new account. One way runs directly, two
+  // open a choice. Compatible nodes add keys from their details card.
+  let addChoices = $derived.by(() => {
+    if (isCompatibleNode) return []
+    if (providerId === 'freebuff') return [{ label: 'Authorize Freebuff CLI', icon: 'vpn_key', run: onFreebuffAuthorize }]
+    if (providerId === 'kiro') return [{ label: 'Connect Kiro', icon: 'login', run: onAddOAuth }]
+    if (providerId === 'antigravity' || providerId === 'agy-acp') {
+      return [{ label: 'Connect Google Account', icon: 'login', run: onAddOAuth }]
+    }
+    if (isLeaseProvider) {
+      return [
+        { label: 'Sign In', icon: 'login', run: onAddOAuth },
+        { label: 'Use Desktop App', icon: 'desktop_windows', run: handleLeaseConnect },
+      ]
+    }
+    if (hasDualAuthModes) {
+      return [
+        { label: oauthButtonLabel, icon: 'lock', run: onAddOAuth },
+        { label: apiKeyButtonLabel, icon: 'key', run: onAddKey },
+      ]
+    }
+    return [{ label: 'Add Connection', icon: 'add', run: onAddOAuth }]
+  })
+
+  function addAccount() {
+    if (addChoices.length === 1) addChoices[0].run()
+    else showAddChoice = true
+  }
+
+  function pickAddChoice(run: () => void) {
+    // The desktop lease stays on screen to report its own error.
+    if (run !== handleLeaseConnect) showAddChoice = false
+    run()
+  }
 </script>
 
-  <!-- 3. Connections Card -->
-  <div class="bg-surface border border-border-subtle rounded-panel p-6">
-    <!-- Header -->
-    <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <h2 class="shrink-0 text-lg font-semibold">Connections</h2>
-      <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-x-4">
-        {#if selectedConnIds.length > 0}
-          <button
-            type="button"
-            onclick={handleDeleteSelected}
-            class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30 h-7 px-3 text-xs rounded-lg"
-          >
-            <span class="material-symbols-outlined text-[18px]">delete</span>
-            Delete Selected ({selectedConnIds.length})
-          </button>
-        {/if}
-
-        {#if providerConnections.length > 0 && proxyPools.length > 0}
-          <button
-            type="button"
-            onclick={() => (showApplyProxyModal = true)}
-            class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-lg"
-          >
-            <span class="material-symbols-outlined text-[18px]">lan</span>
-            Apply Proxy
-          </button>
-        {/if}
-
-        <button
-          type="button"
-          onclick={runOneByOneTest}
-          disabled={isTestingOneByOne || providerConnections.length === 0}
-          class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-lg"
-        >
-          <span class="material-symbols-outlined text-[18px] {isTestingOneByOne ? 'animate-spin text-primary' : ''}">sync</span>
-          {isTestingOneByOne ? 'Testing Connection One-by-One...' : 'Test Connection One-by-One'}
-        </button>
-
-        {#if isTestingOneByOne}
-          <button
-            type="button"
-            onclick={stopOneByOneTest}
-            disabled={isStoppingOneByOne}
-            class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-transparent hover:bg-surface-2 text-text-muted hover:text-text-main h-7 px-3 text-xs rounded-lg"
-          >
-            <span class="material-symbols-outlined text-[18px]">stop</span>
-            {isStoppingOneByOne ? 'Stopping...' : 'Stop'}
-          </button>
-        {/if}
-
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-xs text-text-muted font-medium">Round Robin</span>
-          <Toggle checked={isRoundRobin} label="Toggle Round Robin" onChange={toggleRoundRobin} />
-          {#if isRoundRobin}
-            <div class="flex items-center gap-1.5">
-              <span class="text-xs text-text-muted">Sticky:</span>
-              <input
-                type="number"
-                min="1"
-                bind:value={stickyLimit}
-                onchange={handleStickyLimitChange}
-                placeholder="1"
-                class="w-14 px-2 py-1 text-xs rounded-md bg-background border border-field bg-surface"
-              />
-            </div>
-          {/if}
-
-          <button
-            type="button"
-            onclick={onCustomHeaders}
-            class="inline-flex h-7 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
-          >
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
-            Custom headers
-          </button>
-        </div>
-      </div>
+<section class="min-w-0" aria-labelledby="accounts-heading">
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-baseline gap-2">
+      <h2 id="accounts-heading" class="text-base font-semibold text-text-main">Accounts</h2>
+      {#if providerConnections.length > 0}
+        <p class="text-xs text-text-muted">
+          {providerConnections.length}{failingCount ? `, ${failingCount} failing` : ''}{bannedCount ? `, ${bannedCount} banned` : ''}
+        </p>
+      {/if}
     </div>
 
-    <!-- One-by-One summary (upstream parity) -->
-    {#if oneByOneSummary}
-      <div class="mb-4 rounded-lg border border-border-subtle bg-black/[0.02] px-3 py-2 text-xs text-text-muted dark:bg-white/[0.03]">
-        <div class="flex flex-wrap items-center gap-3">
-          <span>Total: {oneByOneSummary.total}</span>
-          <span>Completed: {oneByOneSummary.completed}</span>
-          <span>Passed: {oneByOneSummary.passed}</span>
-          <span>Failed: {oneByOneSummary.failed}</span>
-          {#if oneByOneSummary.stopped}
-            <span class="text-amber-600 dark:text-amber-400">Stopped</span>
-          {/if}
-          {#if isTestingOneByOne && oneByOneCurrentId}
-            <span>
-              Running: {formatEmailLabel(providerConnections.find((conn) => conn.id === oneByOneCurrentId)?.name || oneByOneCurrentId, $emailPrivacy)}
-            </span>
-          {/if}
-        </div>
-      </div>
-    {/if}
-
-    <!-- Select all, and email privacy -->
-    {#if providerConnections.length > 0}
-      <div class="mb-3 flex items-center justify-between gap-2 border-b border-border-subtle pb-2">
-        <label class="flex cursor-pointer items-center gap-1.5 text-xs text-text-muted hover:text-primary">
-          <input
-            type="checkbox"
-            checked={isAllSelected}
-            onchange={toggleSelectAll}
-            class="h-3.5 w-3.5 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
-          />
-          Select All
-        </label>
-
-        <!-- Email privacy button -->
-        <button
-          type="button"
-          onclick={() => emailPrivacy.toggle()}
-          class="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors cursor-pointer {$emailPrivacy ? 'border-brand-500/40 bg-brand-500/10 text-brand-500 font-medium' : 'border-border-subtle bg-surface text-text-muted hover:text-text-main hover:bg-surface-2'}"
-          title={$emailPrivacy ? 'Show full email addresses' : 'Hide email addresses'}
-        >
-          <span class="material-symbols-outlined text-[15px]">
-            {$emailPrivacy ? 'visibility_off' : 'visibility'}
-          </span>
-          <span>{$emailPrivacy ? 'Emails hidden' : 'Hide emails'}</span>
+    {#if selectedShown.length > 0 && !isTestingOneByOne}
+      <div class="flex flex-wrap items-center gap-2 rounded-control bg-strip px-3 py-1 text-xs text-on-strip" role="toolbar" aria-label="Selected accounts">
+        <span class="font-medium" aria-live="polite">{selectedShown.length} selected</span>
+        <button type="button" class="inline-flex h-10 items-center gap-1.5 rounded-control px-2 font-medium hover:underline sm:h-8" onclick={() => (pendingDelete = selectedShown)}>
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+          Delete
         </button>
-      </div>
-    {/if}
-
-    <!-- Connection tabs: Active / Error / Banned. Every connection belongs to
-         exactly one tab; banned connections are excluded from Error. -->
-    <div class="flex gap-1 sm:gap-2 border border-border rounded-lg bg-surface p-1 sm:p-2">
-      <button
-        type="button"
-        onclick={() => (connTab = 'active')}
-        class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors {connTab === 'active'
-          ? 'bg-strip text-on-strip'
-          : tabCounts.active === 0
-            ? 'text-text-muted/40 pointer-events-none'
-            : 'text-text-main hover:text-text-main hover:bg-surface-2'}"
-        disabled={tabCounts.active === 0}
-      >
-        Active <span class="ml-1">{tabCounts.active}</span>
-      </button>
-      <button
-        type="button"
-        onclick={() => (connTab = 'error')}
-        class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors {connTab === 'error'
-          ? 'bg-red-500/10 text-red-600 dark:text-red-400 '
-          : tabCounts.error === 0
-            ? 'text-text-muted/40 pointer-events-none'
-            : 'text-text-main hover:text-text-main hover:bg-surface-2'}"
-        disabled={tabCounts.error === 0}
-      >
-        Error <span class="ml-1">{tabCounts.error}</span>
-      </button>
-      <button
-        type="button"
-        onclick={() => (connTab = 'banned')}
-        class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors {connTab === 'banned'
-          ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400 '
-          : tabCounts.banned === 0
-            ? 'text-text-muted/40 pointer-events-none'
-            : 'text-text-main hover:text-text-main hover:bg-surface-2'}"
-        disabled={tabCounts.banned === 0}
-      >
-        <span class="material-symbols-outlined text-[14px] mr-1">block</span>
-        Banned <span class="ml-1">{tabCounts.banned}</span>
-      </button>
-    </div>
-
-    <!-- Connections List -->
-      {#if tabConnections.length === 0}
-      <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="flex items-center gap-3">
-          <span class="material-symbols-outlined text-text-muted text-[18px]">{isOAuth ? 'lock' : 'key'}</span>
-          <div class="min-w-0">
-            <p class="text-sm text-text-muted">{providerConnections.length ? `No ${connTab} connections. Pick another tab above.` : 'No connections yet'}</p>
-            {#if hasDualAuthModes}
-              <p class="text-xs text-text-muted">
-                Choose {oauthButtonLabel} or {apiKeyButtonLabel}.
-              </p>
-            {/if}
-          </div>
-        </div>
+        <button type="button" class="inline-flex h-10 items-center rounded-control px-2 hover:underline sm:h-8" onclick={() => (selectedConnIds = [])}>
+          Clear
+        </button>
       </div>
     {:else}
-      <!-- relative z-50: the open row proxy dropdown paints a fixed inset-0
-           click-away backdrop over the whole viewport, which otherwise swallows
-           the first click on any priority chevron. -->
-      <div class="relative z-50 flex min-w-0 flex-col divide-y divide-black/[0.03] dark:divide-white/[0.03] max-h-[500px] overflow-y-auto pr-1 transition-colors hover:bg-surface-2">
-        {#each tabConnections as conn, idx (conn.id)}
-          {@const isFirst = idx === 0}
-          {@const isLast = idx === providerConnections.length - 1}
-          {@const isSelected = selectedConnIds.includes(conn.id)}
-          {@const status = oneByOneStatuses[conn.id]}
-          {@const specificData = conn.providerSpecificData as Record<string, unknown> | undefined}
-          {@const assignedPoolId = (typeof specificData?.proxyPoolId === 'string' ? specificData.proxyPoolId : null)}
-          {@const proxyBadge = proxyBadgeFor(conn)}
-          {@const lastErr = normalizeLastError(conn.lastError || status?.error) || ''}
-          {@const priorityNum = conn.priority ?? idx + 1}
-          {@const isConnActive = conn.isActive === 1}
-          {@const cooldownInfo = getCooldownInfo(conn)}
-          <!-- badgeFor owns the precedence between the live probe and the
-               connection's persisted testStatus; the markup below only renders
-               the verdict it returns. -->
-          {@const connBadge = badgeFor(status, conn.testStatus, lastErr)}
-          {#if tabMatches(conn)}
-          <div class="flex min-w-0 items-stretch rounded-lg transition-colors">
-            <!-- Multi-select checkbox -->
-            <div class="flex shrink-0 items-center pl-1 sm:pl-2">
-              <input
-                type="checkbox"
-                checked={isSelected}
-                onchange={() => toggleSelect(conn.id)}
-                class="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
-              />
-            </div>
-
-            <!-- Connection Row Content -->
-            <div class="flex-1 min-w-0">
-              <div class="group flex min-w-0 flex-col gap-3 rounded-lg p-2 sm:flex-row sm:items-center sm:justify-between">
-                <!-- Left info -->
-                <div class="flex min-w-0 flex-1 items-start gap-2 sm:items-center sm:gap-3">
-                  {#if providerConnections.length > 1}
-                  <!-- Reorder buttons. z-[60] sits above the row proxy
-                       dropdown's fixed inset-0 click-away backdrop (z-40): a
-                       positioned backdrop paints above unpositioned content, so
-                       without this the first chevron click after opening a
-                       dropdown is always swallowed. -->
-                  <div class="relative z-[60] flex shrink-0 flex-col">
-                    <button
-                      type="button"
-                      disabled={isFirst || !!reorderingConnId}
-                      title={isFirst ? 'Already first' : 'Move up'}
-                      onclick={() => swapPriority(idx, -1)}
-                      class="p-1 rounded disabled:opacity-40 {isFirst || reorderingConnId ? 'text-text-muted/30 cursor-not-allowed' : 'hover:bg-sidebar text-text-muted hover:text-primary cursor-pointer'}"
-                    >
-                      <span class="material-symbols-outlined text-sm">keyboard_arrow_up</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isLast || !!reorderingConnId}
-                      title={isLast ? 'Already last' : 'Move down'}
-                      onclick={() => swapPriority(idx, 1)}
-                      class="p-1 rounded disabled:opacity-40 {isLast || reorderingConnId ? 'text-text-muted/30 cursor-not-allowed' : 'hover:bg-sidebar text-text-muted hover:text-primary cursor-pointer'}"
-                    >
-                      <span class="material-symbols-outlined text-sm">keyboard_arrow_down</span>
-                    </button>
-                  </div>
-                  {/if}
-
-                  <!-- Title & badges -->
-                  <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-2 flex-wrap">
-                      <p class="text-sm font-medium truncate">
-                        {formatEmailLabel(conn.name || conn.email || (conn.authType === 'oauth' ? 'OAuth Account' : 'API Key Slot'), $emailPrivacy)}
-                      </p>
-                      {#if providerId === 'mistral'}
-                        {#if specificData?.usageLane === 'vibe' || (conn.name && conn.name.toLowerCase().includes('vibe'))}
-                          <span class="inline-flex items-center gap-1 rounded font-semibold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 px-1.5 py-0.5 text-2xs">
-                            VIBE CODE
-                          </span>
-                        {:else if specificData?.usageLane === 'api' || (conn.name && conn.name.toLowerCase().includes('api'))}
-                          <span class="inline-flex items-center gap-1 rounded font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 px-1.5 py-0.5 text-2xs">
-                            API PAYG
-                          </span>
-                        {/if}
-                      {/if}
-                    </div>
-                    <!-- Secondary label: upstream ConnectionRow shows the email
-                         under a name, or the displayName when the stored name is
-                         the email (which is what the Qoder device flow writes). -->
-                    {#if secondaryConnLabel(conn)}
-                      <p class="truncate text-xs text-text-muted">{formatEmailLabel(secondaryConnLabel(conn), $emailPrivacy)}</p>
-                    {/if}
-                    <div class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
-                      {#if connBadge === 'queued'}
-                        <span
-                          class="inline-flex items-center gap-1.5 rounded font-semibold bg-surface-2 text-text-muted px-2 py-0.5 text-2xs"
-                          title="Waiting for its turn"
-                        >
-                          <span class="size-1.5 bg-text-muted/50"></span>
-                          queued
-                        </span>
-                      {:else if connBadge === 'testing'}
-                        <span class="inline-flex items-center gap-1.5 rounded font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 px-2 py-0.5 text-2xs">
-                          <span class="material-symbols-outlined text-2xs animate-spin">progress_activity</span>
-                          testing
-                        </span>
-                      {:else if connBadge === 'error'}
-                        <span
-                          class="inline-flex items-center gap-1.5 rounded font-semibold bg-red-500/10 text-red-600 dark:text-red-400 px-2 py-0.5 text-2xs"
-                          title={status?.state === 'failed' && status.error ? `failed: ${status.error}` : undefined}
-                        >
-                          <span class="size-1.5 bg-red-500"></span>
-                          error
-                        </span>
-                      {:else}
-                        <span
-                          class="inline-flex items-center gap-1.5 rounded font-semibold bg-green-500/10 text-green-600 dark:text-green-400 px-2 py-0.5 text-2xs"
-                          title={status?.state === 'success' ? 'last probe passed' : undefined}
-                        >
-                          <span class="size-1.5 bg-green-500"></span>
-                          active
-                        </span>
-                      {/if}
-                      <!-- Cooldown & Exhausted Quota badge with live timer -->
-                      {#if cooldownInfo}
-                        {#if cooldownInfo.isLock}
-                          <span class="text-xs text-orange-500 font-mono" title={cooldownInfo.title}>
-                            {cooldownInfo.label}
-                          </span>
-                        {:else}
-                          <span
-                            class="inline-flex items-center gap-1 rounded font-semibold px-2 py-0.5 text-2xs border {cooldownInfo.isExhausted
-                              ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30'
-                              : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'}"
-                            title={cooldownInfo.title}
-                          >
-                            <span class="material-symbols-outlined text-xs animate-pulse">hourglass_top</span>
-                            {cooldownInfo.label}
-                          </span>
-                        {/if}
-                      {/if}
-
-                      <!-- Auth type badge -->
-                      <span class="inline-flex items-center gap-1.5 rounded font-semibold bg-surface-2 text-text-muted px-2 py-0.5 text-2xs">
-                        {conn.authType === 'oauth' ? 'OAuth' : 'API Key'}
-                      </span>
-                      <!-- Codex plan badge: display-only, the resolved tier the
-                           router ranks on (token claim first, stored value
-                           second). Absent when the tier is unknown — the badge
-                           never guesses. -->
-                      {#if providerId === 'codex'}
-                        {@const codexPlan = planLabel(typeof specificData?.chatgptPlanType === 'string' ? specificData.chatgptPlanType : null)}
-                        {#if codexPlan}
-                          <span
-                            data-codex-plan-badge
-                            class="inline-flex items-center gap-1 rounded font-semibold px-2 py-0.5 text-2xs bg-brand-500/10 text-brand-600 dark:text-brand-400 border border-brand-500/25"
-                            title="ChatGPT plan this connection is seated on"
-                          >
-                            {codexPlan}
-                          </span>
-                        {/if}
-                      {/if}
-                      <!-- Freebuff Session status badge -->
-                      {#if isFreebuff}
-                        {@const fbSess = freebuffSessions[conn.id]}
-                        {@const boundModel = fbSess?.currentModel || (specificData?.freebuffModel as string) || (specificData?.assignedModel as string)}
-                        {#if fbSess?.status === 'active' || boundModel}
-                          <span
-                            class="inline-flex items-center gap-1 rounded font-semibold px-2 py-0.5 text-2xs bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                            title="Active session bound to {boundModel}"
-                          >
-                            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">lock</span>
-                            <span class="font-mono">{boundModel}</span>
-                          </span>
-                        {:else if fbSess?.status === 'queued'}
-                          <span
-                            class="inline-flex items-center gap-1 rounded font-semibold px-2 py-0.5 text-2xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
-                            title="Waiting in queue"
-                          >
-                            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">hourglass_top</span> queued
-                          </span>
-                        {:else if fbSess?.status === 'banned'}
-                          <span
-                            class="inline-flex items-center gap-1 rounded font-semibold px-2 py-0.5 text-2xs bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20"
-                            title="Account banned"
-                          >
-                            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">block</span> banned
-                          </span>
-                        {:else if fbSess}
-                          <span
-                            class="inline-flex items-center gap-1 rounded font-normal px-2 py-0.5 text-2xs bg-surface-2 text-text-muted border border-border/50"
-                            title="No active session held"
-                          >
-                            no session
-                          </span>
-                        {/if}
-                      {/if}
-                      <!-- Proxy badge (upstream: green when the bound pool is active,
-                           red when bound to a missing/inactive pool or a legacy proxy) -->
-                      {#if proxyBadge.hasAnyProxy}
-                        <span
-                          class="inline-flex items-center gap-1.5 rounded font-semibold px-2 py-0.5 text-2xs {proxyBadge.variant === 'success'
-                            ? 'bg-green-500/10 text-green-600 dark:text-green-400'
-                            : 'bg-red-500/10 text-red-600 dark:text-red-400'}"
-                          title={proxyBadge.displayText}
-                        >
-                          <span class="size-1.5 {proxyBadge.variant === 'success' ? 'bg-green-500' : 'bg-red-500'}"></span>
-                          Proxy
-                        </span>
-                      {/if}
-                      <!-- Last error tooltip -->
-                      {#if lastErr && lastErr !== 'Provider test not supported'}
-                        {@const isModelScoped = Boolean(conn.lastErrorModel)}
-                        {@const isHealthy = connBadge !== 'error'}
-                        <div
-                          class="flex items-center gap-1 min-w-0 max-w-full sm:max-w-[360px]"
-                          title={isModelScoped ? `[${conn.lastErrorModel}] ${lastErr}` : lastErr}
-                        >
-                          {#if isModelScoped}
-                            <span class="font-mono text-2xs text-text-muted shrink-0">[{conn.lastErrorModel}]</span>
-                          {/if}
-                          <span class="truncate text-xs {isHealthy ? 'text-text-muted' : 'text-red-500'}">
-                            {lastErr.length > 50 ? lastErr.slice(0, 50) + '...' : lastErr}
-                          </span>
-                        </div>
-                      {/if}
-
-                      <!-- Priority tag -->
-                      <span class="text-xs text-text-muted">#{priorityNum}</span>
-                    </div>
-                    <!-- Error message block -->
-                    {#if lastErr && lastErr !== 'Provider test not supported' && (status?.state === 'failed' || conn.testStatus === 'failed' || conn.testStatus === 'error')}
-                      <div class="mt-1.5 flex items-start gap-1.5 text-xs text-red-500 bg-red-500/10 px-2.5 py-1.5 rounded-md border border-red-500/20 max-w-full">
-                        <span class="material-symbols-outlined text-sm shrink-0 mt-0.5">error</span>
-                        <span class="break-words font-medium leading-relaxed">
-                          {#if conn.lastErrorModel}
-                            <span class="font-mono text-2xs mr-1">[{conn.lastErrorModel}]</span>
-                          {/if}
-                          {lastErr}
-                        </span>
-                      </div>
-                    {/if}
-                    <!-- Proxy detail line: pool/legacy label, masked endpoint, no_proxy -->
-                    {#if proxyBadge.hasAnyProxy}
-                      <div class="mt-1 flex min-w-0 flex-wrap items-center gap-2">
-                        <span
-                          class="max-w-full truncate text-2xs text-text-muted sm:max-w-[420px]"
-                          title={proxyBadge.displayText}
-                        >
-                          {proxyBadge.displayText}
-                        </span>
-                        {#if proxyBadge.maskedProxyUrl}
-                          <code
-                            class="max-w-full truncate rounded bg-surface-2 px-1 py-0.5 font-mono text-2xs text-text-muted sm:max-w-[260px]"
-                          >
-                            {proxyBadge.maskedProxyUrl}
-                          </code>
-                        {/if}
-                        {#if proxyBadge.noProxyText}
-                          <span
-                            class="max-w-full truncate text-2xs text-text-muted sm:max-w-[320px]"
-                            title={proxyBadge.noProxyText}
-                          >
-                            no_proxy: {proxyBadge.noProxyText}
-                          </span>
-                        {/if}
-                      </div>
-                    {/if}
-                  </div>
-                </div>
-
-                <!-- Right actions -->
-                <div class="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
-                  <!-- The proxy picker stays a control of its own: it is a
-                       two-tap choice between pools, not a verb. Everything that
-                       runs and is done moved into one menu, because four to five
-                       labelled buttons in a row left the connection name almost
-                       no width (issue #224). -->
-                  <div class="grid flex-1 grid-flow-col auto-cols-fr gap-1 sm:flex sm:flex-none">
-                    <!-- Proxy dropdown -->
-                    <div class="relative">
-                      <button
-                        type="button"
-                        onclick={(e) => {
-                          e.stopPropagation()
-                          if (activeProxyDropdownId === conn.id) {
-                            activeProxyDropdownId = null
-                          } else {
-                            activeProxyDropdownId = conn.id
-                            const rect = e.currentTarget.getBoundingClientRect()
-                            dropdownPos = {
-                              top: rect.bottom + 4,
-                              right: Math.max(8, window.innerWidth - rect.right)
-                            }
-                          }
-                        }}
-                        disabled={updatingProxyConnId === conn.id}
-                        class="flex w-full flex-col items-center rounded px-2 py-1 transition-colors hover:bg-surface-2 disabled:opacity-60 {proxyBadge.hasAnyProxy ? 'text-primary' : 'text-text-muted hover:text-primary'} cursor-pointer"
-                      >
-                        <span class="material-symbols-outlined text-[18px] {updatingProxyConnId === conn.id ? 'animate-spin' : ''}">
-                          {updatingProxyConnId === conn.id ? 'progress_activity' : 'lan'}
-                        </span>
-                        <span class="text-2xs leading-tight">Proxy</span>
-                      </button>
-
-                      {#if activeProxyDropdownId === conn.id}
-                        <!-- Backdrop -->
-                        <div
-                          class="fixed inset-0 z-[80]"
-                          onclick={() => (activeProxyDropdownId = null)}
-                          role="presentation"
-                        ></div>
-                        <div
-                          class="fixed z-[85] max-w-[78vw] min-w-[180px] rounded-lg border border-border bg-bg py-1 shadow-lg"
-                          style="top: {dropdownPos.top}px; right: {dropdownPos.right}px;"
-                        >
-                          {#if proxyPools.length === 0}
-                            <div class="px-3 py-2 text-xs text-text-muted">
-                              <p>No proxy pools available.</p>
-                              <a
-                                href="/dashboard/proxypools"
-                                class="mt-1.5 inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                              >
-                                <span class="material-symbols-outlined text-sm">add</span>
-                                Create proxy pool
-                              </a>
-                            </div>
-                          {:else}
-                            <button
-                              type="button"
-                              onclick={() => assignProxyPool(conn, null)}
-                              class="flex w-full items-center px-3 py-1.5 text-xs hover:bg-surface-2 transition-colors cursor-pointer {!assignedPoolId ? 'text-primary font-medium' : 'text-text-main'}"
-                            >
-                              None
-                            </button>
-                            {#each ROTATING_POOLS as option}
-                              <button
-                                type="button"
-                                onclick={() => assignProxyPool(conn, option.id)}
-                                title={option.hint}
-                                class="flex w-full items-center px-3 py-1.5 text-xs hover:bg-surface-2 transition-colors cursor-pointer {assignedPoolId === option.id ? 'text-primary font-medium' : 'text-text-main'}"
-                              >
-                                {option.name}
-                              </button>
-                            {/each}
-                            {#each proxyPools as pool}
-                              <button
-                                type="button"
-                                onclick={() => assignProxyPool(conn, pool.id)}
-                                class="flex w-full items-center gap-2 px-3 py-1.5 text-xs hover:bg-surface-2 transition-colors cursor-pointer {assignedPoolId === pool.id ? 'text-primary font-medium' : 'text-text-main'}"
-                              >
-                                <span class="truncate">{pool.name}</span>
-                                {#if !pool.isActive}
-                                  <span class="text-2xs text-text-muted shrink-0">(inactive)</span>
-                                {/if}
-                              </button>
-                            {/each}
-                          {/if}
-                        </div>
-                      {/if}
-                    </div>
-                    <Menu
-                      label="Actions for this connection"
-                      triggerIcon="more_horiz"
-                      hideLabel
-                      minWidth="13rem"
-                    >
-                      {#if isFreebuff}
-                        <MenuItem
-                          label="Manage session"
-                          icon="lock_clock"
-                          onSelect={() => onSelectFreebuffAccount(conn.id)}
-                        />
-                        <div class="my-1 border-t border-border-subtle" role="separator"></div>
-                      {/if}
-
-                      <MenuItem
-                        label="Refresh"
-                        icon="sync"
-                        disabled={isTestingOneByOne || status?.state === 'testing'}
-                        onSelect={() => refreshOneConnection(conn)}
-                      />
-                      {#if isDeepSeekWeb}
-                        <MenuItem
-                          label="Renew credential"
-                          icon="lock_reset"
-                          disabled={renewingConnId === conn.id}
-                          onSelect={() => renewDeepSeekCredential(conn)}
-                        />
-                      {/if}
-                      {#if supportsReconnect && conn.authType === 'oauth'}
-                        <MenuItem
-                          label="Reconnect"
-                          icon="sync_lock"
-                          onSelect={() => onReconnectOAuth(conn)}
-                        />
-                      {/if}
-                      <MenuItem label="Edit" icon="edit" onSelect={() => openEditConnection(conn)} />
-
-                      {#if appealUrl(conn)}
-                        <MenuItem
-                          label="Submit Appeal"
-                          icon="open_in_new"
-                          onSelect={() => openAppeal(appealUrl(conn)!)}
-                        />
-                      {/if}
-
-                      <div class="my-1 border-t border-border-subtle" role="separator"></div>
-
-                      <MenuItem label="Delete" icon="delete" danger onSelect={() => handleDeleteConnection(conn)} />
-                    </Menu>
-                  </div>
-
-                  <!-- Active toggle switch -->
-                  <div class="flex items-center gap-3">
-                    <Toggle size="sm" checked={isConnActive} label="Toggle connection active" onChange={() => toggleConnectionActive(conn)} />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <select
+          aria-label="Account order"
+          value={isRoundRobin ? 'turns' : 'order'}
+          disabled={!settingsLoaded || isSavingStrategy}
+          title={settingsLoaded ? undefined : 'Settings are not loaded yet'}
+          onchange={handleOrderChange}
+          class="h-10 rounded-control border border-border bg-surface px-2 text-xs font-medium text-text-main disabled:cursor-not-allowed disabled:opacity-50 sm:h-8"
+        >
+          <option value="order">Used in order</option>
+          <option value="turns">Take turns</option>
+        </select>
+        {#if isRoundRobin}
+          <label class="flex items-center gap-1.5 text-xs text-text-muted">
+            Requests per turn
+            <input
+              type="number"
+              min="1"
+              bind:value={stickyLimit}
+              onchange={handleStickyLimitChange}
+              disabled={!settingsLoaded || isSavingStrategy}
+              class="h-10 w-16 rounded-control border border-field bg-surface px-2 text-xs text-text-main sm:h-8"
+            />
+          </label>
         {/if}
+
+        {#if isTestingOneByOne}
+          <Button variant="outline" size="sm" icon="stop" disabled={isStoppingOneByOne} onclick={stopOneByOneTest}>
+            {isStoppingOneByOne ? 'Stopping...' : 'Stop test'}
+          </Button>
+        {:else}
+          <Button variant="outline" size="sm" icon="science" disabled={shownConnections.length === 0} onclick={runOneByOneTest}>
+            {failingOnly ? 'Test shown' : 'Test all'}
+          </Button>
+        {/if}
+
+        {#if addChoices.length > 0}
+          <Button size="sm" icon="add" disabled={providerId === 'freebuff' && isAuthorizingFreebuff} onclick={addAccount}>
+            {providerId === 'freebuff' && isAuthorizingFreebuff ? 'Polling authorization...' : 'Add account'}
+          </Button>
+        {/if}
+
+        <div class="[&_button]:h-10 [&_button]:w-10 sm:[&_button]:h-8 sm:[&_button]:w-9">
+          <Menu label="Account actions" triggerIcon="more_horiz" hideLabel iconOnly>
+            <MenuItem label="Show failing or banned only" icon="filter_list" checkbox pressed={failingOnly} onSelect={toggleFailingOnly} />
+            <MenuItem label="Hide emails" icon="visibility_off" checkbox pressed={$emailPrivacy} onSelect={() => emailPrivacy.toggle()} />
+            {#if providerConnections.length > 0 && proxyPools.length > 0}
+              <MenuItem label="Proxy for all accounts" icon="lan" onSelect={() => (showApplyProxyModal = true)} />
+            {/if}
+            <MenuItem label="Custom headers" icon="tune" onSelect={onCustomHeaders} />
+            {#if providerConnections.length > 0 && !isCompatibleNode}
+              <MenuItem label="Export keys" icon="download" onSelect={onExportKeys} />
+              <MenuItem label="Share" icon="link" onSelect={onShare} />
+            {/if}
+          </Menu>
+        </div>
+      </div>
+    {/if}
+  </div>
+
+  {#if oneByOneSummary}
+    <p class="mb-2 flex flex-wrap gap-x-3 text-xs text-text-muted" role="status">
+      <span>Total: {oneByOneSummary.total}</span>
+      <span>Completed: {oneByOneSummary.completed}</span>
+      <span>Passed: {oneByOneSummary.passed}</span>
+      <span>Failed: {oneByOneSummary.failed}</span>
+      {#if oneByOneSummary.stopped}
+        <span class="text-warning">Stopped</span>
+      {/if}
+      {#if isTestingOneByOne && oneByOneCurrentId}
+        <span>
+          Running: {formatEmailLabel(providerConnections.find((conn) => conn.id === oneByOneCurrentId)?.name || oneByOneCurrentId, $emailPrivacy)}
+        </span>
+      {/if}
+    </p>
+  {/if}
+
+  {#if shownConnections.length === 0}
+    <div class="flex flex-wrap items-center gap-3 rounded-panel border border-border-subtle bg-surface p-4 text-sm text-text-muted">
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">{isOAuth ? 'lock' : 'key'}</span>
+      {#if providerConnections.length === 0}
+        <div>
+          <p>No accounts yet</p>
+          {#if hasDualAuthModes}
+            <p class="text-xs">Choose {oauthButtonLabel} or {apiKeyButtonLabel}.</p>
+          {/if}
+        </div>
+      {:else}
+        <p>No failing or banned accounts.</p>
+        <Button variant="outline" size="sm" onclick={toggleFailingOnly}>Show all</Button>
+      {/if}
+    </div>
+  {:else}
+    <div class="max-h-[500px] overflow-y-auto rounded-panel border border-border-subtle bg-surface">
+      <table class="w-full table-fixed text-left">
+        <thead class="border-b border-border-subtle text-2xs text-text-muted">
+          <tr>
+            <th scope="col" class="w-10">
+              <label class="flex h-10 w-10 cursor-pointer items-center justify-center sm:h-8">
+                <input
+                  type="checkbox"
+                  aria-label="Select all accounts"
+                  checked={isAllSelected}
+                  indeterminate={selectedShown.length > 0 && !isAllSelected}
+                  onchange={toggleSelectAll}
+                  class="h-4 w-4 cursor-pointer"
+                />
+              </label>
+            </th>
+            <th scope="col" class="w-8 font-medium"><span class="sr-only">Priority</span></th>
+            <th scope="col" class="font-medium">Account</th>
+            <th scope="col" class="w-8 font-medium sm:w-28"><span class="sr-only sm:not-sr-only">Status</span></th>
+            <th scope="col" class="w-10 font-medium"><span class="sr-only">Actions</span></th>
+            <th scope="col" class="w-12 font-medium"><span class="sr-only">On or off</span></th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border-subtle">
+          {#each shownConnections as conn (conn.id)}
+            {@const position = positions.get(conn.id) ?? 0}
+            {@const status = oneByOneStatuses[conn.id]}
+            {@const kind = rowState(conn)}
+            {@const view = STATES[kind]}
+            {@const specificData = conn.providerSpecificData as Record<string, unknown> | undefined}
+            {@const proxyBadge = proxyBadgeFor(conn)}
+            {@const lastErr = normalizeLastError(conn.lastError || status?.error) || ''}
+            {@const showError = lastErr && lastErr !== UNSUPPORTED}
+            {@const cooldown = cooldownInfo(conn, connectionQuotas[conn.id], currentTime)}
+            <tr class="hover:bg-surface-2">
+              <td>
+                <label class="flex h-10 w-10 cursor-pointer items-center justify-center">
+                  <input
+                    type="checkbox"
+                    aria-label="Select {accountName(conn)}"
+                    checked={selectedIdSet.has(conn.id)}
+                    onchange={() => toggleSelect(conn.id)}
+                    class="h-4 w-4 cursor-pointer"
+                  />
+                </label>
+              </td>
+              <td class="text-xs tabular-nums text-text-muted">{conn.priority ?? position + 1}</td>
+              <td class="min-w-0 py-1.5 pr-2">
+                <p class="truncate text-sm font-medium text-text-main" title={accountName(conn)}>{accountName(conn)}</p>
+                <div class="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-text-muted">
+                  {#if secondaryConnLabel(conn)}
+                    <span class="max-w-full truncate">{formatEmailLabel(secondaryConnLabel(conn), $emailPrivacy)}</span>
+                  {/if}
+                  <span>{conn.authType === 'oauth' ? 'OAuth' : 'API key'}</span>
+                  {#if providerId === 'mistral'}
+                    {#if specificData?.usageLane === 'vibe' || conn.name?.toLowerCase().includes('vibe')}
+                      <span>Vibe Code</span>
+                    {:else if specificData?.usageLane === 'api' || conn.name?.toLowerCase().includes('api')}
+                      <span>API pay as you go</span>
+                    {/if}
+                  {/if}
+                  {#if providerId === 'codex'}
+                    {@const codexPlan = planLabel(typeof specificData?.chatgptPlanType === 'string' ? specificData.chatgptPlanType : null)}
+                    {#if codexPlan}
+                      <span data-codex-plan-badge title="ChatGPT plan this connection is seated on">{codexPlan}</span>
+                    {/if}
+                  {/if}
+                  {#if isFreebuff}
+                    {@const fbSess = freebuffSessions[conn.id]}
+                    {@const boundModel = fbSess?.currentModel || (specificData?.freebuffModel as string) || (specificData?.assignedModel as string)}
+                    {#if fbSess?.status === 'active' || boundModel}
+                      <span class="max-w-full truncate" title="Active session bound to {boundModel}">Session: <span class="font-mono">{boundModel}</span></span>
+                    {:else if fbSess?.status === 'queued'}
+                      <span title="Waiting in queue">Session queued</span>
+                    {:else if fbSess?.status === 'banned'}
+                      <span class="text-danger">Session banned</span>
+                    {:else if fbSess}
+                      <span title="No active session held">No session</span>
+                    {/if}
+                  {/if}
+                  {#if updatingProxyConnId === conn.id}
+                    <span>Updating proxy...</span>
+                  {:else if proxyBadge.hasAnyProxy}
+                    <span class="max-w-full truncate {proxyBadge.variant === 'success' ? '' : 'text-danger'}" title={proxyBadge.displayText}>{proxyBadge.displayText}</span>
+                    {#if proxyBadge.maskedProxyUrl}
+                      <code class="max-w-full truncate font-mono text-2xs" title={proxyBadge.maskedProxyUrl}>{proxyBadge.maskedProxyUrl}</code>
+                    {/if}
+                    {#if proxyBadge.noProxyText}
+                      <span class="max-w-full truncate" title={proxyBadge.noProxyText}>no_proxy: {proxyBadge.noProxyText}</span>
+                    {/if}
+                  {/if}
+                  {#if cooldown}
+                    <span class={cooldown.isExhausted ? 'text-danger' : 'text-warning'} title={cooldown.title}>{cooldown.label}</span>
+                  {/if}
+                </div>
+                {#if showError}
+                  <p
+                    class="line-clamp-2 break-words text-xs {kind === 'failing' || kind === 'banned' ? 'text-danger' : 'text-text-muted'}"
+                    title={conn.lastErrorModel ? `[${conn.lastErrorModel}] ${lastErr}` : lastErr}
+                  >
+                    {#if conn.lastErrorModel}<span class="font-mono text-2xs">[{conn.lastErrorModel}]</span>{/if}
+                    {lastErr}
+                  </p>
+                {/if}
+              </td>
+              <td class="text-xs {view.tone}" title={status?.state === 'success' ? 'last probe passed' : view.label}>
+                <span class="flex items-center gap-1">
+                  <span class="material-symbols-outlined text-[16px] {kind === 'testing' ? 'animate-spin' : ''}" aria-hidden="true">{view.icon}</span>
+                  <span class="sr-only sm:not-sr-only">{view.label}</span>
+                </span>
+              </td>
+              <td>
+                <div class="[&_button]:h-10 [&_button]:w-10">
+                  <Menu label="Actions for this connection" triggerIcon="more_horiz" hideLabel iconOnly>
+                    {#if isFreebuff}
+                      <MenuItem label="Manage session" icon="lock_clock" onSelect={() => onSelectFreebuffAccount(conn.id)} />
+                    {/if}
+                    <MenuItem
+                      label="Test"
+                      icon="science"
+                      disabled={isTestingOneByOne || status?.state === 'testing'}
+                      onSelect={() => refreshOneConnection(conn)}
+                    />
+                    {#if isDeepSeekWeb}
+                      <MenuItem label="Renew credential" icon="lock_reset" disabled={renewingConnId === conn.id} onSelect={() => renewDeepSeekCredential(conn)} />
+                    {/if}
+                    {#if supportsReconnect && conn.authType === 'oauth'}
+                      <MenuItem label="Reconnect" icon="sync_lock" onSelect={() => onReconnectOAuth(conn)} />
+                    {/if}
+                    <MenuItem label="Edit" icon="edit" onSelect={() => openEditConnection(conn)} />
+                    <MenuItem label="Proxy: {proxyName(conn)}" icon="lan" disabled={updatingProxyConnId === conn.id} onSelect={() => (proxyPickerConn = conn)} />
+                    <!-- A swap can land on a hidden row, so no moving while filtered. -->
+                    <MenuItem label="Move up" icon="keyboard_arrow_up" disabled={failingOnly || position === 0 || !!reorderingConnId} onSelect={() => movePriority(conn, 'up')} />
+                    <MenuItem label="Move down" icon="keyboard_arrow_down" disabled={failingOnly || position === providerConnections.length - 1 || !!reorderingConnId} onSelect={() => movePriority(conn, 'down')} />
+                    {#if appealUrl(conn)}
+                      <MenuItem label="Submit appeal" icon="open_in_new" onSelect={() => openAppeal(appealUrl(conn)!)} />
+                    {/if}
+                    <div class="my-1 border-t border-border-subtle" role="separator"></div>
+                    <MenuItem label="Delete" icon="delete" danger onSelect={() => (pendingDelete = [conn])} />
+                  </Menu>
+                </div>
+              </td>
+              <td>
+                <!-- The label widens the switch's touch target to 40px. -->
+                <label class="flex h-10 w-10 cursor-pointer items-center justify-center">
+                  <Toggle size="sm" checked={conn.isActive === 1} label="Toggle connection active" onChange={() => toggleConnectionActive(conn)} />
+                </label>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {/if}
+</section>
+
+<ConfirmModal
+  isOpen={pendingDelete.length > 0}
+  title={pendingDelete.length === 1 ? 'Delete 1 account' : `Delete ${pendingDelete.length} accounts`}
+  message={pendingDelete.length === 1
+    ? `Delete "${accountName(pendingDelete[0])}"? This cannot be undone.`
+    : `Delete ${pendingDelete.length} selected accounts? This cannot be undone.`}
+  confirmText="Delete"
+  loading={isDeleting}
+  onClose={() => {
+    if (!isDeleting) pendingDelete = []
+  }}
+  onConfirm={confirmDelete}
+/>
+
+<Modal isOpen={showAddChoice} title="Add account" size="sm" onClose={() => (showAddChoice = false)}>
+  <div class="flex flex-col gap-2">
+    {#each addChoices as choice (choice.label)}
+      <Button
+        variant="outline"
+        fullWidth
+        icon={choice.icon}
+        loading={choice.run === handleLeaseConnect && isLeaseConnecting}
+        onclick={() => pickAddChoice(choice.run)}
+      >
+        {choice.label}
+      </Button>
+    {/each}
+    {#if leaseError}
+      <p class="break-words text-xs text-danger" role="alert">{leaseError}</p>
+    {/if}
+  </div>
+</Modal>
+
+<Modal
+  isOpen={!!proxyPickerConn}
+  title={proxyPickerConn ? `Proxy for ${accountName(proxyPickerConn)}` : 'Proxy'}
+  size="sm"
+  onClose={() => (proxyPickerConn = null)}
+>
+  {#if proxyPickerConn}
+    {@const conn = proxyPickerConn}
+    {#if proxyPools.length === 0}
+      <p class="text-sm text-text-muted">No proxy pools available.</p>
+      <a href="/dashboard/proxypools" class="mt-2 inline-flex min-h-10 items-center gap-1 text-sm font-medium text-primary hover:underline">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+        Create proxy pool
+      </a>
+    {:else}
+      {@const current = poolIdOf(conn)}
+      <div class="flex flex-col">
+        {#each [{ id: null, name: 'None', hint: '', isActive: true }, ...ROTATING_POOLS.map((p) => ({ ...p, isActive: true })), ...proxyPools.map((p) => ({ id: p.id, name: p.name, hint: '', isActive: p.isActive }))] as option (option.id)}
+          <button
+            type="button"
+            aria-pressed={current === option.id}
+            title={option.hint || undefined}
+            onclick={() => assignProxyPool(conn, option.id)}
+            class="flex min-h-10 w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm hover:bg-surface-2 {current === option.id ? 'font-medium text-primary' : 'text-text-main'}"
+          >
+            <span class="min-w-0 flex-1 truncate">{option.name}</span>
+            {#if !option.isActive}<span class="text-2xs text-text-muted">(inactive)</span>{/if}
+            {#if current === option.id}<span class="material-symbols-outlined text-[16px]" aria-hidden="true">check</span>{/if}
+          </button>
         {/each}
       </div>
     {/if}
-
-    <!-- Bottom Add Button (upstream: compatible nodes add keys only via the details card) -->
-    {#if !isCompatibleNode}
-    <div class="mt-4 grid grid-cols-1 gap-2 sm:flex">
-      {#if providerId === 'freebuff'}
-        <button
-          type="button"
-          onclick={onFreebuffAuthorize}
-          disabled={isAuthorizingFreebuff}
-          class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-[18px]">vpn_key</span>
-          {isAuthorizingFreebuff ? 'Polling Authorization...' : 'Authorize Freebuff CLI'}
-        </button>
-      {:else if providerId === 'kiro'}
-        <button
-          type="button"
-          onclick={onAddOAuth}
-          class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-[18px]">login</span>
-          Connect Kiro
-        </button>
-      {:else if providerId === 'antigravity' || providerId === 'agy-acp'}
-        <button
-          type="button"
-          onclick={onAddOAuth}
-          class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-[18px]">login</span>
-          Connect Google Account
-        </button>
-      {:else if isLeaseProvider}
-        <button
-          type="button"
-          onclick={onAddOAuth}
-          class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-[18px]">login</span>
-          Sign In
-        </button>
-        <button
-          type="button"
-          onclick={handleLeaseConnect}
-          disabled={isLeaseConnecting}
-          title="Borrow the signed-in MiniMax Code desktop app's login: no second sign-in, refresh stays with the desktop app"
-          class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-lg w-full sm:w-auto disabled:opacity-60 disabled:cursor-not-allowed"
-        >
-          <span class="material-symbols-outlined text-[18px]">desktop_windows</span>
-          {isLeaseConnecting ? 'Connecting...' : 'Use Desktop App'}
-        </button>
-        {#if leaseError}
-          <p class="w-full text-xs text-danger break-words">{leaseError}</p>
-        {/if}
-      {:else if hasDualAuthModes}
-        <button
-          type="button"
-          onclick={onAddOAuth}
-          class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-[18px]">lock</span>
-          {oauthButtonLabel}
-        </button>
-        <button
-          type="button"
-          onclick={onAddKey}
-          class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-[18px]">key</span>
-          {apiKeyButtonLabel}
-        </button>
-      {:else}
-        <button
-          type="button"
-          onclick={onAddOAuth}
-          class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-[18px]">add</span>
-          Add Connection
-        </button>
-      {/if}
-      {#if providerConnections.length > 0}
-        <button
-          type="button"
-          onclick={onExportKeys}
-          class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-[18px]">download</span>
-          Export Keys
-        </button>
-        <button
-          type="button"
-          onclick={onShare}
-          class="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition duration-150 ease-out cursor-pointer bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-lg w-full sm:w-auto"
-        >
-          <span class="material-symbols-outlined text-[18px]">link</span>
-          Share
-        </button>
-      {/if}
-    </div>
-    {/if}
-  </div>
+  {/if}
+</Modal>
 
 <ApplyProxyModal
   bind:show={showApplyProxyModal}
@@ -1373,7 +979,7 @@ let supportsReconnect = $derived(
   {proxyAssignmentPayload}
 />
 
-<!-- 4. Edit Connection Modal -->
+<!-- Edit Connection Modal -->
 {#if editingConnection}
   <EditConnectionModal
     connection={editingConnection}

@@ -604,3 +604,49 @@ async fn strict_proxy_refusal_is_a_bad_gateway() {
         "strict traffic escaped over the real IP"
     );
 }
+
+#[tokio::test]
+async fn a_plan_list_and_a_deny_entry_bind_media_and_the_model_list() {
+    let (env, _up) = Env::provider().await;
+    let plan = env
+        .post("/api/plans", &json!({"name": "media-plan", "allowedModels": ["only-this-model"]}))
+        .await;
+    plan.assert_status(200);
+    let plan_id = plan.json()["id"].as_str().expect("plan id").to_owned();
+    env.put(&format!("/api/keys/{}", seeded_key_id(&env)), &json!({"planId": plan_id}))
+        .await
+        .assert_status(200);
+    for (name, path, body) in media_endpoints() {
+        let res = env.post(path, &body).await;
+        assert_eq!(res.status, 403, "{name}: {}", res.trunc());
+    }
+    let ids = list_ids(&env).await;
+    assert!(ids.is_empty(), "/v1/models shows what the plan does not allow: {ids:?}");
+
+    let env = Env::new();
+    env.repo
+        .set_allowed_models(&seeded_key_id(&env), &["!openai/gpt-image-1".to_owned()])
+        .expect("SetAllowedModels");
+    env.post("/v1/images/generations", &json!({"model": "gpt-image-1", "prompt": "a cat"}))
+        .await
+        .assert_status(403);
+}
+
+#[tokio::test]
+async fn a_plain_key_uses_the_account_it_added() {
+    let (env, up) = Env::provider().await;
+    env.add_connection_data(
+        "conn-own",
+        "deepseek",
+        "own",
+        json!({
+            "apiKey": "sk-own",
+            "baseUrl": format!("{}/chat/completions", up.url),
+            "providerSpecificData": {"ownerKeyId": seeded_key_id(&env), "clientActive": true},
+        }),
+    );
+    env.post("/v1/chat/completions", &chat_body("ds/deepseek-chat", false))
+        .await
+        .assert_status(200);
+    assert_eq!(up.last().header("authorization"), "Bearer sk-own");
+}

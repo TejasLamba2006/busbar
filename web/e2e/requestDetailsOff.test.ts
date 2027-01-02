@@ -48,10 +48,10 @@ test('a tested model says why "Last failed" cannot appear', async () => {
     route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"latencyMs":5}' }),
   )
   await page.goto(`${app.baseURL}/dashboard/providers/deepseek`)
-  await page.getByRole('button', { name: 'Model actions' }).waitFor()
+  const testButton = page.getByRole('button', { name: 'Test deepseek-chat', exact: true })
+  await testButton.waitFor()
   const note = page.getByTestId('last-failed-off')
   expect(await note.count()).toBe(0)
-  await page.getByRole('button', { name: 'Model actions' }).click()
-  await page.getByRole('menuitem', { name: /Check All Models/ }).click()
+  await testButton.click()
   await note.waitFor()
 }, SLOW)

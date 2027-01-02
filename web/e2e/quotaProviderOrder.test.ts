@@ -2,7 +2,7 @@
  * Ordering provider sections on Quota Tracker (`AGENTS.md` §6.H).
  *
  * The unit tests cover `orderProviderGroups` in isolation; this suite pins
- * the real DOM controls (arrow buttons, boundary disabled state, and reload
+ * the real DOM controls (row menu entries, boundary disabled state, and reload
  * persistence via localStorage) against a running gateway.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -25,7 +25,7 @@ async function seed(page: Page, baseURL: string, provider: string, name: string)
 
 async function sectionTitles(): Promise<string[]> {
   return page
-    .locator('section button[aria-expanded] span.truncate')
+    .locator('tbody[data-provider] button[aria-expanded] span.truncate')
     .evaluateAll((els) => els.map((el) => (el.textContent ?? '').trim()))
 }
 
@@ -39,35 +39,41 @@ beforeAll(async () => {
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ quotas: {} }) }),
   )
   await page.goto(`${app.baseURL}/dashboard/quota`)
-  await page.locator('section button[aria-expanded]').nth(1).waitFor({ timeout: SLOW })
+  await page.locator('tbody[data-provider] button[aria-expanded]').nth(1).waitFor({ timeout: SLOW })
 }, SLOW)
 
 afterAll(async () => {
   await app.stop()
 })
 
+/** Moves a provider through the row menu of its account. */
+async function move(account: string, direction: 'up' | 'down'): Promise<void> {
+  await page.getByRole('button', { name: `Actions for ${account}` }).click()
+  await page.getByRole('menuitem', { name: `Move provider ${direction}` }).click()
+}
+
 describe('quota provider section ordering', () => {
-  test('reorders sections with arrow buttons and persists across reload', async () => {
+  test('reorders providers from the row menu and persists across reload', async () => {
+    await page.getByRole('combobox', { name: 'Sort accounts' }).selectOption('mine')
     const initial = await sectionTitles()
     expect(initial.length).toBe(2)
     const [first, second] = initial
+    const accountOf = async (index: number) =>
+      (await page.locator('tbody[data-account] th p').nth(index).innerText()).trim()
+    const top = await accountOf(0)
 
-    const firstUp = page.getByRole('button', { name: `Move ${first} up` })
-    const firstDown = page.getByRole('button', { name: `Move ${first} down` })
-    const secondDown = page.getByRole('button', { name: `Move ${second} down` })
+    await page.getByRole('button', { name: `Actions for ${top}` }).click()
+    expect(await page.getByRole('menuitem', { name: 'Move provider up' }).isDisabled()).toBe(true)
+    await page.keyboard.press('Escape')
 
-    expect(await firstUp.isDisabled()).toBe(true)
-    expect(await secondDown.isDisabled()).toBe(true)
-
-    await firstDown.click()
+    await move(top, 'down')
     expect(await sectionTitles()).toEqual([second, first])
 
     await page.reload()
-    await page.locator('section button[aria-expanded]').nth(1).waitFor({ timeout: SLOW })
+    await page.locator('tbody[data-provider] button[aria-expanded]').nth(1).waitFor({ timeout: SLOW })
     expect(await sectionTitles()).toEqual([second, first])
 
-    // Moving the new second section back up restores the original order.
-    await page.getByRole('button', { name: `Move ${first} up` }).click()
+    await move(top, 'up')
     expect(await sectionTitles()).toEqual([first, second])
   }, SLOW)
 })

@@ -409,9 +409,10 @@ async fn truncation_after_the_holdback_committed_is_never_retried() {
     let filler = "x".repeat(70 * 1024);
     let upstream = mock(move |_, _| sse_reply(chat_sse_frames(&[&chat_delta(&filler)]))).await;
     let response = crate::OpenAiExecutor.execute(recovery_request(&upstream.url, RECOVERY_BODY, true, false)).await.unwrap();
-    let (body, _) = super::super::exec::drain(response).await;
+    let (body, failed) = super::super::exec::drain(response).await;
+    assert!(failed, "a cut stream must not count as served");
     assert_eq!(upstream.hits(), 1, "post-commit truncation is never retried");
-    assert!(body.contains("network_error"), "a post-commit truncation must close with the network_error terminal:\n{}", &body[..body.len().min(400)]);
+    assert!(body.contains(crate::sse_copy::CUT_STREAM_MESSAGE), "a post-commit truncation must close with an error:\n{}", &body[..body.len().min(400)]);
 }
 
 // go: internal/proxy/executor/stream_recovery_test.go::TestForwardOpenAI_LengthContinuationExtendsLengthStop

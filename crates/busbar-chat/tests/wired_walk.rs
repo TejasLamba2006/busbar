@@ -13,6 +13,24 @@ fn tagged(f: &Fixture, id: &str, priority: i64, url: &str, tags: Value) {
 }
 
 #[tokio::test]
+async fn dropped_dial_clears_pending_request() {
+    let up = spawn_mock(|_, _| Reply::ok("late").after(std::time::Duration::from_secs(30))).await;
+    let f = fixture();
+    f.upstream_conn("deepseek", "conn-1", 1, &up.url);
+    let app = f.app();
+    // The client goes away before the upstream answers.
+    let request = chat("deepseek/deepseek-chat");
+    let gone = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        call(&app, "/chat/completions", &request),
+    )
+    .await;
+    assert!(gone.is_err());
+    assert_eq!(up.hits(), 1, "the dial had started");
+    assert!(f.state.tracker.active_state(None).active_requests.is_empty());
+}
+
+#[tokio::test]
 async fn request_tags_pick_the_account() {
     let up = spawn_mock(|_, _| Reply::ok("ok")).await;
     let f = fixture();

@@ -59,6 +59,9 @@ time zone instead of UTC, the request limit also counts calls such as `/v1/model
 shared response caches, smart-strategy combos keep their stored order for a client key, and combos named in an
 access list also work on the embeddings, rerank and systemone endpoints. A limit set in Busbar 2's own columns wins.
 
+Busbar 2 reads `.env` from the data directory and from beside the executable, never from the directory you run it in. If
+you kept settings in a working-directory `.env` (a beta did read it), move that file to the data directory.
+
 What the first start changes in the database (safe to run again on every boot):
 
 - missing columns are added with `ALTER TABLE ... ADD COLUMN` (for example `providerConnections.secretCiphertext`,

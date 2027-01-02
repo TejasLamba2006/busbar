@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Badge from '../../lib/ui/Badge.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import ProviderIcon from './ProviderIcon.svelte'
   import TierTag from '../providers/TierTag.svelte'
@@ -35,86 +34,51 @@
 
   let isProviderTogglePersistent = $state(readProviderTogglePersistent())
   let isAllDisabled = $derived(stats.allDisabled)
-  let boxClass = $derived(
-    isAllDisabled
-      ? 'bg-surface-2 text-text-muted'
-      : stats.total > 0 && stats.errorCount === stats.total
-        ? 'bg-red-500 text-white'
-        : stats.errorCount > 0
-          ? 'bg-amber-400 text-black'
-          : 'bg-emerald-300 text-white',
-  )
-  let nameClass = $derived(
-    stats.total === 0
-      ? isAllDisabled ? 'text-text-muted' : 'text-text-main'
-      : isAllDisabled
-        ? 'text-text-muted'
-        : stats.errorCount === stats.total
-          ? 'text-red-500'
-          : stats.errorCount > 0
-            ? 'text-amber-400'
-            : 'text-emerald-300',
-  )
+  let accounts = $derived(`${stats.total} account${stats.total === 1 ? '' : 's'}`)
   let toggleClass = $derived(
-    isProviderTogglePersistent ? 'opacity-100 transition-opacity' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity'
+    isProviderTogglePersistent
+      ? ''
+      : 'sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:group-focus-within:opacity-100',
   )
 </script>
 
-<div
-  onclick={onClick}
-  onkeydown={(e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault()
-      onClick()
-    }
-  }}
-  role="button"
-  tabindex="0"
-  class="group flex min-w-0 cursor-pointer items-center gap-3 bg-surface p-3 text-left outline outline-border-subtle transition-colors hover:bg-surface-2 focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary"
->
+<li class="group relative flex min-h-14 min-w-0 items-center gap-3 bg-surface px-3 py-2 outline outline-border-subtle transition-colors hover:bg-surface-2">
   <ProviderIcon {id} {apiType} size="md" class={isAllDisabled ? 'opacity-50' : ''} />
   <div class="min-w-0 flex-1">
-    <div class="flex min-w-0 items-center gap-1.5">
-      <h3 class="truncate text-sm font-semibold {nameClass}">{name}</h3>
-      {#if stats.total > 0}
-        <span class="inline-flex min-w-5 items-center justify-center rounded-sm px-1.5 py-0.5 text-2xs font-medium tabular-nums {boxClass}">{stats.total}<span class="sr-only">&nbsp;{stats.total === 1 ? 'connection' : 'connections'}</span></span>
-      {/if}
-    </div>
-    <div class="flex min-w-0 flex-wrap items-center gap-x-2 text-xs">
+    <h3 class="min-w-0 text-sm font-semibold {isAllDisabled ? 'text-text-muted' : 'text-text-main'}">
+      <!-- The button's ::after covers the row, so the whole cell opens the provider. -->
+      <button
+        type="button"
+        title={name}
+        onclick={onClick}
+        class="block max-w-full cursor-pointer truncate text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
+      >{name}</button>
+    </h3>
+    <div class="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-text-muted">
       {#if isAllDisabled}
-        <span class="text-text-muted">Disabled</span>
+        <span>Disabled, {accounts}</span>
       {:else if stats.errorCount > 0}
-        <span class="font-medium text-danger">{stats.errorCount} failing</span>
+        <span class="font-medium text-danger">{stats.errorCount} of {stats.total} failing</span>
+      {:else if stats.total > 0}
+        <span>{accounts}</span>
       {:else if noAuth}
         <span class="text-success">Ready</span>
-      {:else if stats.connected > 0 && apiType}
-        <Badge variant="default" size="sm">{apiType === 'responses' ? 'Responses' : 'Chat'}</Badge>
+      {/if}
+      {#if apiType}
+        <span>{apiType === 'responses' ? 'Responses' : 'Chat'}</span>
       {/if}
       <TierTag item={tier} />
     </div>
-    {#if modelMatch}
-      <p class="mt-1 truncate text-2xs text-text-muted" title={modelMatch.samples.join(', ')}>
+    {#if modelMatch?.count}
+      <p class="truncate text-2xs text-text-muted" title={modelMatch.samples.join(', ')}>
         {modelMatch.count} model{modelMatch.count === 1 ? '' : 's'}: {modelMatch.samples.join(', ')}
       </p>
     {/if}
   </div>
   {#if stats.total > 0}
-    <div
-      class={toggleClass}
-      onclick={(e) => {
-        e.stopPropagation()
-        onToggleAll?.(isAllDisabled)
-      }}
-      onkeydown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.stopPropagation()
-          onToggleAll?.(isAllDisabled)
-        }
-      }}
-      role="button"
-      tabindex="0"
-    >
-      <Toggle size="sm" checked={!isAllDisabled} label="Use {name}" onChange={() => {}} />
-    </div>
+    <!-- Above the row button; the wider hit area gives phones a 40px target. -->
+    <span class="relative z-10 flex max-sm:[&>button]:after:-inset-3 {toggleClass}">
+      <Toggle size="sm" checked={!isAllDisabled} label="Use {name}" onChange={(active) => onToggleAll?.(active)} />
+    </span>
   {/if}
-</div>
+</li>

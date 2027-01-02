@@ -268,7 +268,8 @@ fn gemini_stream_maps_signatures_finish_and_usage() {
         &NoStores,
     )
     .unwrap();
-    assert_eq!((usage.prompt_tokens, usage.completion_tokens, usage.reasoning_tokens), (425, 0, 9));
+    // Thoughts are billed output, so completion counts them.
+    assert_eq!((usage.prompt_tokens, usage.completion_tokens, usage.reasoning_tokens), (425, 9, 9));
     let stores = NoStores;
     let mut state = super::GeminiStreamState {
         model: "m".into(),

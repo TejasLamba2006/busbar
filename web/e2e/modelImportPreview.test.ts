@@ -116,7 +116,8 @@ describe('Import from /models opens a preview panel', () => {
     // 1. Opening the panel writes nothing: the import is staged, not applied.
     // The button's accessible name carries its Material Symbols ligature
     // ("download Import from /models"), so an exact name match never hits.
-    await page.getByRole('button', { name: /Import from \/models/ }).click()
+    await page.getByRole('button', { name: 'Model actions' }).click()
+    await page.getByRole('menuitem', { name: /Import from \/models/ }).click()
     await page.locator('[role="dialog"]').waitFor({ state: 'visible', timeout: 30_000 })
     // The panel opens before the fetch resolves, so wait for the staged count
     // rather than a duration: it reaching 3 is what says the fetch landed.

@@ -232,7 +232,12 @@ async fn translate_gemini_stream(
                             GeminiFrame::Chunk(frame) => yield Ok::<Bytes, std::io::Error>(frame),
                             GeminiFrame::Skip => {}
                             // The envelope is the last frame: nothing after it is written.
-                            GeminiFrame::Terminal(frame) => { yield Ok(frame); return; }
+                            GeminiFrame::Terminal(frame) => {
+                                yield Ok(frame);
+                                // The failure follows the error frame; accounting must see it.
+                                while let Some(Ok(_)) = stream.next().await {}
+                                return;
+                            }
                         }
                     }
                 }
@@ -330,6 +335,18 @@ mod tests {
         assert_eq!(&frame[..], b"\n\n");
     }
 
+    #[tokio::test]
+    async fn a_failed_stream_reaches_a_gemini_client_as_an_error() {
+        let body = concat!(
+            "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"half\"}}]}\n\n",
+            "data: {\"error\":{\"message\":\"upstream stream ended before it finished\",\"type\":\"server_error\",\"code\":\"upstream_error\"}}\n\ndata: [DONE]\n\n",
+        );
+        let response = translate_gemini_stream(Response::new(Body::from(body)), "m".into(), Duration::from_secs(9)).await;
+        let answer = axum::body::to_bytes(response.into_body(), 9999).await.expect("stream");
+        let text = std::str::from_utf8(&answer).expect("text");
+        assert!(text.contains("half") && text.contains("\"error\""), "{text}");
+        assert!(!text.contains("finishReason"), "{text}");
+    }
     /// OpenAI streams a call's arguments in pieces; a Gemini client gets one whole call, also from
     /// a provider that ends the stream without a finish reason.
     #[tokio::test]

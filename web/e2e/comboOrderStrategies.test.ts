@@ -27,9 +27,9 @@ const BASE = process.env.E2E_BASE === '1'
 let app: Dashboard
 let page: Page
 
-/** The combo card's strategy select (unnamed, first select inside the card). */
+/** The combo row's strategy select. */
 function strategySelect(page: Page) {
-  return page.locator('select').first()
+  return page.getByRole('combobox', { name: 'Strategy for e2e-strategies' })
 }
 
 beforeAll(async () => {
@@ -38,7 +38,7 @@ beforeAll(async () => {
   // Create a throwaway combo so the strategy picker renders.
   await page.goto(`${app.baseURL}/dashboard/combos`)
   await page.waitForTimeout(1000)
-  await page.getByRole('button', { name: /Create Combo/ }).first().click()
+  await page.getByRole('button', { name: /Create combo/i }).first().click()
   await page.waitForTimeout(500)
   await page.locator('input[placeholder="my-combo"]').fill('e2e-strategies')
   await page.waitForTimeout(300)
@@ -73,15 +73,16 @@ describe('order-only combo strategies', () => {
     }
   })
 
-  test('advanced routing keeps the call budget collapsed until requested', async () => {
-    const summary = page.locator('summary').filter({ hasText: 'Advanced routing' })
+  test('advanced routing opens the call budget from the row menu', async () => {
     const budget = page.getByRole('spinbutton', { name: 'Requests per window for this combo' })
     expect(await budget.isVisible()).toBe(false)
-    await summary.press('Enter')
+    await page.getByRole('button', { name: 'Combo actions: e2e-strategies' }).click()
+    await page.getByRole('menuitem', { name: 'Advanced routing' }).click()
     await budget.waitFor()
     await budget.fill('12')
     await budget.press('Tab')
     await page.getByRole('spinbutton', { name: 'Budget window in minutes' }).waitFor()
+    await page.keyboard.press('Escape')
   }, 15_000)
 
   test('the original strategies are unchanged', async () => {

@@ -339,7 +339,8 @@ async fn prepare(
         let mut live: Vec<&str> = rows().map(|endpoint| endpoint.provider).collect();
         live.dedup();
         return Err(bad(format!(
-            "{provider} has no live {kind} endpoint; these providers have one: {}",
+            "{} has no live {kind} endpoint; these providers have one: {}",
+            busbar_chat::resolution::public_provider_name(&state.repo, provider),
             live.join(", ")
         )));
     }

@@ -701,6 +701,31 @@ async fn execute_inner(
     .await
 }
 
+/// Whether an event closes the upstream's turn (a finish reason or terminal event).
+fn ends_turn(data: &str) -> bool {
+    crate::sse_terminal::has_terminal_token(data.as_bytes())
+        || data.contains("\"finishReason\"")
+        || data.contains("\"blockReason\"")
+}
+
+/// A failure after the 200, in the client's own error framing. A Gemini client is served from the
+/// Chat frames, so the Chat shape covers it.
+pub(crate) fn stream_failure(client: ClientFormat, status: u16, message: &str) -> Bytes {
+    match client {
+        ClientFormat::Responses => busbar_core::sse::SseEvent::named(
+            "response.failed",
+            json!({"type":"response.failed","response":{"object":"response","status":"failed","error":{"code":"upstream_error","message":message}}}).to_string(),
+        )
+        .encode(),
+        ClientFormat::Claude => {
+            crate::sse_error::build_stream_error(status, message, crate::sse_error::StreamErrorFormat::Claude)
+        }
+        ClientFormat::Chat => {
+            crate::sse_error::build_stream_error(status, message, crate::sse_error::StreamErrorFormat::OpenAi)
+        }
+    }
+}
+
 /// Everything the response half needs from the request half; a prepared response has none of it.
 pub(crate) struct TailCtx {
     lane: bool,
@@ -821,37 +846,27 @@ async fn respond(
     let TailCtx {
         lane: project_lane_present,
         is_gemini,
-        reopen,
-        extend,
+        mut reopen,
+        mut extend,
         request_headers,
         configured_headers,
         compress_request,
         client,
         target_url,
-        body,
+        mut body,
         mut translator,
         client_tools,
         tool_names,
     } = tail;
-    let status = response.status().as_u16();
+    let mut response = response;
+    let mut status = response.status().as_u16();
     let mut headers = response.headers().clone();
     crate::header_quota_capture::capture_quota_headers(&req, &headers);
     let metrics = Arc::new(ExecMetrics::default());
     if !(200..300).contains(&status) {
         let bytes = read_response_body(response).await?;
-        let mut retry_body = Bytes::from(serde_json::to_vec(&body)?);
-        // Go `forwardRequest`: any provider on the Chat lane gets one replay with the forced pin
-        // relaxed when its refusal names `tool_choice`.
-        if mode == ExecutorMode::OpenAi
-            && req.upstream.format == ProviderFormat::OpenAi
-            && crate::providers::deepseek::downgrade_rejected_tool_choice(
-                &mut retry_body,
-                status,
-                &bytes,
-            )
-        {
-            let retry_value: Value = serde_json::from_slice(&retry_body)?;
-            let mut retry = client.post(&target_url).json(&retry_value);
+        let retry_request = |payload: &Value| {
+            let mut retry = client.post(&target_url).json(payload);
             if let Some(header) = &req.upstream.auth_header {
                 let value = match req.upstream.auth_scheme {
                     AuthScheme::Bearer => format!("Bearer {}", req.credential),
@@ -861,13 +876,63 @@ async fn respond(
             }
             if req.stream {
                 retry = retry.header("accept", "text/event-stream");
+                if !configured_headers.contains_key(http::header::ACCEPT_ENCODING) {
+                    retry = retry.header(http::header::ACCEPT_ENCODING, "identity");
+                }
             }
-            retry = retry.headers(configured_headers.clone());
-            let response = send_request(retry)
-                .await
-                .map_err(|error| Error::Transport(error.without_url().to_string()))?;
-            let status = response.status().as_u16();
-            let headers = response.headers().clone();
+            retry.headers(configured_headers.clone())
+        };
+        let mut retry_body = Bytes::from(serde_json::to_vec(&body)?);
+        // Go `forwardRequest`: any provider on the Chat lane gets one replay with the forced pin
+        // relaxed when its refusal names `tool_choice`.
+        let retry = if mode == ExecutorMode::OpenAi
+            && req.upstream.format == ProviderFormat::OpenAi
+            && crate::providers::deepseek::downgrade_rejected_tool_choice(
+                &mut retry_body,
+                status,
+                &bytes,
+            )
+        {
+            body = serde_json::from_slice(&retry_body)?;
+            retry_request(&body)
+        } else if compress_request && crate::gzip_request::refusal(status, &headers, &bytes) {
+            crate::gzip_request::latch(&target_url);
+            retry_request(&body)
+        } else {
+            let bytes = crate::gzip::unwrap_identity_gzip(&request_headers, &mut headers, bytes);
+            if mode == ExecutorMode::Claude
+                && req.client_format != ClientFormat::Claude
+                && status == 400
+                && let Ok(error) = serde_json::from_slice::<Value>(&bytes)
+                && let Some(message) = error.pointer("/error/message").and_then(Value::as_str)
+                && let Some(recovered) = busbar_translator::claude::thinking_store::global_store()
+                    .thinking_recovery_body(message, &body)
+            {
+                body = recovered;
+                retry_request(&body)
+            } else {
+                return Ok(ExecResponse {
+                    status,
+                    headers,
+                    body: ExecBody::Buffered(bytes),
+                    metrics,
+                });
+            }
+        };
+        // A stream recovery or length continuation must resend what was accepted.
+        if reopen.is_some() {
+            reopen = retry.try_clone();
+        }
+        if extend.is_some() {
+            extend = retry.try_clone();
+        }
+        response = send_request(retry)
+            .await
+            .map_err(|error| Error::Transport(error.without_url().to_string()))?;
+        status = response.status().as_u16();
+        headers = response.headers().clone();
+        crate::header_quota_capture::capture_quota_headers(&req, &headers);
+        if !(200..300).contains(&status) {
             let bytes = read_response_body(response).await?;
             return Ok(ExecResponse {
                 status,
@@ -876,70 +941,6 @@ async fn respond(
                 metrics,
             });
         }
-        if compress_request && crate::gzip_request::refusal(status, &headers, &bytes) {
-            crate::gzip_request::latch(&target_url);
-            let mut retry = client.post(&target_url).json(&body);
-            if let Some(header) = &req.upstream.auth_header {
-                let value = match req.upstream.auth_scheme {
-                    AuthScheme::Bearer => format!("Bearer {}", req.credential),
-                    AuthScheme::Raw => req.credential.clone(),
-                };
-                retry = retry.header(header, value);
-            }
-            if req.stream {
-                retry = retry.header("accept", "text/event-stream");
-            }
-            retry = retry.headers(configured_headers.clone());
-            let retry_response = send_request(retry)
-                .await
-                .map_err(|error| Error::Transport(error.without_url().to_string()))?;
-            let retry_status = retry_response.status().as_u16();
-            let retry_headers = retry_response.headers().clone();
-            let retry_bytes = read_response_body(retry_response).await?;
-            return Ok(ExecResponse {
-                status: retry_status,
-                headers: retry_headers,
-                body: ExecBody::Buffered(retry_bytes),
-                metrics,
-            });
-        }
-        let bytes = crate::gzip::unwrap_identity_gzip(&request_headers, &mut headers, bytes);
-        if mode == ExecutorMode::Claude
-            && req.client_format != ClientFormat::Claude
-            && status == 400
-            && let Ok(error) = serde_json::from_slice::<Value>(&bytes)
-            && let Some(message) = error.pointer("/error/message").and_then(Value::as_str)
-            && let Some(recovered) = busbar_translator::claude::thinking_store::global_store()
-                .thinking_recovery_body(message, &body)
-        {
-            let mut retry = client.post(&target_url).json(&recovered);
-            if let Some(header) = &req.upstream.auth_header {
-                let value = match req.upstream.auth_scheme {
-                    AuthScheme::Bearer => format!("Bearer {}", req.credential),
-                    AuthScheme::Raw => req.credential.clone(),
-                };
-                retry = retry.header(header, value);
-            }
-            retry = retry.headers(configured_headers.clone());
-            let retry = send_request(retry)
-                .await
-                .map_err(|error| Error::Transport(error.without_url().to_string()))?;
-            let retry_status = retry.status().as_u16();
-            let retry_headers = retry.headers().clone();
-            let retry_bytes = read_response_body(retry).await?;
-            return Ok(ExecResponse {
-                status: retry_status,
-                headers: retry_headers,
-                body: ExecBody::Buffered(retry_bytes),
-                metrics,
-            });
-        }
-        return Ok(ExecResponse {
-            status,
-            headers,
-            body: ExecBody::Buffered(bytes),
-            metrics,
-        });
     }
     if !req.stream {
         let bytes = buffered_body(response, idle_timeout).await?;
@@ -1476,7 +1477,8 @@ async fn respond(
         codex_stream_provider(&req.provider) && req.upstream.format == ProviderFormat::OpenAiResponses;
     let stream: ByteStream = Box::pin(try_stream! {
         let mut saw_frame = false;
-        let mut saw_done = false;
+        // The upstream finished its turn: `[DONE]`, a finish reason or its terminal event.
+        let mut saw_end = false;
         // A Claude client is owed `message_stop`; once it was delivered the answer stands even if the
         // upstream dies afterwards (Go handleClaudeMessagesStream sawTerminal).
         let mut saw_terminal = false;
@@ -1484,7 +1486,6 @@ async fn respond(
         // upstream is held, not relayed; only a stream that never reached its terminal frame fails.
         let mut deferred_inband: Option<(u16, String)> = None;
         let mut saw_claude_terminal = false;
-        let mut codex_has_content = false;
         let mut claude_usage: Option<busbar_core::Usage> = None;
         loop {
             let timeout = if saw_frame { idle_timeout } else { first_timeout.min(idle_timeout) };
@@ -1502,6 +1503,9 @@ async fn respond(
                         copier.abort(&error.to_string());
                         let out = copier.take_output();
                         if !out.is_empty() { yield Bytes::from(out); }
+                    } else if saw_frame && !saw_end {
+                        let (code, message) = crate::sse_terminal::classify_stream_abort(&error.to_string());
+                        yield stream_failure(req.client_format, code, message);
                     }
                     Err(error)?
                 }
@@ -1543,7 +1547,7 @@ async fn respond(
                     }
                 }
                 saw_frame = true;
-                saw_done |= event.is_done();
+                saw_end |= event.is_done();
                 // [DONE] is an OpenAI sentinel some Messages-compatible upstreams append; a strict
                 // Claude client cannot parse it.
                 if claude_passthrough && event.is_done() { continue; }
@@ -1558,9 +1562,9 @@ async fn respond(
                     }
                     // A Responses upstream ends on its terminal event, never on `[DONE]`.
                     if req.upstream.format == ProviderFormat::OpenAiResponses
-                        && matches!(value.get("type").and_then(Value::as_str), Some("response.completed" | "response.incomplete" | "response.failed" | "response.done"))
+                        && matches!(value.get("type").and_then(Value::as_str), Some("response.completed" | "response.incomplete" | "response.done"))
                     {
-                        saw_done = true;
+                        saw_end = true;
                     }
                     if req.upstream.format == ProviderFormat::OpenAiResponses && let Some(usage) = busbar_translator::responses::parse_responses_usage(event.data.as_bytes()) {
                         metrics_out.set_usage(usage);
@@ -1575,41 +1579,24 @@ async fn respond(
                         continue;
                     }
                     if !defers_inband && copier.is_none() && let Some((status, message)) = crate::sse_inband::detect_inband_error(event.data.as_bytes()) {
-                        if codex_client && codex_has_content {
+                        // After a finished turn the answer stands.
+                        if saw_end {
                             continue;
                         }
-                        let error_format = match req.client_format {
-                            ClientFormat::Claude => crate::sse_error::StreamErrorFormat::Claude,
-                            _ if is_gemini => crate::sse_error::StreamErrorFormat::Gemini,
-                            _ => crate::sse_error::StreamErrorFormat::OpenAi,
-                        };
-                        yield crate::sse_error::build_stream_error(status, &message, error_format);
-                        if codex_client && !codex_has_content {
-                            Err(crate::providers::codex::event_failure(
-                                &serde_json::from_str::<Value>(&event.data).unwrap_or(Value::Null),
-                            ))?;
+                        if req.client_format == ClientFormat::Responses && req.upstream.format == ProviderFormat::OpenAiResponses {
+                            yield event.encode();
+                        } else {
+                            yield stream_failure(req.client_format, status, &message);
                         }
-                        return;
+                        if codex_client {
+                            Err(crate::providers::codex::event_failure(&value))?;
+                        }
+                        Err(crate::sse_inband::upstream_failure(status, &message))?;
                     }
                 }
-                let codex_failed_after_content = codex_client
-                    && codex_has_content
-                    && serde_json::from_str::<Value>(&event.data).ok().is_some_and(|value| {
-                        matches!(value.get("type").and_then(Value::as_str), Some("error" | "response.failed"))
-                    });
+                saw_end |= ends_turn(&event.data);
                 if let Some(translator) = convert.as_mut() {
-                    let out = if codex_failed_after_content {
-                        Vec::new()
-                    } else {
-                        translator.feed(event)
-                    };
-                    if codex_client {
-                        codex_has_content |= out.iter().any(|event| {
-                            serde_json::from_str::<Value>(&event.data).ok()
-                                .and_then(|value| value.pointer("/choices/0/delta").cloned())
-                                .is_some_and(|delta| delta.as_object().is_some_and(|delta| !delta.is_empty()))
-                        });
-                    }
+                    let out = translator.feed(event);
                     if let Some(usage) = translator.usage() { metrics_out.set_usage(usage); }
                     for event in out {
                         let encoded = event.encode();
@@ -1618,8 +1605,6 @@ async fn respond(
                     }
                 } else if copier.is_some() {
                     // The copier relays the raw bytes after this event loop.
-                } else if codex_failed_after_content {
-                    continue;
                 } else if req.client_format == ClientFormat::Chat {
                     let data = crate::cache_hit_aliases::normalize_flat_cache_hit_payload(&event.data);
                     if let Some(data) = data {
@@ -1648,20 +1633,14 @@ async fn respond(
             return;
         }
         for event in crate::claude_wire::decloak_frames(&mut decloaker, parser.finish()) {
-            saw_done |= event.is_done();
+            saw_end |= event.is_done() || ends_turn(&event.data);
             let out = if let Some(translator) = convert.as_mut() { translator.feed(event) } else { vec![event] };
             for event in out { yield event.encode(); }
         }
         if let Some((status, message)) = deferred_inband.take().filter(|_| !saw_claude_terminal) {
             // HTTP 200 is out: the turn's real reason goes in-band, and the failure is returned
             // so the fallback layer does not count a served turn.
-            if req.client_format == ClientFormat::Responses {
-                if let Some(translator) = convert.as_mut() {
-                    for event in translator.finish() { yield event.encode(); }
-                }
-            } else {
-                yield crate::sse_error::build_stream_error(status, &message, crate::sse_error::StreamErrorFormat::OpenAi);
-            }
+            yield stream_failure(req.client_format, status, &message);
             Err(crate::sse_inband::upstream_failure(status, &message))?;
         }
         if capture_claude_thinking
@@ -1679,14 +1658,19 @@ async fn respond(
                 );
             }
         }
+        if !saw_frame && convert.is_none() { Err(Error::Transport("empty successful upstream stream".into()))?; }
+        // A cut stream is an error, never a finished answer: no translator `finish` here.
+        if !saw_end {
+            let message = crate::sse_copy::CUT_STREAM_MESSAGE;
+            yield stream_failure(req.client_format, 502, message);
+            Err(crate::sse_inband::upstream_failure(502, message))?;
+        }
         if let Some(translator) = convert.as_mut() {
             for event in translator.finish() { yield event.encode(); }
             if let Some(usage) = translator.usage() { metrics_out.set_usage(usage); }
-        } else if !saw_frame { Err(Error::Transport("empty successful upstream stream".into()))?; }
-        else if claude_passthrough { if !saw_terminal { yield crate::sse_terminal::abort_frame("", crate::sse_error::StreamErrorFormat::Claude); } }
-        else if !saw_done && req.client_format == ClientFormat::Claude { for event in claude::OpenAiToClaudeStream::new().finish() { yield event.encode(); } }
-        else if !saw_done && req.client_format == ClientFormat::Responses { for event in responses::ResponsesTranslator::default().finish() { yield event.encode(); } }
-        else if !saw_done { yield Bytes::from_static(b"data: [DONE]\n\n"); }
+        } else if claude_passthrough && !saw_terminal {
+            yield crate::sse_terminal::abort_frame("", crate::sse_error::StreamErrorFormat::Claude);
+        }
     });
     Ok(ExecResponse {
         status,

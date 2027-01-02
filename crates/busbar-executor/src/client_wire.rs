@@ -149,6 +149,12 @@ fn fit_stream(
         drop(held);
         loop {
             for event in events.drain(..) {
+                // A failure frame must reach the client, and nothing may close the turn after it.
+                if let Some(message) = failure_message(&event.data) {
+                    yield crate::executors::stream_failure(client, 502, &message);
+                    while let Some(chunk) = source.next().await { chunk?; }
+                    return;
+                }
                 for out in convert.feed(event) { yield out.encode(); }
             }
             let Some(chunk) = source.next().await else { break };
@@ -161,9 +167,37 @@ fn fit_stream(
     })
 }
 
+/// The message of an in-band failure frame in any of the three wires.
+fn failure_message(data: &str) -> Option<String> {
+    if !data.contains("\"error\"") {
+        return None;
+    }
+    let value: Value = serde_json::from_str(data).ok()?;
+    let error = value
+        .get("error")
+        .or_else(|| value.pointer("/response/error"))
+        .filter(|error| !error.is_null())?;
+    Some(error.get("message").and_then(Value::as_str).unwrap_or("upstream stream failed").to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn a_failure_frame_survives_the_refit_and_nothing_closes_the_turn() {
+        for client in [ClientFormat::Claude, ClientFormat::Responses] {
+            let text = fitted(
+                &[
+                    "data: {\"id\":\"c\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"half\"}}]}\n\n",
+                    "data: {\"error\":{\"message\":\"cut\"}}\n\n",
+                ],
+                client,
+            )
+            .await;
+            assert!(text.contains("cut"), "{client:?}: {text}");
+            assert!(!text.contains("message_stop") && !text.contains("response.completed"), "{client:?}: {text}");
+        }
+    }
 
     async fn fitted(frames: &'static [&'static str], client: ClientFormat) -> String {
         let source: ByteStream = Box::pin(futures::stream::iter(frames.iter().map(|frame| Ok(Bytes::from_static(frame.as_bytes())))));

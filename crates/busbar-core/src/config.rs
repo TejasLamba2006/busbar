@@ -148,7 +148,7 @@ impl Default for Config {
 
 type OsLookup<'a> = Box<dyn Fn(&str) -> Option<String> + 'a>;
 
-/// One lookup layer pair: process environment over the parsed `.env`.
+/// One lookup layer pair: process environment over the parsed `.env` files.
 pub struct EnvSource<'a> {
     os: OsLookup<'a>,
     file: HashMap<String, String>,
@@ -169,6 +169,28 @@ impl<'a> EnvSource<'a> {
             .map(|c| parse_dotenv(&c))
             .unwrap_or_default();
         EnvSource::new(|k| std::env::var(k).ok(), file)
+    }
+
+    /// What a running Busbar reads: the process environment, then `DATA_DIR/.env`, then the `.env`
+    /// beside the executable. Never the working directory's: that one belongs to whatever project
+    /// `busbar` was typed in, and must not choose the database, port or secrets.
+    pub fn installed() -> EnvSource<'static> {
+        EnvSource::installed_with(|k| std::env::var(k).ok(), &env_file_candidates())
+    }
+
+    /// [`EnvSource::installed`] with the process facts passed in.
+    pub fn installed_with(os: impl Fn(&str) -> Option<String> + 'a, beside_exe: &[PathBuf]) -> Self {
+        let read = |path: &Path| {
+            std::fs::read_to_string(path)
+                .map(|content| parse_dotenv(&content))
+                .unwrap_or_default()
+        };
+        let mut source = EnvSource::new(os, beside_exe.first().map(|path| read(path)).unwrap_or_default());
+        let mut own = read(&resolve_data_dir_with(&source, beside_exe).join(".env"));
+        // This file was found through the data directory, so it cannot move it.
+        own.remove("DATA_DIR");
+        source.file.extend(own);
+        source
     }
 
     /// viper `GetString`: empty OS values count as unset; missing keys are "".
@@ -230,7 +252,7 @@ impl<'a> EnvSource<'a> {
     }
 }
 
-/// Go `syncEnvFromViper`: copies `HTTP_PROXY` and the other synced keys that only `./.env` sets
+/// Go `syncEnvFromViper`: copies `HTTP_PROXY` and the other synced keys that only a `.env` file sets
 /// into the process environment, because the HTTP clients read them from there.
 ///
 /// # Safety
@@ -244,19 +266,25 @@ pub unsafe fn sync_env_from_dotenv() {
         // SAFETY: the caller guarantees the process is still single-threaded.
         unsafe { std::env::set_var("HOME", profile) };
     }
-    for (key, value) in EnvSource::process(Some(Path::new(".env"))).proxy_env_exports() {
+    // `service install` writes the data directory into its entry: not every init system can set
+    // variables. Read before any `.env`, which it decides.
+    if let Some(dir) = std::env::args_os()
+        .skip(1)
+        .find_map(|arg| arg.to_str()?.strip_prefix("--data-dir=").map(str::to_owned))
+    {
+        // SAFETY: the caller guarantees the process is still single-threaded.
+        unsafe { std::env::set_var("DATA_DIR", dir) };
+    }
+    for (key, value) in EnvSource::installed().proxy_env_exports() {
         // SAFETY: the caller guarantees the process is still single-threaded.
         unsafe { std::env::set_var(key, value) };
     }
 }
 
 impl Config {
-    /// Side-effect free: process env plus `./.env`.
+    /// Side-effect free: process env plus [`EnvSource::installed`]'s files.
     pub fn from_env() -> Self {
-        Self::from_source(
-            &EnvSource::process(Some(Path::new(".env"))),
-            &env_file_candidates(),
-        )
+        Self::from_source(&EnvSource::installed(), &env_file_candidates())
     }
 
     /// Go `LoadConfigFromViper` minus the filesystem writes.
@@ -308,8 +336,7 @@ impl Config {
 
     /// [`Config::load`], with a look at the resolved configuration before anything is created.
     pub fn load_after(first: impl FnOnce(&Config)) -> Self {
-        let src = EnvSource::process(Some(Path::new(".env")));
-        let mut config = Self::from_source(&src, &env_file_candidates());
+        let mut config = Self::from_env();
         first(&config);
         config.ensure_runtime_files();
         config
@@ -324,7 +351,8 @@ impl Config {
         Self {
             data_dir: std::env::temp_dir()
                 .join(format!("nr-test-data-{}-{unique}", std::process::id())),
-            ..Self::from_env()
+            // No `.env` file: the user's own could point a test at their database.
+            ..Self::from_source(&EnvSource::process(None), &[])
         }
     }
 
@@ -398,7 +426,7 @@ fn resolve_db_path(value: &str) -> String {
     .into_owned()
 }
 
-/// Go `ResolveDataDir` against the real process (`DATA_DIR`, `.env` files, home).
+/// Go `ResolveDataDir` against the real process (`DATA_DIR`, the executable's `.env`, home).
 pub fn resolve_data_dir() -> PathBuf {
     resolve_data_dir_with(&EnvSource::process(None), &env_file_candidates())
 }
@@ -454,17 +482,13 @@ fn usable_data_dir(dir: &str) -> bool {
     !dir.is_empty() && !(cfg!(windows) && dir.starts_with('/'))
 }
 
-/// `.env` in the working directory, then beside the executable, so a daemon
-/// started from elsewhere finds the same file its CLI reports on.
+/// The `.env` beside the executable, which may name the data directory.
 pub fn env_file_candidates() -> Vec<PathBuf> {
-    let mut out = vec![PathBuf::from(".env")];
-    if let Some(dir) = std::env::current_exe()
+    std::env::current_exe()
         .ok()
-        .and_then(|e| e.parent().map(Path::to_path_buf))
-    {
-        out.push(dir.join(".env"));
-    }
-    out
+        .and_then(|e| e.parent().map(|dir| dir.join(".env")))
+        .into_iter()
+        .collect()
 }
 
 fn load_jwt_secret(data_dir: &Path) -> Option<String> {

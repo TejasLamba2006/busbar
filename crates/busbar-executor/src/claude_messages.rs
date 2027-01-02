@@ -102,14 +102,74 @@ pub fn ensure_claude_messages_for(body: &[u8], provider: &str, model: &str) -> V
     sanitize_claude_thinking(&mut req);
     apply_claude_thinking_off_and_tool_choice(&mut req, provider, model);
     enforce_claude_thinking_sampling(&mut req);
-    for key in ["top_k", "stream_options", "store", "reasoning_effort", "n"] {
-        req.remove(key);
-    }
     if matches!(provider, "minimax" | "minimax-cn") && model != "MiniMax-M4" {
         req.remove("output_config");
     }
-    let carried = busbar_translator::claude::carry_structured_output(&Value::Object(req));
+    let mut carried = busbar_translator::claude::carry_structured_output(&Value::Object(req));
+    if let Some(object) = carried.as_object_mut() {
+        keep_messages_api_keys(object);
+    }
     serde_json::to_vec(&carried).unwrap_or_else(|_| body.to_vec())
+}
+
+/// Anthropic answers 400 to a key it does not know, and Chat and Responses bodies carry several.
+fn keep_messages_api_keys(req: &mut Map<String, Value>) {
+    if let Some(stop) = req.remove("stop") {
+        let sequences: Vec<Value> = match stop {
+            Value::String(text) => vec![Value::String(text)],
+            Value::Array(items) => items,
+            _ => Vec::new(),
+        }
+        .into_iter()
+        .filter(|item| item.as_str().is_some_and(|text| !text.trim().is_empty()))
+        .collect();
+        if !sequences.is_empty() {
+            req.entry("stop_sequences").or_insert(Value::Array(sequences));
+        }
+    }
+    // OpenAI shares these two names but not their values.
+    if let Some(Value::Object(metadata)) = req.get_mut("metadata") {
+        // `session_id` is read by the subscription lane for its session header.
+        metadata.retain(|key, _| matches!(key.as_str(), "user_id" | "session_id"));
+    }
+    if req
+        .get("metadata")
+        .is_some_and(|value| value.as_object().is_none_or(Map::is_empty))
+    {
+        req.remove("metadata");
+    }
+    if req
+        .get("service_tier")
+        .is_some_and(|tier| !matches!(tier.as_str(), Some("auto" | "standard_only")))
+    {
+        req.remove("service_tier");
+    }
+    req.retain(|key, _| {
+        matches!(
+            key.as_str(),
+            "model"
+                | "messages"
+                | "max_tokens"
+                | "system"
+                | "metadata"
+                | "stop_sequences"
+                | "stream"
+                | "temperature"
+                | "top_p"
+                | "tools"
+                | "tool_choice"
+                | "thinking"
+                | "service_tier"
+                | "cache_control"
+                | "container"
+                | "context_management"
+                | "mcp_servers"
+                | "output_config"
+                | "output_format"
+                | "speed"
+                | "inference_geo"
+        )
+    });
 }
 
 fn cleanup_converted_messages(prefill: bool, converted: Vec<Value>) -> Vec<Value> {

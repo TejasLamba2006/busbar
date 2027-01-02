@@ -10,6 +10,7 @@ use busbar_auth::AuthenticatedApiKey;
 use busbar_db::repo::ProviderConnection;
 use busbar_executor::{ExecBody, ExecResponse};
 use serde_json::{Value, json};
+use tracing::Instrument as _;
 
 use crate::{ChatRequest, ChatState};
 
@@ -2353,9 +2354,6 @@ pub(crate) async fn dial_connection_inner(
             return Ok(refusal);
         }
     };
-    state
-        .tracker
-        .with(|tracker| tracker.track_pending(model, provider, &connection.id, false));
     let mut response = response;
     if let Some(plan) = &web_plan {
         crate::web_intercept::finish(
@@ -2626,6 +2624,22 @@ pub fn dead_grant_status(error: &busbar_core::Error) -> Option<i64> {
     busbar_providers::oauth::is_refresh_grant_dead(&rejected).then_some(i64::from(status))
 }
 
+fn standard_token(
+    response: busbar_providers::oauth::OAuthTokenResponse,
+) -> busbar_auth::token_refresh::RefreshedToken {
+    let update = response.build_connection_update();
+    busbar_auth::token_refresh::RefreshedToken {
+        access_token: response.access_token,
+        refresh_token: Some(response.refresh_token).filter(|token| !token.is_empty()),
+        expires_at: update
+            .get("expiresAt")
+            .and_then(Value::as_str)
+            .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
+            .map(|at| at.timestamp()),
+        ..Default::default()
+    }
+}
+
 /// One standard OAuth2 refresh against the provider's known client config; `None` when it has none.
 async fn standard_oauth_refresh(
     provider: &str,
@@ -2634,18 +2648,7 @@ async fn standard_oauth_refresh(
     use busbar_providers::oauth::{RefreshError, known_oauth_config, refresh_token as exchange};
     let config = known_oauth_config(provider)?;
     Some(match exchange(&config, refresh_token).await {
-        Ok(response) => {
-            let update = response.build_connection_update();
-            Ok(busbar_auth::token_refresh::RefreshedToken {
-                access_token: response.access_token,
-                expires_at: update
-                    .get("expiresAt")
-                    .and_then(Value::as_str)
-                    .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
-                    .map(|at| at.timestamp()),
-                ..Default::default()
-            })
-        }
+        Ok(response) => Ok(standard_token(response)),
         Err(RefreshError::Rejected(rejected)) => Err(busbar_core::Error::Upstream {
             status: rejected.status,
             body: rejected.body,
@@ -2694,18 +2697,39 @@ async fn refresh_connection(
     }
     let unreadable = |_| busbar_core::Error::internal(format!("decode connection data of {}", connection.id));
     let sent: serde_json::Map<String, Value> = serde_json::from_str(&connection.data).map_err(unreadable)?;
-    let rejected = match &mode {
-        RefreshMode::Forced {
-            rejected_access_token,
-        } if !rejected_access_token.is_empty() => rejected_access_token.as_str(),
-        _ => data_str(&sent, "accessToken"),
-    };
     if let RefreshMode::Expired { lead_seconds } = mode
         && !oauth_refresh_due(&sent, lead_seconds)
     {
         return Ok(connection);
     }
+    let rejected = match &mode {
+        RefreshMode::Forced {
+            rejected_access_token,
+        } if !rejected_access_token.is_empty() => rejected_access_token.clone(),
+        _ => data_str(&sent, "accessToken").to_owned(),
+    };
     let seen_attempts = refresh_attempts(&connection.id);
+    // The provider rotates the token during the exchange, so a caller that goes away (client
+    // disconnect, request timeout) must not stop the save.
+    let task = exchange_and_save(state.clone(), connection, mode, rejected, seen_attempts);
+    match tokio::spawn(task.in_current_span()).await {
+        Ok(result) => result,
+        Err(failed) => match failed.try_into_panic() {
+            Ok(panic) => std::panic::resume_unwind(panic),
+            Err(error) => Err(busbar_core::Error::internal(error.to_string())),
+        },
+    }
+}
+
+/// The locked half of [`refresh_connection`], on its own task.
+async fn exchange_and_save(
+    state: ChatState,
+    connection: ProviderConnection,
+    mode: RefreshMode,
+    rejected: String,
+    seen_attempts: u64,
+) -> busbar_core::Result<ProviderConnection> {
+    let unreadable = |_| busbar_core::Error::internal(format!("decode connection data of {}", connection.id));
     let _guard = lock_oauth_connection(&connection.id).await;
     if let Some(failure) = refresh_failure_since(&connection.id, seen_attempts) {
         return Err(failure);
@@ -2801,6 +2825,7 @@ async fn refresh_connection(
             "OAuth refresh returned an empty access token".into(),
         ));
     }
+    let spent = data_str(&data, "refreshToken").to_owned();
     clear_oauth_park(&mut data);
     if matches!(stored.provider.as_str(), "antigravity" | "gemini-cli") {
         crate::lanes::antigravity::limiter().close(&connection.id);
@@ -2835,7 +2860,16 @@ async fn refresh_connection(
     let encoded = serde_json::to_string(&data)?;
     let repo = state.repo.clone();
     let id = connection.id.clone();
-    let persisted = tokio::task::spawn_blocking(move || repo.update_connection_data(&id, &data))
+    // A sign-in that does not take the lock may have stored a newer grant meanwhile: it stays.
+    let persisted = tokio::task::spawn_blocking(move || {
+        repo.edit_connection_data(&id, |row| {
+            let ours = data_str(row, "refreshToken") == spent;
+            if ours {
+                *row = data;
+            }
+            ours
+        })
+    })
         .await
         .map_err(|error| busbar_core::Error::internal(error.to_string()))?;
     if let Err(error) = persisted {

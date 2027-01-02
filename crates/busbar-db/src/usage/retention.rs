@@ -137,6 +137,7 @@ impl Repo {
                 let id_json=serde_json::to_string(&ids)?; let deleted=tx.execute("DELETE FROM usageHistory WHERE id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))",[id_json]).db()?; out.rows+=deleted; tx.commit().db()?;
             }
             c.execute("DELETE FROM agent_sessions WHERE last_seen_at<?",[&cutoff]).db()?;
+            c.execute("DELETE FROM compressionAnalytics WHERE timestamp<?",[&cutoff]).db()?;
             Ok(out)
         })
     }
@@ -176,9 +177,30 @@ impl Repo {
     /// Rewrites the database without its free pages and gives them back to the disk. Every other
     /// write waits until it is done: call it where a wait costs nothing.
     pub fn vacuum_database(&self) -> Result<()> {
-        let folder = self.db().path().parent().filter(|parent| !parent.as_os_str().is_empty());
-        let folder = folder.unwrap_or(std::path::Path::new("."));
+        let folder = self.database_folder();
         self.vacuum_with(folder, busbar_core::platform::free_disk_space(folder))
+    }
+
+    /// [`Repo::vacuum_database`] for a file of `min_bytes` or more that is over half free pages, and
+    /// only where the free disk space is known. `Some` holds the bytes given back.
+    pub fn vacuum_if_mostly_free(&self, min_bytes: i64) -> Result<Option<i64>> {
+        let (pages, free, page_size) = self.db().with(|c| {
+            let pragma = |name: &str| c.query_row(&format!("PRAGMA {name}"), [], |r| r.get::<_, i64>(0)).db();
+            Ok((pragma("page_count")?, pragma("freelist_count")?, pragma("page_size")?))
+        })?;
+        if pages * page_size < min_bytes
+            || free * 2 <= pages
+            || busbar_core::platform::free_disk_space(self.database_folder()).is_none()
+        {
+            return Ok(None);
+        }
+        self.vacuum_database()?;
+        Ok(Some(free * page_size))
+    }
+
+    fn database_folder(&self) -> &std::path::Path {
+        let folder = self.db().path().parent().filter(|parent| !parent.as_os_str().is_empty());
+        folder.unwrap_or(std::path::Path::new("."))
     }
 
     fn vacuum_with(&self, folder: &std::path::Path, free: Option<u64>) -> Result<()> {
@@ -225,6 +247,49 @@ mod tests {
         assert_eq!(repo.prune_node_thought_signatures().expect("prune"), 1200);
         let left: i64 = repo.db().with(|conn| conn.query_row("SELECT COUNT(*) FROM kv", [], |row| row.get(0)).db()).expect("count");
         assert_eq!(left, 3);
+    }
+
+    #[test]
+    fn pruning_the_ledger_drops_the_compression_rows_of_the_same_age() {
+        let (_file, repo) = fixtures::repo().expect("fixture");
+        let count = || -> i64 {
+            repo.db()
+                .with(|conn| conn.query_row("SELECT COUNT(*) FROM compressionAnalytics", [], |row| row.get(0)).db())
+                .expect("count")
+        };
+        repo.db()
+            .with(|conn| {
+                conn.execute(
+                    "INSERT INTO compressionAnalytics(timestamp,mode,originalTokens,compressedTokens,tokensSaved) \
+                     VALUES('2020-01-01T00:00:00.000Z','rtk',2,1,1),(?,'rtk',2,1,1)",
+                    [chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)],
+                )
+                .db()
+            })
+            .expect("rows");
+        repo.prune_usage_history(std::time::Duration::from_secs(30 * 86_400)).expect("prune");
+        assert_eq!(count(), 1);
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn a_mostly_free_database_gives_its_space_back() {
+        let (file, repo) = fixtures::repo().expect("fixture");
+        repo.db()
+            .with(|conn| {
+                conn.execute_batch(
+                    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<400) \
+                     INSERT INTO kv SELECT 'filler',i,hex(zeroblob(8000)) FROM n; \
+                     DELETE FROM kv WHERE scope='filler'; PRAGMA wal_checkpoint(TRUNCATE);",
+                )
+                .db()
+            })
+            .expect("free pages");
+        let size = || std::fs::metadata(file.path()).expect("database").len();
+        let before = size();
+        assert_eq!(repo.vacuum_if_mostly_free(i64::MAX).expect("small file"), None);
+        assert!(repo.vacuum_if_mostly_free(0).expect("compact").is_some());
+        assert!(size() < before / 2, "{} of {before} bytes left", size());
     }
 
     #[test]

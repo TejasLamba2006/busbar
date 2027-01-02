@@ -1,76 +1,33 @@
 <script lang="ts">
-  import type { SelectionState } from './modelListFilter'
-
+  // The strip over the table while rows are selected. Every action works on the
+  // selected rows that the current search and filter show.
   interface Props {
-    selection: SelectionState
-    busy?: boolean
-    /** Whether showing the selected models is offered (selected rows include disabled ones). */
-    canDisable?: boolean
-    canEnable?: boolean
-    /** True when at least one selected row is a custom model (deletable). */
-    canDelete?: boolean
+    count: number
+    busy: boolean
+    canDisable: boolean
+    canEnable: boolean
+    canDelete: boolean
+    onAll: () => void
     onTest: () => void
     onDisable: () => void
     onEnable: () => void
     onDelete: () => void
     onClear: () => void
   }
+  let { count, busy, canDisable, canEnable, canDelete, onAll, onTest, onDisable, onEnable, onDelete, onClear }: Props = $props()
 
-  let {
-    selection,
-    busy = false,
-    canDisable = true,
-    canEnable = true,
-    canDelete = true,
-    onTest,
-    onDisable,
-    onEnable,
-    onDelete,
-    onClear,
-  }: Props = $props()
-
-  let active = $derived(selection.selected > 0)
-
-  function actionClass(danger = false): string {
-    const base =
-      'inline-flex items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-1 text-2xs font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer'
-    return danger ? `${base} hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-500` : base
-  }
+  const button =
+    'min-h-10 cursor-pointer rounded px-2.5 font-semibold hover:bg-on-strip/10 focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50 md:min-h-7'
 </script>
 
-{#if active}
-<div class="flex flex-wrap items-center gap-2">
-  <span class="text-2xs font-medium text-text-main">{selection.selected} of {selection.total} selected</span>
-
-  <span class="h-3.5 w-px bg-border" aria-hidden="true"></span>
-
-  <button type="button" class={actionClass()} onclick={onTest} disabled={busy} title="Send a minimal request to each selected model">
-    <span class="material-symbols-outlined text-[14px]">science</span>
-    Test selected
-  </button>
-
-  {#if canDisable}
-    <button type="button" class={actionClass()} onclick={onDisable} disabled={busy} title="Hide the selected models from this provider">
-      <span class="material-symbols-outlined text-[14px]">block</span>
-      Disable selected
-    </button>
-  {/if}
-  {#if canEnable}
-    <button type="button" class={actionClass()} onclick={onEnable} disabled={busy} title="Show the selected models again">
-      <span class="material-symbols-outlined text-[14px]">visibility</span>
-      Enable selected
-    </button>
-  {/if}
-
+<div role="toolbar" aria-label="Selected models" class="flex flex-wrap items-center gap-1 rounded bg-strip px-2 py-1 text-xs text-on-strip">
+  <span role="status" class="mr-2">{count} selected</span>
+  <button type="button" class="{button} md:hidden" onclick={onAll}>All</button>
+  <button type="button" class={button} disabled={busy || count === 0} onclick={onTest}>Test</button>
+  <button type="button" class={button} disabled={!canDisable} onclick={onDisable}>Turn off</button>
+  <button type="button" class={button} disabled={!canEnable} onclick={onEnable}>Turn on</button>
   {#if canDelete}
-    <button type="button" class={actionClass(true)} onclick={onDelete} disabled={busy} title="Delete the selected custom models; registry models are disabled instead">
-      <span class="material-symbols-outlined text-[14px]">delete</span>
-      Delete selected
-    </button>
+    <button type="button" class={button} disabled={busy} onclick={onDelete}>Delete</button>
   {/if}
-
-  <button type="button" class="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-2xs text-text-muted transition-colors hover:text-text-main cursor-pointer" onclick={onClear}>
-    Clear
-  </button>
+  <button type="button" class={button} onclick={onClear}>Clear</button>
 </div>
-{/if}

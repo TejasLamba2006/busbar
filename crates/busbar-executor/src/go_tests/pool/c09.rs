@@ -1153,20 +1153,12 @@ async fn truncated_tool_arguments_report_incomplete() {
     let body = chat_stream_to_responses(upstream_stream).await;
 
     assert!(
-        body.contains("event: response.incomplete"),
-        "truncated stream was not closed with response.incomplete:\n{body}"
+        body.contains("event: response.failed"),
+        "truncated stream was not closed with response.failed:\n{body}"
     );
     assert!(
         !body.contains(r#""type":"response.completed""#),
         "truncated stream was reported as a completed turn"
-    );
-    assert!(
-        body.contains(r#""status":"incomplete""#),
-        "terminal response has no incomplete status"
-    );
-    assert!(
-        body.contains(r#""reason":"tool_call_arguments_incomplete""#),
-        "terminal response does not name the reason"
     );
     // The fragments that did arrive must still reach the client: it is the only party that can
     // decide what to do with a partial argument.
@@ -1227,13 +1219,13 @@ async fn chat_stream_replays_as_responses_events() {
 
 // go: internal/proxy/executor/responses_bridge_test.go::TestStreamChatToResponses_TruncatedStreamStillCompletes
 #[tokio::test]
-async fn truncated_chat_stream_still_completes() {
+async fn truncated_chat_stream_fails() {
     let truncated =
         "data: {\"id\":\"c1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"partial\"}}]}\n\n";
     let body = chat_stream_to_responses(truncated.to_owned()).await;
     assert!(
-        body.contains("event: response.completed"),
-        "truncated stream produced no terminal event:\n{body}"
+        body.contains("event: response.failed") && !body.contains("response.completed"),
+        "truncated stream was not reported as failed:\n{body}"
     );
 }
 

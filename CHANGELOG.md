@@ -5,6 +5,41 @@ dashboard serves this file.
 
 ## [Unreleased]
 
+## [v2.0.0-beta.11] - 2027-01-02
+
+The last beta before 2.0.0.
+
+#### Before you update
+
+- Busbar no longer reads a `.env` in the folder you run it from. Move it to the data directory.
+- If a beta created your service entry, run `busbar service install` once more. It now keeps your data directory and port.
+- A large database that is mostly free space is compacted at the first start. That start can take a few minutes.
+
+#### New
+
+- Cleaner pages for models, accounts, quota, combos and providers. Lists are tables or single lines, and rarely used actions moved into menus.
+- The Quota page lists every account, also the ones with no quota left, with the reset time when it is known.
+- Select all and the batch actions only touch rows you can see.
+- The playground has a searchable model picker, grouped by provider.
+- Jarvislabs usage shows in the Quota Tracker.
+- SSO has a "Test connection" button, and a setup from Busbar 1 is kept.
+
+#### Fixed
+
+- Accounts stay signed in: a connection test, a cancelled request or an open usage page could put an old token back.
+- A backup now holds plans, session limits and credentials sealed with `ROUTER_MASTER_KEY`. A file that is not a backup is refused.
+- A plan's model list also applies to images, audio, video and live speech.
+- Reasoning tokens are billed once. Gemini thinking tokens count as output tokens. Stored history keeps its cost.
+- An answer that breaks off ends with an error instead of looking complete.
+- Chat and Responses clients see the input and cached tokens of Claude models, and `stop` works with them.
+- Claude Code shows one thinking block instead of many small ones.
+- The token saver leaves JSON and indentation in tool output alone. With caveman input compression off, your messages are sent as written.
+- Changing the routing of one provider no longer resets the others, and renaming a combo keeps its budget and settings.
+- Windows no longer needs the Visual C++ Redistributable, and the Docker image includes CA certificates.
+- `busbar stop`, `restart` and `status` handle a Busbar that runs as a service.
+
+Downloads for each system are attached below. With npm: `npm install -g busbar-ai@beta`.
+
 ## [v2.0.0-beta.10] - 2027-01-01
 
 ### Busbar 2

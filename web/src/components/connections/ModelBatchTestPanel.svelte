@@ -1,10 +1,9 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { slide } from 'svelte/transition'
   import type { ProviderConnection } from '../../api/client'
   import Badge from '../../lib/ui/Badge.svelte'
   import Button from '../../lib/ui/Button.svelte'
-  import PricingEditorModal from '../models/PricingEditorModal.svelte'
+  import Modal from '../../lib/ui/Modal.svelte'
   import {
     AUTO_HIDE_LABELS,
     capabilityBadges,
@@ -17,17 +16,35 @@
   } from './modelToolsApi'
 
   interface Props {
+    isOpen: boolean
+    onClose: () => void
     providerId: string
     connections: ProviderConnection[]
     noAuth: boolean
-    /** The models listed on the page, and the ones ticked among them. */
+    /** The shown models that are on, and the ones ticked among them. */
     modelIds: string[]
     selectedIds: string[]
+    onResult: (result: BatchResult) => void
     /** A run hid at least one model, so the page reloads its list. */
     onHidden: () => void
+    /** The page shows these while the dialog is closed. */
+    running?: AbortController | null
+    progress?: string
   }
 
-  let { providerId, connections, noAuth, modelIds, selectedIds, onHidden }: Props = $props()
+  let {
+    isOpen,
+    onClose,
+    providerId,
+    connections,
+    noAuth,
+    modelIds,
+    selectedIds,
+    onResult,
+    onHidden,
+    running = $bindable(null),
+    progress = $bindable(''),
+  }: Props = $props()
 
   const BADGE_VARIANT: Record<CapabilityBadge['kind'], 'success' | 'neutral' | 'error' | 'warning'> = {
     verified: 'success',
@@ -47,13 +64,11 @@
   let delaySeconds = $state(5)
   let autoHide = $state<string[]>([...DEFAULT_AUTO_HIDE])
   let verify = $state(false)
-  let running = $state<AbortController | null>(null)
-  let progress = $state('')
   let runError = $state('')
   let results = $state<Record<string, BatchResult & { hidden: boolean }>>({})
   let capabilities = $state<Record<string, ModelCapabilities>>({})
-  let showPricing = $state(false)
-  let expanded = $state(false)
+  let onlySelected = $state(false)
+  let targets = $derived(onlySelected && selectedIds.length ? selectedIds : modelIds)
 
   let riskyHide = $derived(autoHide.some((c) => !DEFAULT_AUTO_HIDE.includes(c)))
   let delayValid = $derived(Number.isFinite(delaySeconds) && delaySeconds >= 0 && delaySeconds <= 60)
@@ -78,17 +93,11 @@
     }
   }
 
-  // Switching provider drops the old run; switching account reloads its evidence.
+  // The page is rebuilt on a provider switch, which ends the run with it.
+  $effect(() => () => untrack(() => running?.abort()))
+
   $effect(() => {
-    void providerId
-    return () => {
-      untrack(() => running?.abort())
-      results = {}
-      progress = ''
-      runError = ''
-    }
-  })
-  $effect(() => {
+    if (!isOpen) return
     const provider = providerId
     const connection = connectionId
     untrack(() => void loadCapabilities(provider, connection))
@@ -118,6 +127,7 @@
             progress = `0 of ${event.total}${event.skippedHidden ? `, ${event.skippedHidden} hidden skipped` : ''}`
           } else if (event.type === 'result') {
             results[event.result.modelId] = { ...event.result, hidden: event.hidden }
+            onResult(event.result)
             hidden ||= event.hidden
             progress = `${event.done} of ${event.total}`
             if (event.hideFailed) runError = `Could not hide ${event.result.modelId}`
@@ -149,29 +159,21 @@
     'rounded-lg border border-border bg-background px-2 py-1.5 text-xs text-text-main focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:opacity-50'
 </script>
 
-<section aria-labelledby="batch-test-title" class="mt-4 rounded-panel border border-border-subtle bg-surface p-4 sm:p-6">
-  <h2 id="batch-test-title">
-    <button
-      type="button"
-      class="flex w-full cursor-pointer items-center justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
-      aria-expanded={expanded}
-      aria-controls="batch-test-content"
-      onclick={() => (expanded = !expanded)}
-    >
-      <span class="text-lg font-semibold">Batch model test</span>
-      <span
-        class="material-symbols-outlined text-xl text-text-muted transition-transform duration-200 ease-out {expanded ? 'rotate-180' : ''}"
-        aria-hidden="true"
-      >expand_more</span>
-    </button>
-  </h2>
-
-  {#if expanded}
-    <div id="batch-test-content" class="pt-4" transition:slide={{ duration: 200 }}>
-      <div class="mb-3 flex justify-end">
-        <Button size="sm" variant="secondary" icon="payments" disabled={modelIds.length === 0} onclick={() => (showPricing = true)}>Edit pricing</Button>
-      </div>
-
+<Modal {isOpen} {onClose} title="Test {targets.length} model{targets.length === 1 ? '' : 's'}" size="lg">
+      <p class="mb-3 text-xs text-text-muted">Each test sends one real request and uses the account quota.</p>
+      {#if selectedIds.length}
+        <fieldset class="mb-3 flex flex-wrap gap-x-4 text-xs text-text-main">
+          <legend class="sr-only">Models to test</legend>
+          <label class="flex min-h-10 items-center gap-2 sm:min-h-7">
+            <input type="radio" class="accent-brand-500" bind:group={onlySelected} value={false} disabled={!!running} />
+            All shown ({modelIds.length})
+          </label>
+          <label class="flex min-h-10 items-center gap-2 sm:min-h-7">
+            <input type="radio" class="accent-brand-500" bind:group={onlySelected} value={true} disabled={!!running} />
+            Selected ({selectedIds.length})
+          </label>
+        </fieldset>
+      {/if}
       <div class="flex flex-wrap items-start gap-3 text-xs text-text-muted">
         <label class="flex flex-col gap-1">
           Connection
@@ -208,17 +210,14 @@
         </label>
       </div>
 
-      <div class="mt-3 flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="secondary" icon="science" disabled={!connectionId || !selectedIds.length || !!running || !delayValid} onclick={() => run(selectedIds)}>
-          Test selected ({selectedIds.length})
-        </Button>
-        <Button size="sm" icon="playlist_play" disabled={!connectionId || !modelIds.length || !!running || !delayValid} onclick={() => run(modelIds)}>
-          Test all ({modelIds.length})
-        </Button>
+      <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
+        <span role="status" class="mr-auto text-xs text-text-muted">{progress}</span>
+        <Button size="sm" variant="outline" onclick={onClose}>Close</Button>
         {#if running}
-          <Button size="sm" variant="ghost" icon="stop" onclick={() => running?.abort()}>Cancel</Button>
+          <Button size="sm" variant="secondary" icon="stop" onclick={() => running?.abort()}>Stop test</Button>
+        {:else}
+          <Button size="sm" icon="playlist_play" disabled={!connectionId || !targets.length || !delayValid} onclick={() => run(targets)}>Start test</Button>
         {/if}
-        <span role="status" class="text-xs text-text-muted">{progress}</span>
       </div>
       {#if runError}
         <p role="alert" class="mt-2 text-xs text-red-500">{runError}</p>
@@ -250,8 +249,4 @@
           {/each}
         </ul>
       {/if}
-    </div>
-  {/if}
-</section>
-
-<PricingEditorModal isOpen={showPricing} {providerId} {modelIds} onClose={() => (showPricing = false)} />
+</Modal>

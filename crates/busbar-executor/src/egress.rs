@@ -54,9 +54,59 @@ pub fn client() -> reqwest::Client {
         .unwrap_or_default()
 }
 
+/// On a system with no CA certificates (a slim container image) no HTTPS client can be built, and
+/// `reqwest::Client::new()` panics. Writes the bundled Mozilla roots into the data directory and
+/// points `SSL_CERT_FILE` at them, which every client in this process and its children reads.
+///
+/// # Safety
+/// Calls `std::env::set_var`: call once from `main`, before any other thread starts.
+pub unsafe fn ensure_ca_roots() -> Result<(), String> {
+    // Windows and macOS ask the system to verify; only the other systems load files that may be missing.
+    if cfg!(any(windows, target_os = "macos")) || reqwest::Client::builder().build().is_ok() {
+        return Ok(());
+    }
+    if let Some(named) = std::env::var_os("SSL_CERT_FILE") {
+        return Err(format!("no usable CA certificates in SSL_CERT_FILE={}", named.to_string_lossy()));
+    }
+    let path = busbar_core::config::resolve_data_dir().join("ca-certificates.pem");
+    busbar_core::atomicfile::write_file(&path, bundled_roots_pem().as_bytes(), 0o600)
+        .map_err(|error| {
+            format!("no CA certificates on this system, install them (package ca-certificates): {error}")
+        })?;
+    // SAFETY: the caller guarantees the process is still single-threaded.
+    unsafe { std::env::set_var("SSL_CERT_FILE", &path) };
+    eprintln!(
+        "warning: no CA certificates on this system, using the bundled ones ({}); install the package ca-certificates",
+        path.display()
+    );
+    Ok(())
+}
+
+fn bundled_roots_pem() -> String {
+    use base64::Engine as _;
+    let mut pem = String::new();
+    for cert in webpki_root_certs::TLS_SERVER_ROOT_CERTS {
+        let body = base64::engine::general_purpose::STANDARD.encode(cert.as_ref());
+        pem.push_str("-----BEGIN CERTIFICATE-----\n");
+        for line in body.as_bytes().chunks(64) {
+            pem.extend(line.iter().map(|byte| char::from(*byte)));
+            pem.push('\n');
+        }
+        pem.push_str("-----END CERTIFICATE-----\n");
+    }
+    pem
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bundled_roots_are_a_certificate_file_a_client_accepts() {
+        let roots = reqwest::Certificate::from_pem_bundle(bundled_roots_pem().as_bytes()).expect("PEM");
+        assert_eq!(roots.len(), webpki_root_certs::TLS_SERVER_ROOT_CERTS.len());
+        reqwest::Client::builder().tls_certs_only(roots).build().expect("client");
+    }
 
     /// A client with the setting's proxy rule reads no environment by itself, so the rule must.
     #[test]

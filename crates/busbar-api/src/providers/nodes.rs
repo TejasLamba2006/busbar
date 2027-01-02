@@ -434,32 +434,29 @@ fn sync_node_connections(
         return;
     };
     for connection in connections {
-        let mut data: Obj = serde_json::from_str(&connection.data).unwrap_or_default();
-        let mut psd = data
-            .get("providerSpecificData")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        psd.insert("prefix".into(), json!(prefix));
-        if node_type == "openai-compatible" {
-            psd.insert("apiType".into(), json!(api_type));
-        } else {
-            psd.remove("apiType");
-        }
-        // Switching a node back to Chat Completions or Responses removes the business template from every connection too.
-        if custom_json.is_null() {
-            psd.remove("customJson");
-        } else {
-            psd.insert("customJson".into(), custom_json.clone());
-        }
-        psd.insert("baseUrl".into(), json!(base_url));
-        psd.insert("nodeName".into(), json!(node_name));
-        data.insert("providerSpecificData".into(), Value::Object(psd));
-        if let Ok(raw) = serde_json::to_string(&data) {
-            let _ = state
-                .repo
-                .update_connection_data_context(&connection.id, &raw);
-        }
+        let _ = state.repo.edit_connection_data(&connection.id, |data| {
+            let mut psd = data
+                .get("providerSpecificData")
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            psd.insert("prefix".into(), json!(prefix));
+            if node_type == "openai-compatible" {
+                psd.insert("apiType".into(), json!(api_type));
+            } else {
+                psd.remove("apiType");
+            }
+            // Switching a node back to Chat Completions or Responses removes the business template from every connection too.
+            if custom_json.is_null() {
+                psd.remove("customJson");
+            } else {
+                psd.insert("customJson".into(), custom_json.clone());
+            }
+            psd.insert("baseUrl".into(), json!(base_url));
+            psd.insert("nodeName".into(), json!(node_name));
+            data.insert("providerSpecificData".into(), Value::Object(psd));
+            true
+        });
     }
 }
 

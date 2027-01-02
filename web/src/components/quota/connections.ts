@@ -75,24 +75,12 @@ export function orderProviderGroups<T>(
   return [...arranged, ...rest]
 }
 
-// Upstream emits Codex quota rows in this order. Unknown keys sort last but
-// keep a stable relative position, so a new window never displaces the known
-// ones.
-export function getConnectionQuotaRemaining(
-  connection: ProviderConnectionLike,
-  quotaData: Record<string, QuotaEntry | undefined>,
-): number {
-  const quota = quotaData[connection.id]?.quotas?.[0]
-  if (!quota) return Number.POSITIVE_INFINITY
-  if (typeof quota.remaining === 'number') return quota.remaining
-  return Number.POSITIVE_INFINITY
-}
-
 // A connection with no finite quota total is not healthy by default: Ollama
 // Cloud reports "no usage limits" and must be unknown, never bulk-enabled as
 // available. Explicitly classified rows keep their status.
 export function getQuotaStatus(quota: NormalizedQuota): 'available' | 'depleted' | 'unknown' {
   if (quota.quotaStatus) return quota.quotaStatus
+  if (quota.unlimited && !quota.limitUnknown) return 'available'
   if (!Number.isFinite(quota.total) || quota.total <= 0) return 'unknown'
   const usedPercentage = calculatePercentage(quota.used, quota.total)
   if (!Number.isFinite(usedPercentage)) return 'unknown'
@@ -121,20 +109,7 @@ export function sortVisibleConnections<T extends ProviderConnectionLike>(
   connections: T[],
   quotaData: Record<string, QuotaEntry | undefined>,
   expiringFirst: boolean,
-  providerFilter: string,
-  quotaSortMode: string,
 ): T[] {
-  if (providerFilter === 'codex' && quotaSortMode !== 'default') {
-    return [...connections].sort((a, b) => {
-      const remainingA = getConnectionQuotaRemaining(a, quotaData)
-      const remainingB = getConnectionQuotaRemaining(b, quotaData)
-      const remainingDiff =
-        quotaSortMode === 'remaining-asc' ? remainingA - remainingB : remainingB - remainingA
-      if (remainingDiff !== 0) return remainingDiff
-      return (getConnectionLabel(a) || '').localeCompare(getConnectionLabel(b) || '')
-    })
-  }
-
   if (!expiringFirst) return groupByProviderStable(connections)
 
   const getEarliestResetTime = (connection: ProviderConnectionLike): number => {
@@ -190,14 +165,14 @@ export function getConnectionsEmptyMessage(
   if (!totals.eligibleConnections) {
     return {
       icon: 'cloud_off',
-      title: 'No Providers Connected',
+      title: 'No providers connected',
       description: 'Connect to providers with OAuth to track your API quota limits and usage.',
     }
   }
   if (!totals.providerFilteredConnections) {
     return {
       icon: 'filter_alt_off',
-      title: 'No Accounts Match Current Filters',
+      title: 'No accounts match these filters',
       description:
         providerFilter === 'all'
           ? 'Try changing the account status filter to see more quota trackers.'
@@ -206,7 +181,7 @@ export function getConnectionsEmptyMessage(
   }
   return {
     icon: 'filter_alt_off',
-    title: 'No Accounts On This Page',
+    title: 'No accounts on this page',
     description: 'Try moving to another page or refreshing the current filters.',
   }
 }

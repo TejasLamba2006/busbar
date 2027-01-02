@@ -1559,7 +1559,7 @@ fn go_escape_xml() {
 fn go_open_rc_args() {
     let script = render_openrc_script(EXE, &args(&["--rtk=true", "/opt/my apps"]));
     assert!(
-        script.contains("--rtk=true") && script.contains("\"/opt/my apps\""),
+        script.contains("--rtk=true") && script.contains("'/opt/my apps'"),
         "{script}"
     );
 }
@@ -2369,4 +2369,66 @@ fn go_windows_run_startup_approved_state() {
     });
     assert!(f.host.uninstall_windows_run().is_some());
     assert_eq!(*cleared.lock().expect("count"), 1);
+}
+
+#[test]
+fn every_backend_keeps_the_data_directory_and_port() {
+    let backends: [(&str, &str); 6] = [
+        ("linux", "systemd-user"),
+        ("darwin", "launchd"),
+        ("linux", "openrc"),
+        ("linux", "runit"),
+        ("linux", "cron"),
+        ("windows", "windows-run"),
+    ];
+    for (goos, backend) in backends {
+        let f = fx(goos, 0, &[], &[]);
+        f.set_env(BACKEND_OVERRIDE_ENV, backend);
+        let mut host = f.host;
+        // The system-wide runit tree is a stub inside the fixture.
+        host.symlink = Box::new(|_, _| Ok(()));
+        if let Some(dir) = host.openrc_service_path.parent() {
+            fs::create_dir_all(dir).expect("init.d");
+        }
+        let paths = busbar_server::daemon::Paths::new(Path::new("/data/my dir"));
+        let mut out = Vec::new();
+        busbar_server::cmd::service_install(&mut out, &host, Path::new(EXE), &paths, 3000, &args(&["--port=1"]))
+            .unwrap_or_else(|e| panic!("{backend}: {e}"));
+        let entry = match backend {
+            "systemd-user" => fs::read_to_string(host.user_unit_path().expect("unit")).expect("unit"),
+            "launchd" => fs::read_to_string(host.launchd_plist_path().expect("plist")).expect("plist"),
+            "openrc" => fs::read_to_string(&host.openrc_service_path).unwrap_or_else(|e| panic!("openrc: {e}")),
+            "runit" => fs::read_to_string(host.runit_service_dir().expect("dir").join("run")).expect("run"),
+            "cron" => (host.read_crontab)(),
+            _ => (host.windows.read)(SERVICE_NAME).expect("registry").expect("entry"),
+        };
+        assert!(entry.contains("--port=3000") && !entry.contains("--port=1"), "{backend}: {entry}");
+        let want = if backend == "launchd" {
+            "<string>--data-dir=/data/my dir</string>"
+        } else if matches!(backend, "openrc" | "runit" | "cron") {
+            "'--data-dir=/data/my dir'"
+        } else {
+            "\"--data-dir=/data/my dir\""
+        };
+        assert!(entry.contains(want), "{backend}: {entry}");
+    }
+}
+
+#[test]
+fn restart_and_status_use_the_service_that_runs_the_gateway() {
+    let mut f = fx("linux", 1000, &[], &[]);
+    write(&f.home.join(".config/systemd/user").join(UNIT_NAME), "[Service]\n");
+    f.run(|_, _| Ok(String::new()));
+    let data = tempfile::tempdir().expect("data dir");
+    let paths = busbar_server::daemon::Paths::new(data.path());
+    let mut out = Vec::new();
+    for verb in ["status", "restart"] {
+        let handled = busbar_server::cmd::control_service(&mut out, &f.host, &paths, "http://127.0.0.1:1", verb);
+        assert!(handled.expect(verb), "{verb}");
+    }
+    let calls = f.calls();
+    assert!(
+        calls.iter().any(|(name, a)| name == "systemctl" && a.iter().any(|a| a == "restart")),
+        "{calls:?}"
+    );
 }

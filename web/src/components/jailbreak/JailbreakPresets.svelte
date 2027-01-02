@@ -94,6 +94,7 @@
   async function batchDeletePresets() {
     const ids = Array.from(selectedPresetIds)
     if (ids.length === 0) return
+    if (!confirm(`Delete ${ids.length} selected preset(s)? This cannot be undone.`)) return
     batchBusy = true
     batchStatus = ''
     let ok = 0

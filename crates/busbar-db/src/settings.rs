@@ -1504,6 +1504,14 @@ fn update_settings(
     db: &Db,
     merge: impl FnOnce(&mut Map<String, Value>) -> Result<()>,
 ) -> Result<()> {
+    update_settings_with(db, |_, existing| merge(existing))
+}
+
+/// [`update_settings`] for a change that writes other rows in the same transaction.
+pub(crate) fn update_settings_with(
+    db: &Db,
+    merge: impl FnOnce(&Connection, &mut Map<String, Value>) -> Result<()>,
+) -> Result<()> {
     let _guard = SETTINGS_WRITE_LOCK
         .lock()
         .map_err(|_| Error::Internal("settings write lock poisoned".into()))?;
@@ -1514,7 +1522,7 @@ fn update_settings(
             Some(raw) if !raw.is_empty() => decode_settings_object(&raw)?,
             _ => Map::new(),
         };
-        merge(&mut existing)?;
+        merge(&tx, &mut existing)?;
         let encoded = serde_json::to_string(&existing).map_err(|e| Error::Db(e.to_string()))?;
         tx.execute("INSERT INTO settings (id, data) VALUES (1, ?1) ON CONFLICT(id) DO UPDATE SET data = excluded.data", [&encoded]).db()?;
         tx.commit().db()?;
@@ -1983,11 +1991,8 @@ pub fn acquire_lease(db: &Db, scope: &str, key: &str, value: &str, ttl: Duration
         let now_str = now.to_rfc3339_opts(SecondsFormat::Secs, true);
         let expires_str = expires.to_rfc3339_opts(SecondsFormat::Secs, true);
         let tx = conn.unchecked_transaction().db()?;
-        let changed = tx.execute("UPDATE upstream_leases SET value=?1, expires_at=?2, updated_at=?3 WHERE scope=?4 AND key=?5 AND expires_at<=?3", params![value,expires_str,now_str,scope,key]).db()?;
-        if changed > 0 {
-            tx.commit().db()?;
-            return Ok(true);
-        }
+        // Lapsed leases go first: the refresher leaves one behind per spent token.
+        tx.execute("DELETE FROM upstream_leases WHERE scope=?1 AND expires_at<=?2", params![scope,now_str]).db()?;
         let changed = tx.execute("INSERT INTO upstream_leases(scope,key,value,expires_at,updated_at) SELECT ?1,?2,?3,?4,?5 WHERE NOT EXISTS (SELECT 1 FROM upstream_leases WHERE scope=?1 AND key=?2)", params![scope,key,value,expires_str,now_str]).db()?;
         tx.commit().db()?;
         Ok(changed > 0)

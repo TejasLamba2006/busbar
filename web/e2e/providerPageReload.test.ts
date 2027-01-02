@@ -29,6 +29,7 @@ test(
     })
     await page.goto(`${app.baseURL}/dashboard/providers/qoder-cn`)
     await page.getByRole('heading', { name: 'Qoder CN', exact: true }).first().waitFor({ timeout: 10_000 })
+    await page.getByRole('button', { name: 'Add account' }).click()
     await page.getByRole('button', { name: /OAuth$/ }).first().waitFor({ timeout: 10_000 })
     await page.getByRole('button', { name: /API Key$/ }).first().waitFor({ timeout: 10_000 })
   },

@@ -10,6 +10,7 @@
   // Collapsing them would make a stray click on a model name write to the
   // store, with no undo.
   import type { ModelTestStatus } from './modelCheckAll'
+  import { pushEscapeHandler } from '../../lib/ui/escapeStack'
   import {
     filterImportPreviewModels,
     filterImportPreviewByState,
@@ -187,15 +188,8 @@
     return 'text-red-500'
   }
 
-  // Upstream Modal parity: Escape dismisses, backdrop click dismisses.
-  $effect(() => {
-    if (typeof window === 'undefined') return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
+  // On the shared stack, so a dialog opened over this panel takes Escape first.
+  $effect(() => pushEscapeHandler(() => onClose()))
 </script>
 
 <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -213,7 +207,6 @@
     tabindex="-1"
     aria-modal="true"
     aria-labelledby="import-preview-title"
-    onkeydown={(e) => { if (e.key === 'Escape') onClose() }}
   >
     <!-- Header: identity only. The search owns the row below it, full width,
          because it is the primary way through a catalogue this size. -->

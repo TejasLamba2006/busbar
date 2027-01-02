@@ -7,7 +7,7 @@
     placeholder?: string
   }
 
-  let { value = $bindable(''), onSearch, placeholder = 'Search models (id or name)...' }: Props = $props()
+  let { value = $bindable(''), onSearch, placeholder = 'Search by id or name' }: Props = $props()
 
   // Same badge vocabulary as the combo model picker: an operator who
   // learned "/regex/" there should not have to relearn it here.
@@ -23,10 +23,11 @@
   <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none text-[16px]">search</span>
   <input
     type="text"
+    aria-label={placeholder}
     {placeholder}
     bind:value
     oninput={() => onSearch(value)}
-    class="w-full rounded pl-8 pr-24 py-1.5 text-xs text-text-main placeholder:text-text-muted border border-field bg-surface"
+    class="h-10 w-full rounded-control pl-8 pr-24 text-xs text-text-main placeholder:text-text-muted border border-field bg-surface md:h-8"
   />
   <div class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
     {#if parsed.isRegex}

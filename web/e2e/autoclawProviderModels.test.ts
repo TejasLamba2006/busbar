@@ -56,8 +56,8 @@ describe('autoclaw provider page', () => {
     await page.waitForTimeout(500)
 
     const rendered = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('code'))
-        .map((el) => (el.textContent ?? '').trim())
+      Array.from(document.querySelectorAll('tr[data-model] code'))
+        .map((el) => el.getAttribute('title') ?? '')
         .filter((t) => t.includes('/')),
     )
     expect(rendered.length).toBeGreaterThan(0)

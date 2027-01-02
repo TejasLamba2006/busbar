@@ -1140,8 +1140,7 @@ impl ChatState {
             None
         };
         let balancer = self.balancer.clone();
-        self.tracker
-            .with(|tracker| tracker.track_pending(model, provider, &connection.id, true));
+        let _pending = self.tracker.start_pending(model, provider, &connection.id);
         balancer.least_busy.note_pick(&connection.id);
         let started = Instant::now();
         let result = self
@@ -1171,8 +1170,6 @@ impl ChatState {
                 })
             }
             Ok(response) => {
-                self.tracker
-                    .with(|tracker| tracker.track_pending(model, provider, &connection.id, false));
                 let (response, body) = drain(response).await;
                 if admission.is_some() {
                     crate::lanes::antigravity::record_outcome(
@@ -1187,8 +1184,6 @@ impl ChatState {
                 })
             }
             Err(Error::Upstream { status, body }) => {
-                self.tracker
-                    .with(|tracker| tracker.track_pending(model, provider, &connection.id, false));
                 if admission.is_some() {
                     crate::lanes::antigravity::record_outcome(
                         &connection.id,
@@ -1205,8 +1200,6 @@ impl ChatState {
             // filter that admits no declared tool, an input item without a role) is the client's
             // mistake, a local 400 the walk does not retry on a sibling account.
             Err(Error::BadRequest(message)) if request.client_format == busbar_core::ClientFormat::Responses => {
-                self.tracker
-                    .with(|tracker| tracker.track_pending(model, provider, &connection.id, false));
                 let mut failure = UpstreamFailure::new(
                     400,
                     json!({"error": {
@@ -1223,8 +1216,6 @@ impl ChatState {
                 })
             }
             Err(error) => {
-                self.tracker
-                    .with(|tracker| tracker.track_pending(model, provider, &connection.id, false));
                 Err(transport(error))
             }
         }

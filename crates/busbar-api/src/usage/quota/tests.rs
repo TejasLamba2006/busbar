@@ -540,8 +540,8 @@ async fn codex_usage_empty_plan_keeps_stored_tier() {
 }
 
 // go: internal/handlers/dashboard/usage_codex_plan_sync_test.go::TestCodexPlanSyncNeverTouchesNonCodexConnection
-#[test]
-fn codex_plan_sync_never_touches_non_codex_connection() {
+#[tokio::test]
+async fn codex_plan_sync_never_touches_non_codex_connection() {
     let (_dir, state) = state();
     seed(
         &state,
@@ -555,9 +555,31 @@ fn codex_plan_sync_never_touches_non_codex_connection() {
         .get_provider_connection_by_id("claude-1")
         .unwrap()
         .unwrap();
-    let mut data = serde_json::from_str::<Value>(&conn.data).unwrap();
-    quota_hooks::sync_codex_plan(&state, &conn, &mut data, "pro");
+    let data = serde_json::from_str::<Value>(&conn.data).unwrap();
+    quota_hooks::sync_codex_plan(&state, &conn, &data, "pro").await;
     assert_eq!(stored_psd(&state, "claude-1")["chatgptPlanType"], "free");
+}
+
+// The token can rotate while the usage call is waiting on the provider.
+#[tokio::test]
+async fn codex_plan_sync_keeps_a_token_rotated_during_the_read() {
+    let (_dir, state) = state();
+    seed(&state, "codex-plan", "codex", "oauth", &json!({"refreshToken": "old"}));
+    let conn = state
+        .repo
+        .get_provider_connection_by_id("codex-plan")
+        .unwrap()
+        .unwrap();
+    let data = serde_json::from_str::<Value>(&conn.data).unwrap();
+    let rotated = json!({"refreshToken": "new"});
+    state
+        .repo
+        .update_connection_data("codex-plan", rotated.as_object().unwrap())
+        .unwrap();
+    quota_hooks::sync_codex_plan(&state, &conn, &data, "pro").await;
+    let row = state.repo.get_provider_connection_by_id("codex-plan").unwrap().unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&row.data).unwrap()["refreshToken"], "new");
+    assert_eq!(stored_psd(&state, "codex-plan")["chatgptPlanType"], "pro");
 }
 
 // go: internal/handlers/dashboard/usage_claude_recovery_test.go::TestClaudeUsageRecoveryReleasesOnlyResetWindows

@@ -50,6 +50,21 @@ impl Drop for RunningGuard {
     }
 }
 
+/// Lowers the pending counter on every way out of a dial, including a dropped future.
+pub struct PendingGuard {
+    tracker: LiveTracker,
+    model: String,
+    provider: String,
+    connection_id: String,
+}
+
+impl Drop for PendingGuard {
+    fn drop(&mut self) {
+        self.tracker
+            .with(|t| t.track_pending(&self.model, &self.provider, &self.connection_id, false));
+    }
+}
+
 /// Go `usagetracker.SetBreakerStatus`: a closure rather than the controller, because the tracker
 /// must not depend on the admission layer that reports outcomes for the same requests.
 pub type BreakerStatusFn = Arc<dyn Fn() -> Vec<BreakerSnapshot> + Send + Sync>;
@@ -85,6 +100,17 @@ impl LiveTracker {
         request.id = id;
         set.requests.insert(id, request);
         RunningGuard { running: self.running.clone(), id }
+    }
+
+    /// Counts a dial as pending until the guard drops.
+    pub fn start_pending(&self, model: &str, provider: &str, connection_id: &str) -> PendingGuard {
+        self.with(|t| t.track_pending(model, provider, connection_id, true));
+        PendingGuard {
+            tracker: self.clone(),
+            model: model.to_owned(),
+            provider: provider.to_owned(),
+            connection_id: connection_id.to_owned(),
+        }
     }
 
     /// The requests being served now, oldest first.

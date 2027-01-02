@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import { api, type APIKey } from '../../api/client'
   import Button from '../../lib/ui/Button.svelte'
   import {
@@ -75,8 +76,7 @@
   let catalog = $state<string[]>([])
   let catalogLoaded = $state(false)
 
-  $effect(() => {
-    if (keys.length > 0) return
+  onMount(() => {
     api.getApiKeys().then(
       (list) => (keys = Array.isArray(list) ? list : []),
       () => (keys = []),

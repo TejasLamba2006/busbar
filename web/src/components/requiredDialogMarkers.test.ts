@@ -117,7 +117,7 @@ test('other dialog and modal required fields have visible markers', () => {
 })
 
 test('WorkBuddy is available to suggested-model refresh', () => {
-  has('connections/ProviderModelsSection.svelte', /providerId === 'workbuddy' \? 'Refresh WorkBuddy Models'/)
-  has('connections/ProviderModelsSection.svelte', /onSelect=\{handleSyncModels\}/)
+  has('connections/ModelPageMenu.svelte', /providerId === 'workbuddy' \? 'Refresh WorkBuddy models'/)
+  has('connections/ModelsPanel.svelte', /onSync=\{handleSyncModels\}/)
   has('connections/ProviderDetailView.svelte', /modelsFetcher=\{selectedCatalogItem\?\.modelsFetcher\}/)
 })

@@ -131,7 +131,8 @@ describe('Import from /models with a duplicate name', () => {
 
     // The button's accessible name carries its Material Symbols ligature
     // ("download Import from /models"), so an exact name match never hits.
-    await page.getByRole('button', { name: /Import from \/models/ }).click()
+    await page.getByRole('button', { name: 'Model actions' }).click()
+    await page.getByRole('menuitem', { name: /Import from \/models/ }).click()
     // The panel stages the fetch; "Add all" is the apply step now. Wait for the
     // staged count first so the click cannot land before the chips exist.
     const addAll = page.getByRole('button', { name: /Add all/ })

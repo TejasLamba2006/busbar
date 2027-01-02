@@ -228,6 +228,13 @@ async fn no_plaintext_key_in_any_label() {
     metrics.add_cost_micros(PLAINTEXT_KEY, "opus", 1.0);
     metrics.record_ttft(PLAINTEXT_KEY, "opus", 10);
     metrics.inc_fallback(PLAINTEXT_KEY, "opus", PLAINTEXT_KEY);
+    // A client inventing model names cannot grow the series without limit.
+    let flooded = Metrics::new();
+    for index in 0..1000 {
+        flooded.inc_fallback("openai", &format!("made-up-{index}"), "unhealthy");
+    }
+    let series: usize = flooded.registry().gather().iter().map(|family| family.get_metric().len()).sum();
+    assert_eq!(series, 501);
     metrics.inc_upstream_error(PLAINTEXT_KEY, "opus", 500);
     metrics.inc_rate_limit_reject("api_key", PLAINTEXT_KEY);
 

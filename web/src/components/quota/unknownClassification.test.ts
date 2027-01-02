@@ -50,7 +50,7 @@ describe('unknown quota classification', () => {
       u: { quotas: [{ name: 'Usage limits', quotaStatus: 'unknown', used: 0, total: 0 }] },
       k: { quotas: [{ name: 'x', used: 50, total: 100, resetAt: '2026-12-13T00:00:00Z' }] },
     } as any
-    const sorted = sortVisibleConnections([unknown, known], quotaData, true, '', 'default')
+    const sorted = sortVisibleConnections([unknown, known], quotaData, true)
     expect(sorted.map((c) => c.id)).toEqual(['k', 'u'])
   })
 

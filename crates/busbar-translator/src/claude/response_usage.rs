@@ -7,10 +7,6 @@ pub(crate) fn openai_usage(source: &Value) -> Usage {
     parse_openai_usage(source)
 }
 
-pub(crate) fn claude_usage(source: &Value) -> Usage {
-    parse_claude_usage(source)
-}
-
 /// Accumulates usage from Claude stream events. Non-usage events leave current state unchanged.
 pub fn accumulate_claude_stream_usage(current: Option<Usage>, chunk: &[u8]) -> Option<Usage> {
     let Ok(event) = serde_json::from_slice::<Value>(chunk) else {
@@ -36,17 +32,16 @@ pub fn accumulate_claude_stream_usage(current: Option<Usage>, chunk: &[u8]) -> O
                         .and_then(Value::as_u64)
                         .unwrap_or_default();
                     let creation = cache_creation_tokens(source).unwrap_or_default();
-                    if cached > 0 || creation > 0 {
-                        let input = source
-                            .get("input_tokens")
-                            .and_then(Value::as_u64)
-                            .unwrap_or_default();
-                        usage.cached_tokens = cached;
-                        usage.cache_creation_tokens = creation;
-                        usage.prompt_tokens = usage
-                            .prompt_tokens
-                            .max(input.saturating_add(cached).saturating_add(creation));
-                    }
+                    // Some upstreams report the input count only here.
+                    let input = source
+                        .get("input_tokens")
+                        .and_then(Value::as_u64)
+                        .unwrap_or_default();
+                    usage.cached_tokens = cached;
+                    usage.cache_creation_tokens = creation;
+                    usage.prompt_tokens = usage
+                        .prompt_tokens
+                        .max(input.saturating_add(cached).saturating_add(creation));
                 }
             }
             Some(usage)
@@ -68,8 +63,7 @@ pub(crate) fn cache_creation_tokens(source: &Value) -> Option<u64> {
     })
 }
 
-pub(crate) fn claude_output_usage(source: &Value) -> Value {
-    let usage = claude_usage(source);
+pub(crate) fn claude_output_usage(usage: Usage) -> Value {
     let mut result = json!({
         "prompt_tokens": usage.prompt_tokens,
         "completion_tokens": usage.completion_tokens,

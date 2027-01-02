@@ -15,7 +15,8 @@ use anyhow::Context;
 
 use crate::proc;
 
-/// How long [`start`] waits for the daemon to answer `/health`.
+/// How long [`start`] waits before it says why the daemon does not answer yet. A daemon that has not
+/// opened its port is waited for as long as it lives.
 pub const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long [`restart`] waits for the old daemon's port to be released.
 pub const STOP_TIMEOUT: Duration = Duration::from_secs(10);
@@ -207,7 +208,7 @@ pub enum StartError {
     #[error("{} is already running", crate::cmd::binary_name())]
     AlreadyRunning { pid: u32, url: String },
     #[error(
-        "{} is already running on {url} ({who}) — stop it first, or start this binary without the daemon",
+        "{url} is already in use ({who}) — stop what listens there, or choose another port: {} --port <port> start",
         crate::cmd::binary_name()
     )]
     PortHeld { url: String, who: String },
@@ -279,6 +280,16 @@ pub fn start(paths: &Paths, url: &str, extra_args: &[String]) -> Result<StartRes
             },
         });
     }
+    // A live daemon with a closed port still prepares its database: a second one would fight it.
+    if let Some(pid) = running_pid(paths) {
+        if running_port(paths).is_none() {
+            wait_healthy(paths, url, pid, STARTUP_TIMEOUT)?;
+        }
+        return Err(StartError::AlreadyRunning {
+            pid,
+            url: url.to_owned(),
+        });
+    }
     let exec_path = proc::self_executable().context("daemon.Start: locate binary")?;
     fs::create_dir_all(&paths.dir).context("daemon.Start: create run dir")?;
     let log = open_run_log(paths).map_err(|e| anyhow::anyhow!("daemon.Start: {e}"))?;
@@ -296,8 +307,10 @@ pub fn start(paths: &Paths, url: &str, extra_args: &[String]) -> Result<StartRes
         let _ = proc::force_kill(i64::from(pid));
         return Err(anyhow::anyhow!("daemon.Start: write pid file: {e}").into());
     }
-    if let Err(e) = wait_healthy(paths, url, pid) {
-        clear_pid(paths);
+    if let Err(e) = wait_healthy(paths, url, pid, STARTUP_TIMEOUT) {
+        if !proc::alive(i64::from(pid)) {
+            clear_pid(paths);
+        }
         return Err(e.into());
     }
     Ok(StartResult {
@@ -331,8 +344,11 @@ pub fn spawn_detached(command: &mut Command) -> std::io::Result<u32> {
     Ok(pid)
 }
 
-fn wait_healthy(paths: &Paths, url: &str, pid: u32) -> anyhow::Result<()> {
-    let deadline = Instant::now() + STARTUP_TIMEOUT;
+/// Waits until process `pid` answers `/health` on `url`. After `limit`, a closed port means it is
+/// still preparing its database: say so once and go on waiting while it lives.
+pub fn wait_healthy(paths: &Paths, url: &str, pid: u32, limit: Duration) -> anyhow::Result<()> {
+    let deadline = Instant::now() + limit;
+    let mut told = false;
     loop {
         if !proc::alive(i64::from(pid)) {
             anyhow::bail!(
@@ -350,12 +366,22 @@ fn wait_healthy(paths: &Paths, url: &str, pid: u32) -> anyhow::Result<()> {
             );
         }
         if Instant::now() >= deadline {
-            anyhow::bail!(
-                "daemon.Start: no response from {}{HEALTH_PATH} within {}s — see {}",
-                url.trim_end_matches('/'),
-                STARTUP_TIMEOUT.as_secs(),
-                paths.log.display()
-            );
+            if port_busy(paths, url).is_some() {
+                anyhow::bail!(
+                    "daemon.Start: no response from {}{HEALTH_PATH} within {}s — see {}",
+                    url.trim_end_matches('/'),
+                    limit.as_secs(),
+                    paths.log.display()
+                );
+            }
+            if !told {
+                told = true;
+                eprintln!(
+                    "{} is still starting: the database is being prepared, which takes a while for a large one. Waiting (pid {pid}, log {}).",
+                    crate::cmd::binary_name(),
+                    paths.log.display()
+                );
+            }
         }
         thread::sleep(Duration::from_millis(150));
     }
@@ -481,8 +507,26 @@ pub fn healthy(base_url: &str) -> bool {
     ) == Some(200)
 }
 
-/// Minimal blocking HTTP/1.1 exchange, enough for loopback probes (2s budget).
+/// Whether the program at `base_url` is a Busbar: any server can answer 200, only ours reports stalls.
+pub fn is_busbar(base_url: &str) -> bool {
+    let url = format!("{}{HEALTH_PATH}", base_url.trim_end_matches('/'));
+    http_exchange("GET", &url, &[], "", 16 << 10).is_some_and(|reply| {
+        status_of(&reply) == Some(200) && String::from_utf8_lossy(&reply).contains("\"stall\":")
+    })
+}
+
 fn http_status(method: &str, url: &str, headers: &[(&str, &str)], body: &str) -> Option<u16> {
+    status_of(&http_exchange(method, url, headers, body, 16)?)
+}
+
+fn status_of(reply: &[u8]) -> Option<u16> {
+    // The status line is ASCII; a cut through the body must not lose it.
+    String::from_utf8_lossy(reply).split_whitespace().nth(1)?.parse().ok()
+}
+
+/// Minimal blocking HTTP/1.1 exchange, enough for loopback probes (2s budget). Returns up to `want`
+/// bytes of the reply.
+fn http_exchange(method: &str, url: &str, headers: &[(&str, &str)], body: &str, want: usize) -> Option<Vec<u8>> {
     let (host, port) = split_host_port(url)?;
     let path = url
         .strip_prefix("http://")
@@ -510,20 +554,16 @@ fn http_status(method: &str, url: &str, headers: &[(&str, &str)], body: &str) ->
     request.push_str("\r\n");
     request.push_str(body);
     stream.write_all(request.as_bytes()).ok()?;
-    let mut head = [0u8; 16];
+    let mut reply = vec![0u8; want];
     let mut read = 0;
-    while read < head.len() {
-        match stream.read(&mut head[read..]) {
+    while read < want {
+        match stream.read(&mut reply[read..]) {
             Ok(0) | Err(_) => break,
             Ok(n) => read += n,
         }
     }
-    std::str::from_utf8(&head[..read])
-        .ok()?
-        .split_whitespace()
-        .nth(1)?
-        .parse()
-        .ok()
+    reply.truncate(read);
+    Some(reply)
 }
 
 fn log_size(paths: &Paths) -> std::io::Result<u64> {

@@ -77,30 +77,18 @@ pub(super) fn connection_error_status(raw: &str) -> (i64, Option<DateTime<Utc>>)
 }
 
 fn clear_model_locks(state: &ApiState, id: &str) -> Result<(), String> {
-    let Some(conn) = state
-        .repo
-        .get_provider_connection_by_id(id)
-        .map_err(|e| e.to_string())?
-    else {
-        return Ok(());
-    };
-    let Ok(Value::Object(mut data)) = serde_json::from_str::<Value>(&conn.data) else {
-        return Ok(());
-    };
-    let locked: Vec<String> = data
-        .iter()
-        .filter(|(key, value)| key.starts_with("modelLock_") && !value.is_null())
-        .map(|(key, _)| key.clone())
-        .collect();
-    if locked.is_empty() {
-        return Ok(());
-    }
-    for key in locked {
-        data.insert(key, Value::Null);
-    }
     state
         .repo
-        .update_connection_data(id, &data)
+        .edit_connection_data(id, |data| {
+            let mut changed = false;
+            for (key, value) in data.iter_mut() {
+                if key.starts_with("modelLock_") && !value.is_null() {
+                    *value = Value::Null;
+                    changed = true;
+                }
+            }
+            changed
+        })
         .map_err(|e| e.to_string())
 }
 
@@ -275,10 +263,10 @@ const VALID_CODEX_PLANS: [&str; 6] = ["free", "plus", "pro", "team", "enterprise
 /// Writes the live plan Codex usage reported onto the connection row when it
 /// differs from what is stored. A plan outside the valid set never clobbers a
 /// stored tier.
-pub(super) fn sync_codex_plan(
+pub(super) async fn sync_codex_plan(
     state: &ApiState,
     conn: &ProviderConnection,
-    data: &mut Value,
+    data: &Value,
     plan: &str,
 ) {
     if conn.provider != "codex" {
@@ -288,21 +276,30 @@ pub(super) fn sync_codex_plan(
     if !VALID_CODEX_PLANS.contains(&plan.as_str()) {
         return;
     }
-    let Some(root) = data.as_object_mut() else {
-        return;
-    };
-    let mut psd = root
-        .get("providerSpecificData")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
     // A non-string stored value counts as different: overwriting it is the repair.
-    if psd.get("chatgptPlanType").and_then(Value::as_str) == Some(plan.as_str()) {
+    let stored = |data: Option<&Value>| {
+        data.and_then(|psd| psd.get("chatgptPlanType"))
+            .and_then(Value::as_str)
+            == Some(plan.as_str())
+    };
+    if stored(data.get("providerSpecificData")) {
         return;
     }
-    psd.insert("chatgptPlanType".into(), Value::String(plan.clone()));
-    root.insert("providerSpecificData".into(), Value::Object(psd));
-    if let Err(error) = state.repo.update_connection_data(&conn.id, root) {
+    // `data` was read before the usage call: write the one field onto the row as it is now.
+    let _lock = busbar_chat::service::lock_oauth_connection(&conn.id).await;
+    if let Err(error) = state.repo.edit_connection_data(&conn.id, |row| {
+        if stored(row.get("providerSpecificData")) {
+            return false;
+        }
+        let psd = row
+            .entry("providerSpecificData")
+            .or_insert(Value::Null);
+        if !psd.is_object() {
+            *psd = Value::Object(Map::new());
+        }
+        psd["chatgptPlanType"] = Value::String(plan.clone());
+        true
+    }) {
         tracing::warn!(conn = %conn.id, plan, error = %error, "sync codex plan type failed");
     }
 }

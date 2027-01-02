@@ -18,13 +18,13 @@ export const ACCOUNT_PAGE_SIZE_MAX = 500
 export const ACCOUNT_FILTER_OPTIONS = [
   { value: 'all', label: 'All accounts' },
   { value: 'active', label: 'Active' },
-  { value: 'inactive', label: 'Turned off' },
+  { value: 'inactive', label: 'Off or failing' },
 ]
 
 export const QUOTA_SORT_OPTIONS = [
-  { value: 'default', label: 'Default quota order' },
-  { value: 'remaining-asc', label: '% quota: low to high' },
-  { value: 'remaining-desc', label: '% quota: high to low' },
+  { value: 'least', label: 'Least left first' },
+  { value: 'most', label: 'Most left first' },
+  { value: 'mine', label: 'My order' },
 ]
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -43,6 +43,9 @@ export interface NormalizedQuota {
   emptyMessage?: string | null
   resetAt?: string | null
   unlimited?: boolean
+  /** Usage is known but the provider publishes no limit for it. */
+  limitUnknown?: boolean
+  usedUnknown?: boolean
   recurring?: boolean
   isCreditBalance?: boolean
   currency?: string

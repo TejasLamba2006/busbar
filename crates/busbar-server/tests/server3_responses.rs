@@ -34,12 +34,11 @@ async fn responses_stream_truncated_tool_arguments_end_incomplete() {
     response.assert_status(200);
     assert_eq!(upstream.count(), 1);
     assert!(
-        response.text().contains("event: response.incomplete"),
+        response.text().contains("event: response.failed"),
         "{}",
         response.trunc()
     );
     assert!(!response.text().contains("\"type\":\"response.completed\""));
-    assert!(response.text().contains("tool_call_arguments_incomplete"));
 }
 
 // go: internal/integration/responses_truncated_tool_args_test.go::TestResponsesStreamCompleteToolArgumentsStayCompleted

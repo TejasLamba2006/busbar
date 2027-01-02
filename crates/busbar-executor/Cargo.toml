@@ -46,6 +46,8 @@ cbc = { version = "0.1", features = ["alloc", "block-padding"] }
 rsa = "0.9"
 jsonschema.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["std", "aws_lc_rs"] }
+# Used only where the system has no CA certificates.
+webpki-root-certs = "1"
 
 [dev-dependencies]
 axum.workspace = true

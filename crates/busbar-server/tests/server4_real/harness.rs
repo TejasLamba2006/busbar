@@ -43,7 +43,7 @@ pub struct Proc {
 pub struct Boot<'a> {
     pub data_dir: &'a Path,
     pub env: Vec<(String, String)>,
-    /// Working directory of the child; its `.env` is the one the binary reads.
+    /// Working directory of the child; the binary must ignore a `.env` there.
     pub cwd: Option<PathBuf>,
 }
 

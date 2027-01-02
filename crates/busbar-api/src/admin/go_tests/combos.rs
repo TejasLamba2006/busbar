@@ -96,3 +96,26 @@ async fn a_strategy_sent_to_the_combo_api_is_the_one_the_dashboard_setting_holds
     call(&state, "PUT", "/api/combos/c", Some(r#"{"strategy":"inherit"}"#)).await;
     assert_eq!(routed(), "fallback");
 }
+
+#[tokio::test]
+async fn renaming_a_combo_moves_its_strategy_settings() {
+    let (_file, state) = test_state();
+    let create = json!({"id": "c", "name": "a", "models": ["openai/a", "openai/b"]});
+    let (status, body) = call(&state, "POST", "/api/combos", Some(&create.to_string())).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // "b" holds a leftover from an earlier combo; the renamed combo's own settings win.
+    let settings = json!({"comboStrategies": {
+        "a": {"fallbackStrategy": "fusion", "judgeModel": "openai/j", "budgetCalls": 5},
+        "b": {"budgetCalls": 99}
+    }});
+    call(&state, "PATCH", "/api/settings", Some(&settings.to_string())).await;
+    let before = call(&state, "GET", "/api/settings", None).await.1["comboStrategies"]["a"].clone();
+    assert_eq!(before["judgeModel"], "openai/j");
+
+    let (status, body) = call(&state, "PUT", "/api/combos/c", Some(r#"{"name":"b"}"#)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let after = call(&state, "GET", "/api/settings", None).await.1;
+    assert_eq!(after["comboStrategies"]["b"], before);
+    assert!(after["comboStrategies"].get("a").is_none(), "{after}");
+}

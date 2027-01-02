@@ -303,7 +303,7 @@ fn parse_usage(value: Option<&Value>) -> Usage {
     let Some(value) = value else {
         return Usage::default();
     };
-    Usage {
+    let mut usage = Usage {
         prompt_tokens: value
             .get("promptTokenCount")
             .and_then(Value::as_u64)
@@ -318,11 +318,15 @@ fn parse_usage(value: Option<&Value>) -> Usage {
             .filter(|v| *v > 0)
             .or_else(|| value.get("cachedContentToken").and_then(Value::as_u64))
             .unwrap_or(0),
+        // A detail of the candidates, so already inside them.
         reasoning_tokens: value
-            .get("thoughtsTokenCount")
-            .or_else(|| value.pointer("/candidatesTokenDetails/reasoningTokens"))
+            .pointer("/candidatesTokenDetails/reasoningTokens")
             .and_then(Value::as_u64)
             .unwrap_or(0),
         ..Usage::default()
+    };
+    if let Some(thoughts) = value.get("thoughtsTokenCount").and_then(Value::as_u64) {
+        usage.add_thoughts(thoughts, value.get("totalTokenCount").and_then(Value::as_u64));
     }
+    usage
 }

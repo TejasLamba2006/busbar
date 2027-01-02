@@ -12,6 +12,8 @@
   import Modal from '../../lib/ui/Modal.svelte'
   import Input from '../../lib/ui/Input.svelte'
   import {
+    type AutoPingSaveResult,
+    type AutoPingSchedule,
     PING_SCHEDULE_DEFAULTS,
     coverageEndLabel,
     isScheduleFormValid,
@@ -20,18 +22,6 @@
     validateScheduleForm
   } from './pingschedule'
 
-  export interface AutoPingSchedule {
-    enabled: boolean
-    anchor: string
-    timezone: string
-    windowHours: number
-    slotsPerDay: number
-  }
-
-  export interface AutoPingSaveResult {
-    reactive: boolean
-    schedule: { enabled: false } | AutoPingSchedule
-  }
 
   let {
     open = false,

@@ -73,7 +73,7 @@
         </div>
         <div class="flex items-center gap-2 flex-wrap">
           <p class="text-text-muted">
-            {connectionCount} connection{connectionCount === 1 ? '' : 's'}
+            {connectionCount} account{connectionCount === 1 ? '' : 's'}
           </p>
           {#if isProviderAllDisabled}
             <Badge variant="default" size="sm">
@@ -93,7 +93,8 @@
           size="sm"
           checked={isProviderActive}
           onChange={onToggleProvider}
-          title={isProviderActive ? 'Disable all connections for this provider' : 'Enable all connections for this provider'}
+          label="All accounts of this provider"
+          title={isProviderActive ? 'Disable all accounts for this provider' : 'Enable all accounts for this provider'}
         />
       </div>
     {/if}

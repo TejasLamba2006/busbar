@@ -289,7 +289,7 @@ impl OldFlags {
     }
 }
 
-fn old_args() -> [Arg; 6] {
+fn old_args() -> [Arg; 7] {
     let switch = |id: &'static str, short: char, help: &'static str| {
         Arg::new(id).short(short).long(id).action(ArgAction::SetTrue).help(help)
     };
@@ -308,6 +308,8 @@ fn old_args() -> [Arg; 6] {
         switch("no-browser", 'n', "accepted and ignored").hide(true),
         switch("log", 'l', "run in the foreground and show the log"),
         switch("tray", 't', "run in the background"),
+        // `service install` writes it; `main` reads it before anything else does.
+        Arg::new("data-dir").long("data-dir").require_equals(true).hide(true),
     ]
 }
 
@@ -426,7 +428,11 @@ pub async fn execute(args: Vec<String>, out: &mut dyn Write) -> anyhow::Result<(
     let configured = foreground
         || matches!(
             &cli.command,
-            Some(Commands::Serve | Commands::Restart | Commands::Service { command: ServiceCommand::Restart })
+            Some(
+                Commands::Serve
+                    | Commands::Restart
+                    | Commands::Service { command: ServiceCommand::Restart | ServiceCommand::Install { .. } }
+            )
         );
     if !configured && let Some(port) = daemon::running_port(&paths) {
         config.port = port;
@@ -461,9 +467,24 @@ pub async fn execute(args: Vec<String>, out: &mut dyn Write) -> anyhow::Result<(
         }
         Some(Commands::Serve) => serve(config).await,
         Some(Commands::Start) => cmd::start_detached(out, &paths, &url, &forward, &start),
-        Some(Commands::Stop) => cmd::stop_detached(out, &paths, config.port),
-        Some(Commands::Restart) => cmd::restart_detached(out, &paths, &url, config.port, &forward),
-        Some(Commands::Status) => cmd::status_detached(out, &paths, &url),
+        Some(Commands::Stop) => {
+            if cmd::control_service(out, &crate::service::Host::real(), &paths, &url, "stop")? {
+                return Ok(());
+            }
+            cmd::stop_detached(out, &paths, config.port)
+        }
+        Some(Commands::Restart) => {
+            if cmd::control_service(out, &crate::service::Host::real(), &paths, &url, "restart")? {
+                return Ok(());
+            }
+            cmd::restart_detached(out, &paths, &url, config.port, &forward)
+        }
+        Some(Commands::Status) => {
+            if cmd::control_service(out, &crate::service::Host::real(), &paths, &url, "status")? {
+                return Ok(());
+            }
+            cmd::status_detached(out, &paths, &url)
+        }
         Some(Commands::Logs { lines }) => cmd::logs_detached(out, &paths, Some(lines)),
         Some(Commands::Doctor { port }) => doctor::run_doctor(out, &config, &paths, port),
         Some(Commands::Bench(o)) => {
@@ -549,7 +570,7 @@ fn service_command(
         ServiceCommand::Install { backend } => {
             let host = cmd::service_host(backend.as_deref());
             let exe = crate::proc::self_executable().context("service.Install: locate binary")?;
-            cmd::service_install(out, &host, &exe, paths, forward)
+            cmd::service_install(out, &host, &exe, paths, port, forward)
         }
         ServiceCommand::Uninstall => cmd::service_uninstall(out, &crate::service::Host::real()),
         ServiceCommand::Status => cmd::service_status(out, &crate::service::Host::real()),
@@ -578,6 +599,9 @@ fn service_command(
     }
 }
 
+/// Below this size the free pages are not worth the wait at start.
+const COMPACT_MIN_BYTES: i64 = 256 << 20;
+
 /// Runs the server in this terminal until a signal or an operator stop request.
 pub async fn serve(config: Config) -> anyhow::Result<()> {
     crate::import::refuse_to_start_empty(&config)?;
@@ -600,6 +624,12 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
     let mut state = AppState::open_with_console_log(config, console_log)?;
     state.chat.after_claude_served =
         Some(busbar_api::usage::claude_extra_usage_sync(Default::default()));
+    // Before the port opens, so no request waits for it or runs into the locked database.
+    match state.repo.vacuum_if_mostly_free(COMPACT_MIN_BYTES) {
+        Ok(Some(bytes)) => tracing::info!(bytes, "compacted the database"),
+        Ok(None) => {}
+        Err(error) => tracing::warn!(%error, "database not compacted"),
+    }
     if daemon::is_background_process() {
         // A daemon records its PID so stop/status/restart find it after the
         // launching terminal is gone.
@@ -754,6 +784,12 @@ mod tests {
         let argv = ["busbar", "db", "export", "--from", "a", "--out", "b"].map(str::to_owned).to_vec();
         let (cli, _) = parse(argv).expect("parse");
         assert!(matches!(cli.command, Some(Commands::External(args)) if args[0] == "db"));
+    }
+
+    #[test]
+    fn the_flags_a_service_entry_carries_are_taken() {
+        let argv = ["busbar", "--port=3000", "--data-dir=/data/my dir", "start"].map(str::to_owned).to_vec();
+        assert!(parse(argv).is_ok());
     }
 
     #[test]

@@ -140,6 +140,7 @@ pub(super) async fn fetch_cloudflare_ai_usage(
         json!({
             "name": "Requests (today)", "displayName": "Requests (today)",
             "used": jn(requests.round()), "total": 0, "resetAt": reset_at, "unlimited": true,
+            "limitUnknown": true,
         }),
     );
     let plan = if override_limit > 0.0 {

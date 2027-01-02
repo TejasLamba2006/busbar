@@ -12,6 +12,19 @@ use rusqlite::{OptionalExtension, types::ValueRef};
 use serde_json::{Map, Value, json};
 use std::net::SocketAddr;
 
+/// Settings the export leaves out; a restore keeps the live value when the file has none.
+const SECRET_SETTINGS: [&str; 9] = ["password", "oidcClientSecret", "samlCert", "jwtSecret", "apiKey", "outboundProxyPassword", "tunnelCfApiToken", "tailscaleAuthKey", "ssoLoginOk"];
+const SECTION_KEYS: [&str; 10] = ["settings", "providerConnections", "providerNodes", "proxyPools", "apiKeys", "combos", "modelAliases", "customModels", "mitmAlias", "pricing"];
+// The columns a backup row holds beside the fields of its `data`.
+const CONNECTION_COLUMNS: [&str; 9] = ["id", "provider", "authType", "name", "email", "priority", "isActive", "createdAt", "updatedAt"];
+const NODE_COLUMNS: [&str; 17] = ["id", "type", "name", "createdAt", "updatedAt", "rpmLimit", "tpmLimit", "concurrencyLimit", "tokenQuota", "queueTimeoutMs", "upstreamTimeoutMs", "quotaResetId", "contractExpiresAt", "costLimitMicros", "costPeriod", "costAlertPct", "costHardCutoff"];
+const POOL_COLUMNS: [&str; 5] = ["id", "isActive", "testStatus", "createdAt", "updatedAt"];
+/// Connection columns that share a name with a field of `data` (the token's `expiresAt`) or hold
+/// sealed credentials: they travel in their own object.
+const CONNECTION_EXTRA: &str = "busbarColumns";
+const CONNECTION_EXTRA_COLUMNS: [&str; 13] = ["lastUsedAt", "consecutiveUseCount", "expiresAt", "expiryType", "alertDays", "lastChecked", "note", "secretWrappedDEK", "secretCiphertext", "tokenWrappedDEK", "tokenCiphertext", "refreshWrappedDEK", "refreshCiphertext"];
+const SEALED_COLUMNS: [&str; 6] = ["secretWrappedDEK", "secretCiphertext", "tokenWrappedDEK", "tokenCiphertext", "refreshWrappedDEK", "refreshCiphertext"];
+
 pub(super) fn routes() -> Router<ApiState> {
     Router::new().route(
         "/api/settings/database",
@@ -149,13 +162,17 @@ pub async fn export_payload(state: &ApiState) -> Result<Value, String> {
         // A read-only export must not hold the write lock while it runs.
         let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Deferred).db()?;
         let mut settings: Map<String,Value> = tx.query_row("SELECT data FROM settings WHERE id=1",[],|r|r.get::<_,String>(0)).optional().db()?.and_then(|raw|serde_json::from_str(&raw).ok()).unwrap_or_default();
-        for key in ["password","oidcClientSecret","samlCert","jwtSecret","apiKey","outboundProxyPassword","tunnelCfApiToken","tailscaleAuthKey","audit_chain_key","ssoLoginOk"] { settings.remove(key); }
+        for key in SECRET_SETTINGS.into_iter().chain(["audit_chain_key"]) { settings.remove(key); }
         let mut provider_connections=rows(&tx,"SELECT * FROM providerConnections ORDER BY id")?;
-        for row in &mut provider_connections { merge_data(row,&["id","provider","authType","name","email","priority","isActive","createdAt","updatedAt"]); normalize_bool(row, "isActive"); }
+        for row in &mut provider_connections {
+            let extra = CONNECTION_EXTRA_COLUMNS.iter().filter_map(|column| row.remove(*column).map(|value| ((*column).to_owned(), value))).collect::<Map<_, _>>();
+            merge_data(row,&CONNECTION_COLUMNS); normalize_bool(row, "isActive");
+            row.insert(CONNECTION_EXTRA.into(), Value::Object(extra));
+        }
         let mut provider_nodes=rows(&tx,"SELECT * FROM providerNodes ORDER BY id")?;
-        for row in &mut provider_nodes { merge_data(row,&["id","type","name","createdAt","updatedAt","rpmLimit","tpmLimit","concurrencyLimit","tokenQuota","queueTimeoutMs","quotaResetId","contractExpiresAt","costLimitMicros","costPeriod","costAlertPct","costHardCutoff"]); }
+        for row in &mut provider_nodes { merge_data(row,&NODE_COLUMNS); }
         let mut proxy_pools=rows(&tx,"SELECT * FROM proxyPools ORDER BY id")?;
-        for row in &mut proxy_pools { merge_data(row,&["id","isActive","testStatus","createdAt","updatedAt"]); normalize_bool(row, "isActive"); }
+        for row in &mut proxy_pools { merge_data(row,&POOL_COLUMNS); normalize_bool(row, "isActive"); }
         let mut api_keys=rows(&tx,"SELECT * FROM apiKeys ORDER BY createdAt DESC")?;
         let access=rows(&tx,"SELECT api_key_id,model FROM api_key_model_access ORDER BY api_key_id,model")?;
         let mut allowlists=std::collections::BTreeMap::<String,Vec<String>>::new();
@@ -385,6 +402,14 @@ async fn import_database(
     }
     // Go `payloadKeysInScope`: a scoped restore drops every key its sections do not own.
     retain_scoped_keys(&mut payload);
+    // Both refusals come before anything is written or deleted.
+    if !SECTION_KEYS.iter().any(|key| carries(&payload, key)) {
+        return (StatusCode::BAD_REQUEST, Json(json!({"error":"This file is not a database backup: it has none of the backup sections. Nothing was changed."}))).into_response();
+    }
+    let vault = state.repo.vault().filter(|vault| vault.enabled());
+    if !sealed_rows_open(&payload, vault.as_deref()) {
+        return (StatusCode::BAD_REQUEST, Json(json!({"error":"This backup holds credentials sealed with a master key this server does not have. Set ROUTER_MASTER_KEY to the key of the server that made the backup, then restore. Nothing was changed."}))).into_response();
+    }
     let mut report = import_report(&payload);
     report.insert("warnings".into(), Value::Array(header_limit_warnings(&payload)));
     // Go `importDatabase`: a real import serializes behind the snapshot lock and takes a safety
@@ -417,28 +442,71 @@ async fn import_database(
     let db = state.db.clone();
     let repo = state.repo.clone();
     let result=tokio::task::spawn_blocking(move||db.with(|conn|{
-        let tx=conn.unchecked_transaction().db()?;let live:String=tx.query_row("SELECT data FROM settings WHERE id=1",[],|row|row.get(0)).optional().db()?.unwrap_or_else(||"{}".into());let live:Map<String,Value>=serde_json::from_str(&live).unwrap_or_default();let backup=payload.remove("settings").and_then(|value|value.as_object().cloned()).unwrap_or_default();let scope=payload.remove("scope");let sections=scope.as_ref().and_then(|scope|scope.get("sections")).and_then(Value::as_array).map(|values|values.iter().filter_map(Value::as_str).collect::<Vec<_>>()).or_else(||providers.as_ref().map(|_| vec!["providers"]));let all=sections.is_none();let mut settings=if all||sections.as_ref().is_some_and(|sections|sections.contains(&"settings")){backup}else{live.clone()};for key in ["password","oidcClientSecret","samlCert","jwtSecret","apiKey"]{if settings.get(key).and_then(Value::as_str).is_none_or(str::is_empty)&&let Some(value)=live.get(key){settings.insert(key.into(),value.clone());}}
-        // Another installation's key would make this one's audit log fail its check.
-        match live.get("audit_chain_key") { Some(key) => settings.insert("audit_chain_key".into(), key.clone()), None => settings.remove("audit_chain_key") };
-        let wipe_providers=all||sections.as_ref().is_some_and(|sections|sections.contains(&"providers"));let wipe_keys=all||sections.as_ref().is_some_and(|sections|sections.contains(&"apiKeys"));let wipe_combos=all||sections.as_ref().is_some_and(|sections|sections.contains(&"combos"));let wipe_models=all||sections.as_ref().is_some_and(|sections|sections.contains(&"settings"));let wipe_pools=all||sections.as_ref().is_some_and(|sections|sections.contains(&"proxyPools"));let wipe_settings=all||sections.as_ref().is_some_and(|sections|sections.contains(&"settings"));
+        let tx=conn.unchecked_transaction().db()?;let live:String=tx.query_row("SELECT data FROM settings WHERE id=1",[],|row|row.get(0)).optional().db()?.unwrap_or_else(||"{}".into());let live:Map<String,Value>=serde_json::from_str(&live).unwrap_or_default();
+        let scope = payload.remove("scope");
+        let sections = scope.as_ref().and_then(|scope| scope.get("sections")).and_then(Value::as_array).map(|values| values.iter().filter_map(Value::as_str).collect::<Vec<_>>()).or_else(|| providers.as_ref().map(|_| vec!["providers"]));
+        let selected = |section: &str| sections.as_ref().is_none_or(|sections| sections.contains(&section));
+        // A restore replaces only what the file carries: an absent section keeps its live rows.
+        let wipe_connections = selected("providers") && carries(&payload, "providerConnections");
+        let wipe_nodes = selected("providers") && carries(&payload, "providerNodes");
+        let wipe_keys = selected("apiKeys") && carries(&payload, "apiKeys");
+        let wipe_combos = selected("combos") && carries(&payload, "combos");
+        let wipe_pools = selected("proxyPools") && carries(&payload, "proxyPools");
+        let wipe_settings = selected("settings") && carries(&payload, "settings");
         // Go: a payload without `modelGroups` predates groups and leaves the target's alone.
         let restore_groups = payload.contains_key("modelGroups");
-        if wipe_providers{if let Some(providers)=providers.as_ref(){for provider in providers{tx.execute("DELETE FROM providerConnections WHERE provider=?",[provider]).db()?;tx.execute("DELETE FROM providerNodes WHERE id=?",[provider]).db()?;}}else{tx.execute("DELETE FROM providerConnections",[]).db()?;tx.execute("DELETE FROM providerNodes",[]).db()?;}}
-        let live_rules=if wipe_keys{live_key_rules(&tx).db()?}else{LiveKeyRules::default()};let mut warnings:Vec<Value>=Vec::new();
+        let live_connections = rows_by_id(&tx, "providerConnections")?;
+        let live_nodes = rows_by_id(&tx, "providerNodes")?;
+        let live_combos = rows_by_id(&tx, "combos")?;
+        let live_rules = live_key_rules(&tx)?;
+        let mut warnings: Vec<Value> = Vec::new();
+        if wipe_connections{if let Some(providers)=providers.as_ref(){for provider in providers{tx.execute("DELETE FROM providerConnections WHERE provider=?",[provider]).db()?;}}else{tx.execute("DELETE FROM providerConnections",[]).db()?;}}
+        if wipe_nodes{if let Some(providers)=providers.as_ref(){for provider in providers{tx.execute("DELETE FROM providerNodes WHERE id=?",[provider]).db()?;}}else{tx.execute("DELETE FROM providerNodes",[]).db()?;}}
         if wipe_keys{tx.execute("DELETE FROM api_key_model_access",[]).db()?;tx.execute("DELETE FROM apiKeys",[]).db()?;if restore_groups{tx.execute("DELETE FROM model_access_groups",[]).db()?;}}
         if wipe_combos{tx.execute("DELETE FROM combos",[]).db()?;}
         if wipe_pools{tx.execute("DELETE FROM proxyPools",[]).db()?;}
-        if wipe_models{tx.execute("DELETE FROM kv WHERE scope IN ('modelAliases','customModels','mitmAlias','pricing')",[]).db()?;}
-        if wipe_settings{tx.execute("INSERT INTO settings(id,data) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",[serde_json::to_string(&settings)?]).db()?;}
-        if wipe_providers{if let Some(providers)=providers.as_ref(){restore_provider_rows(&tx,"providerConnections",payload.remove("providerConnections"),providers)?;restore_provider_rows(&tx,"providerNodes",payload.remove("providerNodes"),providers)?;}else{restore_rows(&tx,"providerConnections",payload.remove("providerConnections"))?;restore_rows(&tx,"providerNodes",payload.remove("providerNodes"))?;}}
+        if wipe_settings {
+            let mut settings = payload.remove("settings").and_then(|value| value.as_object().cloned()).unwrap_or_default();
+            for key in SECRET_SETTINGS {
+                if settings.get(key).and_then(Value::as_str).is_none_or(str::is_empty) && let Some(value) = live.get(key) {
+                    settings.insert(key.into(), value.clone());
+                }
+            }
+            // Another installation's key would make this one's audit log fail its check.
+            match live.get("audit_chain_key") { Some(key) => settings.insert("audit_chain_key".into(), key.clone()), None => settings.remove("audit_chain_key") };
+            tx.execute("INSERT INTO settings(id,data) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",[serde_json::to_string(&settings)?]).db()?;
+        }
+        if wipe_connections {
+            let rows = keep_live_credentials(payload.remove("providerConnections"), &live_connections);
+            match providers.as_ref() {
+                Some(providers) => restore_provider_rows(&tx, "providerConnections", rows, providers)?,
+                None => restore_rows(&tx, "providerConnections", rows)?,
+            }
+        }
+        if wipe_nodes {
+            let rows = keep_live_columns(payload.remove("providerNodes"), &live_nodes, &["upstreamTimeoutMs"]);
+            match providers.as_ref() {
+                Some(providers) => restore_provider_rows(&tx, "providerNodes", rows, providers)?,
+                None => restore_rows(&tx, "providerNodes", rows)?,
+            }
+        }
         if wipe_pools{restore_rows(&tx,"proxyPools",payload.remove("proxyPools"))?;}
         if wipe_keys {
             let exported_model_groups = payload.remove("modelGroups");
             let mut unknown_clients = Vec::new();
+            let columns = table_columns(&tx, "apiKeys")?;
             for key in payload.remove("apiKeys").and_then(|value| value.as_array().cloned()).unwrap_or_default() {
                 let Some(mut key) = key.as_object().cloned() else { continue };
                 // Go: a row without a string id is skipped, not inserted.
                 if !key.get("id").and_then(Value::as_str).is_some_and(|id| !id.is_empty()) { continue; }
+                // An older file lacks columns: the live key keeps its own. The rule columns are settled below.
+                if let Some(live) = live_rules.find(&key) {
+                    for (column, value) in live {
+                        if !RULE_COLUMNS.contains(&column.as_str()) && !key.contains_key(column) {
+                            key.insert(column.clone(), value.clone());
+                        }
+                    }
+                }
                 let now = now_iso();
                 string_default(&mut key, "createdAt", Some(now.as_str()));
                 key.insert("isActive".into(), json!(bool_value(key.get("isActive"))));
@@ -470,22 +538,40 @@ async fn import_database(
                 if !key.contains_key("clientEmail") {
                     unknown_clients.push((key["id"].as_str().unwrap_or_default().to_owned(), busbar_file));
                 }
-                let fields = ["id","key","name","note","machineId","isActive","createdAt","rateLimitRPM","rateLimitTPM","rateLimitConcurrency","rateLimitRPH","rateLimitRPD","tokenQuota","queueTimeoutMs","contextLimit","keyHash","lookupHash","keyDisplay","expiresAt","limitMicros","limitTokens","budgetPeriod","alertPct","hardCutoff","quotaResetId","accessRestricted","accessAllow","allowedEndpoints","clientEmail","tokenSaverSettings"];
-                let fields = fields.iter().filter(|field| key.contains_key(**field)).copied().collect::<Vec<_>>();
+                let fields = columns.iter().map(String::as_str).filter(|column| key.contains_key(*column)).collect::<Vec<_>>();
                 if fields.is_empty() { continue; }
-                let sql = format!("INSERT OR REPLACE INTO apiKeys ({}) VALUES ({})", fields.join(","), vec!["?"; fields.len()].join(","));
+                let sql = format!("INSERT OR REPLACE INTO apiKeys (\"{}\") VALUES ({})", fields.join("\",\""), vec!["?"; fields.len()].join(","));
                 let values = fields.iter().map(|field| sql_value(key.get(*field))).collect::<Vec<_>>();
                 tx.execute(&sql, rusqlite::params_from_iter(values)).db()?;
                 let id = key.get("id").and_then(Value::as_str).unwrap_or_default();
+                // Backups carry no plans: a key whose plan is not here runs without its limits.
+                if let Some(plan) = key.get("planId").and_then(Value::as_str).filter(|plan| !plan.is_empty())
+                    && !tx.query_row("SELECT EXISTS(SELECT 1 FROM plans WHERE id=?)", [plan], |row| row.get::<_, bool>(0)).db()?
+                {
+                    warnings.push(json!({"code": "key_plan_missing", "keyId": id, "reason": "the key's plan does not exist on this server, so its limits do not apply; check it"}));
+                }
                 for model in models {
                     tx.execute("INSERT OR IGNORE INTO api_key_model_access(api_key_id,model,created_at) VALUES(?,?,?)", rusqlite::params![id,model,key.get("createdAt").and_then(Value::as_str).unwrap_or_default()]).db()?;
                 }
             }
-            warnings = settle_unknown_clients(&tx, &unknown_clients).db()?;
+            warnings.extend(settle_unknown_clients(&tx, &unknown_clients).db()?);
             restore_model_groups(&tx, exported_model_groups)?;
         }
-        if wipe_combos{restore_rows(&tx,"combos",payload.remove("combos"))?;}
-        if wipe_models{for(scope,field)in[("modelAliases","modelAliases"),("customModels","customModels"),("mitmAlias","mitmAlias"),("pricing","pricing")]{if let Some(value)=payload.remove(field){let rows=match value{Value::Object(map)=>map.into_iter().collect::<Vec<_>>(),Value::Array(rows)=>rows.into_iter().filter(|value|value.is_object()).map(|value|(custom_model_key(&value),value)).collect(),_=>Vec::new()};for(key,value)in rows{tx.execute("INSERT OR REPLACE INTO kv(scope,key,value) VALUES(?,?,?)",rusqlite::params![scope,key,serde_json::to_string(&value)?]).db()?;}}}}
+        if wipe_combos{restore_rows(&tx,"combos",keep_live_columns(payload.remove("combos"),&live_combos,&["matchRules","customPrompt","fallbackStatusCodes"]))?;}
+        if selected("settings") {
+            for scope in ["modelAliases", "customModels", "mitmAlias", "pricing"] {
+                if !carries(&payload, scope) { continue; }
+                tx.execute("DELETE FROM kv WHERE scope=?", [scope]).db()?;
+                let rows = match payload.remove(scope) {
+                    Some(Value::Object(map)) => map.into_iter().collect::<Vec<_>>(),
+                    Some(Value::Array(rows)) => rows.into_iter().filter(|value| value.is_object()).map(|value| (custom_model_key(&value), value)).collect(),
+                    _ => Vec::new(),
+                };
+                for (key, value) in rows {
+                    tx.execute("INSERT OR REPLACE INTO kv(scope,key,value) VALUES(?,?,?)", rusqlite::params![scope, key, serde_json::to_string(&value)?]).db()?;
+                }
+            }
+        }
         if dry_run { return Ok(warnings); } // dropping `tx` rolls the whole restore back
         tx.commit().db()?;repo.invalidate_custom_model_extra_body();repo.reload_runtime_state();Ok(warnings)})).await;
     let Ok(Ok(restore_warnings)) = result else {
@@ -525,46 +611,115 @@ const RULE_COLUMNS: [&str; 5] = [
     "tokenSaverSettings",
 ];
 
-/// The live rows' rule columns, by key id and by key string, read before a restore deletes them.
+/// The live `apiKeys` rows, by key id and by key string, read before a restore deletes them.
 #[derive(Default)]
 struct LiveKeyRules {
-    by_id: std::collections::HashMap<String, Map<String, Value>>,
-    by_key: std::collections::HashMap<String, Map<String, Value>>,
+    by_id: LiveRows,
+    by_key: LiveRows,
 }
 
-fn live_key_rules(conn: &rusqlite::Connection) -> rusqlite::Result<LiveKeyRules> {
-    use rusqlite::types::Value as Cell;
-    let mut rules = LiveKeyRules::default();
-    let mut statement = conn.prepare("SELECT id, key, accessRestricted, accessAllow, allowedEndpoints, clientEmail, tokenSaverSettings FROM apiKeys")?;
-    let mut rows = statement.query([])?;
-    while let Some(row) = rows.next()? {
-        let id: String = row.get(0)?;
-        let key: Option<String> = row.get(1)?;
-        let mut columns = Map::new();
-        for (offset, column) in RULE_COLUMNS.iter().enumerate() {
-            let value = match row.get::<_, Cell>(offset + 2)? {
-                Cell::Integer(number) => json!(number),
-                Cell::Real(number) => json!(number),
-                Cell::Text(text) => json!(text),
-                Cell::Null | Cell::Blob(_) => Value::Null,
-            };
-            columns.insert((*column).to_owned(), value);
-        }
-        if let Some(key) = key {
-            rules.by_key.insert(key, columns.clone());
-        }
-        rules.by_id.insert(id, columns);
+impl LiveKeyRules {
+    fn find(&self, key: &Map<String, Value>) -> Option<&Map<String, Value>> {
+        let text = |column: &str| key.get(column).and_then(Value::as_str).unwrap_or_default();
+        self.by_id.get(text("id")).or_else(|| self.by_key.get(text("key")))
     }
-    Ok(rules)
+}
+
+fn live_key_rules(conn: &rusqlite::Connection) -> busbar_core::Result<LiveKeyRules> {
+    let by_id = rows_by_id(conn, "apiKeys")?;
+    let by_key = by_id
+        .values()
+        .filter_map(|row| Some((row.get("key")?.as_str()?.to_owned(), row.clone())))
+        .collect();
+    Ok(LiveKeyRules { by_id, by_key })
+}
+
+type LiveRows = std::collections::HashMap<String, Map<String, Value>>;
+
+fn rows_by_id(conn: &rusqlite::Connection, table: &str) -> busbar_core::Result<LiveRows> {
+    Ok(rows(conn, &format!("SELECT * FROM {table}"))?
+        .into_iter()
+        .filter_map(|row| {
+            let id = row.get("id")?.as_str()?.to_owned();
+            Some((id, row))
+        })
+        .collect())
+}
+
+/// A row the file carries without one of `columns` keeps it from the live row of the same id.
+fn keep_live_columns(rows: Option<Value>, live: &LiveRows, columns: &[&str]) -> Option<Value> {
+    let mut rows = rows?;
+    for row in rows.as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
+        let Some(live) = row.get("id").and_then(Value::as_str).and_then(|id| live.get(id)) else { continue };
+        for column in columns {
+            if !row.contains_key(*column) && let Some(value) = live.get(*column) {
+                row.insert((*column).to_owned(), value.clone());
+            }
+        }
+    }
+    Some(rows)
+}
+
+/// A file from before the extra connection columns keeps the live ones. The sealed credentials
+/// are kept only when the file has no readable ones, which they would otherwise override.
+fn keep_live_credentials(rows: Option<Value>, live: &LiveRows) -> Option<Value> {
+    let mut rows = rows?;
+    for row in rows.as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
+        if row.contains_key(CONNECTION_EXTRA) {
+            continue;
+        }
+        let Some(live) = row.get("id").and_then(Value::as_str).and_then(|id| live.get(id)) else { continue };
+        let readable = match row.get("data").and_then(Value::as_str) {
+            Some(data) => busbar_db::repo::has_secrets(data),
+            None => serde_json::to_string(row).is_ok_and(|data| busbar_db::repo::has_secrets(&data)),
+        };
+        let extra = CONNECTION_EXTRA_COLUMNS
+            .iter()
+            .filter(|column| !readable || !SEALED_COLUMNS.contains(column))
+            .filter_map(|column| live.get(*column).map(|value| ((*column).to_owned(), value.clone())))
+            .collect::<Map<_, _>>();
+        row.insert(CONNECTION_EXTRA.into(), Value::Object(extra));
+    }
+    Some(rows)
+}
+
+/// Whether every sealed credential in the file opens with this server's master key.
+fn sealed_rows_open(payload: &Map<String, Value>, vault: Option<&dyn busbar_db::repo::Vault>) -> bool {
+    payload.get("providerConnections").and_then(Value::as_array).into_iter().flatten().all(|row| {
+        SEALED_COLUMNS.chunks(2).all(|pair| {
+            let text = |column: &str| row[CONNECTION_EXTRA][column].as_str().unwrap_or_default();
+            let (wrapped, ciphertext) = (text(pair[0]), text(pair[1]));
+            ciphertext.is_empty() || vault.is_some_and(|vault| vault.open(wrapped, ciphertext).is_ok())
+        })
+    })
+}
+
+/// Whether the file carries the section `key` in a shape a restore reads.
+fn carries(payload: &Map<String, Value>, key: &str) -> bool {
+    payload.get(key).is_some_and(|value| match key {
+        "settings" => value.is_object(),
+        "modelAliases" | "customModels" | "mitmAlias" | "pricing" => value.is_object() || value.is_array(),
+        _ => value.is_array(),
+    })
+}
+
+fn table_columns(conn: &rusqlite::Connection, table: &str) -> busbar_core::Result<Vec<String>> {
+    let mut statement = conn
+        .prepare(&format!("PRAGMA table_info(\"{table}\")"))
+        .map_err(|e| busbar_core::Error::Db(e.to_string()))?;
+    let columns = statement
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|e| busbar_core::Error::Db(e.to_string()))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| busbar_core::Error::Db(e.to_string()))?;
+    Ok(columns)
 }
 
 /// A backup that does not carry a rule column (a Busbar `exportDb` has no `clientEmail` or
 /// `tokenSaverSettings`; older files carry none) must not wipe what the live row has: each such
 /// column keeps the live value. A row the live database does not know starts without them.
 fn keep_live_rules(key: &mut Map<String, Value>, live: &LiveKeyRules, carries_access: bool) {
-    let id = key.get("id").and_then(Value::as_str).unwrap_or_default();
-    let secret = key.get("key").and_then(Value::as_str).unwrap_or_default();
-    let Some(live) = live.by_id.get(id).or_else(|| live.by_key.get(secret)) else { return };
+    let Some(live) = live.find(key) else { return };
     for column in RULE_COLUMNS {
         let carried = match column {
             "accessRestricted" | "accessAllow" => carries_access,
@@ -1093,115 +1248,34 @@ fn restore_rows(
     let Some(rows) = rows.and_then(|value| value.as_array().cloned()) else {
         return Ok(());
     };
-    const TABLES: [&str; 6] = [
+    const TABLES: [&str; 5] = [
         "providerConnections",
         "providerNodes",
         "proxyPools",
         "model_access_groups",
         "combos",
-        "apiKeys",
     ];
     if !TABLES.contains(&table) {
         return Err(busbar_core::Error::BadRequest(
             "unsupported backup table".into(),
         ));
     }
-    let mut statement = conn
-        .prepare(&format!("PRAGMA table_info(\"{table}\")"))
-        .map_err(|e| busbar_core::Error::Db(e.to_string()))?;
-    let columns = statement
-        .query_map([], |row| row.get::<_, String>(1))
-        .map_err(|e| busbar_core::Error::Db(e.to_string()))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| busbar_core::Error::Db(e.to_string()))?;
-    drop(statement);
+    let columns = table_columns(conn, table)?;
     for row in rows {
         let Some(mut row) = row.as_object().cloned() else {
             continue;
         };
+        // Only a connection has these; a file's `data` fields of the same names stay in `data`.
+        let extra = (table == "providerConnections").then(|| row.remove(CONNECTION_EXTRA)).flatten();
         let (explicit, json_fields): (&[&str], &[&str]) = match table {
-            "providerConnections" => (
-                &[
-                    "id",
-                    "provider",
-                    "authType",
-                    "name",
-                    "email",
-                    "priority",
-                    "isActive",
-                    "createdAt",
-                    "updatedAt",
-                ],
-                &[],
-            ),
-            "providerNodes" => (
-                &[
-                    "id",
-                    "type",
-                    "name",
-                    "createdAt",
-                    "updatedAt",
-                    "rpmLimit",
-                    "tpmLimit",
-                    "concurrencyLimit",
-                    "tokenQuota",
-                    "queueTimeoutMs",
-                    "quotaResetId",
-                    "contractExpiresAt",
-                    "costLimitMicros",
-                    "costPeriod",
-                    "costAlertPct",
-                    "costHardCutoff",
-                ],
-                &[],
-            ),
-            "proxyPools" => (
-                &["id", "isActive", "testStatus", "createdAt", "updatedAt"],
-                &[],
-            ),
+            "providerConnections" => (&CONNECTION_COLUMNS, &[]),
+            "providerNodes" => (&NODE_COLUMNS, &[]),
+            "proxyPools" => (&POOL_COLUMNS, &[]),
             "combos" => (
-                &[
-                    "id",
-                    "name",
-                    "kind",
-                    "models",
-                    "matchRules",
-                    "createdAt",
-                    "updatedAt",
-                ],
+                &["id", "name", "kind", "models", "matchRules", "createdAt", "updatedAt"],
                 &["models", "matchRules"],
             ),
             "model_access_groups" => (&["name", "models", "created_at", "updated_at"], &[]),
-            "apiKeys" => (
-                &[
-                    "id",
-                    "key",
-                    "name",
-                    "note",
-                    "machineId",
-                    "isActive",
-                    "createdAt",
-                    "rateLimitRPM",
-                    "rateLimitTPM",
-                    "rateLimitConcurrency",
-                    "rateLimitRPH",
-                    "rateLimitRPD",
-                    "tokenQuota",
-                    "queueTimeoutMs",
-                    "contextLimit",
-                    "keyHash",
-                    "lookupHash",
-                    "keyDisplay",
-                    "expiresAt",
-                    "limitMicros",
-                    "limitTokens",
-                    "budgetPeriod",
-                    "alertPct",
-                    "hardCutoff",
-                    "quotaResetId",
-                ],
-                &[],
-            ),
             _ => (&[], &[]),
         };
         if matches!(
@@ -1229,6 +1303,9 @@ fn restore_rows(
             }
         }
         apply_backup_defaults(table, &mut row);
+        if let Some(Value::Object(extra)) = extra {
+            row.extend(extra.into_iter().filter(|(column, _)| CONNECTION_EXTRA_COLUMNS.contains(&column.as_str())));
+        }
         for key in json_fields {
             if let Some(value) = row.get(*key)
                 && !value.is_string()
@@ -1359,6 +1436,108 @@ mod tests {
         assert!(!state.repo.get_api_key_by_id("open").unwrap().unwrap().has_busbar_rule());
         // Busbar's list is matched by Busbar's rules, never as native patterns.
         assert!(state.repo.get_allowed_models("listed").unwrap().is_empty());
+    }
+
+    async fn restore(state: &crate::ApiState, body: &serde_json::Value) -> (u16, serde_json::Value) {
+        use tower::ServiceExt;
+        let request = axum::http::Request::builder()
+            .method("POST")
+            .uri("/api/settings/database")
+            .header(busbar_auth::CLI_TOKEN_HEADER, state.auth.cli_token.as_ref())
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(body.to_string()))
+            .unwrap();
+        let response = crate::routes().dashboard.with_state(state.clone()).oneshot(request).await.unwrap();
+        let status = response.status().as_u16();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    fn seal_with(state: &crate::ApiState, byte: u8) {
+        let vault = busbar_auth::vault::Vault::new(&[byte; 32]).unwrap();
+        state.repo.set_vault(Some(std::sync::Arc::new(busbar_auth::vault::RepoVault(vault))));
+    }
+
+    fn table(state: &crate::ApiState, table: &str) -> Vec<serde_json::Map<String, serde_json::Value>> {
+        state.db.with(|conn| super::rows(conn, &format!("SELECT * FROM {table} ORDER BY id"))).unwrap()
+    }
+
+    /// Fills every column of one row, so that a column added later is covered too.
+    fn fill_every_column(state: &crate::ApiState, table: &str, fixed: &[(&str, &str)]) {
+        state.db.with(|conn| {
+            let mut statement = conn.prepare(&format!("PRAGMA table_info({table})")).unwrap();
+            let columns = statement.query_map([], |row| Ok((row.get::<_, String>(1)?, row.get::<_, String>(2)?))).unwrap();
+            let (names, values): (Vec<String>, Vec<String>) = columns
+                .map(Result::unwrap)
+                .map(|(name, kind)| {
+                    let value = match fixed.iter().find(|(column, _)| *column == name) {
+                        Some((_, value)) => (*value).to_owned(),
+                        None if kind.starts_with("INTEGER") => "7".to_owned(),
+                        None => format!("'v-{name}'"),
+                    };
+                    (name, value)
+                })
+                .unzip();
+            conn.execute_batch(&format!("INSERT INTO {table}({}) VALUES({})", names.join(","), values.join(",")))
+                .map_err(|error| busbar_db::Error::Db(error.to_string()))
+        }).unwrap();
+    }
+
+    #[tokio::test]
+    async fn every_key_and_node_column_survives_a_backup_and_restore() {
+        let (_dir, state) = crate::admin::test_support::test_state();
+        fill_every_column(&state, "apiKeys", &[("isActive", "1"), ("hardCutoff", "1"), ("accessRestricted", "1"), ("accessAllow", r#"'["cx/gpt-5"]'"#), ("allowedEndpoints", r#"'["chat"]'"#)]);
+        fill_every_column(&state, "providerNodes", &[("data", r#"'{"prefix":"personal"}'"#), ("costHardCutoff", "1")]);
+        let (keys, nodes) = (table(&state, "apiKeys"), table(&state, "providerNodes"));
+        let exported = backup(&state, None).await;
+        backup(&state, Some(exported.to_string())).await;
+        assert_eq!(table(&state, "apiKeys"), keys);
+        assert_eq!(table(&state, "providerNodes"), nodes);
+        // An older file does not carry the newer columns: the live ones stay.
+        let mut older = exported;
+        older["apiKeys"][0].as_object_mut().unwrap().retain(|column, _| ["id", "key", "name", "createdAt"].contains(&column.as_str()));
+        older["providerNodes"][0].as_object_mut().unwrap().remove("upstreamTimeoutMs");
+        backup(&state, Some(older.to_string())).await;
+        assert_eq!(table(&state, "apiKeys"), keys);
+        assert_eq!(table(&state, "providerNodes"), nodes);
+    }
+
+    #[tokio::test]
+    async fn sealed_credentials_survive_a_restore_and_a_wrong_key_changes_nothing() {
+        let (_dir, state) = crate::admin::test_support::test_state();
+        seal_with(&state, 4);
+        let data = json!({"apiKey": "sk-sealed", "refreshToken": "rt-sealed", "expiresAt": "2030-01-01T00:00:00Z"});
+        state.repo.create_provider_connection("sealed", "openai", "apikey", "a", None, data.as_object().unwrap()).unwrap();
+        let before = table(&state, "providerConnections");
+        let exported = backup(&state, None).await;
+        assert!(!exported.to_string().contains("sk-sealed"));
+        backup(&state, Some(exported.to_string())).await;
+        assert_eq!(table(&state, "providerConnections"), before);
+        // A file from before the sealed columns were exported keeps the live credentials.
+        let mut older = exported.clone();
+        older["providerConnections"][0].as_object_mut().unwrap().remove("busbarColumns");
+        backup(&state, Some(older.to_string())).await;
+        let stored = state.repo.get_provider_connection_by_id("sealed").unwrap().unwrap();
+        assert!(stored.data.contains("sk-sealed") && stored.data.contains("rt-sealed"), "{}", stored.data);
+        let before = table(&state, "providerConnections");
+        seal_with(&state, 5);
+        let (status, answer) = restore(&state, &exported).await;
+        assert_eq!(status, 400, "{answer}");
+        assert!(answer["error"].as_str().unwrap().contains("ROUTER_MASTER_KEY"), "{answer}");
+        assert_eq!(table(&state, "providerConnections"), before);
+    }
+
+    #[tokio::test]
+    async fn an_unrelated_json_file_is_refused_and_a_partial_one_keeps_the_rest() {
+        let (_dir, state) = crate::admin::test_support::test_state();
+        state.repo.create_provider_connection("kept", "openai", "apikey", "a", None, &Default::default()).unwrap();
+        for body in [json!({}), json!({"name": "my-app", "scripts": {}})] {
+            let (status, answer) = restore(&state, &body).await;
+            assert_eq!(status, 400, "{answer}");
+        }
+        let (status, answer) = restore(&state, &json!({"combos": []})).await;
+        assert_eq!(status, 200, "{answer}");
+        assert_eq!(table(&state, "providerConnections").len(), 1);
     }
 
     // go: internal/handlers/dashboard/settings_import_bool_bind_test.go::TestBoolToIntReadsIntShapedBackups

@@ -7,7 +7,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::support::{SharedBuf, copy, copy_with, error_frame, one_byte, whole};
 use crate::{
-    sse_copy::{Patcher, STOP_TERMINAL, TOOL_CALLS_TERMINAL, TRUNCATED_TERMINAL},
+    sse_copy::{Patcher, CUT_STREAM_MESSAGE, STOP_TERMINAL, TOOL_CALLS_TERMINAL},
     sse_error::{SSE_DONE_FRAME, StreamErrorFormat},
     sse_heartbeat::{HeartbeatLane, HeartbeatWriter},
 };
@@ -181,11 +181,8 @@ fn sse_copy_synthesizes_terminal_on_abrupt_close() {
     let (out, result) = copy(whole(
         "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\n",
     ));
-    result.unwrap();
-    assert!(
-        out.contains("\"finish_reason\":\"network_error\""),
-        "{out:?}"
-    );
+    assert!(result.is_err(), "a cut stream must fail the turn");
+    assert!(error_frame(&out).is_some(), "{out:?}");
     assert!(out.contains("data: [DONE]\n\n"), "{out:?}");
 
     // A native finish_reason and [DONE] gain no duplicate terminal.
@@ -200,7 +197,7 @@ fn sse_copy_synthesizes_terminal_on_abrupt_close() {
     let (out, result) = copy(whole(
         "data: {\"choices\":[{\"delta\":{\"content\":\"tail\"}}]}",
     ));
-    result.unwrap();
+    assert!(result.is_err());
     assert!(
         !out.contains("}}data: [DONE]") && !out.contains("}}\ndata: [DONE]"),
         "{out:?}"
@@ -253,12 +250,9 @@ fn sse_copy_injects_stop_before_bare_done() {
     // [DONE] mentioned inside content does not end the stream.
     let raw = "data: {\"choices\":[{\"delta\":{\"content\":\"say [DONE] now\"}}]}\n\n";
     let (out, result) = copy(whole(raw));
-    result.unwrap();
+    assert!(result.is_err());
     assert!(out.contains("say [DONE] now"), "{out:?}");
-    assert!(
-        out.contains("\"finish_reason\":\"network_error\""),
-        "{out:?}"
-    );
+    assert!(error_frame(&out).is_some(), "{out:?}");
     assert!(out.ends_with("data: [DONE]\n\n"), "{out:?}");
 
     // A read error closes the stream with an in-band error frame, not a finish_reason.
@@ -307,7 +301,7 @@ fn sse_copy_keeps_single_terminal_on_compliant_stream() {
             "injected on a closed stream: {out:?}"
         );
         assert_eq!(
-            out.matches(TRUNCATED_TERMINAL).count(),
+            out.matches(CUT_STREAM_MESSAGE).count(),
             0,
             "reported truncated: {out:?}"
         );

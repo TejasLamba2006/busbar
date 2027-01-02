@@ -244,40 +244,12 @@
     } catch (err: unknown) {
       const failure = err as LoginFailure
       if (failure?.mustChangePassword) {
-        // Remote fresh install on the well-known default: rotate first. The
-        // login attempt never issues a session, so set the new password from
-        // the local host (or set INITIAL_PASSWORD) before retrying.
+        // Remote fresh install on the well-known default: the server refuses
+        // every remote login, including one that carries a new password.
         mustChange = true
-        errorMessage = err instanceof Error ? err.message : 'Default password must be changed before remote access.'
       } else {
         showFailure(err, 'Invalid password')
       }
-    } finally {
-      isLoading = false
-    }
-  }
-
-  // Force a new password before entering the dashboard (default + remote).
-  async function handleSetNewPassword(e: SubmitEvent) {
-    e.preventDefault()
-    if (!newPassword || isLoading) return
-
-    isLoading = true
-    errorMessage = ''
-
-    try {
-      const res = await api.login(password, newPassword, totpCode || undefined)
-      if (res.success) {
-        if (onSuccess) {
-          onSuccess()
-        } else {
-          window.location.assign('/dashboard')
-        }
-      } else {
-        errorMessage = res.error || 'Failed to set password'
-      }
-    } catch (err: unknown) {
-      errorMessage = err instanceof Error ? err.message : 'Failed to set password'
     } finally {
       isLoading = false
     }
@@ -581,38 +553,15 @@
             </form>
           {/if}
         {:else if mustChange}
-          <form onsubmit={handleSetNewPassword} class="flex flex-col gap-4">
-            <p class="text-sm text-amber-600 dark:text-amber-400">
-              Set a new password before accessing the dashboard remotely.
+          <div class="flex flex-col gap-3 text-sm text-text-main" role="alert">
+            <p class="text-amber-600 dark:text-amber-400">
+              This gateway still uses the default password, so it refuses logins from other machines. Do one of these:
             </p>
-            <div class="flex flex-col gap-2">
-              <label for="login-new-password" class="text-sm font-medium text-text-main">New password</label>
-              <input
-                id="login-new-password"
-                type="password"
-                placeholder="Enter new password"
-                bind:value={newPassword}
-                required
-                data-login-focus
-                class="w-full h-10 px-3 text-sm text-text-main rounded-control placeholder-text-muted/70 transition-colors border border-field bg-surface"
-              />
-              {#if errorMessage}
-                <p class="text-xs text-red-500">{errorMessage}</p>
-              {/if}
-            </div>
-            <button
-              type="submit"
-              disabled={isLoading || !newPassword}
-              class="w-full h-10 px-4 text-sm rounded-control font-semibold bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {#if isLoading}
-                <span class="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white/20 border-t-white"></span>
-                <span>Setting password…</span>
-              {:else}
-                <span>Set password</span>
-              {/if}
-            </button>
-          </form>
+            <ol class="list-decimal space-y-2 pl-5">
+              <li>Set <code class="font-mono">INITIAL_PASSWORD</code>, restart the gateway, then reload this page.</li>
+              <li>Open the dashboard on the host itself (a <code class="font-mono">localhost</code> address) and set a password there.</li>
+            </ol>
+          </div>
         {:else}
           <div class="flex flex-col gap-4">
             {#if passwordAvailable}

@@ -12,7 +12,8 @@
 
   let open = $state(false)
   let query = $state('')
-  let active = $state(0)
+  // -1 is no highlight, so Enter keeps what is in the field.
+  let active = $state(-1)
   let collapsed = $state<Set<string>>(new Set())
   let root: HTMLDivElement | undefined = $state()
   let input: HTMLInputElement | undefined = $state()
@@ -44,7 +45,7 @@
     if (next.has(name)) next.delete(name)
     else next.add(name)
     collapsed = next
-    active = 0
+    active = flat.indexOf(value)
   }
 
   $effect(() => {
@@ -59,14 +60,13 @@
   function close() {
     open = false
     query = ''
-    active = 0
+    active = -1
   }
 
   function show() {
     open = true
     query = ''
-    active = Math.max(0, models.indexOf(value))
-    if (active >= models.length) active = 0
+    active = flat.indexOf(value)
   }
 
   function select(model: string) {
@@ -82,7 +82,7 @@
   function oninput() {
     open = true
     query = value
-    active = 0
+    active = flat.indexOf(value)
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -94,7 +94,7 @@
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
       if (!open) return show()
-      if (flat.length) active = (active - 1 + flat.length) % flat.length
+      if (flat.length) active = active > 0 ? active - 1 : flat.length - 1
       scrollActiveIntoView()
     } else if (event.key === 'Enter') {
       if (open && flat[active] !== undefined) {

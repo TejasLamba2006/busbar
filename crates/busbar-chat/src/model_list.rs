@@ -1073,8 +1073,8 @@ pub(crate) fn visible_models(
     {
         entries.retain(|entry| own.is_entry_available(&entry.id));
     }
-    let unavailable = |_| ListError::Policy(crate::access_policy::PolicyUnavailable);
-    let allowed = state.repo.get_allowed_models(&key.id).map_err(unavailable)?;
+    let key_ref = crate::access_policy::KeyRef { id: key.id.clone(), plan_id: None };
+    let allowed = crate::access_policy::effective_allowed_models(&state.repo, &key_ref).map_err(ListError::Policy)?;
     entries.retain(|entry| {
         access::model_allowed(
             &allowed,
@@ -1270,8 +1270,9 @@ fn model_info_response_sync(
 }
 
 fn key_allowlist(state: &ChatState, key_id: Option<&str>) -> Vec<String> {
+    // The key's own list and its plan's; a failed read denies everything.
     key_id
-        .and_then(|id| state.repo.get_allowed_models(id).ok())
+        .map(|id| crate::access_policy::allowed_model_patterns(&state.repo, id))
         .unwrap_or_default()
 }
 

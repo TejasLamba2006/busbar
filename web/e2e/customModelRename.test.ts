@@ -39,7 +39,8 @@ afterAll(async () => {
 
 describe('custom model rename', () => {
   test('renaming the Model ID persists the new id and drops the old one', async () => {
-    await page.getByTitle('Edit model').first().click()
+    await page.getByRole('button', { name: `Actions for ${OLD_ID}` }).click()
+    await page.getByRole('menuitem', { name: /Edit model/ }).click()
     await page.locator('#add-custom-model-id').fill(NEW_ID)
     await page.getByRole('button', { name: /^Save$/ }).click()
     await page.getByText('Edit Model').waitFor({ state: 'hidden' })

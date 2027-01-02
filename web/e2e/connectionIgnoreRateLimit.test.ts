@@ -103,7 +103,7 @@ describe('per-connection ignore-rate-limit toggle', () => {
     interceptProviderProbe()
 
     await page.goto(`${app.baseURL}/dashboard/providers/${PROVIDER_ID_EMPTY}`)
-    await page.getByRole('button', { name: 'Add Connection' }).first().click()
+    await page.getByRole('button', { name: 'Add account' }).first().click()
 
     await page.locator('#connName').fill(CONNECTION_NAME_ADDED)
     await page.locator('#connApiKey').fill('sk-e2e-not-a-real-key')

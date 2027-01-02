@@ -44,7 +44,7 @@ async function captureRow(name: string) {
   await code.scrollIntoViewIfNeeded()
   // Element-scoped capture of the whole model card (border + chip), not just
   // the <code> text node, so the before/after diff is actually visible.
-  const card = code.locator('xpath=ancestor::div[contains(@class,"rounded-lg") and contains(@class,"border")][1]')
+  const card = code.locator('xpath=ancestor::tr[1]')
   await card.screenshot({ path: join(SHOTS, name) })
 }
 
@@ -140,11 +140,8 @@ describe('Check All probe status vs real request outcome', () => {
       MODEL,
       { timeout: 30_000 },
     )
-    // Run the sweep. The fake upstream passes every short probe. #2070
-    // moved the bulk actions into the "Model actions" menu, so open it
-    // first — the sweep item does not exist in the DOM while closed.
-    await page.getByRole('button', { name: 'Model actions' }).click()
-    await page.getByRole('menuitem', { name: /Check All Models/ }).click()
+    // The fake upstream passes every short probe.
+    await page.getByRole('button', { name: `Test ${MODEL}`, exact: true }).click()
 
     // Probe verdict lands: green check on the row, and no stale chip yet —
     // a probe's own rows must never paint the row stale.
@@ -154,12 +151,9 @@ describe('Check All probe status vs real request outcome', () => {
     // state. Do not swallow this assertion.
     await page.waitForFunction(
       (model) => {
-        const code = [...document.querySelectorAll('code')].find((el) =>
-          el.textContent?.includes(model),
-        )
-        const card = code?.closest('.group')
+        const card = document.querySelector(`tr[data-model="${model}"]`)
         if (!card) return false
-        const isGreen = card.className.includes('border-green-500')
+        const isGreen = card.getAttribute('data-status') === 'ok'
         const hasNoStaleChip = !card.querySelector('[data-testid="latest-request-failed"]')
         return isGreen && hasNoStaleChip
       },

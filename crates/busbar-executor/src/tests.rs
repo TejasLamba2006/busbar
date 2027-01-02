@@ -237,7 +237,7 @@ async fn openai_stream_frames_and_terminal_sentinel() {
         Response::builder()
             .header(header::CONTENT_TYPE, "text/event-stream")
             .body(Bytes::from(
-                "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\n",
+                "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"},\"finish_reason\":\"stop\"}]}\n\n",
             ))
             .unwrap(),
     )

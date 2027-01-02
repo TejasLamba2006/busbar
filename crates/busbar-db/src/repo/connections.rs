@@ -201,18 +201,15 @@ impl Repo {
     }
 
     /// The connections a request made with `key` is confined to, read once per request so that
-    /// the model check and the account selection judge the same state. An operator's key without
-    /// a model list costs no query.
+    /// the model check and the account selection judge the same state. Every key is asked: any
+    /// key may have added accounts of its own.
     pub fn client_scope(&self, key: &super::ApiKey) -> Option<ClientScope> {
-        if !key.has_model_rule() {
-            return None;
-        }
         let own = self.db().with(|conn| {
             let mut statement = conn
-                .prepare("SELECT provider,data FROM providerConnections WHERE data LIKE '%ownerKeyId%'")
+                .prepare_cached("SELECT provider,data FROM providerConnections WHERE data LIKE '%ownerKeyId%' AND instr(data, ?1) > 0")
                 .db()?;
             let rows = statement
-                .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+                .query_map([&key.id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
                 .db()?;
             let me = ClientScope {
                 key_id: key.id.clone(),
@@ -498,10 +495,40 @@ impl Repo {
         })
     }
 
+    /// Changes the payload as it is stored now, in one write transaction, so a caller whose own
+    /// read is old cannot put a spent token back. `edit` sees the credentials opened and returns
+    /// whether it changed anything. A missing row is left missing.
+    pub fn edit_connection_data(&self, id: &str, edit: impl FnOnce(&mut Obj) -> bool) -> Result<()> {
+        self.db().with(|conn| {
+            let tx = conn.unchecked_transaction().db()?;
+            let raw: Option<String> = tx
+                .query_row("SELECT data FROM providerConnections WHERE id = ?", [id], |r| r.get(0))
+                .optional()
+                .db()?;
+            let Some(raw) = raw else { return Ok(()) };
+            let mut data = data_map(&raw);
+            if self.sealing_vault().is_some() {
+                let pairs = super::vault::sealed_pairs_for(&tx, id);
+                self.open_connection_data(id, &mut data, &pairs);
+            }
+            if !edit(&mut data) {
+                return Ok(());
+            }
+            let stored = self.seal_on_write(&tx, id, &serde_json::to_string(&data)?)?;
+            tx.execute(
+                "UPDATE providerConnections SET data = ?, updatedAt = ? WHERE id = ?",
+                params![stored, now_utc(), id],
+            )
+            .db()?;
+            tx.commit().db()
+        })
+    }
+
     /// Mutate one field in a connection's JSON payload without dropping unknown members.
     pub fn set_connection_data_field(&self, id: &str, key: &str, value: Value) -> Result<()> {
         self.db().with(|c| {
-            let raw: Option<String> = c
+            let tx = c.unchecked_transaction().db()?;
+            let raw: Option<String> = tx
                 .query_row(
                     "SELECT data FROM providerConnections WHERE id = ?",
                     [id],
@@ -513,12 +540,12 @@ impl Repo {
             let mut payload = data_map(&raw);
             payload.insert(key.to_owned(), value);
             let encoded = serde_json::to_string(&payload)?;
-            c.execute(
+            tx.execute(
                 "UPDATE providerConnections SET data = ?, updatedAt = ? WHERE id = ?",
                 params![encoded, now_utc(), id],
             )
             .db()?;
-            Ok(())
+            tx.commit().db()
         })
     }
 }
@@ -565,6 +592,25 @@ mod tests {
         assert_eq!(stored("b"), "freepi", "no write moves the stored id");
         let (provider, left) = repo.delete_provider_connection_with_count("b").expect("delete");
         assert_eq!((provider.as_str(), left), ("free-pi", 1));
+    }
+
+    #[test]
+    fn edit_keeps_a_token_written_after_the_callers_read() {
+        let (_file, repo) = fixtures::repo().expect("schema fixture");
+        let mut data = Obj::new();
+        data.insert("refreshToken".into(), "old".into());
+        repo.create_provider_connection("c", "codex", "oauth", "c", None, &data).expect("create");
+        data.insert("refreshToken".into(), "new".into());
+        repo.update_connection_data("c", &data).expect("rotate");
+        repo.edit_connection_data("c", |data| {
+            data.insert("projectId".into(), "p".into());
+            true
+        })
+        .expect("edit");
+        let row = repo.get_provider_connection_by_id("c").expect("read").expect("row");
+        let stored = data_map(&row.data);
+        assert_eq!(stored["refreshToken"], "new");
+        assert_eq!(stored["projectId"], "p");
     }
 
     #[test]

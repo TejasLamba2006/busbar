@@ -18,6 +18,10 @@ Busbar 2 uses the Busbar 1.x data directory (`~/.busbar`, or `%APPDATA%\busbar` 
 button in the dashboard, or with `npm install -g busbar-ai@latest` and `busbar restart`. On Windows run `busbar stop`
 first. "Automatic updates" in the settings installs new versions by itself on Linux and macOS.
 
+The same steps update a gateway installed with `busbar service install`: `busbar restart` restarts the service.
+The entry records the data directory and port of the install, so run `busbar service install` again after you change
+either, and once if a beta created the entry.
+
 `--port`, `--host` and `--save-port` are global options; put them before the command. `busbar --port 3000 start` works; `busbar start --port 3000` does not. `--save-port` persists selected port in `port.json`.
 
 ## Before others can reach the server
@@ -77,9 +81,9 @@ Build the dashboard first (see above), then build from the repository root and r
 
 ```sh
 docker build -f packaging/Dockerfile -t busbar .
-docker run --rm -p 20128:20128 -v busbar-data:/data -e DATA_DIR=/data busbar
+docker run --rm -p 20128:20128 -v busbar-data:/data -e DATA_DIR=/data -e INITIAL_PASSWORD='choose-a-password' busbar
 ```
 
 The image binds to all container interfaces by default. Keep the data volume for the database and generated secrets.
-Set `INITIAL_PASSWORD` or change the default `123456` password locally before exposing the dashboard publicly;
+Replace `choose-a-password` with your own. Without `INITIAL_PASSWORD` the password is `123456`, and a container sees your browser as remote;
 remote login with the unchanged default is blocked.

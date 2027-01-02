@@ -94,6 +94,15 @@ fn header_quota_response(provider: &str, snap: &busbar_resilience::headerquota::
     json!({"plan": provider, "quotas": {"daily": row}, "source": "response-headers"})
 }
 
+/// A client's connection has the client's own switch; its row switch is not the one it uses.
+pub(super) fn switched_on(conn: &busbar_db::repo::ProviderConnection) -> bool {
+    if busbar_auth::client_routes::connection_owner(&conn.data).is_some() {
+        crate::providers::client_active(&conn.data)
+    } else {
+        conn.is_active == 1
+    }
+}
+
 /// The usage read for one connection: header-captured quota when fresh,
 /// otherwise a paced live fetch with a pre-read refresh and one forced retry.
 pub(super) async fn usage_response(state: &ApiState, runtime: &UsageRuntime, id: &str) -> Response {
@@ -104,13 +113,7 @@ pub(super) async fn usage_response(state: &ApiState, runtime: &UsageRuntime, id:
     };
     // A turned-off connection is never read against upstream: the empty-quota
     // answer it used to fall through to read as real exhaustion.
-    // A client's connection has the client's own switch; its row switch is not the one it uses.
-    let on = if busbar_auth::client_routes::connection_owner(&conn.data).is_some() {
-        crate::providers::client_active(&conn.data)
-    } else {
-        conn.is_active == 1
-    };
-    if !on {
+    if !switched_on(&conn) {
         return plain_error(StatusCode::BAD_REQUEST, "Connection is turned off.");
     }
     let mut data = serde_json::from_str::<Value>(&conn.data).unwrap_or(Value::Null);
@@ -170,7 +173,7 @@ pub(super) async fn usage_response(state: &ApiState, runtime: &UsageRuntime, id:
         }
     }
     if let Some(res) = fetched {
-        quota_hooks::sync_codex_plan(state, &conn, &mut data, &res.plan);
+        quota_hooks::sync_codex_plan(state, &conn, &data, &res.plan).await;
         quota_hooks::recover_claude_locks(state, &conn, &res);
         quota_hooks::release_rate_limit_locks(state, id, &res, read_started);
         quota_hooks::release_billing_holdout(state, id, &res, read_started);

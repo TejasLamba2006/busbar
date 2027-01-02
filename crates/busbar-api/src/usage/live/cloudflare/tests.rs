@@ -53,6 +53,7 @@ async fn success() {
     let requests = &res.quotas["requests"];
     assert_eq!(requests["used"].as_f64(), Some(12.0));
     assert_eq!(requests["unlimited"], true);
+    assert_eq!(requests["limitUnknown"], true);
     assert!(res.plan.contains("best-effort"));
     assert_eq!(res.extra["resetDate"], reset_at);
 }

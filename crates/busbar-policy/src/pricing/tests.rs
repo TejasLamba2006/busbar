@@ -120,10 +120,10 @@ fn cost_parity_on_a_fixed_token_mix() {
         ..Default::default()
     };
     for (provider, model, want) in [
-        ("anthropic", "claude-sonnet-4-5-20250929", 18.8625),
-        ("openai", "gpt-4o", 13.6875),
-        ("openai", "gpt-5.6-sol", 36.875),
-        ("cline", "deepseek/deepseek-v4.1-flash", 0.4137),
+        ("anthropic", "claude-sonnet-4-5-20250929", 17.3625),
+        ("openai", "gpt-4o", 12.6875),
+        ("openai", "gpt-5.6-sol", 33.875),
+        ("cline", "deepseek/deepseek-v4.1-flash", 0.3857),
         ("cline", "cline-free/deepseek-v4.1-flash", 0.0),
         ("x", "totally-unknown-model", 0.0),
     ] {
@@ -161,10 +161,19 @@ fn cache_is_a_subset_of_prompt_and_zero_rates_fall_back() {
     assert_eq!(calculate_cost(&t, &p(2.0, 0.0, 0.0, 0.0, 0.0)), 2.0);
     // reasoning falls back to output
     let t = TokenCounts {
+        completion_tokens: 500_000,
         reasoning_tokens: 500_000,
         ..Default::default()
     };
     assert_eq!(calculate_cost(&t, &p(0.0, 4.0, 0.0, 0.0, 0.0)), 2.0);
+    // reasoning is part of completion: billed once, at its own rate
+    let t = TokenCounts {
+        completion_tokens: 1_000_000,
+        reasoning_tokens: 800_000,
+        ..Default::default()
+    };
+    close(calculate_cost(&t, &p(0.0, 4.0, 0.0, 4.0, 0.0)), 4.0);
+    close(calculate_cost(&t, &p(0.0, 4.0, 0.0, 9.0, 0.0)), 0.8 + 7.2);
     // cache creation falls back to input
     let t = TokenCounts {
         cache_creation_tokens: 1_000_000,
@@ -530,7 +539,7 @@ fn long_context_partial_tier_inherits_base_rates() {
     );
     let want = 500.0 / 1e6 * 9.0
         + 1000.0 / 1e6 * 0.5
-        + 1000.0 / 1e6 * 20.0
+        + 500.0 / 1e6 * 20.0
         + 500.0 / 1e6 * 1.25
         + 500.0 / 1e6 * 10.0;
     close(got, want);
@@ -549,7 +558,7 @@ fn model_without_tier_bills_as_before() {
     };
     close(
         calculate_cost(&tokens, &p(3.0, 15.0, 0.3, 15.0, 3.75)),
-        18.8625,
+        17.3625,
     );
 }
 

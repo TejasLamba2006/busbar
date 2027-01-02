@@ -489,9 +489,9 @@ fn dedup(s: &str) -> (String, bool) {
     let mut i = 0;
     while i < ls.len() {
         let line = ls[i];
-        let t = line.trim();
         let mut j = i + 1;
-        while j < ls.len() && (ls[j] == line || (!t.is_empty() && ls[j].trim() == t)) {
+        // Byte-identical only: indentation carries meaning in code and nested data.
+        while j < ls.len() && ls[j] == line {
             j += 1
         }
         out.push(line.to_owned());

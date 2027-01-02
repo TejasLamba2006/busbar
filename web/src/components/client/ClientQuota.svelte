@@ -3,7 +3,8 @@
   import { api, type ProviderConnection } from '../../api/client'
   import Button from '../../lib/ui/Button.svelte'
   import Card from '../../lib/ui/Card.svelte'
-  import { calculatePercentage } from '../quota/format'
+  import LimitCell from '../quota/LimitCell.svelte'
+  import { limitRows } from '../quota/limits'
   import { parseQuotaData } from '../quota/parse'
   import type { NormalizedQuota } from '../quota/types'
   import { shortName } from './shortName'
@@ -39,7 +40,6 @@
   }
   load()
 
-  const left = (q: NormalizedQuota) => Math.round(q.remainingPercentage ?? calculatePercentage(q.used, q.total))
 </script>
 
 <div class="flex min-w-0 flex-col gap-4">
@@ -56,14 +56,12 @@
         <p class="text-sm text-text-muted">Loading...</p>
       {:else}
         {#if rows[c.id].note}<p class="text-xs text-text-muted">{rows[c.id].note}</p>{/if}
+        {#if !rows[c.id].note && !limitRows(rows[c.id].quotas).length}
+          <p class="text-xs text-text-muted">No quota limits tracked.</p>
+        {/if}
         <ul class="flex flex-col gap-3">
-          {#each rows[c.id].quotas as q (q.name)}
-            <li>
-              <div class="flex justify-between gap-3 text-xs"><span class="truncate">{q.name}</span><span>{left(q)}% left</span></div>
-              <div class="mt-1 h-2 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-label={q.name} aria-valuenow={left(q)} aria-valuemin="0" aria-valuemax="100">
-                <div class="h-full bg-brand-500" style:width="{left(q)}%"></div>
-              </div>
-            </li>
+          {#each limitRows(rows[c.id].quotas) as q (q.name)}
+            <li><LimitCell quota={q} showName /></li>
           {/each}
         </ul>
       {/if}

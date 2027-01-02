@@ -354,7 +354,7 @@ pub async fn apply_token_savers(
     }
     let (caveman_enabled, caveman_level) = config.caveman_scoped(request.key_id, request.model);
     let clarity_bypass = config.caveman_auto_clarity() && caveman::should_bypass(body);
-    if caveman_enabled && !clarity_bypass {
+    if caveman_enabled && !clarity_bypass && config.caveman_input_mode() {
         caveman::compress_messages(body, &config.caveman_preserve_keywords());
     }
     if config.compact_enabled() {

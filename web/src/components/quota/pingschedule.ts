@@ -124,3 +124,16 @@ export function validateScheduleForm(form: {
 export function isScheduleFormValid(errors: ScheduleFormErrors): boolean {
   return errors.anchor === '' && errors.windowHours === '' && errors.slotsPerDay === ''
 }
+
+export interface AutoPingSchedule {
+  enabled: boolean
+  anchor: string
+  timezone: string
+  windowHours: number
+  slotsPerDay: number
+}
+
+export interface AutoPingSaveResult {
+  reactive: boolean
+  schedule: { enabled: false } | AutoPingSchedule
+}

@@ -103,7 +103,7 @@ pub fn compress_prompt(text: &str, preserve_keywords: &str) -> String {
         current = current.trim().to_owned();
     }
     current = current
-        .trim_start_matches([',', ';', ':', '-', ' '])
+        .trim_start_matches([',', ';', ':', ' '])
         .to_owned();
     if current.is_empty() {
         trimmed.to_owned()
@@ -211,5 +211,8 @@ mod tests {
         assert_eq!(body["messages"][1]["content"], "create a Dockerfile");
         assert_eq!(body["messages"][2]["content"][0]["text"], "Please preserve");
         assert_eq!(body["messages"][2]["content"][1]["text"], "help me?");
+        for text in ["- first item", "--- a/src/lib.rs"] {
+            assert_eq!(compress_prompt(text, ""), text);
+        }
     }
 }

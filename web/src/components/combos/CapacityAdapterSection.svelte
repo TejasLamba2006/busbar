@@ -1,9 +1,7 @@
 <script lang="ts">
   import Button from '../../lib/ui/Button.svelte'
-  import Card from '../../lib/ui/Card.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import type { CapacityAdapterState } from './types'
-  import { getModelCaps } from '../../lib/models'
 
   interface Props {
     capacityAdapter: CapacityAdapterState
@@ -19,243 +17,75 @@
     onOpenModelPicker,
   }: Props = $props()
 
-  function toggleAdapter(type: 'vision' | 'audioInput', enabled: boolean) {
-    onSaveAdapter({
-      ...capacityAdapter,
-      [type]: { ...capacityAdapter[type], enabled },
-    })
+  type Kind = 'vision' | 'audioInput'
+  const adapters = [
+    { type: 'vision', target: 'vision', name: 'Vision', hint: 'images (png, jpg, webp, …)' },
+    { type: 'audioInput', target: 'audio', name: 'Audio', hint: 'audio input' },
+  ] as const
+
+  const iconButton = 'inline-flex size-10 items-center justify-center rounded-lg text-text-muted hover:text-text-main disabled:opacity-30 disabled:cursor-not-allowed sm:size-6'
+
+  function save(type: Kind, patch: Partial<CapacityAdapterState[Kind]>) {
+    onSaveAdapter({ ...capacityAdapter, [type]: { ...capacityAdapter[type], ...patch } })
   }
 
-  function toggleAdapterRoundRobin(type: 'vision' | 'audioInput', roundRobin: boolean) {
-    onSaveAdapter({
-      ...capacityAdapter,
-      [type]: { ...capacityAdapter[type], roundRobin },
-    })
-  }
-
-  function moveAdapterModel(type: 'vision' | 'audioInput', index: number, delta: number) {
-    const arr = [...capacityAdapter[type].models]
+  function moveModel(type: Kind, index: number, delta: number) {
+    const models = [...capacityAdapter[type].models]
     const target = index + delta
-    if (target < 0 || target >= arr.length) return
-    const temp = arr[index]
-    arr[index] = arr[target]
-    arr[target] = temp
-    onSaveAdapter({
-      ...capacityAdapter,
-      [type]: { ...capacityAdapter[type], models: arr },
-    })
-  }
-
-  function removeAdapterModel(type: 'vision' | 'audioInput', index: number) {
-    const arr = capacityAdapter[type].models.filter((_, i) => i !== index)
-    onSaveAdapter({
-      ...capacityAdapter,
-      [type]: { ...capacityAdapter[type], models: arr },
-    })
+    if (target < 0 || target >= models.length) return
+    ;[models[index], models[target]] = [models[target], models[index]]
+    save(type, { models })
   }
 </script>
 
 <div class="flex flex-col gap-3">
-  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-    <div class="min-w-0">
-      <p class="text-sm font-medium text-text-main">Vision Adapter</p>
-      <p class="text-xs text-text-muted mt-0.5">
-        When a model cannot read an image or audio, the request goes to one of these instead.
-      </p>
-    </div>
+  <div class="min-w-0">
+    <p class="text-sm font-medium text-text-main">Vision Adapter</p>
+    <p class="text-xs text-text-muted mt-0.5">
+      When a model cannot read an image or audio, the request goes to one of these instead.
+    </p>
   </div>
-  <div class="flex flex-col gap-4">
-    <!-- Vision Adapter Card -->
-    <Card padding="sm" class={`group ${!capacityAdapter.vision.enabled ? 'opacity-50' : ''}`}>
-      <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
-          <Toggle
-          checked={capacityAdapter.vision.enabled}
-          disabled={isSavingAdapter}
-          onChange={(v) => toggleAdapter('vision', v)}
-          />
 
-          <span class="material-symbols-outlined text-text-muted text-[18px]">visibility</span>
-
+  <div class="divide-y divide-border-subtle rounded-panel border border-border-subtle bg-surface">
+    {#each adapters as a (a.type)}
+      {@const adapter = capacityAdapter[a.type]}
+      <div class="flex min-w-0 flex-col gap-2 p-3 sm:flex-row sm:items-center {adapter.enabled ? '' : 'opacity-50'}">
+        <div class="flex min-w-0 flex-1 items-start gap-3">
+          <Toggle label="{a.name} adapter" checked={adapter.enabled} disabled={isSavingAdapter} onChange={(v) => save(a.type, { enabled: v })} />
           <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-1.5">
-              <code class="font-body text-sm font-semibold text-text-main">Vision</code>
-              <span class="text-2xs text-text-muted">images (png, jpg, webp, …)</span>
-            </div>
-            <div class="mt-1 flex min-w-0 flex-wrap items-center gap-1">
-              {#if capacityAdapter.vision.models.length === 0}
-                <span class="text-xs text-text-muted italic">No models</span>
-              {:else}
-                {#each capacityAdapter.vision.models.slice(0, 3) as model, idx}
-                  {@const vcaps = getModelCaps(model)}
-                  <code
-                    class="group/chip inline-flex items-center gap-1 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs text-text-muted"
-                  >
-                    <span>{model}</span>
-                    {#if vcaps.vision}
-                      <span class="inline-flex shrink-0" title="Vision: Supports image input">
-                        <span class="material-symbols-outlined text-[14px] text-text-subtle" aria-hidden="true">visibility</span>
-                      </span>
-                    {/if}
-                    {#if vcaps.reasoning}
-                      <span class="inline-flex shrink-0" title="Reasoning: Supports reasoning / thinking">
-                        <span class="material-symbols-outlined text-[14px] text-text-subtle" aria-hidden="true">psychology</span>
-                      </span>
-                    {/if}
-                    <button
-                      type="button"
-                      onclick={() => moveAdapterModel('vision', idx, -1)}
-                      disabled={isSavingAdapter || idx === 0}
-                      class="leading-none opacity-0 group-hover/chip:opacity-100 {idx === 0
-                        ? 'text-text-muted/20 cursor-not-allowed'
-                        : 'text-text-muted hover:text-brand-500'} cursor-pointer"
-                      title="Move up"
-                    >
+            <p class="text-sm font-semibold text-text-main">{a.name} <span class="text-2xs font-normal text-text-muted">{a.hint}</span></p>
+            {#if adapter.models.length === 0}
+              <p class="text-xs text-text-muted">No models</p>
+            {:else}
+              <ol class="flex min-w-0 flex-wrap gap-x-3 font-mono text-xs text-text-muted">
+                {#each adapter.models as model, idx (idx)}
+                  <li class="inline-flex min-w-0 max-w-full flex-wrap items-center">
+                    <span class="min-w-0 wrap-anywhere">{idx + 1}. {model}</span>
+                    <button type="button" class={iconButton} aria-label="Move {model} up" title="Move up" disabled={isSavingAdapter || idx === 0} onclick={() => moveModel(a.type, idx, -1)}>
                       <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_upward</span>
                     </button>
-                    <button
-                      type="button"
-                      onclick={() => moveAdapterModel('vision', idx, 1)}
-                      disabled={isSavingAdapter || idx === capacityAdapter.vision.models.length - 1}
-                      class="leading-none opacity-0 group-hover/chip:opacity-100 {idx ===
-                      capacityAdapter.vision.models.length - 1
-                        ? 'text-text-muted/20 cursor-not-allowed'
-                        : 'text-text-muted hover:text-brand-500'} cursor-pointer"
-                      title="Move down"
-                    >
+                    <button type="button" class={iconButton} aria-label="Move {model} down" title="Move down" disabled={isSavingAdapter || idx === adapter.models.length - 1} onclick={() => moveModel(a.type, idx, 1)}>
                       <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_downward</span>
                     </button>
-                    <button
-                      type="button"
-                      disabled={isSavingAdapter}
-                      onclick={() => removeAdapterModel('vision', idx)}
-                      class="leading-none opacity-0 group-hover/chip:opacity-100 text-text-muted hover:text-red-500 cursor-pointer"
-                      title="Remove model"
-                    >
+                    <button type="button" class={iconButton} aria-label="Remove {model}" title="Remove model" disabled={isSavingAdapter} onclick={() => save(a.type, { models: adapter.models.filter((_, i) => i !== idx) })}>
                       <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
                     </button>
-                  </code>
+                  </li>
                 {/each}
-                {#if capacityAdapter.vision.models.length > 3}
-                  <span class="text-2xs text-text-muted">+{capacityAdapter.vision.models.length - 3} more</span>
-                {/if}
-              {/if}
-            </div>
+              </ol>
+            {/if}
           </div>
         </div>
-
-        <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3 sm:shrink-0">
-          <label class="flex items-center gap-1.5 text-xs text-text-muted cursor-pointer select-none">
-            <Toggle
-              checked={capacityAdapter.vision.roundRobin}
-              disabled={!capacityAdapter.vision.enabled || isSavingAdapter}
-              onChange={(v) => toggleAdapterRoundRobin('vision', v)}
-            />
-            <span>Round</span>
-          </label>
-          <Button
-            icon="add"
-            variant="ghost"
-            size="sm"
-            onclick={() => onOpenModelPicker('vision')}
-            disabled={!capacityAdapter.vision.enabled || isSavingAdapter}
-            title="Add Vision model"
-          >
+        <div class="flex shrink-0 items-center gap-3">
+          <span class="flex items-center gap-1.5 text-xs text-text-muted">
+            <Toggle label="{a.name} round robin" checked={adapter.roundRobin} disabled={!adapter.enabled || isSavingAdapter} onChange={(v) => save(a.type, { roundRobin: v })} />
+            <span aria-hidden="true">Round</span>
+          </span>
+          <Button icon="add" variant="ghost" size="sm" onclick={() => onOpenModelPicker(a.target)} disabled={!adapter.enabled || isSavingAdapter} title="Add {a.name} model">
             Add Model
           </Button>
         </div>
       </div>
-    </Card>
-
-    <!-- Audio Adapter Card -->
-    <Card padding="sm" class={`group ${!capacityAdapter.audioInput.enabled ? 'opacity-50' : ''}`}>
-      <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
-          <Toggle
-          checked={capacityAdapter.audioInput.enabled}
-          disabled={isSavingAdapter}
-          onChange={(v) => toggleAdapter('audioInput', v)}
-          />
-
-          <span class="material-symbols-outlined text-text-muted text-[18px]">graphic_eq</span>
-
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-1.5">
-              <code class="font-body text-sm font-semibold text-text-main">Audio</code>
-              <span class="text-2xs text-text-muted">audio input</span>
-            </div>
-            <div class="mt-1 flex min-w-0 flex-wrap items-center gap-1">
-              {#if capacityAdapter.audioInput.models.length === 0}
-                <span class="text-xs text-text-muted italic">No models</span>
-              {:else}
-                {#each capacityAdapter.audioInput.models.slice(0, 3) as model, idx}
-                  <code
-                    class="group/chip inline-flex items-center gap-1 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs text-text-muted"
-                  >
-                    <span>{model}</span>
-                    <button
-                      type="button"
-                      onclick={() => moveAdapterModel('audioInput', idx, -1)}
-                      disabled={isSavingAdapter || idx === 0}
-                      class="leading-none opacity-0 group-hover/chip:opacity-100 {idx === 0
-                        ? 'text-text-muted/20 cursor-not-allowed'
-                        : 'text-text-muted hover:text-brand-500'} cursor-pointer"
-                      title="Move up"
-                    >
-                      <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_upward</span>
-                    </button>
-                    <button
-                      type="button"
-                      onclick={() => moveAdapterModel('audioInput', idx, 1)}
-                      disabled={isSavingAdapter || idx === capacityAdapter.audioInput.models.length - 1}
-                      class="leading-none opacity-0 group-hover/chip:opacity-100 {idx ===
-                      capacityAdapter.audioInput.models.length - 1
-                        ? 'text-text-muted/20 cursor-not-allowed'
-                        : 'text-text-muted hover:text-brand-500'} cursor-pointer"
-                      title="Move down"
-                    >
-                      <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_downward</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isSavingAdapter}
-                      onclick={() => removeAdapterModel('audioInput', idx)}
-                      class="leading-none opacity-0 group-hover/chip:opacity-100 text-text-muted hover:text-red-500 cursor-pointer"
-                      title="Remove model"
-                    >
-                      <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
-                    </button>
-                  </code>
-                {/each}
-                {#if capacityAdapter.audioInput.models.length > 3}
-                  <span class="text-2xs text-text-muted">+{capacityAdapter.audioInput.models.length - 3} more</span>
-                {/if}
-              {/if}
-            </div>
-          </div>
-        </div>
-
-        <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3 sm:shrink-0">
-          <label class="flex items-center gap-1.5 text-xs text-text-muted cursor-pointer select-none">
-            <Toggle
-              checked={capacityAdapter.audioInput.roundRobin}
-              disabled={!capacityAdapter.audioInput.enabled || isSavingAdapter}
-              onChange={(v) => toggleAdapterRoundRobin('audioInput', v)}
-            />
-            <span>Round</span>
-          </label>
-          <Button
-            icon="add"
-            variant="ghost"
-            size="sm"
-            onclick={() => onOpenModelPicker('audio')}
-            disabled={!capacityAdapter.audioInput.enabled || isSavingAdapter}
-            title="Add Audio model"
-          >
-            Add Model
-          </Button>
-        </div>
-      </div>
-    </Card>
+    {/each}
   </div>
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import { api, type APIKey, type JailbreakDoc, type JailbreakMatch } from '../../api/client'
   import Button from '../../lib/ui/Button.svelte'
 
@@ -29,8 +30,7 @@
   // banner — the panel still resolves the global column, which is the half an
   // operator cannot see anywhere else.
   let keys = $state<APIKey[]>([])
-  $effect(() => {
-    if (keys.length > 0) return
+  onMount(() => {
     api.getApiKeys().then(
       (list) => (keys = Array.isArray(list) ? list : []),
       () => (keys = []),

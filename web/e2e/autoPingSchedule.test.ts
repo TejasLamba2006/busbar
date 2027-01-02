@@ -47,6 +47,12 @@ async function readSettings(page: Page, baseURL: string): Promise<Record<string,
   return (await res.json()) as Record<string, unknown>
 }
 
+/** The schedule editor lives in the account's row menu. */
+async function openSchedule(): Promise<void> {
+  await page.getByRole('button', { name: 'Actions for e2e-claude' }).click()
+  await page.getByRole('menuitem', { name: 'Auto-ping schedule' }).click()
+}
+
 /** Slots the modal previews, as one string. */
 async function previewText(page: Page): Promise<string> {
   return (await page.locator('p:has-text("→")').first().innerText()).trim()
@@ -67,10 +73,7 @@ describe('auto-ping schedule editor', () => {
   test(
     'the row offers a schedule control and opens the editor',
     async () => {
-      // The quota tracker renders one card per connection, not a <tr>, so the
-      // control is addressed by its accessible name. There is exactly one
-      // connection in this fixture, so the name is unambiguous.
-      await page.getByRole('button', { name: 'Configure auto-ping schedule' }).click()
+      await openSchedule()
 
       await page.getByRole('heading', { name: 'Auto-ping settings' }).waitFor()
 
@@ -137,14 +140,12 @@ describe('auto-ping schedule editor', () => {
   )
 
   test(
-    'the row lights the schedule control once a schedule exists',
+    'the row says a ping is scheduled once one exists',
     async () => {
-      const button = page.getByRole('button', { name: 'Configure auto-ping schedule' })
       // The modal closed before the reload, so the row has to reflect the
       // persisted half rather than local state.
       await page.reload()
-      await button.waitFor()
-      expect(await button.getAttribute('class')).toContain('text-primary')
+      await page.getByText('Ping scheduled').waitFor()
     },
     SLOW
   )
@@ -152,7 +153,7 @@ describe('auto-ping schedule editor', () => {
   test(
     'choosing Off clears the schedule',
     async () => {
-      await page.getByRole('button', { name: 'Configure auto-ping schedule' }).click()
+      await openSchedule()
       await page.getByRole('button', { name: /Off$/ }).click()
       await page.getByRole('button', { name: 'Save' }).click()
       await page.getByRole('heading', { name: 'Auto-ping settings' }).waitFor({ state: 'hidden' })

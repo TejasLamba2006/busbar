@@ -98,46 +98,36 @@
 
   let savingStrategy = $state(false)
 
+  async function saveRoundRobin() {
+    await api.updateProviderStrategy(provider.id, (entry) => {
+      entry.fallbackStrategy = isRoundRobin ? 'round-robin' : 'priority'
+      entry.stickyRoundRobinLimit = Number(stickyLimit) || 1
+    })
+    onRefresh()
+  }
+
   async function toggleRoundRobin() {
-    if (savingStrategy) return
+    if (savingStrategy || settingsLoading || settingsError) return
     savingStrategy = true
     isRoundRobin = !isRoundRobin
-    const current = settings?.providerStrategies || {}
-    const updated = {
-      ...current,
-      [provider.id]: {
-        ...(current[provider.id] || {}),
-        fallbackStrategy: isRoundRobin ? 'round-robin' : 'priority',
-        stickyRoundRobinLimit: Number(stickyLimit) || 1
-      }
-    }
     try {
-      await api.updateSettings({ providerStrategies: updated })
-      onRefresh()
+      await saveRoundRobin()
     } catch (e) {
-      console.error('Failed to toggle round robin', e)
+      isRoundRobin = !isRoundRobin
+      alert(`Failed to toggle round robin: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       savingStrategy = false
     }
   }
 
   async function handleStickyLimitChange() {
-    if (!isRoundRobin || savingStrategy) return
+    if (!isRoundRobin || savingStrategy || settingsLoading || settingsError) return
     savingStrategy = true
-    const current = settings?.providerStrategies || {}
-    const updated = {
-      ...current,
-      [provider.id]: {
-        ...(current[provider.id] || {}),
-        fallbackStrategy: 'round-robin',
-        stickyRoundRobinLimit: Number(stickyLimit) || 1
-      }
-    }
     try {
-      await api.updateSettings({ providerStrategies: updated })
-      onRefresh()
+      await saveRoundRobin()
     } catch (e) {
-      console.error('Failed to update sticky limit', e)
+      stickyLimit = String(settings?.providerStrategies?.[provider.id]?.stickyRoundRobinLimit ?? 1)
+      alert(`Failed to update sticky limit: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       savingStrategy = false
     }

@@ -137,12 +137,17 @@ async fn refresh_connection(
         RefreshMode::Expired { lead_seconds: REFRESH_LEAD_SECONDS },
     ).await?;
     let Some(current) = result else { return Ok(false) };
-    let mut current_data: serde_json::Map<String, Value> = serde_json::from_str(&current.data).unwrap_or_default();
-    if !current_data.contains_key("expiresAt") {
-        current_data.insert("expiresAt".into(), json!((Utc::now() + chrono::Duration::seconds(3600)).to_rfc3339()));
-        state.repo.update_connection_data(&current.id, &current_data)?;
-    }
     let current_data: serde_json::Map<String, Value> = serde_json::from_str(&current.data).unwrap_or_default();
+    if !current_data.contains_key("expiresAt") {
+        let expires = json!((Utc::now() + chrono::Duration::seconds(3600)).to_rfc3339());
+        state.repo.edit_connection_data(&current.id, |data| {
+            let missing = !data.contains_key("expiresAt");
+            if missing {
+                data.insert("expiresAt".into(), expires);
+            }
+            missing
+        })?;
+    }
     Ok(current_data.get("accessToken").and_then(Value::as_str) != data.get("accessToken").and_then(Value::as_str))
 }
 

@@ -92,10 +92,10 @@ describe('command code go oauth', () => {
       const calls = interceptOAuth()
 
       await page.goto(`${app.baseURL}/dashboard/providers/${PROVIDER_ID}`)
-      // A single-auth-mode OAuth provider renders "Add Connection" (the
+      // A single-auth-mode OAuth provider renders "Add account" (the
       // dual-auth "OAuth" button only exists when authModes has both), and it
       // opens the same ProviderOAuthModal.
-      const oauthButton = page.getByRole('button', { name: 'Add Connection' }).first()
+      const oauthButton = page.getByRole('button', { name: 'Add account' }).first()
       await oauthButton.waitFor({ state: 'visible', timeout: 30_000 })
       await oauthButton.click()
 

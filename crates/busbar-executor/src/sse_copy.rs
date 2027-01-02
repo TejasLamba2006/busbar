@@ -5,7 +5,7 @@
 //! * a bare `data: [DONE]` with no prior terminal frame gains a `finish_reason: "stop"`
 //!   (or `"tool_calls"`) frame first, otherwise OpenAI clients fail with "stream closed
 //!   before a finish_reason was received";
-//! * EOF before `[DONE]` gains a `network_error` terminal and `[DONE]`;
+//! * EOF before a finish reason or `[DONE]` closes with an error frame and fails the turn;
 //! * a read error closes the stream with an in-band error frame, never a fabricated
 //!   `finish_reason`;
 //! * a provider-injected error event (OpenRouter relaying a dead downstream as
@@ -30,9 +30,8 @@ pub const STOP_TERMINAL: &str =
     "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n";
 pub const TOOL_CALLS_TERMINAL: &str =
     "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n";
-/// A stream that died mid-turn (EOF before `[DONE]`): the turn did not complete.
-pub const TRUNCATED_TERMINAL: &str =
-    "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"network_error\"}]}\n\n";
+/// A stream that closed mid-turn: no finish reason, no `[DONE]`.
+pub(crate) const CUT_STREAM_MESSAGE: &str = "upstream stream ended before it finished";
 
 /// Cap on the unterminated line fragment held back between reads. A real sentinel line is a few
 /// dozen bytes, so anything longer is mid-line content streaming through.
@@ -372,7 +371,7 @@ impl SseCopier {
     }
 
     /// Flush the held fragment and close an unterminated stream: blank-line separation, then
-    /// `network_error` unless a terminal frame was seen, then `[DONE]`. A held `data: [DONE]`
+    /// `[DONE]`, or an error when no terminal frame was seen. A held `data: [DONE]`
     /// without trailing newline is a deliberate end and gains `stop` instead.
     pub fn finish(&mut self) -> Result<(), SseCopyError> {
         if self.has_done {
@@ -400,7 +399,10 @@ impl SseCopier {
             }
             self.ensure_blank();
             if !self.has_terminal {
-                self.write_raw(TRUNCATED_TERMINAL.as_bytes());
+                let frame = build_stream_error(502, CUT_STREAM_MESSAGE, self.format);
+                self.write_raw(&frame);
+                self.has_done = true;
+                return Err(SseCopyError::Upstream(upstream_failure(502, CUT_STREAM_MESSAGE)));
             }
             self.write_raw(SSE_DONE_FRAME.as_bytes());
             self.has_done = true;

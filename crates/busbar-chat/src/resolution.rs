@@ -618,7 +618,7 @@ fn resolve_wildcard_model(
 /// The spellings a request for `model` can arrive as, plus the provider-qualified form
 /// resolution arrives at, so an allowlist written `gpt-4o` covers an `openai/gpt-4o` call and
 /// vice versa. Only reads the resolved provider, for matching.
-pub(crate) fn access_candidates_for_request(
+pub fn access_candidates_for_request(
     state: &ChatState,
     model: &str,
     memo: &busbar_db::repo::RequestMemo,

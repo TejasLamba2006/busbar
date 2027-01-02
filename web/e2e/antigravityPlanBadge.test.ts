@@ -35,7 +35,7 @@ async function shot(name: string): Promise<void> {
   await page
     .locator('[data-plan-badge]')
     .first()
-    .locator('xpath=ancestor::div[contains(@class,"rounded-panel")][1]')
+    .locator('xpath=ancestor::tbody[1]')
     .screenshot({ path: `${dir}/${name}.png` })
 }
 
@@ -71,24 +71,15 @@ afterAll(async () => {
   await app.stop()
 })
 
-/**
- * Expands every collapsed provider section. Only the first group starts open,
- * and which group that is depends on the sort, so a test that assumed the
- * Antigravity card was on screen would pass or fail on row order.
- *
- * Scoped to `section >` on purpose: the sidebar's own disclosure buttons also
- * carry aria-expanded, and clicking the first of those navigates away.
- */
-async function expandGroups(): Promise<void> {
-  await page.locator('section button[aria-expanded]').first().waitFor({ timeout: SLOW })
-  const collapsed = page.locator('section button[aria-expanded="false"]')
-  for (let i = 0, n = await collapsed.count(); i < n; i++) await collapsed.first().click()
+/** Waits for the account rows, which arrive after the first paint. */
+async function waitForRows(): Promise<void> {
+  await page.locator('tbody[data-account]').first().waitFor({ timeout: SLOW })
 }
 
 /** The plan badge inside the Antigravity card. */
 function badge() {
   return page
-    .locator('div.rounded-panel')
+    .locator('tbody[data-account]')
     .filter({ hasText: ACCOUNT })
     .locator('[data-plan-badge]')
 }
@@ -97,7 +88,7 @@ function badge() {
 async function show(plan: string, planAmbiguous: boolean): Promise<void> {
   usageBody = { plan, planAmbiguous }
   await page.reload()
-  await expandGroups()
+  await waitForRows()
   await badge().waitFor({ timeout: SLOW })
 }
 
@@ -149,7 +140,7 @@ describe('antigravity plan badge', () => {
   test('keeps the explanation when the quota read reports an error', async () => {
     usageBody = { plan: 'Free/Plus', planAmbiguous: true, message: 'Antigravity quota API access forbidden. Chat may still work.' }
     await page.reload()
-    await expandGroups()
+    await waitForRows()
     await badge().waitFor({ timeout: SLOW })
     const trigger = badge().locator('[data-plan-ambiguous]')
     expect(await trigger.count()).toBe(1)

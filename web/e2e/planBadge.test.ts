@@ -32,7 +32,7 @@ async function shot(name: string): Promise<void> {
   await page
     .locator('[data-plan-badge]')
     .first()
-    .locator('xpath=ancestor::div[contains(@class,"rounded-panel")][1]')
+    .locator('xpath=ancestor::tbody[1]')
     .screenshot({ path: `${dir}/${name}.png` })
 }
 
@@ -81,43 +81,22 @@ afterAll(async () => {
   await app.stop()
 })
 
-/**
- * Expands every collapsed provider section. Only the first group starts open,
- * and which group that is depends on the sort, so a test that assumed the Codex
- * card was on screen would pass or fail on row order rather than on the badge.
- *
- * Scoped to `section` on purpose: the sidebar's own disclosure buttons also
- * carry aria-expanded, and clicking the first of those navigates away from the
- * tracker instead of opening a group. The toggle is a descendant rather than a
- * direct child because the section header also carries the drag handle and the
- * reorder arrows, so the button sits inside the header row.
- */
-async function expandGroups(): Promise<void> {
-  // The sections are drawn from the connection list, which arrives after the
-  // first paint: without this wait the count is 0 and the loop is a no-op.
-  await page.locator('section button[aria-expanded]').first().waitFor({ timeout: SLOW })
-  const collapsed = page.locator('section button[aria-expanded="false"]')
-  for (let i = 0, n = await collapsed.count(); i < n; i++) await collapsed.first().click()
+/** Waits for the account rows, which arrive after the first paint. */
+async function waitForRows(): Promise<void> {
+  await page.locator('tbody[data-account]').first().waitFor({ timeout: SLOW })
 }
 
-/**
- * The plan badge inside the card whose account name is `name`.
- *
- * `filter({ hasText })` also matches every ancestor containing the name, so the
- * deepest match is the card itself — the account name is a paragraph, not the
- * card's heading, which holds the provider label.
- */
+/** The plan badge inside the account row named `name`. */
 function badgeFor(name: string) {
   return page
-    .locator('div.rounded-panel')
+    .locator('tbody[data-account]')
     .filter({ hasText: name })
-    .last()
     .locator('[data-plan-badge]')
 }
 
 describe('plan badge', () => {
   test('draws the tier and the day it lapses', async () => {
-    await expandGroups()
+    await waitForRows()
     const badge = badgeFor('e2e-codex')
     await badge.waitFor({ timeout: SLOW })
     const text = await badge.innerText()
@@ -132,7 +111,7 @@ describe('plan badge', () => {
     codexPlan = 'chatgptplusplan'
     await page.reload()
     // A reload re-seeds the tracker, so the group collapse state starts over.
-    await expandGroups()
+    await waitForRows()
     const badge = badgeFor('e2e-codex')
     await badge.waitFor({ timeout: SLOW })
     const text = await badge.innerText()
@@ -143,7 +122,7 @@ describe('plan badge', () => {
   // A Claude seat has no end date: the profile reports the tier and never when
   // it lapses, so the badge must stay tier-only rather than draw year 1.
   test('draws the Claude tier with no end date', async () => {
-    await expandGroups()
+    await waitForRows()
     const badge = badgeFor('e2e-claude')
     await badge.waitFor({ timeout: SLOW })
     const text = await badge.innerText()

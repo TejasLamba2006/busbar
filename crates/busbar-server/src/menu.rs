@@ -10,10 +10,13 @@ use busbar_core::config::Config;
 
 use crate::{
     cmd::{
-        binary_name, daemon_url, restart_detached, start_detached, status_detached, stop_detached,
+        binary_name, control_service, daemon_url, restart_detached, start_detached, status_detached,
+        stop_detached,
     },
     daemon::{self, Paths, StartError, StartResult},
-    proc, updater,
+    proc,
+    service::Host,
+    updater,
 };
 
 /// Maps the typed line to a menu key. Enter takes the default (dashboard);
@@ -84,8 +87,16 @@ pub async fn run_menu(
             "1" => return open_dashboard(out, &paths, &url, forward),
             "2" => return start_detached(out, &paths, &url, forward, &start),
             "3" => return crate::cli::serve(config).await,
-            "4" => stop_detached(out, &paths, config.port)?,
-            "5" => status_detached(out, &paths, &url)?,
+            "4" => {
+                if !control_service(out, &Host::real(), &paths, &url, "stop")? {
+                    stop_detached(out, &paths, config.port)?;
+                }
+            }
+            "5" => {
+                if !control_service(out, &Host::real(), &paths, &url, "status")? {
+                    status_detached(out, &paths, &url)?;
+                }
+            }
             "6" => return start_tray(out, &TraySeams::real(), &paths, &config, forward),
             _ => return Ok(()),
         }

@@ -334,7 +334,7 @@ async fn forward_edit(state: &ApiState, body: &[u8], sent: &[u8], headers: &Head
     let Some(config) = registry::get(&target.provider) else {
         return edit_error(
             StatusCode::BAD_REQUEST,
-            format!("unknown provider: {}", target.provider),
+            format!("unknown provider: {}", busbar_chat::resolution::public_provider_name(&state.repo, &target.provider)),
         );
     };
     let edit_route = match config.image_url {
@@ -346,7 +346,7 @@ async fn forward_edit(state: &ApiState, body: &[u8], sent: &[u8], headers: &Head
             StatusCode::BAD_REQUEST,
             format!(
                 "provider {} does not support this endpoint",
-                target.provider
+                busbar_chat::resolution::public_provider_name(&state.repo, &target.provider)
             ),
         );
     };

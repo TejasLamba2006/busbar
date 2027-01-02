@@ -193,6 +193,7 @@ fn unlimited_row(used: f64) -> Obj {
     let mut row = usage_quota(used, 0.0, "");
     row.insert("remainingPercentage".into(), json!(100));
     row.insert("unlimited".into(), json!(true));
+    row.insert("limitUnknown".into(), json!(true));
     row
 }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from '../../lib/ui/Button.svelte'
   import type {
     FreebuffSessionStatusResponse,
     FreebuffSessionSwitchResponse,
@@ -67,52 +68,14 @@
   )
   let actionLabel = $derived(isActive ? 'Switch model' : 'Start session')
 
-  let tone = $derived.by(() => {
-    if (status === 'banned') {
-      return {
-        card: 'border-red-500/30 bg-red-500/10 text-red-800 dark:text-red-200',
-        title: 'text-red-900 dark:text-red-100',
-        muted: 'text-red-700/90 dark:text-red-300/90',
-        button:
-          'border-red-500/40 bg-red-500/15 hover:bg-red-500/25 text-red-800 dark:text-red-100',
-      }
-    }
-    // A flagged region is a warning, not a failure: Freebuff runs most of the
-    // world on limited access and the flag does not by itself refuse a turn.
-    if (countryBlocked) {
-      return {
-        card: 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200',
-        title: 'text-amber-900 dark:text-amber-100',
-        muted: 'text-amber-700/90 dark:text-amber-300/90',
-        button:
-          'border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-100',
-      }
-    }
-    if (status === 'active') {
-      return {
-        card: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200',
-        title: 'text-emerald-900 dark:text-emerald-100',
-        muted: 'text-emerald-700/90 dark:text-emerald-300/90',
-        button:
-          'border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-100',
-      }
-    }
-    if (status === 'unauthorized' || status === 'queued') {
-      return {
-        card: 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200',
-        title: 'text-amber-900 dark:text-amber-100',
-        muted: 'text-amber-700/90 dark:text-amber-300/90',
-        button:
-          'border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-100',
-      }
-    }
-    return {
-      card: 'border-border bg-surface-2/60 text-text-main',
-      title: 'text-text-main',
-      muted: 'text-text-muted',
-      button: 'border-border bg-surface-3 hover:bg-surface text-text-main',
-    }
-  })
+  let showDetails = $state(false)
+  // A flagged region is a warning, not a failure: Freebuff runs most of the world
+  // on limited access and the flag does not by itself refuse a turn.
+  let warning = $derived(
+    countryBlocked && status !== 'banned'
+      ? 'Region flagged: this account has limited access, so some requests can be refused.'
+      : '',
+  )
 
   let headline = $derived.by(() => {
     if (!session && isLoading) return 'Checking session…'
@@ -136,7 +99,7 @@
     if (!session && isLoading) return 'Asking Freebuff for this account’s session.'
     switch (status) {
       case 'active':
-        return 'Freebuff binds this account to one model per session, and a session lasts an hour even when idle. Switching ends the current session and starts a new one on the model you pick.'
+        return 'One model per session, for an hour. Switching ends it and starts a new one.'
       case 'queued':
         return 'Freebuff put this account in the waiting room for the selected model. Refresh to check again.'
       case 'unauthorized':
@@ -146,7 +109,7 @@
       case 'country_blocked':
         return 'Freebuff does not serve this region for this account.'
       default:
-        return 'Freebuff starts a session on the first request and binds it to that model for an hour. Pick the model now to start one deliberately.'
+        return 'The first request starts one and keeps that model for an hour.'
     }
   })
 
@@ -186,131 +149,91 @@
   }
 </script>
 
-<div class="mt-4 p-4 rounded-xl border {tone.card} text-xs flex items-start gap-3 leading-relaxed shadow-xs">      <span class="text-base shrink-0 leading-none">
-    {#if countryBlocked || status === 'banned'}
-      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">warning</span>
-    {:else if isActive}
-      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">lock</span>
-    {:else}
-      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">error</span>
-    {/if}
-  </span>
-
-  <div class="flex-1 min-w-0">
-    <div class="flex items-center justify-between gap-2 flex-wrap">
-      <p class="font-semibold text-sm {tone.title}">
-        {headline}
-        {#if isActive}
-          : <span class="font-mono bg-emerald-500/20 px-1.5 py-0.5 rounded text-xs">{activeModel}</span>
-          {#if expiresInMin !== null}
-            <span class="font-normal text-xs {tone.muted} ml-1">
-              ({expiresInMin > 0 ? `Expires in ${expiresInMin} min` : 'Expires soon'})
-            </span>
-          {/if}
-        {/if}
-        {#if session?.connectionName}
-          <span class="font-normal text-xs {tone.muted} ml-1.5">
-            · Account: <span class="font-mono font-medium px-1.5 py-0.5 rounded bg-surface-2">{session.connectionName}</span>
-          </span>
+<div class="rounded-control border border-border-subtle bg-surface-2 px-3 py-2 text-xs">
+  <div class="flex flex-wrap items-center gap-2">
+    <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">{isActive ? 'lock' : 'lock_open'}</span>
+    <div class="min-w-0 flex-1 basis-56">
+      <p class="font-semibold text-text-main">
+        {headline}{#if isActive}: <span class="font-mono break-all">{activeModel}</span>{/if}
+        {#if isActive && expiresInMin !== null}
+          <span class="font-normal text-text-muted">({expiresInMin > 0 ? `expires in ${expiresInMin} min` : 'expires soon'})</span>
         {/if}
       </p>
-      <button
-        type="button"
-        title="Refresh session status"
-        disabled={isLoading}
-        onclick={onRefresh}
-        class="p-1 rounded-md {tone.muted} hover:bg-surface-2 transition-colors cursor-pointer"
-      >
-        <span class="material-symbols-outlined text-[16px] {isLoading ? 'animate-spin' : ''}" aria-hidden="true">restart_alt</span>
-      </button>
+      <p class="{status === 'banned' ? 'text-red-600 dark:text-red-400' : status === 'unauthorized' ? 'text-amber-700 dark:text-amber-400' : 'text-text-muted'}">
+        {detail}
+        {[
+          connections.length > 1 ? null : session?.connectionName,
+          session?.accessTier,
+          sessionsUsed,
+          freebucksBalance === null ? null : `${freebucksBalance} Freebucks`,
+          countryBlocked ? null : session?.countryCode,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </p>
     </div>
-
-    <p class="mt-1 {tone.muted}">{detail}</p>
-
-    {#if countryBlocked}
-      <p class="mt-1 font-medium">
-        Region flagged{session?.countryCode ? ` (${session.countryCode})` : ''}: {session?.countryBlockReason ??
-          'country_not_allowed'}. Only a short list of countries (US, CA, GB, and parts of the EU/APAC) gets Freebuff's
-        full-access tier. Elsewhere the account runs on limited access and some requests can be refused.
-      </p>
+    {#if connections.length > 1}
+      <select
+        aria-label="Freebuff account"
+        value={selectedConnectionId}
+        onchange={(e) => onSelectConnection?.(e.currentTarget.value)}
+        class="h-10 min-w-0 max-w-full rounded-control border border-field bg-surface px-2 text-xs text-text-main sm:h-8"
+      >
+        {#each connections as conn (conn.id)}
+          <option value={conn.id}>
+            {conn.name}{conn.currentModel ? ` · ${conn.currentModel.split('/').pop()}` : conn.status === 'banned' ? ' (banned)' : ''}
+          </option>
+        {/each}
+      </select>
     {/if}
-
-    {#if session?.accessTier || sessionsUsed || freebucksBalance !== null}
-      <div class="mt-1.5 flex items-center gap-2 flex-wrap {tone.muted}">
-        {#if session?.accessTier}
-          <span class="px-1.5 py-0.5 rounded border border-black/10 dark:border-white/20 text-2xs font-semibold">
-            {session.accessTier}
-          </span>
-        {/if}
-        {#if sessionsUsed}
-          <span>{sessionsUsed}</span>
-        {/if}
-        {#if freebucksBalance !== null}
-          <span>{freebucksBalance} Freebucks</span>
-        {/if}
-        {#if session?.countryCode && !countryBlocked}
-          <span>· {session.countryCode}</span>
-        {/if}
-      </div>
-    {/if}
-    {#if connections && connections.length > 1}
-      <div class="mt-2.5 flex items-center gap-2 flex-wrap text-xs">
-        <span class="font-medium {tone.muted}">Manage Account:</span>
-        <div class="flex items-center gap-1.5 flex-wrap">
-          {#each connections as conn (conn.id)}
-            <button
-              type="button"
-              onclick={() => onSelectConnection?.(conn.id)}
-              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer {selectedConnectionId === conn.id ? 'bg-strip text-on-strip border-strip shadow-xs' : 'border-border bg-surface-2 hover:bg-surface-3 text-text-main'}"
-            >
-              <span>{conn.name}</span>
-              {#if conn.currentModel}
-                <span class="font-mono text-2xs {selectedConnectionId === conn.id ? 'text-white/90 bg-black/20' : 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'} px-1 py-0.5 rounded">
-                  {conn.currentModel.split('/').pop()}
-                </span>
-              {:else if conn.status === 'banned'}
-                <span class="text-2xs text-red-500 font-semibold">(banned)</span>
-              {/if}
-            </button>
-          {/each}
-        </div>
-      </div>
-    {/if}
-
-
     {#if onSwitch && models.length > 0}
-      <div class="mt-2.5 flex items-center gap-2 flex-wrap">
-        <select
-          bind:value={selectedModel}
-          disabled={isSwitching}
-          class="min-w-0 max-w-full px-2 py-1 text-xs rounded-md border border-field bg-surface {tone.button} bg-background text-text-main font-mono cursor-pointer disabled:opacity-50"
-        >
-          {#each models as model (model.id)}
-            <option value={model.id}>{model.id}</option>
-          {/each}
-          {#if activeModel && !models.some((m) => m.id === activeModel)}
-            <option value={activeModel}>{activeModel}</option>
-          {/if}
-        </select>
-        <button
-          type="button"
-          disabled={!canSwitch}
-          onclick={handleSwitch}
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md border {tone.button} transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          <span class="material-symbols-outlined text-[16px] {isSwitching ? 'animate-pulse' : ''}" aria-hidden="true">sync_alt</span>
-          {isSwitching ? 'Working…' : actionLabel}
-        </button>
-      </div>
+      <select
+        aria-label="Session model"
+        bind:value={selectedModel}
+        disabled={isSwitching}
+        class="h-10 min-w-0 max-w-full rounded-control border border-field bg-surface px-2 font-mono text-xs text-text-main disabled:opacity-50 sm:h-8"
+      >
+        <option value="">Choose a model</option>
+        {#each models as model (model.id)}
+          <option value={model.id}>{model.id}</option>
+        {/each}
+        {#if activeModel && !models.some((m) => m.id === activeModel)}
+          <option value={activeModel}>{activeModel}</option>
+        {/if}
+      </select>
+      <Button size="sm" variant="outline" icon="sync_alt" disabled={!canSwitch} onclick={handleSwitch}>
+        {isSwitching ? 'Working…' : actionLabel}
+      </Button>
     {/if}
+    <button
+      type="button"
+      aria-label="Refresh session status"
+      title="Refresh session status"
+      disabled={isLoading}
+      onclick={onRefresh}
+      class="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-control text-text-muted hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-8"
+    >
+      <span class="material-symbols-outlined text-[16px] {isLoading ? 'animate-spin' : ''}" aria-hidden="true">restart_alt</span>
+    </button>
+  </div>
 
-    {#if switchError}
-      <p class="mt-1.5 text-red-600 dark:text-red-400">
-        Failed: {switchError}{isActive ? '. The current session is still active.' : ''}
+  {#if warning}
+    <p class="mt-1 font-medium text-amber-700 dark:text-amber-400">
+      {warning}
+      <button type="button" class="min-h-10 cursor-pointer underline sm:min-h-0" aria-expanded={showDetails} onclick={() => (showDetails = !showDetails)}>Details</button>
+    </p>
+    {#if showDetails}
+      <p class="mt-1 text-text-muted">
+        Region flagged{session?.countryCode ? ` (${session.countryCode})` : ''}: {session?.countryBlockReason ?? 'country_not_allowed'}.
+        Only a short list of countries (US, CA, GB, and parts of the EU/APAC) gets Freebuff's full-access tier. Elsewhere the account
+        runs on limited access and some requests can be refused.
       </p>
     {/if}
-    {#if refundNotice}
-      <p class="mt-1.5 font-medium {tone.title}">{refundNotice}</p>
-    {/if}
-  </div>
+  {/if}
+  {#if switchError}
+    <p role="alert" class="mt-1 text-red-600 dark:text-red-400">Failed: {switchError}{isActive ? '. The current session is still active.' : ''}</p>
+  {/if}
+  {#if refundNotice}
+    <p role="status" class="mt-1 font-medium text-text-main">{refundNotice}</p>
+  {/if}
 </div>

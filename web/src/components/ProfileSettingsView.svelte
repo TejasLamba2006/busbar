@@ -11,7 +11,7 @@
   import Input from '../lib/ui/Input.svelte'
   import { api, getAuthHeaders, responseErrorMessage, type DatabaseStats, type Settings } from '../api/client'
   import { isCompactUnitsEnabled, isProviderTogglePersistent, setCompactUnits, setProviderTogglePersistent } from '../lib/compactNumber'
-  import { oidcClientSecretUpdate } from '../lib/oidcSettings'
+  import { oidcClientSecretUpdate, toAuthMode, toSsoType, type AuthMode } from '../lib/oidcSettings'
   import { isAdvancedSettingsVisible, setAdvancedSettingsVisible, ANIMATION_LEVELS, getAnimationLevel, setAnimationLevel } from '../lib/displayPrefs'
   import {
     isFavoritesEnabled,
@@ -164,7 +164,8 @@
   let showConfirmPwd = $state(false)
 
   // SSO State
-  let authMode = $state<'password' | 'oidc' | 'saml'>('password')
+  let authMode = $state<AuthMode>('password')
+  let ssoType = $state<'oidc' | 'saml'>('oidc')
   let oidcIssuerUrl = $state('')
   let oidcClientId = $state('')
   // The client secret is write-only: GET /api/settings strips it, so it is
@@ -227,7 +228,8 @@
       if (typeof settings.systemPromptSuffix === 'string') systemPromptSuffix = settings.systemPromptSuffix
 
       // SSO
-      if (settings.authMode === 'oidc' || settings.authMode === 'saml') authMode = settings.authMode
+      authMode = toAuthMode(settings.authMode)
+      ssoType = toSsoType(settings.ssoType, settings.authMode)
       if (typeof settings.oidcIssuerUrl === 'string') oidcIssuerUrl = settings.oidcIssuerUrl
       if (typeof settings.oidcClientId === 'string') oidcClientId = settings.oidcClientId
       if (typeof settings.oidcScopes === 'string') oidcScopes = settings.oidcScopes
@@ -289,7 +291,8 @@
         if (typeof s.trayAppName === 'string') trayAppName = s.trayAppName
         if (typeof s.trayIcon === 'string') trayIcon = s.trayIcon
 
-        if (s.authMode === 'oidc' || s.authMode === 'saml') authMode = s.authMode
+        authMode = toAuthMode(s.authMode)
+        ssoType = toSsoType(s.ssoType, s.authMode)
         if (s.oidcIssuerUrl) oidcIssuerUrl = String(s.oidcIssuerUrl)
         if (s.oidcClientId) oidcClientId = String(s.oidcClientId)
         if (s.oidcScopes) oidcScopes = String(s.oidcScopes)
@@ -416,6 +419,25 @@
     }
   }
 
+  /**
+   * The auth mode and IdP fields the operator changed. Sending an unchanged one would overwrite a
+   * migrated `sso`/`both` setup, or make the server demand a new connection test for any save.
+   */
+  function ssoChanges(): Partial<Settings> {
+    const changes: Partial<Settings> = {}
+    if (authMode !== toAuthMode(settings?.authMode)) {
+      changes.authMode = authMode
+      // A stored ssoType outranks authMode on the server.
+      if (authMode === 'oidc' || authMode === 'saml') changes.ssoType = authMode
+    }
+    if (oidcIssuerUrl !== (settings?.oidcIssuerUrl ?? '')) changes.oidcIssuerUrl = oidcIssuerUrl
+    if (oidcClientId !== (settings?.oidcClientId ?? '')) changes.oidcClientId = oidcClientId
+    if (samlEntryPoint !== (settings?.samlEntryPoint ?? '')) changes.samlEntryPoint = samlEntryPoint
+    if (samlIssuer !== (settings?.samlIssuer ?? '')) changes.samlIssuer = samlIssuer
+    if (samlCert !== (settings?.samlCert ?? '')) changes.samlCert = samlCert
+    return changes
+  }
+
   async function handleSaveAll() {
     isSavingSettings = true
     saveSuccess = false
@@ -451,16 +473,11 @@
         loginLogo: loginLogo.trim(),
         trayAppName: trayAppName.trim(),
         trayIcon: trayIcon.trim(),
-        authMode,
-        oidcIssuerUrl,
-        oidcClientId,
+        ...ssoChanges(),
         ...oidcClientSecretUpdate(oidcClientSecret),
         oidcScopes,
         oidcLoginLabel,
         navVisibility: { hidden: hiddenNav, order: navOrder },
-        samlEntryPoint,
-        samlIssuer,
-        samlCert,
         ssoAllowedEmails: ssoAllowedEmails.split('\n'),
         samlLoginLabel,
         displayCurrency: currencySetting(),
@@ -917,6 +934,8 @@
 
       <SsoCard
         bind:authMode
+        {ssoType}
+        storedAuthMode={toAuthMode(settings?.authMode)}
         bind:oidcIssuerUrl
         bind:oidcClientId
         bind:oidcClientSecret

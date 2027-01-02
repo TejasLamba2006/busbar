@@ -384,13 +384,18 @@ fn reported_usage(answer: &Value) -> busbar_core::Usage {
     // Rerankers report only a total: it is all input.
     let prompt = at(&["/usage/prompt_tokens", "/usage/input_tokens", "/usageMetadata/promptTokenCount", "/meta/billed_units/input_tokens"])
         .unwrap_or_else(|| at(&["/usage/total_tokens"]).unwrap_or(0).saturating_sub(completion));
-    busbar_core::Usage {
+    let mut usage = busbar_core::Usage {
         prompt_tokens: prompt,
         completion_tokens: completion,
         cached_tokens: at(&["/usage/prompt_tokens_details/cached_tokens", "/usage/input_tokens_details/cached_tokens"]).unwrap_or(0),
         reasoning_tokens: at(&["/usage/completion_tokens_details/reasoning_tokens", "/usage/output_tokens_details/reasoning_tokens"]).unwrap_or(0),
         ..busbar_core::Usage::default()
+    };
+    match at(&["/usageMetadata/thoughtsTokenCount"]) {
+        Some(thoughts) => usage.add_thoughts(thoughts, at(&["/usageMetadata/totalTokenCount"])),
+        None => usage.include_reasoning(at(&["/usage/total_tokens"])),
     }
+    usage
 }
 
 /// What stands in the log for a body that is not text.

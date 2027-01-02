@@ -28,7 +28,7 @@ async function storedRow(id: string): Promise<Record<string, unknown> | undefine
   return rows.find((m) => m.id === id && m.providerAlias === 'openrouter')
 }
 async function openAddDialog(id: string, body: string): Promise<void> {
-  await page.getByRole('button', { name: /Add Model/ }).first().click()
+  await page.getByRole('button', { name: /Add model/ }).first().click()
   await page.getByPlaceholder(/paste a list to add several/).fill(id)
   await page.getByLabel('Custom request body (JSON, optional)').fill(body)
 }

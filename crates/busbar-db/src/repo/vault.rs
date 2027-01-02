@@ -181,7 +181,8 @@ fn take_nested(data: &mut Obj, dst: &mut Obj) {
         }
     }
 }
-fn has_secrets(raw: &str) -> bool {
+/// Whether a connection `data` blob holds credentials that sealing would move out of it.
+pub fn has_secrets(raw: &str) -> bool {
     let Some(d) = decode_object(raw) else {
         return false;
     };

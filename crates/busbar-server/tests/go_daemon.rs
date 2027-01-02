@@ -485,3 +485,37 @@ fn go_trim_if_oversized_replaces_log_whole() {
         );
     }
 }
+
+/// Opens `port` after a delay, as a daemon does once its database is ready, and answers `/health`.
+fn serve_later() -> String {
+    let port = std::net::TcpListener::bind("127.0.0.1:0").expect("bind").local_addr().expect("addr").port();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        let listener = std::net::TcpListener::bind(("127.0.0.1", port)).expect("rebind");
+        for mut stream in listener.incoming().flatten() {
+            let _ = std::io::Read::read(&mut stream, &mut [0; 1024]);
+            let _ = std::io::Write::write_all(&mut stream, b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n");
+        }
+    });
+    format!("http://127.0.0.1:{port}")
+}
+
+#[test]
+fn a_daemon_that_opens_its_port_after_the_limit_is_waited_for() {
+    let (_d, paths) = isolate();
+    let url = serve_later();
+    daemon::wait_healthy(&paths, &url, std::process::id(), std::time::Duration::from_millis(50)).expect("waited");
+}
+
+#[test]
+fn a_second_start_does_not_spawn_while_the_first_prepares() {
+    let (_d, paths) = isolate();
+    daemon::register(&paths).expect("register");
+    let url = serve_later();
+    let result = daemon::start(&paths, &url, &[]);
+    assert!(
+        matches!(result, Err(daemon::StartError::AlreadyRunning { pid, .. }) if pid == std::process::id()),
+        "{result:?}"
+    );
+    assert_eq!(daemon::running_pid(&paths), Some(std::process::id()));
+}

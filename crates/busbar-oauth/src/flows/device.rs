@@ -469,6 +469,7 @@ async fn save_connection(
         let old: Value = serde_json::from_str(&existing.data).unwrap_or(Value::Null);
         let parked = old.get("testStatus").and_then(Value::as_str) == Some("reauth_required");
         if !parked
+            && !data.contains_key("refreshToken")
             && let Some(refresh) = old
                 .get("refreshToken")
                 .filter(|value| value.as_str().is_some_and(|token| !token.is_empty()))

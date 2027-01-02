@@ -350,6 +350,13 @@ impl OauthRefresher {
             return Err(Error::Conflict("OAuth refresh already in progress".into()));
         }
         let result = self.refresh_inner(provider, connection).await;
+        // A rotated token is spent: its lease is left to lapse, so another process cannot exchange
+        // it again while this one is still saving the new pair.
+        let rotated = matches!(&result, Ok(fresh)
+            if fresh.refresh_token.as_deref().is_some_and(|new| !new.is_empty() && new != token));
+        if rotated {
+            return result;
+        }
         let released = settings::release_lease(db, LEASE_SCOPE, &key, &owner);
         match (result, released) {
             (Ok(token), Ok(())) => Ok(token),

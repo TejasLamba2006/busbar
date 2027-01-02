@@ -529,16 +529,16 @@ async fn failed_codex_turn_returns_upstream_error_and_error_frame() {
 
 // go: internal/proxy/executor/codex_failed_turn_test.go::TestHandleCodexStream_ErrorAfterContentIsNotReplacedByErrorFrame
 #[tokio::test]
-async fn codex_error_after_content_does_not_replace_answer() {
+async fn codex_error_after_content_keeps_answer_and_fails() {
     let upstream = mock_fixed(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial answer\"}\n\ndata: {\"type\":\"error\",\"error\":{\"type\":\"server_error\",\"message\":\"connection reset\"}}\n\n").await;
     let response = crate::providers::codex::CodexExecutor
         .execute(codex_request(&upstream.url, ClientFormat::Chat, true))
         .await
         .unwrap();
     let (body, failed) = drain(response).await;
-    assert!(!failed);
+    assert!(failed);
     assert!(body.contains("partial answer"));
-    assert!(!body.contains(r#""type":"error""#));
+    assert!(body.contains("connection reset"));
 }
 
 // go: internal/proxy/executor/codex_failed_turn_test.go::TestHandleCodexStream_HealthyTurnStillTerminates

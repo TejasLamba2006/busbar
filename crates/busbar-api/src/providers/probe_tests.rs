@@ -641,3 +641,53 @@ async fn probe_rejects_malformed_body_without_changing_connection() {
     let data: Value = serde_json::from_str(&stored.data).unwrap();
     assert!(data.get("testStatus").is_none());
 }
+
+struct DeadRefresher;
+#[async_trait::async_trait]
+impl busbar_auth::token_refresh::TokenRefresher for DeadRefresher {
+    async fn refresh(
+        &self,
+        _provider: &str,
+        _connection: &serde_json::Map<String, Value>,
+    ) -> Result<busbar_auth::token_refresh::RefreshedToken, busbar_core::Error> {
+        Err(busbar_core::Error::Unauthorized("revoked".into()))
+    }
+}
+
+/// Tests a Claude account inside its four hour refresh lead; returns the answer and the row.
+async fn probe_claude_in_lead(
+    // Refresh locks and failures are process-wide by connection id.
+    id: &str,
+    refresher: Arc<dyn busbar_auth::token_refresh::TokenRefresher>,
+) -> (Value, Value) {
+    let (_file, mut state) = test_state();
+    state.chat = state.chat.clone().with_token_refresher(refresher);
+    let data = busbar_db::repo::Obj::from_iter([
+        ("accessToken".into(), json!("old-token")),
+        ("refreshToken".into(), json!("old-refresh")),
+        ("expiresAt".into(), json!((chrono::Utc::now() + chrono::Duration::hours(2)).to_rfc3339())),
+    ]);
+    state
+        .repo
+        .create_provider_connection(id, "claude", "oauth", "Claude", None, &data)
+        .unwrap();
+    let (_, body) = super::go_probe_tests::post_test(&state, id, "").await;
+    let row = state.repo.get_provider_connection_by_id(id).unwrap().unwrap();
+    (body, serde_json::from_str(&row.data).unwrap())
+}
+
+#[tokio::test]
+async fn a_probe_that_refreshes_passes_and_keeps_the_rotated_token() {
+    let (body, stored) = probe_claude_in_lead("claude-lead-ok", Arc::new(ProbeRefresher)).await;
+    assert_eq!(body["valid"], true, "{body}");
+    assert_eq!(body["refreshed"], true);
+    assert_eq!(stored["refreshToken"], "fresh-refresh");
+    assert_eq!(stored["testStatus"], "active");
+}
+
+#[tokio::test]
+async fn a_refused_probe_refresh_keeps_the_reauth_mark() {
+    let (body, stored) = probe_claude_in_lead("claude-lead-dead", Arc::new(DeadRefresher)).await;
+    assert_eq!(body["valid"], false, "{body}");
+    assert_eq!(stored["testStatus"], "reauth_required");
+}

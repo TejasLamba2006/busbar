@@ -3,6 +3,7 @@
   import Toggle from '../../lib/ui/Toggle.svelte'
   import { copyToClipboard } from '../../lib/clipboard'
   import { api, type Settings } from '../../api/client'
+  import { settingsRollback } from '../../lib/settingsRollback'
 
   interface Props {
     settings?: Settings
@@ -49,9 +50,21 @@
     isWenyanLocale ? CAVEMAN_LEVELS : CAVEMAN_LEVELS.filter((lvl) => !lvl.wenyan)
   )
 
+  const DEFAULTS: Settings = {
+    cavemanEnabled: false,
+    cavemanMode: 'simple',
+    cavemanLevel: 'full',
+    cavemanAutoClarity: true,
+    cavemanLanguage: 'en',
+    cavemanInputMode: false,
+  }
+
   // Sync props from settings
   $effect(() => {
-    if (settings) {
+    if (settings) applySettings(settings)
+  })
+
+  function applySettings(settings: Settings) {
       if (typeof settings.cavemanEnabled === 'boolean') cavemanEnabled = settings.cavemanEnabled
       if (settings.cavemanMode === 'simple' || settings.cavemanMode === 'advance') cavemanMode = settings.cavemanMode
       if (typeof settings.cavemanLevel === 'string' && settings.cavemanLevel) cavemanLevel = settings.cavemanLevel
@@ -59,15 +72,18 @@
       if (typeof settings.cavemanLanguage === 'string' && settings.cavemanLanguage) cavemanLanguage = settings.cavemanLanguage
       if (typeof settings.cavemanInputMode === 'boolean') cavemanInputMode = settings.cavemanInputMode
       if (typeof settings.cavemanPreserveKeywords === 'string') cavemanPreserveKeywords = settings.cavemanPreserveKeywords
-    }
-  })
+  }
 
   // Watch wenyan locale change
   $effect(() => {
     const current = CAVEMAN_LEVELS.find((lvl) => lvl.id === cavemanLevel)
     if (current?.wenyan && !isWenyanLocale) {
       cavemanLevel = 'ultra'
-      patchSetting({ cavemanLevel: 'ultra' })
+      // Not through patchSetting: rolling back to a wenyan level would run this effect again.
+      api.updateSettings({ cavemanLevel: 'ultra' }).then(
+        () => onRefresh?.(),
+        (error) => console.error('Error updating setting:', error),
+      )
     }
   })
 
@@ -76,7 +92,8 @@
       await api.updateSettings(patch)
       onRefresh?.()
     } catch (error) {
-      console.log('Error updating setting:', error)
+      applySettings(settingsRollback(patch, settings, DEFAULTS))
+      alert(`Failed to save: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 

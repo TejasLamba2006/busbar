@@ -57,8 +57,8 @@ async function waitForClipboard(expected: string, timeoutMs = 5_000): Promise<vo
  */
 async function renderedModelIds(): Promise<string[]> {
   return page.evaluate(() =>
-    Array.from(document.querySelectorAll('code'))
-      .map((el) => (el.textContent ?? '').trim())
+    Array.from(document.querySelectorAll('tr[data-model] code'))
+      .map((el) => el.getAttribute('title') ?? '')
       .filter((t) => t.includes('/')),
   )
 }

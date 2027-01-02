@@ -48,7 +48,8 @@ afterAll(async () => {
 })
 describe('custom model edit and delete', () => {
   test('editing the request body persists it and keeps other fields', async () => {
-    await page.getByTitle('Edit model').first().click()
+    await page.getByRole('button', { name: `Actions for ${MODEL_ID}` }).click()
+    await page.getByRole('menuitem', { name: /Edit model/ }).click()
     const field = page.getByLabel('Custom request body (JSON, optional)')
     expect(await field.inputValue()).toContain('"temperature": 0.7')
     await field.fill('{"top_p":0.5}')
@@ -60,17 +61,12 @@ describe('custom model edit and delete', () => {
   }, 60_000)
   test('deleting a custom model does not park it under Disabled models', async () => {
     await shot('pr2-before-delete')
-    // The row's X: titled "Disable this model" before the fix, "Delete this custom model" after.
-    await page
-      .getByText(MODEL_ID)
-      .first()
-      .locator("xpath=ancestor::div[.//button[@title='Disable this model' or @title='Delete this custom model']][1]")
-      .locator("button[title='Disable this model'], button[title='Delete this custom model']")
-      .click()
+    await page.getByRole('button', { name: `Actions for ${MODEL_ID}` }).click()
+    await page.getByRole('menuitem', { name: /Delete model/ }).click()
     await modelRowGone()
     expect(await storedRow()).toBeUndefined()
     expect(await disabledIds()).not.toContain(MODEL_ID)
-    expect(await page.getByText(/Disabled models \(/).count()).toBe(0)
+    expect(await page.getByText(/Off and not in this list/).count()).toBe(0)
   }, 60_000)
 })
 async function modelRowGone(): Promise<void> {

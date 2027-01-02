@@ -23,8 +23,9 @@ fn paths() -> (tempfile::TempDir, Paths) {
 #[test]
 fn go_start_detached_already_running_variants() {
     let (_d, paths) = paths();
-    let url = "http://127.0.0.1:20130";
-    type StartErrorVariant = (&'static str, Box<dyn Fn() -> StartError>);
+    let url = health_server(r#"{"stall":{},"status":"ok"}"#);
+    let url = url.as_str();
+    type StartErrorVariant<'a> = (&'static str, Box<dyn Fn() -> StartError + 'a>);
     let variants: [StartErrorVariant; 2] = [
         (
             "bare sentinel",
@@ -52,6 +53,30 @@ fn go_start_detached_already_running_variants() {
             "{name}"
         );
     }
+}
+
+fn health_server(body: &'static str) -> String {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let url = format!("http://{}", listener.local_addr().expect("addr"));
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let _ = std::io::Read::read(&mut stream, &mut [0; 1024]);
+            let reply = format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+            let _ = std::io::Write::write_all(&mut stream, reply.as_bytes());
+        }
+    });
+    url
+}
+
+#[test]
+fn start_does_not_take_another_program_on_the_port_for_busbar() {
+    let (_d, paths) = paths();
+    let url = health_server(r#"{"status":"ok"}"#);
+    let start = |_: &Paths, _: &str, _: &[String]| {
+        Err(StartError::PortHeld { url: url.clone(), who: "started outside this binary".into() })
+    };
+    let error = cmd::start_detached(&mut Vec::new(), &paths, &url, &[], &start).expect_err("not Busbar");
+    assert!(error.to_string().contains("already in use"), "{error}");
 }
 
 // go: cmd/9router-go/daemon_cmd_test.go::TestStartDetached_OtherErrorsPropagate

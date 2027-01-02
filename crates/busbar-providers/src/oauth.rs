@@ -82,6 +82,9 @@ impl OAuthConnectionData {
 pub struct OAuthTokenResponse {
     #[serde(default)]
     pub access_token: String,
+    /// Empty when the provider kept the old one.
+    #[serde(default)]
+    pub refresh_token: String,
     #[serde(default)]
     pub expires_in: i64,
     #[serde(default)]

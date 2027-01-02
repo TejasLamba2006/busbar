@@ -32,7 +32,7 @@ afterAll(async () => {
 
 /** The grid tile for one provider, keyed by the name the card prints. */
 function providerTile(page: Page, name: string) {
-  return page.locator('[role="button"]').filter({ hasText: name }).first()
+  return page.getByRole('main').getByRole('listitem').filter({ hasText: name }).first()
 }
 
 describe('browser-login provider tile (#352)', () => {
@@ -48,15 +48,14 @@ describe('browser-login provider tile (#352)', () => {
     })
     expect(created.ok()).toBe(true)
 
-    // The section renders at the bottom of the grid and the tile is behind the
-    // "show all" fold, so the view has to be reloaded after the write for the
-    // list to pick the connection up.
+    // The view has to be reloaded after the write for the list to pick the
+    // connection up.
     await page.goto(`${app.baseURL}/dashboard/providers`)
     const tile = providerTile(page, 'DeepSeek Web')
     await tile.waitFor({ timeout: 15_000 })
 
     const text = (await tile.innerText()).replace(/\s+/g, ' ')
     expect(text).not.toContain('No connections')
-    expect(text).toContain('1 connection')
+    expect(text).toContain('1 account')
   }, 60_000)
 })

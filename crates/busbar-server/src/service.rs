@@ -375,7 +375,10 @@ impl Host {
             "[Unit]\nDescription={} AI API gateway\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nEnvironment=HOST=127.0.0.1\n",
             crate::cmd::binary_name()
         );
-        unit.push_str(&format!("ExecStart={}\n", command_line(exe, args)));
+        // systemd expands `%` everywhere and `$` in arguments.
+        let percent = |value: &str| value.replace('%', "%%");
+        let escaped: Vec<String> = args.iter().map(|a| percent(a).replace('$', "$$")).collect();
+        unit.push_str(&format!("ExecStart={}\n", command_line(&percent(exe), &escaped)));
         if let Some(dir) = Path::new(exe)
             .parent()
             .filter(|d| !d.as_os_str().is_empty())
@@ -389,7 +392,7 @@ impl Host {
         if !data_dir.is_empty() {
             unit.push_str(&format!(
                 "Environment={}\n",
-                quote_arg(&format!("DATA_DIR={data_dir}"))
+                quote_arg(&format!("DATA_DIR={}", percent(&data_dir)))
             ));
         }
         unit.push_str("Restart=always\nRestartSec=3\n\n[Install]\nWantedBy=default.target\n");
@@ -1009,7 +1012,9 @@ fn windows_quote_arg(arg: &str) -> String {
     if !arg.contains([' ', '\t']) {
         return arg.into();
     }
-    format!("\"{arg}\"")
+    // Backslashes before the closing quote would escape it.
+    let trailing = arg.len() - arg.trim_end_matches('\\').len();
+    format!("\"{arg}{}\"", "\\".repeat(trailing))
 }
 
 pub fn windows_command_line(exe: &str, args: &[String]) -> String {
@@ -1048,12 +1053,35 @@ pub fn render_launchd_plist(exe: &str, args: &[String]) -> String {
     out
 }
 
+/// One word for a POSIX shell: single quotes keep every character as it is.
+fn shell_quote(arg: &str) -> String {
+    if !arg.is_empty() && arg.chars().all(|c| c.is_alphanumeric() || "-_./=:,@+%".contains(c)) {
+        return arg.into();
+    }
+    format!("'{}'", arg.replace('\'', r"'\''"))
+}
+
+fn shell_command_line(exe: &str, args: &[String]) -> String {
+    std::iter::once(shell_quote(exe))
+        .chain(args.iter().map(|a| shell_quote(a)))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 pub fn render_openrc_script(exe: &str, args: &[String]) -> String {
-    let quoted: Vec<String> = args.iter().map(|a| quote_arg(a)).collect();
+    // OpenRC evaluates both variables again, so each holds shell words inside double quotes.
+    let double_quoted = |value: &str| {
+        let value = value.replace('\\', "\\\\").replace('"', "\\\"").replace('$', "\\$").replace('`', "\\`");
+        format!("\"{value}\"")
+    };
+    let mut command = shell_quote(exe);
+    if command != exe {
+        command = double_quoted(&command);
+    }
+    let quoted: Vec<String> = args.iter().map(|a| shell_quote(a)).collect();
     format!(
-        "#!/sbin/openrc-run\n# {name} gateway — managed by `{name} service install/uninstall`.\ndescription=\"{name} AI API gateway\"\ncommand={}\ncommand_args=\"{}\"\ncommand_background=\"yes\"\npidfile=\"/run/{name}.pid\"\ndepend() {{\n\tneed net\n\tafter firewall\n}}\n",
-        quote_arg(exe),
-        quoted.join(" "),
+        "#!/sbin/openrc-run\n# {name} gateway — managed by `{name} service install/uninstall`.\ndescription=\"{name} AI API gateway\"\ncommand={command}\ncommand_args={}\ncommand_background=\"yes\"\npidfile=\"/run/{name}.pid\"\ndepend() {{\n\tneed net\n\tafter firewall\n}}\n",
+        double_quoted(&quoted.join(" ")),
         name = crate::cmd::binary_name()
     )
 }
@@ -1061,7 +1089,7 @@ pub fn render_openrc_script(exe: &str, args: &[String]) -> String {
 pub fn render_runit_run(exe: &str, args: &[String]) -> String {
     format!(
         "#!/bin/sh\n# {name} gateway — managed by `{name} service install/uninstall`.\nexec {}\n",
-        command_line(exe, args),
+        shell_command_line(exe, args),
         name = crate::cmd::binary_name()
     )
 }
@@ -1070,7 +1098,8 @@ pub fn render_runit_run(exe: &str, args: &[String]) -> String {
 pub fn render_cron_line(exe: &str, args: &[String]) -> String {
     format!(
         "@reboot {} {}",
-        command_line(exe, &append_subcommand(args, "start")),
+        // cron reads an unescaped `%` as a line break.
+        shell_command_line(exe, &append_subcommand(args, "start")).replace('%', "\\%"),
         CRON_MARKER
     )
 }
@@ -1078,7 +1107,7 @@ pub fn render_cron_line(exe: &str, args: &[String]) -> String {
 pub fn render_autostart_desktop(exe: &str, args: &[String]) -> String {
     format!(
         "[Desktop Entry]\nType=Application\nName={name} gateway\nComment={name} AI API gateway\nExec={}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n{}\n",
-        command_line(exe, &append_subcommand(args, "start")),
+        command_line(exe, &append_subcommand(args, "start")).replace('%', "%%"),
         CRON_MARKER,
         name = crate::cmd::binary_name()
     )

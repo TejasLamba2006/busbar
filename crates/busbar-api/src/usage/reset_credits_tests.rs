@@ -380,3 +380,49 @@ async fn claude_reset_credit_consume_route() {
         body_json(consume_claude(&state, &rt, "wrong-prov", Some(payload)).await).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn a_clients_account_is_on_by_the_clients_switch() {
+    let (_dir, state) = state();
+    let mock = serve(|_| Reply::json(r#"{"credits":[]}"#)).await;
+    let mut data = codex_data("tok-1", "acct-1");
+    data["providerSpecificData"]["ownerKeyId"] = json!("client-key");
+    data["providerSpecificData"]["clientActive"] = json!(true);
+    seed(&state, "codex-own", "codex", "oauth", &data);
+    state
+        .repo
+        .db()
+        .with(|conn| {
+            conn.execute("UPDATE providerConnections SET isActive=0", [])
+                .map_err(|error| busbar_db::Error::Db(error.to_string()))
+        })
+        .expect("switch the row off");
+    let (status, body) =
+        body_json(list_codex(&state, &codex_runtime(&mock.url), "codex-own").await).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+// The token can rotate while the organization lookup is waiting on the provider.
+#[tokio::test]
+async fn claude_organization_lookup_keeps_a_token_rotated_meanwhile() {
+    let (_dir, state) = state();
+    let repo = state.repo.clone();
+    let mock = serve(move |request| {
+        if request.path.ends_with("/profile") {
+            let rotated = json!({"accessToken": "tok-2"});
+            repo.update_connection_data("claude-rotates", rotated.as_object().unwrap())
+                .unwrap();
+        }
+        Reply::json(r#"{"organization":{"uuid":"org-9"}}"#)
+    })
+    .await;
+    let mut endpoints = Endpoints::default();
+    endpoints.claude.profile = format!("{}/profile", mock.url);
+    endpoints.claude.usage = mock.url.clone();
+    seed(&state, "claude-rotates", "claude", "oauth", &json!({"accessToken": "tok-1"}));
+    list_claude(&state, &runtime(endpoints, Duration::ZERO), "claude-rotates").await;
+    let row = state.repo.get_provider_connection_by_id("claude-rotates").unwrap().unwrap();
+    let data: serde_json::Value = serde_json::from_str(&row.data).unwrap();
+    assert_eq!(data["accessToken"], "tok-2");
+    assert_eq!(data["providerSpecificData"]["organizationUuid"], "org-9");
+}

@@ -6,6 +6,7 @@ on:
   push:
     paths: &paths
       - crates/busbar-app/**
+      - .cargo/**
       - .github/workflows/app.yml
   pull_request:
     paths: *paths

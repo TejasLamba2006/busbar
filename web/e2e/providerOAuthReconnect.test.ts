@@ -109,7 +109,7 @@ beforeAll(async () => {
     })
   })
   await page.goto(`${app.baseURL}/dashboard/providers/gemini-cli`)
-  await page.locator('h2').filter({ hasText: 'Available Models' }).first().waitFor({ timeout: SLOW })
+  await page.locator('h2').filter({ hasText: 'Models' }).first().waitFor({ timeout: SLOW })
 }, 180_000)
 
 afterAll(async () => {
@@ -126,9 +126,7 @@ describe('Gemini CLI reconnect', () => {
 
       const authorizePromise = nextAuthorizeUrl()
       const exchange = nextExchangeBody()
-      // The connection list is a plain div, not a table: the row is the name
-      // cell's own group block.
-      const row = page.getByText(CONN_NAME, { exact: true }).first().locator('xpath=ancestor::div[contains(@class,"group")][1]')
+      const row = page.getByRole('row').filter({ hasText: CONN_NAME }).first()
       await row.getByRole('button', { name: 'Actions for this connection' }).click()
 
       const reconnect = page.getByRole('menuitem', { name: 'Reconnect' })
@@ -160,7 +158,7 @@ describe('Gemini CLI reconnect', () => {
       await page.reload()
       await page.getByText(CONN_NAME, { exact: true }).filter({ visible: true }).last().waitFor({ timeout: SLOW })
 
-      const row = page.getByText(CONN_NAME, { exact: true }).filter({ visible: true }).last().locator('xpath=ancestor::div[contains(@class,"group")][1]')
+      const row = page.getByRole('row').filter({ hasText: CONN_NAME }).last()
       await row.getByRole('button', { name: 'Actions for this connection' }).click()
       await page.getByRole('menuitem', { name: 'Reconnect' }).click()
 
@@ -177,7 +175,7 @@ describe('Gemini CLI reconnect', () => {
       // ordinary Connect on this page must carry no reconnectConnectionId.
       await page.reload()
       await page.getByText(CONN_NAME, { exact: true }).filter({ visible: true }).first().waitFor({ timeout: SLOW })
-      const connectButton = page.getByRole('button', { name: /Add Connection$/ }).first()
+      const connectButton = page.getByRole('button', { name: 'Add account' })
       await connectButton.waitFor({ timeout: SLOW })
       const ordinaryExchange = nextExchangeBody()
       await connectButton.click()

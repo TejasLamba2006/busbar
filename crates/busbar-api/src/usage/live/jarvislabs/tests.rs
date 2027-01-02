@@ -31,6 +31,7 @@ async fn reports_currency_cost_tokens_and_requests() {
     );
     let cost = &res.quotas["Cost (INR, 7d)"];
     assert_eq!(cost["unlimited"], true);
+    assert_eq!(cost["limitUnknown"], true);
     assert_eq!(cost["currency"], "INR");
     assert!((cost["used"].as_f64().unwrap() - 53.681179).abs() < 1e-9);
     let tokens = &res.quotas["Tokens (7d)"];
@@ -60,6 +61,22 @@ async fn compatible_base_url_overrides_the_default() {
     .await;
     assert_eq!(res.message, "");
     assert_eq!(mock.calls_to("/v1/usage/models").len(), 1);
+    let chat = format!("{}/v1/chat/completions", mock.url);
+    let res = fetch_jarvislabs_usage(&client(), &JarvislabsUrls::default(), "k", &chat).await;
+    assert_eq!(res.message, "");
+    assert_eq!(mock.calls_to("/v1/usage/models").len(), 2);
+}
+
+#[tokio::test]
+async fn a_missing_total_is_unknown_rather_than_zero() {
+    let mock = serve(|_| Reply::json(r#"{"all_models":{"requests":4}}"#)).await;
+    let urls = JarvislabsUrls {
+        base: mock.url.clone(),
+    };
+    let res = fetch_jarvislabs_usage(&client(), &urls, "k", "").await;
+    assert!(res.quotas["Cost (7d)"]["used"].is_null());
+    assert!(res.quotas["Tokens (7d)"]["used"].is_null());
+    assert_eq!(res.quotas["Requests (7d)"]["used"].as_f64(), Some(4.0));
 }
 #[tokio::test]
 async fn failures_explain_the_cause() {

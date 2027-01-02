@@ -250,20 +250,10 @@ pub fn store_project_id(repo: &busbar_db::repo::Repo, connection_id: &str, proje
     if connection_id.is_empty() || project_id.is_empty() {
         return;
     }
-    let Ok(Some(connection)) = repo.get_provider_connection_by_id(connection_id) else {
-        return;
-    };
-    let mut data = serde_json::from_str::<Value>(&connection.data)
-        .ok()
-        .and_then(|value| value.as_object().cloned())
-        .unwrap_or_default();
-    data.insert("projectId".into(), Value::String(project_id.to_owned()));
-    let Ok(raw) = serde_json::to_string(&Value::Object(data)) else {
-        return;
-    };
-    let id = connection.id;
-    let name = connection.name.unwrap_or_default();
-    let _ = repo.replace_provider_connection_payload(&id, &name, &raw);
+    let _ = repo.edit_connection_data(connection_id, |data| {
+        data.insert("projectId".into(), Value::String(project_id.to_owned()));
+        true
+    });
 }
 
 pub fn extract_project_id(value: Option<&Value>) -> Option<String> {

@@ -43,7 +43,7 @@
   aria-checked={checkbox ? pressed : undefined}
   disabled={disabled}
   onclick={onSelect}
-  class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm {danger
+  class="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 sm:text-sm {danger
     ? 'text-danger hover:bg-red-100'
     : 'text-text-main hover:bg-surface-2'}"
 >

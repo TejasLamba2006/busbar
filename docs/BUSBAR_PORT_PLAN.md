@@ -63,7 +63,7 @@ dashboard. Remaining product differences are listed in [BUSBAR_PARITY.md](BUSBAR
 - The launcher passes arguments, signals and exit status through; it reports retired CLI flags and commands.
 - `.github/workflows/npm.yml` defines five platform builds and smoke steps; publishing sends platform packages before launcher. A version with a prerelease part gets the npm tag `beta`, any other `latest`.
 - `LICENSE` keeps the MIT notices of decolua, Luqmanul Hakim and contributors.
-- `npm/launcher/package.json` holds the version, 2.0.0-beta.10, for every package.
+- `npm/launcher/package.json` holds the version, 2.0.0-beta.11, for every package.
 
 ## Remaining work
 

@@ -32,5 +32,6 @@ mod sse;
 mod sse_inband;
 mod sse_misc;
 mod stream_contract;
+mod stream_defects;
 mod stream_live;
 pub(crate) mod support;

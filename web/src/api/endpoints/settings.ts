@@ -1,4 +1,6 @@
-import type { AutoClawCheckinResult, DatabaseStats, MiniMaxCheckinResult, ModelCapsOverrideResponse, ProviderOverridesResponse, PruneUsageResult, Settings } from '../types'
+import type {
+  ProviderStrategyConfig,
+  AutoClawCheckinResult, DatabaseStats, MiniMaxCheckinResult, ModelCapsOverrideResponse, ProviderOverridesResponse, PruneUsageResult, Settings } from '../types'
 import { request } from '../runtime'
 
 const settingsEndpoints = {
@@ -8,6 +10,25 @@ const settingsEndpoints = {
     request<{ success: boolean }>('/api/settings', {
       method: 'PUT',
       body: JSON.stringify(settings),
+    }),
+  /**
+   * Edits one provider's entry. The server replaces all of `providerStrategies`,
+   * so the other providers come from a fresh read; a failed read saves nothing.
+   */
+  updateProviderStrategy: async (providerId: string, change: (entry: ProviderStrategyConfig) => void) => {
+    const updated = { ...(await request<Settings>('/api/settings')).providerStrategies }
+    const entry = { ...updated[providerId] }
+    change(entry)
+    if (Object.keys(entry).length === 0) delete updated[providerId]
+    else updated[providerId] = entry
+    await request('/api/settings', { method: 'PUT', body: JSON.stringify({ providerStrategies: updated }) })
+    return updated
+  },
+  /** Runs the server's connection test; a pass is what lets an SSO-only mode be saved. */
+  testSso: (protocol: 'oidc' | 'saml', config: Record<string, string>) =>
+    request<{ ok: boolean; message?: string; error?: string }>(`/api/auth/${protocol}/test`, {
+      method: 'POST',
+      body: JSON.stringify(config),
     }),
   patchSettings: (settings: Partial<Settings> | Record<string, unknown>) =>
     request<Record<string, unknown>>('/api/settings', {

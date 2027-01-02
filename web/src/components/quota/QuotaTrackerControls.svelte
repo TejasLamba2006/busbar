@@ -3,6 +3,8 @@
   import { emailPrivacy } from '../../lib/privacy'
   import Menu from '../../lib/ui/Menu.svelte'
   import MenuItem from '../../lib/ui/MenuItem.svelte'
+  import Button from '../../lib/ui/Button.svelte'
+  import { pushEscapeHandler } from '../../lib/ui/escapeStack'
   import { maxPanelWidth, placePanel, placementStyle } from '../../lib/ui/menuPosition'
   import { portal } from '../../lib/ui/portal'
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
@@ -11,7 +13,10 @@
   interface Props {
     providerFilter?: string
     accountFilter?: string
-    quotaSortMode?: string
+    sortMode?: string
+    search?: string
+    disableCount: number
+    enableCount: number
     expiringFirst?: boolean
     autoRefresh?: boolean
     providerOptions: string[]
@@ -25,12 +30,16 @@
     onDisableDepleted?: () => void
     onEnableAvailable?: () => void
     onRefreshAll?: () => void
+    onSortChange?: (mode: string) => void
   }
 
   let {
     providerFilter = $bindable('all'),
     accountFilter = $bindable('all'),
-    quotaSortMode = $bindable('default'),
+    sortMode = 'least',
+    search = $bindable(''),
+    disableCount,
+    enableCount,
     expiringFirst = $bindable(false),
     autoRefresh = $bindable(true),
     providerOptions,
@@ -44,6 +53,7 @@
     onDisableDepleted,
     onEnableAvailable,
     onRefreshAll,
+    onSortChange,
   }: Props = $props()
 
   let providerMenuOpen = $state(false)
@@ -76,26 +86,18 @@
     if (providerMenuOpen && providerDropdownPanel) placeProviderPanel()
   })
 
-function selectProviderFilter(provider: string) {
-  providerMenuOpen = false
-  onProviderFilterChange?.(provider)
-}
+  $effect(() => {
+    if (!providerMenuOpen) return
+    return pushEscapeHandler(() => {
+      providerMenuOpen = false
+      providerDropdownRoot?.querySelector('button')?.focus()
+    })
+  })
 
-function handleAccountFilterChange() {
-  onAccountFilterChange?.()
-}
-
-function handleDisableDepleted() {
-  onDisableDepleted?.()
-}
-
-function handleEnableAvailable() {
-  onEnableAvailable?.()
-}
-
-function refreshAll(_force?: boolean) {
-  onRefreshAll?.()
-}
+  function selectProviderFilter(provider: string) {
+    providerMenuOpen = false
+    onProviderFilterChange?.(provider)
+  }
 
   onMount(() => {
     // The provider filter closes when a click lands outside either the trigger
@@ -127,162 +129,137 @@ function refreshAll(_force?: boolean) {
   })
 </script>
 
-  <!-- Header Controls -->
-  <!-- Header Controls: what the operator filters by stays visible, and every
-       verb moves into one menu. Email masking, expiring-first ordering, both
-       bulk toggles, auto-refresh and refresh were six more controls in this
-       row, which is what made it wrap onto a second line (issue #224). -->
-  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
-    <div class="flex flex-wrap items-center gap-1.5">
-      <!-- Provider filter dropdown -->
-      <div class="relative" bind:this={providerDropdownRoot}>
-        <button
-          type="button"
-          onclick={() => (providerMenuOpen = !providerMenuOpen)}
-          class="flex h-11 sm:h-8 items-center justify-between gap-1 rounded-lg border border-border-subtle bg-surface-2 px-2 text-xs text-text-main transition-colors hover:bg-surface-3"
-          aria-haspopup="menu"
-          aria-expanded={providerMenuOpen}
-          title="Filter quota providers"
-        >
-          <span class="flex min-w-0 items-center gap-1.5">
-            {#if providerFilter === 'all'}
-              <span class="material-symbols-outlined text-[14px] text-text-muted">apps</span>
-            {:else}
-              <ProviderArtwork id={providerFilter} class="size-[18px] rounded object-contain" />
-            {/if}
-            <span class="hidden truncate lg:inline">{selectedProviderLabel}</span>
-          </span>
-          <span class="material-symbols-outlined text-[14px] text-text-muted">expand_more</span>
-        </button>
+<!-- One toolbar row: search, filters, sort, refresh, and one menu for the rest (issue #224). -->
+<div class="flex flex-wrap items-center gap-2">
+  <input
+    type="search"
+    bind:value={search}
+    placeholder="Search accounts"
+    aria-label="Search accounts on this page"
+    class="h-10 min-w-0 flex-1 basis-full rounded-lg border border-field bg-surface px-3 text-sm text-text-main sm:h-9 sm:basis-48"
+  />
 
-        {#if providerMenuOpen}
-          <div
-            use:portal
-            bind:this={providerDropdownPanel}
-            role="menu"
-            aria-label="Filter quota providers"
-            tabindex="-1"
-            style={providerPanelStyle}
-            class="fixed z-50 w-max rounded-xl border border-border bg-surface p-1.5 shadow-[var(--shadow-elev)]"
-          >
-            <button
-              type="button"
-              onclick={() => selectProviderFilter('all')}
-              class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors {providerFilter ===
-              'all'
-                ? 'bg-brand-500/10 text-brand-500'
-                : 'text-text-main hover:bg-surface-2'}"
-            >
-              <span class="material-symbols-outlined text-[22px]">apps</span>
-              <span class="font-medium">All providers</span>
-              {#if providerFilter === 'all'}
-                <span class="material-symbols-outlined ml-auto text-[20px]">check</span>
-              {/if}
-            </button>
-            <div class="my-1 h-px bg-border-subtle"></div>
-            <div class="max-h-72 overflow-y-auto pr-1">
-              {#each providerOptions as prov (prov)}
-                <button
-                  type="button"
-                  onclick={() => selectProviderFilter(prov)}
-                  class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors {providerFilter ===
-                  prov
-                    ? 'bg-brand-500/10 text-brand-500'
-                    : 'text-text-main hover:bg-surface-2'}"
-                >
-                  <ProviderArtwork id={prov} class="size-6 rounded-md object-contain" />
-                  <span class="font-medium">{providerLabel(prov)}</span>
-                  {#if providerFilter === prov}
-                    <span class="material-symbols-outlined ml-auto text-[20px]">check</span>
-                  {/if}
-                </button>
-              {/each}
-            </div>
-          </div>
+  <div class="relative" bind:this={providerDropdownRoot}>
+    <button
+      type="button"
+      onclick={() => (providerMenuOpen = !providerMenuOpen)}
+      class="flex h-10 min-w-10 items-center justify-between gap-1 rounded-lg border border-field bg-surface px-2 text-xs text-text-main transition-colors hover:bg-surface-3 sm:h-9"
+      aria-haspopup="menu"
+      aria-expanded={providerMenuOpen}
+      aria-label="Filter quota providers: {selectedProviderLabel}"
+      title="Filter quota providers"
+    >
+      <span class="flex min-w-0 items-center gap-1.5">
+        {#if providerFilter === 'all'}
+          <span class="material-symbols-outlined text-[14px] text-text-muted" aria-hidden="true">apps</span>
+        {:else}
+          <ProviderArtwork id={providerFilter} class="size-[18px] rounded object-contain" />
         {/if}
-      </div>
+        <span class="hidden truncate lg:inline">{selectedProviderLabel}</span>
+      </span>
+      <span class="material-symbols-outlined text-[14px] text-text-muted" aria-hidden="true">expand_more</span>
+    </button>
 
-      <!-- Account status filter -->
-      <select
-        bind:value={accountFilter}
-        onchange={handleAccountFilterChange}
-        class="h-11 sm:h-8 rounded-lg px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3 border border-field bg-surface"
-        aria-label="Filter accounts by status"
+    {#if providerMenuOpen}
+      <div
+        use:portal
+        bind:this={providerDropdownPanel}
+        role="menu"
+        aria-label="Filter quota providers"
+        tabindex="-1"
+        style={providerPanelStyle}
+        class="fixed z-50 max-h-80 w-max overflow-y-auto rounded-panel border border-border bg-surface p-1 shadow-[var(--shadow-elev)]"
       >
-        {#each ACCOUNT_FILTER_OPTIONS as option (option.value)}
-          <option value={option.value}>{option.label}</option>
+        {#each ['all', ...providerOptions] as provider (provider)}
+          <button
+            type="button"
+            onclick={() => selectProviderFilter(provider)}
+            aria-current={providerFilter === provider ? 'true' : undefined}
+            class="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm transition-colors {providerFilter === provider
+              ? 'bg-brand-500/10 text-brand-500'
+              : 'text-text-main hover:bg-surface-2'}"
+          >
+            {#if provider === 'all'}
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">apps</span>
+              <span>All providers</span>
+            {:else}
+              <ProviderArtwork id={provider} class="size-5 rounded object-contain" />
+              <span>{providerLabel(provider)}</span>
+            {/if}
+          </button>
         {/each}
-      </select>
-
-      <!-- Codex quota sort -->
-      {#if providerFilter === 'codex'}
-        <select
-          bind:value={quotaSortMode}
-          class="h-11 sm:h-8 rounded-lg px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3 border border-field bg-surface"
-          aria-label="Sort Codex quotas by remaining"
-        >
-          {#each QUOTA_SORT_OPTIONS as option (option.value)}
-            <option value={option.value}>{option.label}</option>
-          {/each}
-        </select>
-      {/if}
-
-      <Menu label="Quota tracker actions" triggerIcon="tune" minWidth="17rem">
-        <MenuItem
-          label={$emailPrivacy ? 'Show full emails' : 'Mask emails'}
-          icon={$emailPrivacy ? 'visibility' : 'visibility_off'}
-          onSelect={() => emailPrivacy.toggle()}
-        />
-        <MenuItem
-          label="Expiring first"
-          icon="hourglass_top"
-          checkbox
-          pressed={expiringFirst}
-          onSelect={() => (expiringFirst = !expiringFirst)}
-        />
-
-        <div class="my-1 border-t border-border-subtle" role="separator"></div>
-
-        <MenuItem
-          label="Disable depleted accounts"
-          icon="block"
-          disabled={bulkToggling}
-          onSelect={handleDisableDepleted}
-        />
-        <MenuItem
-          label="Turn on turned-off accounts"
-          note="quota unknown until refreshed"
-          icon="check_circle"
-          disabled={bulkToggling}
-          onSelect={handleEnableAvailable}
-        />
-
-        <div class="my-1 border-t border-border-subtle" role="separator"></div>
-
-        <MenuItem
-          label="Auto-refresh"
-          icon="sync"
-          checkbox
-          pressed={autoRefresh}
-          note={autoRefresh ? `${countdown}s` : ''}
-          onSelect={() => (autoRefresh = !autoRefresh)}
-        />
-        <MenuItem
-          label="Refresh all"
-          icon="refresh"
-          disabled={refreshingAll}
-          onSelect={() => refreshAll(true)}
-        />
-      </Menu>
-    </div>
+      </div>
+    {/if}
   </div>
 
-  <!-- Expiring-first notice -->
-  {#if expiringFirst}
-    <div
-      class="rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
-    >
-      Expiring-first currently reorders accounts inside the current page. Cross-page ordering still
-      follows backend pagination.
-    </div>
-  {/if}
+  <select
+    bind:value={accountFilter}
+    onchange={() => onAccountFilterChange?.()}
+    class="h-10 rounded-lg border border-field bg-surface px-2 text-xs text-text-main sm:h-9"
+    aria-label="Filter accounts by status"
+  >
+    {#each ACCOUNT_FILTER_OPTIONS as option (option.value)}
+      <option value={option.value}>{option.label}</option>
+    {/each}
+  </select>
+
+  <select
+    value={sortMode}
+    onchange={(event) => onSortChange?.(event.currentTarget.value)}
+    disabled={expiringFirst}
+    class="h-10 rounded-lg border border-field bg-surface px-2 text-xs text-text-main disabled:opacity-50 sm:h-9"
+    aria-label="Sort accounts"
+  >
+    {#each QUOTA_SORT_OPTIONS as option (option.value)}
+      <option value={option.value}>{option.label}</option>
+    {/each}
+  </select>
+
+  <Button variant="secondary" size="md" icon="refresh" loading={refreshingAll} onclick={() => onRefreshAll?.()}>
+    Refresh all
+  </Button>
+
+  <div class="max-sm:[&>div>button]:h-10 max-sm:[&>div>button]:w-10">
+  <Menu label="Quota tracker actions" triggerIcon="more_horiz" iconOnly hideLabel minWidth="17rem">
+    <MenuItem
+      label={$emailPrivacy ? 'Show full emails' : 'Mask emails'}
+      icon={$emailPrivacy ? 'visibility' : 'visibility_off'}
+      onSelect={() => emailPrivacy.toggle()}
+    />
+    <MenuItem
+      label="Expiring first"
+      icon="hourglass_top"
+      checkbox
+      pressed={expiringFirst}
+      onSelect={() => (expiringFirst = !expiringFirst)}
+    />
+    <MenuItem
+      label="Auto-refresh"
+      icon="sync"
+      checkbox
+      pressed={autoRefresh}
+      note={autoRefresh ? `${countdown}s` : ''}
+      onSelect={() => (autoRefresh = !autoRefresh)}
+    />
+    <div class="my-1 border-t border-border-subtle" role="separator"></div>
+    <MenuItem
+      label="Disable depleted accounts"
+      note={String(disableCount)}
+      icon="block"
+      disabled={bulkToggling || !disableCount}
+      onSelect={() => onDisableDepleted?.()}
+    />
+    <MenuItem
+      label="Turn on turned-off accounts"
+      note="{enableCount}, quota unknown until refreshed"
+      icon="check_circle"
+      disabled={bulkToggling || !enableCount}
+      onSelect={() => onEnableAvailable?.()}
+    />
+  </Menu>
+  </div>
+</div>
+
+{#if expiringFirst || sortMode !== 'mine'}
+  <p class="text-2xs text-text-muted">Sorting and search apply to the accounts on this page.</p>
+{/if}

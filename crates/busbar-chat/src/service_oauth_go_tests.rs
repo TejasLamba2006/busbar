@@ -352,3 +352,54 @@ async fn a_refresher_that_returns_no_token_is_an_error_not_a_panic() {
     assert_eq!(connection_credential(&served), "stale-token", "the caller keeps its own token");
     assert_eq!(stored_access(&state, "conn-nil"), "stale-token");
 }
+
+// A client disconnect drops the request's future after the provider has rotated the token.
+#[tokio::test]
+async fn a_dropped_caller_does_not_lose_the_rotated_token() {
+    let refresher = scripted(50, |_| fresh("fresh-token", 3600));
+    let (state, _dir) = state_with(refresher.clone());
+    add_connection(&state, "conn-dropped", -60);
+    let shared = state.clone();
+    let caller = tokio::spawn(async move {
+        refresh_oauth_connection(&shared, "conn-dropped", due()).await.map(drop)
+    });
+    while refresher.calls.load(Ordering::SeqCst) == 0 {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    caller.abort();
+    // Queues behind the lock, which the abandoned exchange holds until it has saved.
+    drop(lock_oauth_connection("conn-dropped").await);
+    assert_eq!(stored_access(&state, "conn-dropped"), "fresh-token");
+    assert_eq!(refresher.calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn the_standard_fallback_keeps_a_rotated_refresh_token() {
+    let response = busbar_providers::oauth::OAuthTokenResponse::parse(
+        br#"{"access_token":"at","refresh_token":"rt-next","expires_in":3600}"#,
+    )
+    .unwrap();
+    assert_eq!(standard_token(response).refresh_token.as_deref(), Some("rt-next"));
+}
+
+#[tokio::test]
+async fn a_sign_in_during_the_exchange_is_not_overwritten() {
+    let refresher = scripted(50, |_| fresh("fresh-token", 3600));
+    let (state, _dir) = state_with(refresher.clone());
+    add_connection(&state, "conn-signin", -60);
+    let signed_in = serde_json::Map::from_iter([
+        ("accessToken".to_owned(), json!("login-token")),
+        ("refreshToken".to_owned(), json!("login-rt")),
+    ]);
+    let (outcome, ()) = tokio::join!(
+        refresh_oauth_connection(&state, "conn-signin", due()),
+        async {
+            while refresher.calls.load(Ordering::SeqCst) == 0 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            state.repo.update_connection_data("conn-signin", &signed_in).unwrap();
+        }
+    );
+    outcome.unwrap();
+    assert_eq!(stored_access(&state, "conn-signin"), "login-token");
+}

@@ -1,3 +1,7 @@
+<script lang="ts" module>
+  export const DETAILS_PAGE_SIZE = 20
+</script>
+
 <script lang="ts">
   import Skeleton from '../Skeleton.svelte'
   import Badge from '../../lib/ui/Badge.svelte'
@@ -299,7 +303,7 @@
     </div>
 
     <!-- Pagination -->
-    {#if detailsTotal > 50}
+    {#if detailsTotal > DETAILS_PAGE_SIZE}
       <div class="px-4 py-3 border-t border-border flex items-center justify-between text-xs text-text-muted bg-surface-2 font-body">
         <div>
           Showing {details.length} of {detailsTotal.toLocaleString()} requests (Page {detailsPage})
@@ -316,7 +320,7 @@
           <Button
             variant="secondary"
             size="sm"
-            disabled={detailsPage * 50 >= detailsTotal}
+            disabled={detailsPage * DETAILS_PAGE_SIZE >= detailsTotal}
             onclick={() => onPageChange(detailsPage + 1)}
           >
             Next

@@ -21,7 +21,7 @@ use crate::{
 
 // ---- gzip_identity_test.go ----
 
-const SSE_PAYLOAD: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n";
+const SSE_PAYLOAD: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":\"stop\"}]}\n\n";
 
 fn gzip_bytes(payload: &str) -> Vec<u8> {
     let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());

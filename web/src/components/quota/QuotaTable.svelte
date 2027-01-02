@@ -7,20 +7,17 @@
     type NormalizedQuota,
   } from './types'
   import { burnForecastLabel } from './burn'
+  import { limitKind } from './limits'
 
   interface Props {
     quotas?: NormalizedQuota[]
     compact?: boolean
-    sortMode?: 'default' | 'remaining-asc' | 'remaining-desc'
-    showSortLabel?: boolean
     onHideQuota?: ((quota: NormalizedQuota) => void) | null
   }
 
   let {
     quotas = [],
     compact = false,
-    sortMode = 'default',
-    showSortLabel = false,
     onHideQuota = null,
   }: Props = $props()
 
@@ -46,27 +43,10 @@
     })),
   )
 
-  // An unknown row sorts as -1, below every real reading (upstream parity), so
-  // it never displaces a row whose percentage is actually known.
-  let sortedQuotas = $derived.by<RowQuota[]>(() => {
-    if (sortMode === 'remaining-asc') {
-      return [...normalizedQuotas].sort(
-        (a, b) => (a.remainingPct ?? -1) - (b.remainingPct ?? -1) || a.name.localeCompare(b.name),
-      )
-    }
-    if (sortMode === 'remaining-desc') {
-      return [...normalizedQuotas].sort(
-        (a, b) => (b.remainingPct ?? -1) - (a.remainingPct ?? -1) || a.name.localeCompare(b.name),
-      )
-    }
-    return normalizedQuotas
-  })
-
-  let totalPages = $derived(Math.max(1, Math.ceil(sortedQuotas.length / PAGE_SIZE)))
+  let totalPages = $derived(Math.max(1, Math.ceil(normalizedQuotas.length / PAGE_SIZE)))
 
   $effect(() => {
-    // Reset to first page when the data or sort changes
-    void sortMode
+    // Reset to first page when the data changes
     void quotas
     page = 1
   })
@@ -120,31 +100,27 @@
   <div class="space-y-2">
     <div class="flex items-center justify-between gap-2">
       <div class="text-2xs text-text-muted">
-        {sortedQuotas.length} quota{sortedQuotas.length > 1 ? 's' : ''}
+        {normalizedQuotas.length} quota{normalizedQuotas.length > 1 ? 's' : ''}
       </div>
-      {#if showSortLabel}
-        <div
-          class="rounded-md border border-border-subtle bg-surface-2 px-2 py-1 text-2xs text-text-muted"
-        >
-          Sorted by account remaining
-        </div>
-      {/if}
     </div>
 
     <div class="space-y-px">
-      {#each sortedQuotas.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) as quota (
+      {#each normalizedQuotas.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) as quota (
         `${quota.name}-${quota.index}`
       )}
-        {@const isUnlimited = quota.unlimited === true}
+        {@const kind = limitKind(quota)}
+        {@const isUnlimited = kind === 'unlimited'}
+        {@const isUnknownLimit = kind === 'unknownLimit'}
+        {@const usedLabel = quota.usedUnknown ? 'unknown' : fmtNum(quota.used)}
         {@const isCreditBalance = quota.isCreditBalance === true}
-        {@const isUnknown = quota.remainingPct === null}
+        {@const isUnknown = kind === 'unknown' || quota.remainingPct === null}
         {@const colors = isCreditBalance
           ? {
               text: 'text-blue-600 dark:text-blue-400',
               bg: 'bg-blue-500',
               bgLight: 'bg-blue-500/10',
             }
-          : colorClassesFor((quota.colorPercentage as number | undefined) ?? quota.remainingPct)}
+          : colorClassesFor(isUnlimited || isUnknownLimit || isUnknown ? null : (quota.colorPercentage as number | undefined) ?? quota.remainingPct)}
         {@const countdown = formatResetTime(quota.resetAt)}
         {@const resetDisplay = (quota.emptyMessage as string | undefined) || formatResetTimeDisplay(quota.resetAt)}
         {@const burnLabel = burnForecastLabel(quota)}
@@ -164,7 +140,7 @@
 
           <!-- Progress + used/total -->
           <div class="min-w-0 w-full sm:flex-1 {compact ? 'space-y-1' : 'space-y-1.5'}">
-            {#if !isUnlimited && !isCreditBalance && !isUnknown}
+            {#if !isUnlimited && !isUnknownLimit && !isCreditBalance && !isUnknown}
               <div
                 class="{compact ? 'h-1' : 'h-1.5'} rounded-full overflow-hidden border {colors.bgLight} {quota.remainingPct ===
                 0
@@ -186,13 +162,17 @@
               <span
                 class="text-text-muted truncate"
                 title={isUnlimited
-                  ? `${fmtNum(quota.used)} used, limit unknown`
+                  ? `${usedLabel} used`
+                  : isUnknownLimit
+                    ? `${usedLabel} used, limit unknown`
                   : isCreditBalance
                     ? `Credit balance: ${(quota.total || 0).toFixed(2)} ${quota.currency || ''}`
                     : `${fmtNum(quota.used)} / ${(quota.total || 0) > 0 ? fmtNum(quota.total) : '∞'}`}
               >
                 {isUnlimited
-                  ? `${fmtNum(quota.used)} used, limit unknown`
+                  ? `${usedLabel} used`
+                  : isUnknownLimit
+                    ? `${usedLabel} used, limit unknown`
                   : isCreditBalance
                     ? `Credit: ${(quota.total || 0).toFixed(2)} ${quota.currency || ''}`
                     : `${fmtNum(quota.used)} / ${(quota.total || 0) > 0 ? fmtNum(quota.total) : '∞'}`}
@@ -204,7 +184,7 @@
                     ? 'text-blue-600 dark:text-blue-400'
                     : colors.text}"
               >
-                {isUnlimited ? 'Unknown limit' : isCreditBalance ? '' : isUnknown ? '—' : `${quota.remainingPct}%`}
+                {isUnlimited ? 'Unlimited' : isUnknownLimit ? 'Unknown limit' : isCreditBalance ? '' : isUnknown ? '—' : `${quota.remainingPct}%`}
               </span>
             </div>
             {#if !compact && burnLabel}
@@ -250,7 +230,7 @@
             <button
               type="button"
               onclick={() => onHideQuota?.(quota)}
-              class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main"
+              class="inline-flex h-10 w-10 sm:h-6 sm:w-6 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main"
               title="Hide this quota row"
               aria-label="Hide quota {quota.name}"
             >
@@ -265,8 +245,8 @@
       <div class="rounded-md border border-border-subtle bg-surface-2 px-2 py-1.5">
         <div class="flex items-center justify-between gap-2 text-2xs text-text-muted">
           <span>
-            Showing {(page - 1) * PAGE_SIZE + 1}-{Math.min(page * PAGE_SIZE, sortedQuotas.length)}
-            of {sortedQuotas.length}
+            Showing {(page - 1) * PAGE_SIZE + 1}-{Math.min(page * PAGE_SIZE, normalizedQuotas.length)}
+            of {normalizedQuotas.length}
           </span>
           <span>
             Page {page} / {totalPages}

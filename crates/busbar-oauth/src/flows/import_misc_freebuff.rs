@@ -654,31 +654,29 @@ async fn session_switch(State(ctx): State<Ctx>, body: Bytes) -> axum::response::
 }
 
 fn update_connection_freebuff_model(state: &ApiState, id: &str, model: &str) {
-    let Ok(Some(connection)) = state.repo.get_provider_connection_by_id(id) else {
-        return;
-    };
-    let mut data: Map<String, Value> = serde_json::from_str(&connection.data).unwrap_or_default();
-    // Go `updateConnectionFreebuffModel`: re-announcing the model already stored is a no-op.
-    if !model.is_empty() && data.get("freebuffModel").and_then(Value::as_str) == Some(model) {
-        return;
-    }
-    let mut provider_data = data
-        .get("providerSpecificData")
-        .and_then(Value::as_object)
-        .cloned();
-    for target in std::iter::once(&mut data).chain(provider_data.as_mut()) {
-        if model.is_empty() {
-            target.remove("freebuffModel");
-            target.remove("assignedModel");
-        } else {
-            target.insert("freebuffModel".into(), json!(model));
-            target.insert("assignedModel".into(), json!(model));
+    let _ = state.repo.edit_connection_data(id, |data| {
+        // Go `updateConnectionFreebuffModel`: re-announcing the model already stored is a no-op.
+        if !model.is_empty() && data.get("freebuffModel").and_then(Value::as_str) == Some(model) {
+            return false;
         }
-    }
-    if let Some(provider_data) = provider_data {
-        data.insert("providerSpecificData".into(), Value::Object(provider_data));
-    }
-    let _ = state.repo.update_connection_data(&connection.id, &data);
+        let mut provider_data = data
+            .get("providerSpecificData")
+            .and_then(Value::as_object)
+            .cloned();
+        for target in std::iter::once(&mut *data).chain(provider_data.as_mut()) {
+            if model.is_empty() {
+                target.remove("freebuffModel");
+                target.remove("assignedModel");
+            } else {
+                target.insert("freebuffModel".into(), json!(model));
+                target.insert("assignedModel".into(), json!(model));
+            }
+        }
+        if let Some(provider_data) = provider_data {
+            data.insert("providerSpecificData".into(), Value::Object(provider_data));
+        }
+        true
+    });
 }
 
 fn now_ms() -> i64 {

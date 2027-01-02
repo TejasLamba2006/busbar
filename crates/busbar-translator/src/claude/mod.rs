@@ -15,7 +15,6 @@ mod stream;
 mod structured;
 pub mod thinking_store;
 mod trailing;
-mod types;
 pub mod usage;
 
 pub use blocks::{is_contentful_block, is_contentful_content, tool_result_is_error};

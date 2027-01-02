@@ -368,11 +368,6 @@
       proxyPools = pools
       proxyPoolsLoaded = true
       localSettingsError = ''
-      const strategy = settings?.providerStrategies?.[providerId]
-      if (strategy && !isSavingFreeProxy) {
-        freeProxyPoolId = strategy.proxyPoolId || 'none'
-        freeRotateStrategy = (strategy.rotateStrategy as 'none' | 'round-robin' | 'random') || 'none'
-      }
       if (isFreebuff) {
         loadFreebuffSession()
       }
@@ -386,34 +381,35 @@
     if (providerId) untrack(() => loadData())
   })
 
+  // Follows the settings, which can arrive after the page: a save from the defaults would drop
+  // the stored pool or rotation.
+  $effect(() => {
+    const strategy = settings?.providerStrategies?.[providerId]
+    if (isSavingFreeProxy) return
+    freeProxyPoolId = strategy?.proxyPoolId || 'none'
+    freeRotateStrategy = (strategy?.rotateStrategy as 'none' | 'round-robin' | 'random') || 'none'
+  })
+
   async function handleFreeProxyChange(newPool: string, newRotate: 'none' | 'round-robin' | 'random') {
+    if (settingsLoading || settingsError) {
+      alert('Settings are not loaded, so nothing was saved.')
+      return
+    }
     freeProxyPoolId = newPool
     freeRotateStrategy = newRotate
     isSavingFreeProxy = true
     try {
-      const currentStrategies = { ...(settings?.providerStrategies || {}) }
-      const currentStrat = { ...(currentStrategies[providerId] || {}) }
-      if (newPool === 'none' || !newPool) {
-        delete currentStrat.proxyPoolId
-      } else {
-        currentStrat.proxyPoolId = newPool
-      }
-      if (newRotate === 'none' || !newRotate) {
-        delete currentStrat.rotateStrategy
-      } else {
-        currentStrat.rotateStrategy = newRotate
-      }
-      if (Object.keys(currentStrat).length === 0) {
-        delete currentStrategies[providerId]
-      } else {
-        currentStrategies[providerId] = currentStrat
-      }
-      await api.updateSettings({ providerStrategies: currentStrategies })
-      if (settings) settings.providerStrategies = currentStrategies
+      const strategies = await api.updateProviderStrategy(providerId, (entry) => {
+        if (newPool === 'none' || !newPool) delete entry.proxyPoolId
+        else entry.proxyPoolId = newPool
+        if (newRotate === 'none') delete entry.rotateStrategy
+        else entry.rotateStrategy = newRotate
+      })
+      if (settings) settings.providerStrategies = strategies
       savedFreeProxy = true
       setTimeout(() => (savedFreeProxy = false), 1500)
     } catch (err) {
-      console.error('Failed to save proxy config:', err)
+      alert(`Failed to save proxy config: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       isSavingFreeProxy = false
     }

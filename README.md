@@ -106,7 +106,7 @@ Measured on 29 December 2026 on one laptop with 20 threads. A mock provider on t
 
 ## Configuration
 
-Busbar reads environment variables first, then a `.env` file in the working directory. Empty values count as unset. `DATA_DIR` is also read from a `.env` beside the executable.
+Busbar reads environment variables first, then `DATA_DIR/.env`, then a `.env` beside the executable. Empty values count as unset. `DATA_DIR` itself comes from the environment or from the `.env` beside the executable. A `.env` in the directory you run `busbar` from is ignored, so a project's `PORT` or `DATABASE_URL` cannot change your gateway.
 
 | Variable | Meaning | Default |
 | --- | --- | --- |

@@ -3,6 +3,7 @@
   import Toggle from '../../lib/ui/Toggle.svelte'
   import { copyToClipboard } from '../../lib/clipboard'
   import { api, type Settings } from '../../api/client'
+  import { settingsRollback } from '../../lib/settingsRollback'
 
   interface Props {
     settings?: Settings
@@ -65,27 +66,43 @@
     system: false,
   })
 
+  const DEFAULT_CATEGORIES = { git: true, build: true, test: true, package: true, docker: true, system: true }
+  const DEFAULTS: Settings = {
+    rtkEnabled: true,
+    rtkMode: 'simple',
+    rtkIntensity: 'standard',
+    rtkMaxLines: 100,
+    rtkMaxChars: 8000,
+    rtkDeduplicate: true,
+    rtkCategories: DEFAULT_CATEGORIES,
+    rtkFilters: {},
+    rtkRawRetention: 'never',
+  }
+
   // Sync props from settings
   $effect(() => {
-    if (settings) {
+    if (settings) applySettings(settings)
+  })
+
+  function applySettings(settings: Settings) {
       if (typeof settings.rtkEnabled === 'boolean') rtkEnabled = settings.rtkEnabled
       if (settings.rtkMode === 'simple' || settings.rtkMode === 'advance') rtkMode = settings.rtkMode
       if (settings.rtkIntensity === 'minimal' || settings.rtkIntensity === 'standard' || settings.rtkIntensity === 'aggressive') rtkIntensity = settings.rtkIntensity
       if (typeof settings.rtkMaxLines === 'number' && settings.rtkMaxLines > 0) rtkMaxLines = settings.rtkMaxLines
       if (typeof settings.rtkMaxChars === 'number' && settings.rtkMaxChars > 0) rtkMaxChars = settings.rtkMaxChars
       if (typeof settings.rtkDeduplicate === 'boolean') rtkDeduplicate = settings.rtkDeduplicate
-      if (settings.rtkCategories && typeof settings.rtkCategories === 'object') rtkCategories = { ...rtkCategories, ...settings.rtkCategories }
+      if (settings.rtkCategories && typeof settings.rtkCategories === 'object') rtkCategories = { ...DEFAULT_CATEGORIES, ...settings.rtkCategories }
       if (settings.rtkFilters && typeof settings.rtkFilters === 'object') rtkFilters = { ...settings.rtkFilters }
       if (settings.rtkRawRetention === 'never' || settings.rtkRawRetention === 'failures' || settings.rtkRawRetention === 'always') rtkRawRetention = settings.rtkRawRetention
-    }
-  })
+  }
 
   async function patchSetting(patch: Partial<Settings>) {
     try {
       await api.updateSettings(patch)
       onRefresh?.()
     } catch (error) {
-      console.log('Error updating setting:', error)
+      applySettings(settingsRollback(patch, settings, DEFAULTS))
+      alert(`Failed to save: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 

@@ -54,13 +54,13 @@ test('loads Kiro credits when filtering providers and when opening the next acco
   await page.getByTitle('Filter quota providers').click()
   await page.getByRole('menu', { name: 'Filter quota providers' }).getByRole('button', { name: /Kiro AI/ }).click()
 
-  for (const [name, usage] of [['e2e-kiro-first', '0 / 50'], ['e2e-kiro-second', '12.5 / 50']]) {
-    const card = page.locator('div.rounded-panel').filter({ hasText: name }).last()
+  for (const [name, usage] of [['e2e-kiro-first', '100% left'], ['e2e-kiro-second', '75% left']]) {
+    const card = page.locator('tbody[data-account]').filter({ hasText: name })
     await card.waitFor()
     const screenshotDir = process.env.E2E_SHOTS
     try {
       await card.getByText(usage, { exact: true }).waitFor({ timeout: 5000 })
-      expect(await card.innerText()).toContain('credit')
+      expect(await card.textContent()).toContain('credit')
     } finally {
       if (screenshotDir) await card.screenshot({ path: `${screenshotDir}/${name}.png` })
     }

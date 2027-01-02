@@ -86,6 +86,9 @@
   let formActionHint = $derived(ACTIONS.find((a) => a.id === formAction)?.hint ?? '')
   let formScopeHint = $derived(SCOPES.find((s) => s.id === formScope)?.hint ?? '')
 
+  // The lockouts route needs a session even when login is off, so its failure stays in its section.
+  let lockoutsError = $state('')
+
   async function load() {
     isLoading = true
     error = null
@@ -94,7 +97,16 @@
         api.getVaultStatus(),
         api.getGuardrailLogs(50),
         api.getSettings(),
-        api.getLoginLockouts(),
+        api.getLoginLockouts().then(
+          (res) => {
+            lockoutsError = ''
+            return res
+          },
+          (err: unknown) => {
+            lockoutsError = err instanceof Error ? err.message : String(err)
+            return null
+          }
+        ),
         api.getGuardrailStats(),
         api.totpStatus()
       ])
@@ -577,9 +589,13 @@
 
       <SettingsSection id="lockouts" title="Login lockouts" help="Addresses blocked for a while after too many wrong passwords.">
       {#snippet action()}
-        <span class="text-xs text-text-muted">{lockouts.length} locked</span>
+        {#if !lockoutsError}<span class="text-xs text-text-muted">{lockouts.length} locked</span>{/if}
       {/snippet}
-    {#if lockouts.length === 0}
+    {#if lockoutsError}
+      <p class="border-t border-border-subtle pt-4 text-sm text-text-muted">
+          Lockouts are unavailable: {lockoutsError}
+      </p>
+    {:else if lockouts.length === 0}
       <p class="border-t border-border-subtle pt-4 text-sm text-text-muted">
           No active login lockouts.
       </p>

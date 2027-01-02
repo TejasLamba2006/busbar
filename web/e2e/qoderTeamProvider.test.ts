@@ -74,7 +74,7 @@ describe('qoder-team provider page', () => {
   test('renders the connection and the Fetch Qoder Models button', async () => {
     await page.goto(`${app.baseURL}${PROVIDER_PATH}`)
     await page.getByRole('button', { name: 'Model actions' }).click()
-    const button = page.getByRole('menuitem', { name: 'Fetch Qoder Models' })
+    const button = page.getByRole('menuitem', { name: 'Fetch Qoder models' })
     await button.waitFor({ state: 'visible' })
 
     // The seeded Teams row is on the page, not the personal qoder-cn one.

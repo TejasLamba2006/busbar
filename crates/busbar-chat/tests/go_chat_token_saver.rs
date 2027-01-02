@@ -67,6 +67,16 @@ async fn apply_token_savers_caveman_injects() {
     );
 }
 
+#[tokio::test]
+async fn caveman_input_mode_off_leaves_user_text_unchanged() {
+    let config = off();
+    config.set_caveman(true, None);
+    let user = "Hi, can you please sort this list? Thanks!";
+    let mut body = json!({"messages":[{"role":"user","content":user}]});
+    run(&config, &mut body).await;
+    let messages = body["messages"].as_array().unwrap();
+    assert!(messages.iter().any(|message| message["content"] == user), "{body}");
+}
 // go: internal/handlers/chat/fallback_test.go::TestApplyTokenSavers_PonytailInjects
 #[tokio::test]
 async fn apply_token_savers_ponytail_injects() {

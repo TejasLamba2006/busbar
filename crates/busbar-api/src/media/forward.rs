@@ -313,7 +313,7 @@ async fn forward(
             }
             return super::forward::error(
                 StatusCode::BAD_REQUEST,
-                format!("unknown provider: {}", target.provider),
+                format!("unknown provider: {}", busbar_chat::resolution::public_provider_name(&state.repo, &target.provider)),
             );
         }
     };
@@ -331,7 +331,7 @@ async fn forward(
             StatusCode::BAD_REQUEST,
             format!(
                 "provider {} does not support this endpoint",
-                target.provider
+                busbar_chat::resolution::public_provider_name(&state.repo, &target.provider)
             ),
         );
     };
@@ -560,11 +560,18 @@ pub(crate) fn model_access_denied(
             busbar_chat::lanes::access::denial_message(model),
         )
     };
-    let allowed = match state.repo.get_allowed_models(&key.id) {
+    // The key's own list and its plan's.
+    let key_ref = busbar_chat::access_policy::KeyRef { id: key.id.clone(), plan_id: None };
+    let allowed = match busbar_chat::access_policy::effective_allowed_models(&state.repo, &key_ref) {
         Ok(allowed) => allowed,
-        Err(repository_error) => return Some(unavailable(repository_error.to_string())),
+        Err(failure) => return Some(unavailable(failure.to_string())),
     };
-    let candidates = busbar_chat::lanes::access::candidates(model, None);
+    // Search and fetch name a provider: resolving it as a model would qualify it with another one.
+    let candidates = if matches!(kind, "webSearch" | "webFetch") {
+        busbar_chat::lanes::access::candidates(model, None)
+    } else {
+        busbar_chat::resolution::access_candidates_for_request(&state.chat, model, memo)
+    };
     if !allowed.is_empty() && !busbar_chat::lanes::access::model_allowed(&allowed, &candidates) {
         return Some(denied());
     }

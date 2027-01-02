@@ -5,9 +5,6 @@ import {
   applyModelListFilter,
   hasLatencyData,
   isModelListFilterEmpty,
-  selectedVisibleIds,
-  selectionState,
-  toggleSelectAll,
   type ModelListFilter,
   type ModelRowView,
 } from "./modelListFilter";
@@ -295,61 +292,5 @@ describe("isModelListFilterEmpty", () => {
     ok(!isModelListFilterEmpty(filter({ caps: { thinking: true, vision: false, search: false, free: false } })));
     ok(!isModelListFilterEmpty(filter({ sort: "az" })));
     ok(!isModelListFilterEmpty(filter({ query: "x" })));
-  });
-});
-
-describe("selectionState", () => {
-  const rows = [row({ id: "a" }), row({ id: "b" }), row({ id: "c" })];
-
-  test("none selected", () => {
-    deepStrictEqual(selectionState(new Set(), rows), { selected: 0, total: 3, allSelected: false, indeterminate: false });
-  });
-
-  test("some selected is indeterminate", () => {
-    deepStrictEqual(selectionState(new Set(["a"]), rows), { selected: 1, total: 3, allSelected: false, indeterminate: true });
-  });
-
-  test("all selected", () => {
-    deepStrictEqual(selectionState(new Set(["a", "b", "c"]), rows), { selected: 3, total: 3, allSelected: true, indeterminate: false });
-  });
-
-  test("empty list is not all-selected", () => {
-    deepStrictEqual(selectionState(new Set(), []), { selected: 0, total: 0, allSelected: false, indeterminate: false });
-  });
-
-  test("selection outside the visible rows does not count", () => {
-    deepStrictEqual(selectionState(new Set(["a", "zzz"]), rows), { selected: 1, total: 3, allSelected: false, indeterminate: true });
-  });
-});
-
-describe("toggleSelectAll", () => {
-  const rows = [row({ id: "a" }), row({ id: "b" })];
-
-  test("select all adds every visible id", () => {
-    strictEqual(toggleSelectAll(new Set(), rows, true).size, 2);
-  });
-
-  test("select all preserves ids outside the filter", () => {
-    const next = toggleSelectAll(new Set(["kept"]), rows, true);
-    ok(next.has("kept"));
-    ok(next.has("a"));
-    ok(next.has("b"));
-  });
-
-  test("deselect all removes only visible ids", () => {
-    const next = toggleSelectAll(new Set(["a", "b", "kept"]), rows, false);
-    deepStrictEqual([...next], ["kept"]);
-  });
-});
-
-describe("selectedVisibleIds", () => {
-  const rows = [row({ id: "a" }), row({ id: "b" })];
-
-  test("returns selected ids in visible order", () => {
-    deepStrictEqual(selectedVisibleIds(new Set(["b", "a"]), rows), ["a", "b"]);
-  });
-
-  test("drops ids not in the visible list", () => {
-    deepStrictEqual(selectedVisibleIds(new Set(["a", "gone"]), rows), ["a"]);
   });
 });

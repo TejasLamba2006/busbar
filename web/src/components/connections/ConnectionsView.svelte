@@ -5,6 +5,8 @@
   import ProviderDetailView from './ProviderDetailView.svelte'
   import AddCompatibleNodeModal from './AddCompatibleNodeModal.svelte'
   import { saveCompatibleNodeConnection } from './compatibleNodeConnection'
+  import Button from '../../lib/ui/Button.svelte'
+  import Skeleton from '../Skeleton.svelte'
 
   interface Props {
     connections?: ProviderConnection[]
@@ -35,7 +37,7 @@
     providerNodesLoading = false,
     providerNodesError = '',
     retryProviderNodes,
-    settings = {},
+    settings,
     settingsLoading = false,
     settingsError = '',
     retrySettings,
@@ -53,6 +55,11 @@
   // argument — passing one through onclick would hand this a MouseEvent.
   function openAddNodeModal() {
     showAddNodeModal = true
+  }
+
+  function backToOverview() {
+    selectedProviderId = null
+    onBackToOverview?.()
   }
 
   async function handleToggleAll(providerId: string, newActive: boolean) {
@@ -121,27 +128,38 @@
 </script>
 
 {#if selectedProviderId}
-  <ProviderDetailView
-    providerId={selectedProviderId}
-    {connections}
-    {providerNodes}
-    {providerNodesLoading}
-    {providerNodesError}
-    {retryProviderNodes}
-    {connectionsLoading}
-    {connectionsError}
-    {retryConnections}
-    {settings}
-    {settingsLoading}
-    {settingsError}
-    {retrySettings}
-    onBack={() => {
-      selectedProviderId = null
-      onBackToOverview?.()
-    }}
-    {onRefresh}
-    {onSelectProvider}
-  />
+  <!-- The provider page saves settings by spreading what it holds, so it must
+       not open on settings that never loaded: a save would erase the rest. -->
+  {#if !settings || (settingsError && Object.keys(settings).length === 0)}
+    {#if settingsLoading}
+      <Skeleton variant="lines" rows={7} />
+    {:else}
+      <div class="flex flex-col items-start gap-3" role="alert">
+        <p class="text-sm text-danger">Could not load settings, so this provider cannot be edited.</p>
+        <Button size="sm" onclick={() => retrySettings?.()}>Retry</Button>
+        <Button size="sm" variant="outline" onclick={backToOverview}>Back to providers</Button>
+      </div>
+    {/if}
+  {:else}
+    <ProviderDetailView
+      providerId={selectedProviderId}
+      {connections}
+      {providerNodes}
+      {providerNodesLoading}
+      {providerNodesError}
+      {retryProviderNodes}
+      {connectionsLoading}
+      {connectionsError}
+      {retryConnections}
+      {settings}
+      {settingsLoading}
+      {settingsError}
+      {retrySettings}
+      onBack={backToOverview}
+      {onRefresh}
+      {onSelectProvider}
+    />
+  {/if}
 {:else}
   <ProvidersOverviewGrid
     {connections}

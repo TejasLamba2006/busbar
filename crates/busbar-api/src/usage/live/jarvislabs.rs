@@ -17,8 +17,13 @@ impl Default for JarvislabsUrls {
         }
     }
 }
-fn unlimited_row(used: f64) -> Obj {
-    let mut row = usage_quota(used, 0.0, "");
+/// A usage figure with no published limit; `used` is null when the figure is missing.
+fn unlimited_row(used: Option<f64>) -> Obj {
+    let mut row = usage_quota(used.unwrap_or(0.0), 0.0, "");
+    if used.is_none() {
+        row.insert("used".into(), Value::Null);
+    }
+    row.insert("limitUnknown".into(), json!(true));
     row.insert("remainingPercentage".into(), json!(100));
     row.insert("unlimited".into(), json!(true));
     row
@@ -41,10 +46,10 @@ pub(super) async fn fetch_jarvislabs_usage(
     let now = Utc::now();
     let start = (now - Duration::days(USAGE_DAYS - 1)).format("%Y-%m-%dT%H:%M:%SZ");
     let end = now.format("%Y-%m-%dT%H:%M:%SZ");
-    let url = format!(
-        "{}/usage/models?start={start}&end={end}&timezone=UTC&limit=100",
-        base.trim_end_matches('/')
-    );
+    // A compatible provider's base URL may point at the chat route itself.
+    let base = base.trim_end_matches('/');
+    let base = base.strip_suffix("/chat/completions").unwrap_or(base);
+    let url = format!("{base}/usage/models?start={start}&end={end}&timezone=UTC&limit=100");
     let reply = match usage_get(
         client,
         &url,
@@ -90,11 +95,7 @@ pub(super) async fn fetch_jarvislabs_usage(
     } else {
         format!("Cost ({currency}, {USAGE_DAYS}d)")
     };
-    let mut cost = unlimited_row(
-        usage_finite_num(totals.get("total_cost"))
-            .unwrap_or(0.0)
-            .max(0.0),
-    );
+    let mut cost = unlimited_row(usage_finite_num(totals.get("total_cost")).map(|v| v.max(0.0)));
     if !currency.is_empty() {
         cost.insert("currency".into(), json!(currency));
     }
@@ -103,17 +104,13 @@ pub(super) async fn fetch_jarvislabs_usage(
     quotas.insert(
         format!("Tokens ({USAGE_DAYS}d)"),
         Value::Object(unlimited_row(
-            usage_finite_num(totals.get("total_tokens"))
-                .unwrap_or(0.0)
-                .max(0.0),
+            usage_finite_num(totals.get("total_tokens")).map(|v| v.max(0.0)),
         )),
     );
     quotas.insert(
         format!("Requests ({USAGE_DAYS}d)"),
         Value::Object(unlimited_row(
-            usage_finite_num(totals.get("requests"))
-                .unwrap_or(0.0)
-                .max(0.0),
+            usage_finite_num(totals.get("requests")).map(|v| v.max(0.0)),
         )),
     );
     UsageResult {

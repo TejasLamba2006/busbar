@@ -1,7 +1,7 @@
 use crate::{
     StreamTranslator,
     claude::{
-        response_usage::{claude_output_usage, claude_usage, openai_usage},
+        response_usage::{accumulate_claude_stream_usage, claude_output_usage, openai_usage},
         sanitize::sanitize_tool_id,
         structured::STRUCTURED_OUTPUT_TOOL,
     },
@@ -126,10 +126,14 @@ impl OpenAiToClaudeStream {
         out.push(event(json!({"type":"content_block_delta","index":index,"delta":{"type":"text_delta","text":text}})));
     }
 
-    fn stop_blocks(&mut self, out: &mut Vec<SseEvent>) {
+    fn stop_text(&mut self, out: &mut Vec<SseEvent>) {
         if let Some(index) = self.text_index.take() {
             out.push(event(json!({"type":"content_block_stop","index":index})));
         }
+    }
+
+    fn stop_blocks(&mut self, out: &mut Vec<SseEvent>) {
+        self.stop_text(out);
         if let Some(index) = self.thinking_index.take() {
             out.push(event(json!({"type":"content_block_stop","index":index})));
         }
@@ -189,7 +193,12 @@ impl OpenAiToClaudeStream {
         };
         let input = self
             .usage
-            .map(|usage| usage.prompt_tokens.saturating_sub(usage.cached_tokens))
+            .map(|usage| {
+                usage
+                    .prompt_tokens
+                    .saturating_sub(usage.cached_tokens)
+                    .saturating_sub(usage.cache_creation_tokens)
+            })
             .filter(|input| *input > 0)
             .unwrap_or(self.prompt_estimate);
         let output = self.usage.map(|usage| usage.completion_tokens).unwrap_or(0);
@@ -287,7 +296,7 @@ impl OpenAiToClaudeStream {
         .or_else(|| delta_content_parts(delta).map(|(_, thinking)| thinking))
         .unwrap_or_default();
         if !thinking.is_empty() {
-            self.stop_blocks(&mut out);
+            self.stop_text(&mut out);
             let index=*self.thinking_index.get_or_insert_with(||{let n=self.next_index;self.next_index+=1;out.push(event(json!({"type":"content_block_start","index":n,"content_block":{"type":"thinking","thinking":""}})));n});
             out.push(event(json!({"type":"content_block_delta","index":index,"delta":{"type":"thinking_delta","thinking":thinking}})));
         }
@@ -296,7 +305,7 @@ impl OpenAiToClaudeStream {
             && let Some((_, content_thinking)) = parts.as_ref()
             && !content_thinking.is_empty()
         {
-            self.stop_blocks(&mut out);
+            self.stop_text(&mut out);
             let index = *self.thinking_index.get_or_insert_with(|| { let n=self.next_index; self.next_index+=1; out.push(event(json!({"type":"content_block_start","index":n,"content_block":{"type":"thinking","thinking":""}}))); n });
             out.push(event(json!({"type":"content_block_delta","index":index,"delta":{"type":"thinking_delta","thinking":content_thinking}})));
         }
@@ -421,6 +430,10 @@ impl StreamTranslator for ClaudeToOpenAiStream {
             self.message_id = msg.get("id").and_then(Value::as_str).unwrap_or("message").to_owned();
             self.model = msg.get("model").and_then(Value::as_str).unwrap_or("unknown").to_owned();
         }
+        // `message_start` carries the input and cache counts, `message_delta` the output count.
+        if matches!(typ, "message_start" | "message_delta") {
+            self.usage = accumulate_claude_stream_usage(self.usage, ev.data.as_bytes());
+        }
         let id = format!("chatcmpl-{}", self.message_id);
         let model = if self.model.is_empty() {
             "unknown".to_owned()
@@ -506,8 +519,6 @@ impl StreamTranslator for ClaudeToOpenAiStream {
                 }
             }
             "message_delta" => {
-                let usage = raw.get("usage").unwrap_or(&Value::Null);
-                self.usage = Some(claude_usage(usage));
                 let reason = match raw
                     .pointer("/delta/stop_reason")
                     .and_then(Value::as_str)
@@ -519,10 +530,7 @@ impl StreamTranslator for ClaudeToOpenAiStream {
                     _ => "stop",
                 };
                 self.finish_sent = true;
-                let mut terminal_usage = self.usage.map(|usage| json!({"prompt_tokens":usage.prompt_tokens,"completion_tokens":usage.completion_tokens})).unwrap_or_else(|| json!({}));
-                if let Some(raw_usage) = raw.get("usage") {
-                    terminal_usage = claude_output_usage(raw_usage);
-                }
+                let terminal_usage = claude_output_usage(self.usage.unwrap_or_default());
                 if let Some(explanation) = raw
                     .pointer("/delta/stop_details/explanation")
                     .and_then(Value::as_str)
@@ -653,6 +661,38 @@ mod tests {
         assert!(output.contains("\"name\":\"read\""));
         assert!(output.contains("\"partial_json\":\"{\\\"path\\\":\\\"x\\\"}\""));
         assert!(!output.contains("<|DSML|"));
+    }
+
+    #[test]
+    fn claude_stream_merges_start_and_delta_usage() {
+        let mut stream = ClaudeToOpenAiStream::new();
+        stream.feed(SseEvent::data(r#"{"type":"message_start","message":{"id":"m","model":"claude","usage":{"input_tokens":100,"cache_creation_input_tokens":20,"cache_read_input_tokens":500}}}"#));
+        let terminal = payload(stream.feed(SseEvent::data(
+            r#"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":25}}"#,
+        )));
+        assert!(terminal.contains("\"prompt_tokens\":620"), "{terminal}");
+        assert!(terminal.contains("\"completion_tokens\":25"), "{terminal}");
+        let usage = stream.usage().unwrap();
+        assert_eq!((usage.prompt_tokens, usage.cached_tokens, usage.cache_creation_tokens), (620, 500, 20));
+    }
+
+    #[test]
+    fn consecutive_reasoning_deltas_share_one_thinking_block() {
+        let mut stream = OpenAiToClaudeStream::new();
+        let mut events = stream.feed(SseEvent::data(r#"{"id":"x","choices":[{"delta":{"reasoning_content":"a"}}]}"#));
+        events.extend(stream.feed(SseEvent::data(r#"{"choices":[{"delta":{"reasoning_content":"b"}}]}"#)));
+        events.extend(stream.feed(SseEvent::data(r#"{"choices":[{"delta":{"content":[{"type":"thinking","thinking":"c"}]}}]}"#)));
+        let output = payload(events);
+        assert_eq!(output.matches("content_block_start").count(), 1, "{output}");
+        assert_eq!(output.matches("thinking_delta").count(), 3, "{output}");
+        assert!(!output.contains("content_block_stop"), "{output}");
+    }
+
+    #[test]
+    fn cache_creation_tokens_are_not_counted_twice() {
+        let mut stream = OpenAiToClaudeStream::new();
+        let output = payload(stream.feed(SseEvent::data(r#"{"id":"x","choices":[{"delta":{"content":"a"},"finish_reason":"stop"}],"usage":{"prompt_tokens":620,"completion_tokens":2,"cache_creation_input_tokens":20,"prompt_tokens_details":{"cached_tokens":500}}}"#)));
+        assert!(output.contains("\"input_tokens\":100"), "{output}");
     }
 
     #[test]

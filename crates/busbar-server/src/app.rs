@@ -74,7 +74,7 @@ fn ensure_running(
     forward: &[String],
     start: cmd::StartFn<'_>,
 ) -> anyhow::Result<()> {
-    if daemon::healthy(url) {
+    if daemon::is_busbar(url) {
         return Ok(());
     }
     match start(paths, url, forward) {
@@ -82,7 +82,7 @@ fn ensure_running(
             writeln!(out, "{} started in background (pid {})", cmd::binary_name(), started.pid)?;
             Ok(())
         }
-        Err(StartError::AlreadyRunning { .. } | StartError::PortHeld { .. }) if daemon::healthy(url) => Ok(()),
+        Err(StartError::AlreadyRunning { .. } | StartError::PortHeld { .. }) if daemon::is_busbar(url) => Ok(()),
         Err(StartError::AlreadyRunning { .. } | StartError::PortHeld { .. }) => {
             anyhow::bail!("{url} is in use but {} does not answer there", cmd::binary_name())
         }

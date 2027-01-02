@@ -117,7 +117,7 @@ pub fn check_config(port: i64, url: &str) -> DoctorCheck {
     if port <= 0 || port > 65535 {
         c.ok = false;
         c.detail = format!("port {port} is out of range");
-        c.fix = "set PORT to a value between 1 and 65535 in .env, or pass --port".into();
+        c.fix = "set PORT to a value between 1 and 65535 (environment or DATA_DIR/.env), or pass --port".into();
     }
     c
 }
@@ -185,7 +185,7 @@ pub fn check_data_dir(dir: &Path) -> DoctorCheck {
     c.detail = dir.display().to_string();
     if !dir.is_dir() {
         c.detail = format!("{} does not exist", dir.display());
-        c.fix = "create it, or set DATA_DIR in .env".into();
+        c.fix = "create it, or set DATA_DIR".into();
         return c;
     }
     let probe = dir.join(".doctor-write-probe");

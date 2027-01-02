@@ -326,8 +326,17 @@ async fn renewed(state: &ApiState, account: &Account) -> Result<Option<String>, 
         let pair = raw.get("apiKey").and_then(Value::as_str).unwrap_or_default();
         let refresh = pair.split('|').next().unwrap_or_default().trim().to_owned();
         if !refresh.is_empty() {
-            raw.insert("refreshToken".into(), Value::String(refresh));
-            let _ = state.repo.update_connection_data(&account.id, &raw);
+            raw.insert("refreshToken".into(), Value::String(refresh.clone()));
+            let _ = state.repo.edit_connection_data(&account.id, |data| {
+                let missing = data
+                    .get("refreshToken")
+                    .and_then(Value::as_str)
+                    .is_none_or(|token| token.trim().is_empty());
+                if missing {
+                    data.insert("refreshToken".into(), Value::String(refresh));
+                }
+                missing
+            });
         }
     }
     let mut credentials = Credentials::new(&connection.provider, raw);
@@ -338,27 +347,30 @@ async fn renewed(state: &ApiState, account: &Account) -> Result<Option<String>, 
     if !outcome.refreshed {
         return Ok(None);
     }
-    let mut row = credentials.raw;
+    let row = credentials.raw;
     let device = if account.device_id.is_empty() { stored.device_id } else { account.device_id.clone() };
     let key = [account.app_key.as_str(), stored.app_key.as_str(), APP_KEY]
         .into_iter()
         .find(|key| !key.is_empty())
         .unwrap_or(APP_KEY);
-    let bare = row
-        .get("refreshToken")
-        .and_then(Value::as_str)
-        .map(|token| token.trim_start_matches("Bearer ").to_owned())
-        .unwrap_or_default();
+    let rotated = row.get("refreshToken").and_then(Value::as_str).unwrap_or_default();
+    let bare = rotated.trim_start_matches("Bearer ");
     if !bare.is_empty() {
-        row.insert("apiKey".into(), Value::String(format!("{bare}|{device}|{key}")));
-        row.insert("refreshToken".into(), Value::String(bare));
+        let _ = state.repo.edit_connection_data(&account.id, |data| {
+            // A refresh since this one owns the row now.
+            let ours = data.get("refreshToken").and_then(Value::as_str) == Some(rotated);
+            if ours {
+                data.insert("apiKey".into(), Value::String(format!("{bare}|{device}|{key}")));
+                data.insert("refreshToken".into(), Value::String(bare.to_owned()));
+            }
+            ours
+        });
     }
     let token = row
         .get("accessToken")
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    let _ = state.repo.update_connection_data(&account.id, &row);
     Ok((!token.is_empty()).then_some(token))
 }
 

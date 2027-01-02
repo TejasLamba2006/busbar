@@ -229,7 +229,9 @@ pub fn compress_text(text: &str, command: &str, tool: &str, cfg: &RTKConfig) -> 
         matched: None,
         techniques: Vec::new(),
     };
-    if cfg.deduplicate {
+    // A JSON document, bare or as an HTTP body, is not line output: no stage may drop its lines.
+    let structured = is_structured_output(text) || is_http_exchange_json(text.trim());
+    if cfg.deduplicate && !structured {
         let (deduped, did) = super::deduplicate_lines(&st.text);
         if did {
             st.text = deduped;
@@ -245,7 +247,9 @@ pub fn compress_text(text: &str, command: &str, tool: &str, cfg: &RTKConfig) -> 
     };
     st.category = super::detect_category(&trimmed);
 
-    if let Some(c) = test_failures::compress(&trimmed) {
+    if structured {
+        // Left as it came.
+    } else if let Some(c) = test_failures::compress(&trimmed) {
         st.text = c;
         st.category = "test";
         st.matched = Some("test".into());

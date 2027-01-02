@@ -138,6 +138,25 @@ fn data_dir_with(os: &[(&str, &str)], dir: &std::path::Path) -> PathBuf {
     resolve_data_dir_with(&src, &[dir.join(".env")])
 }
 
+#[test]
+fn the_data_directory_env_file_wins_over_the_one_beside_the_program() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (beside_exe, data) = (dir.path().join("bin"), dir.path().join("data"));
+    fs::create_dir_all(&beside_exe).expect("bin");
+    fs::create_dir_all(&data).expect("data");
+    fs::write(beside_exe.join(".env"), "PORT=20140\nJWT_SECRET=beside\n").expect("write");
+    fs::write(data.join(".env"), "PORT=20141\nDATA_DIR=/elsewhere\n").expect("write");
+    let data_env = data.to_string_lossy().into_owned();
+    let src = EnvSource::installed_with(
+        move |key| (key == "DATA_DIR").then(|| data_env.clone()),
+        &[beside_exe.join(".env")],
+    );
+    let cfg = Config::from_source(&src, &[]);
+    assert_eq!(cfg.port, 20141);
+    assert_eq!(cfg.jwt_secret.as_deref(), Some("beside"));
+    assert_eq!(cfg.data_dir, data);
+}
+
 // go: internal/config/config_test.go::TestResolveDataDir_PrefersOSEnvOverDotEnv
 #[cfg(unix)] // Windows ignores a Unix path in DATA_DIR
 #[test]

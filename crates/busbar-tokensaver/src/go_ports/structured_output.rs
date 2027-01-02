@@ -14,6 +14,19 @@ fn never_corrupts_structured_output() {
     }
 }
 
+#[test]
+fn dedup_keeps_nested_closing_braces() {
+    let cfg = RTKConfig::default();
+    // Spaced words, so the base64 stage has no run to collapse.
+    let row = "word ".repeat(120);
+    // Identical lines and differing indents, in JSON that names a log-filter trigger.
+    let json = format!(
+        "{{\n \"a\": {{\n  \"b\": {{\n   \"c\": [\n    1,\n    1,\n    1,\n    \"npm WARN {row}\"\n   ]\n  }}\n }}\n}}"
+    );
+    assert_eq!(crate::compress_text(&json, "", "Bash", &cfg).text, json);
+    let code = "        }\n    }\n}";
+    assert_eq!(crate::deduplicate_lines(code), (code.to_owned(), false));
+}
 // go: internal/tokensaver/structured_output_test.go::TestLoadFilters_AllDeclaredPatternsCompile
 #[test]
 fn all_declared_patterns_compile() {

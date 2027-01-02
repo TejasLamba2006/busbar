@@ -522,6 +522,13 @@ async fn a_granted_model_works_and_shows_only_under_usage() {
     }
     let all = w.get("/api/usage/stats?period=today", &w.owner).await.json();
     assert!(all.to_string().contains("gpt-6-luna"), "the owner sees the use: {all}");
+    // A refusal names a custom node by its prefix.
+    let video = w.env.req(Method::POST, "/v1/videos/generations").api_key(&w.key_a).json(&json!({"model": "personal/gpt-6-luna", "prompt": "a cat"})).send().await;
+    let live = w.env.req(Method::GET, "/v1/audio/speech/stream?model=personal/gpt-6-luna").api_key(&w.key_a).send().await;
+    for res in [video, live] {
+        let text = res.text();
+        assert!(text.contains("personal") && !text.contains(node), "{text}");
+    }
 }
 
 #[tokio::test]

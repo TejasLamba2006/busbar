@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, test } from 'bun:test'
 
 import { startDashboard, type Dashboard } from './harness'
 
@@ -14,29 +14,13 @@ afterAll(async () => {
   await app?.stop()
 })
 
-describe('batch model test disclosure', () => {
-  test('starts compact and expands with an animated arrow', async () => {
+describe('batch model test', () => {
+  test('Test all opens its dialog and Escape closes it', async () => {
     const page = app.page
-    const disclosure = page.getByRole('button', { name: 'Batch model test' })
-    const content = page.locator('#batch-test-content')
-    const arrow = disclosure.locator('.material-symbols-outlined')
-
-    await disclosure.waitFor()
-    await expect(disclosure.getAttribute('aria-expanded')).resolves.toBe('false')
-    await expect(content.count()).resolves.toBe(0)
-    await expect(arrow.getAttribute('class')).resolves.toContain('transition-transform')
-
-    await disclosure.click()
-
-    await expect(disclosure.getAttribute('aria-expanded')).resolves.toBe('true')
-    await expect(content.isVisible()).resolves.toBe(true)
-    await expect(arrow.getAttribute('class')).resolves.toContain('rotate-180')
-    await page.getByRole('button', { name: /Test all \(/ }).waitFor()
-
-    await disclosure.click()
-
-    await expect(disclosure.getAttribute('aria-expanded')).resolves.toBe('false')
-    await content.waitFor({ state: 'detached' })
-    await expect(arrow.getAttribute('class')).resolves.not.toContain('rotate-180')
+    await page.getByRole('button', { name: 'Test all', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: /^Test \d+ models?$/ })
+    await dialog.getByRole('button', { name: 'Start test' }).waitFor()
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
   }, SLOW)
 })

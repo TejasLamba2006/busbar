@@ -39,6 +39,27 @@ async fn google_oauth_flow_posts_form_and_returns_rotated_credentials() {
     assert_eq!(result.extra.get("scope"), Some(&json!("chat")));
 }
 
+#[tokio::test]
+async fn a_rotated_token_stays_leased_while_it_is_being_saved() {
+    let app = Router::new().route("/token", post(token));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let db = busbar_db::Db::open(dir.path().join("lease.sqlite")).unwrap();
+    busbar_db::schema::ensure_core_schema(&db).unwrap();
+    let refresher = OauthRefresher::new(reqwest::Client::new())
+        .with_endpoint("antigravity", format!("http://{address}/token"))
+        .with_db(db);
+    let connection = Map::from_iter([("refreshToken".into(), json!("leased-refresh"))]);
+    refresher.refresh_forced("antigravity", &connection).await.unwrap();
+    // Another process still holding the old row must wait, not spend the token again.
+    let second = refresher.refresh_forced("antigravity", &connection).await;
+    assert!(matches!(second, Err(busbar_core::Error::Conflict(_))), "{second:?}");
+}
+
 // The vendors refuse a refresh without the client id the login used, so the account dies when its
 // first access token expires.
 #[tokio::test]

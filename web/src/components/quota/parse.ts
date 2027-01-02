@@ -282,6 +282,7 @@ export function parseQuotaData(provider: string, data: unknown): NormalizedQuota
               used: Number(quota.used) || 0,
               total: Number(quota.total) || 0,
               resetAt: (quota.resetAt as string) || null,
+              unlimited: Boolean(quota.unlimited),
             })
           })
         }
@@ -394,6 +395,7 @@ export function parseQuotaData(provider: string, data: unknown): NormalizedQuota
               total: Number(quota.total) || 0,
               resetAt: (quota.resetAt as string) || null,
               remainingPercentage: quota.remainingPercentage !== undefined ? Number(quota.remainingPercentage) : undefined,
+              unlimited: Boolean(quota.unlimited),
             })
           })
         }
@@ -575,6 +577,8 @@ export function parseQuotaData(provider: string, data: unknown): NormalizedQuota
             if (quota.percentageIsUsed !== undefined) row.percentageIsUsed = quota.percentageIsUsed === true
             if (quota.emptyMessage !== undefined) row.emptyMessage = (quota.emptyMessage as string) || null
             if (quota.unlimited !== undefined) row.unlimited = Boolean(quota.unlimited)
+            if (quota.limitUnknown) row.limitUnknown = true
+            if (quota.used === null) row.usedUnknown = true
             if (quota.recurring !== undefined) row.recurring = quota.recurring !== false
             if (quota.isCreditBalance !== undefined) row.isCreditBalance = Boolean(quota.isCreditBalance)
             if (quota.currency !== undefined) row.currency = String(quota.currency)

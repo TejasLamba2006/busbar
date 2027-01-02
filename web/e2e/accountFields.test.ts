@@ -93,8 +93,7 @@ describe('account fields', () => {
 
   test('the provider page asks for the search engine ID', async () => {
     await page.goto(`${app.baseURL}/dashboard/providers/google-pse`)
-    // The button ends in "Add" once the provider has an account, and an icon name stands before it.
-    await page.getByRole('button', { name: /^(add|key) Add/ }).first().click()
+    await page.getByRole('button', { name: 'Add account' }).click()
     await page.locator('#connName').fill('second')
     await page.locator('#connApiKey').fill('google-e2e-not-a-real-key')
     await page.locator('#connSearchEngineId').fill('engine-3')

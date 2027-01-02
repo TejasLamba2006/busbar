@@ -32,7 +32,7 @@
   import SectionMenu from './SectionMenu.svelte'
   import SummaryKpiCards from './SummaryKpiCards.svelte'
   import UsageBreakdownTable from './UsageBreakdownTable.svelte'
-  import RequestDetailsTab from './RequestDetailsTab.svelte'
+  import RequestDetailsTab, { DETAILS_PAGE_SIZE } from './RequestDetailsTab.svelte'
   import UsageChart from './UsageChart.svelte'
   import ProviderTopologyCard from './ProviderTopologyCard.svelte'
   import ComboFlowCard from './ComboFlowCard.svelte'
@@ -241,9 +241,8 @@
     detailsLoading = true
     detailsError = ''
     try {
-      const limit = 20
-      const offset = (page - 1) * limit
-      const res = await api.getRequestDetails(limit, offset, window)
+      const offset = (page - 1) * DETAILS_PAGE_SIZE
+      const res = await api.getRequestDetails(DETAILS_PAGE_SIZE, offset, window)
       if (res && Array.isArray(res.details)) {
         details = res.details
         detailsTotal = res.total || 0
@@ -617,7 +616,7 @@
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       {@render sectionMenu()}
 
-      <PeriodSelect value={period} busy={isFetching && !firstRead && readPeriod !== period} onChange={(next) => (period = next)} />
+      <PeriodSelect value={period} busy={isFetching && !firstRead && readPeriod !== period} onChange={(next) => { period = next; detailsPage = 1 }} />
     </div>
   {/if}
 

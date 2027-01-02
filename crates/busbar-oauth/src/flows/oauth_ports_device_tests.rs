@@ -424,6 +424,25 @@ async fn zcode_relogin_reuses_the_account_row_and_identity() {
     assert_eq!(data["providerSpecificData"]["sessionSeed"], "seed-1", "session seed was replaced");
 }
 
+#[tokio::test]
+async fn zcode_relogin_replaces_the_refresh_token() {
+    let (state, _dir) = test_state();
+    let mut id = String::new();
+    for (access, refresh, want) in [
+        ("jwt-1", "rt-1", "rt-1"),
+        ("jwt-2", "rt-2", "rt-2"),
+        // A login that returns none keeps the stored one.
+        ("jwt-3", "", "rt-2"),
+    ] {
+        let mut tokens = zcode_tokens(access, "user@example.com", None);
+        tokens.refresh = refresh.into();
+        let (saved, _, _) = save_connection(&state, "zcode", tokens).await;
+        assert!(id.is_empty() || saved == id, "re-login created a second row");
+        id = saved;
+        assert_eq!(row_data(&state, &id)["refreshToken"], want, "{access}");
+    }
+}
+
 // go: internal/handlers/oauth/zcode_device_test.go::TestSaveDeviceConnectionZcode_separateAccountsStaySeparate
 #[tokio::test]
 async fn zcode_accounts_stay_independent() {

@@ -82,14 +82,14 @@ afterAll(async () => {
   await app.stop()
 })
 
-/** The per-account claim button on the AutoClaw quota card. */
-function claimButton(target: Page) {
-  return target.getByRole('button', { name: 'AutoClaw daily sign-in claim', exact: true })
+/** The per-account claim entry in the row menu. */
+function claimItem(target: Page) {
+  return target.getByRole('menuitem', { name: 'AutoClaw daily sign-in claim' })
 }
 
-describe('autoclaw daily sign-in claim button', () => {
+describe('autoclaw daily sign-in claim', () => {
   test(
-    'the Claim button renders and posts to the check-in endpoint',
+    'the row menu claims and posts to the check-in endpoint',
     async () => {
       const settled = page.waitForResponse(
         (res) =>
@@ -104,22 +104,15 @@ describe('autoclaw daily sign-in claim button', () => {
       // response above is the signal that cycle has settled. Waiting on a
       // timer would just guess at it.
       await settled
-      await claimButton(page).waitFor({ state: 'visible', timeout: 15_000 })
-      // The button stays disabled while the card loads (`isLoading || rowBusy`);
-      // a press in that window does nothing. Wait for the enabled state on
-      // the live node, then confirm the same node is still the enabled one.
+      await page.getByRole('button', { name: 'Actions for e2e-autoclaw' }).click()
+      // The entry stays disabled while the row loads.
       await page.waitForFunction(
-        () => {
-          const btn = document.querySelector<HTMLButtonElement>(
-            'button[aria-label="AutoClaw daily sign-in claim"]',
-          )
-          return btn !== null && !btn.disabled
-        },
+        () =>
+          [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].some(
+            (item) => item.textContent?.includes('AutoClaw daily sign-in claim') && !item.disabled,
+          ),
         undefined,
         { timeout: 15_000 },
-      )
-      expect(await claimButton(page).getAttribute('aria-label')).toBe(
-        'AutoClaw daily sign-in claim',
       )
       const seen = page.waitForRequest(
         (req) =>
@@ -127,12 +120,12 @@ describe('autoclaw daily sign-in claim button', () => {
           req.url().endsWith(`/api/autoclaw/checkins/${connectionId}`),
         { timeout: 15_000 },
       )
-      await claimButton(page).click()
+      await claimItem(page).click()
       const req = await seen
       expect(req.method()).toBe('POST')
       // The intercepted answer records a claimed outcome, and the button
       // shows it — the full round trip from click to rendered result.
-      await page.getByTitle(/Daily sign-in: claimed/).waitFor({ state: 'visible', timeout: 15_000 })
+      await page.getByText('Check-in: +200').waitFor({ state: 'visible', timeout: 15_000 })
     },
     TIMEOUT,
   )

@@ -4,6 +4,7 @@
   import TokenSaverHeadroom from './token-saver/TokenSaverHeadroom.svelte'
   import TokenSaverCaveman from './token-saver/TokenSaverCaveman.svelte'
   import TokenSaverRtk from './token-saver/TokenSaverRtk.svelte'
+  import { settingsRollback } from '../lib/settingsRollback'
   import { api, type Settings } from '../api/client'
   import Button from '../lib/ui/Button.svelte'
   import Skeleton from './Skeleton.svelte'
@@ -75,7 +76,7 @@
     headroomEnabled = false
     headroomAutostart = false
 
-    await patchSetting({
+    const saved = await patchSetting({
       rtkEnabled: true,
       cavemanEnabled: true,
       cavemanLevel: 'full',
@@ -85,7 +86,7 @@
       headroomEnabled: false,
       headroomAutostart: false,
     })
-
+    if (!saved) return
     recommendedApplied = true
     setTimeout(() => {
       recommendedApplied = false
@@ -108,10 +109,31 @@
 
 
 
+  const DEFAULTS: Settings = {
+    toolDedupEnabled: false,
+    compactEnabled: false,
+    safeCleanupEnabled: false,
+    headroomEnabled: false,
+    headroomAutostart: false,
+    ponytailEnabled: false,
+    ponytailLevel: 'full',
+    adhdEnabled: false,
+    adhdLevel: 'full',
+    systemPromptEnabled: false,
+    reaAllowEnabled: false,
+    semanticCacheEnabled: false,
+    promptCacheEnabled: false,
+    semanticCacheTTL: 1440,
+    semanticCacheMaxEntries: 1000,
+  }
+
   // Sync props from settings
   $effect(() => {
     if (!settingsLoading && !settingsError) settingsLoaded = true
-    if (settings) {
+    if (settings) applySettings(settings)
+  })
+
+  function applySettings(settings: Settings) {
       if (typeof settings.toolDedupEnabled === 'boolean') toolDedupEnabled = settings.toolDedupEnabled
       if (typeof settings.compactEnabled === 'boolean') compactEnabled = settings.compactEnabled
       if (typeof settings.safeCleanupEnabled === 'boolean') safeCleanupEnabled = settings.safeCleanupEnabled
@@ -132,11 +154,8 @@
       if (typeof settings.promptCacheEnabled === 'boolean') promptCacheEnabled = settings.promptCacheEnabled
       if (typeof settings.semanticCacheTTL === 'number' && settings.semanticCacheTTL > 0) semanticCacheTTL = String(settings.semanticCacheTTL)
       if (typeof settings.semanticCacheMaxEntries === 'number' && settings.semanticCacheMaxEntries > 0) semanticCacheMaxEntries = String(settings.semanticCacheMaxEntries)
-    }
-  })
+  }
 
-
-  let patching = $state(false)
   let retryingSettings = $state(false)
   async function retrySettingsLoad() {
     if (!retrySettings || retryingSettings) return
@@ -148,16 +167,15 @@
     }
   }
 
-  async function patchSetting(patch: Partial<Settings>) {
-    if (patching) return
-    patching = true
+  async function patchSetting(patch: Partial<Settings>): Promise<boolean> {
     try {
       await api.updateSettings(patch)
       onRefresh?.()
+      return true
     } catch (error) {
-      console.log('Error updating setting:', error)
-    } finally {
-      patching = false
+      applySettings(settingsRollback(patch, settings, DEFAULTS))
+      alert(`Failed to save: ${error instanceof Error ? error.message : String(error)}`)
+      return false
     }
   }
 
@@ -252,7 +270,7 @@
             Recommended setup for coding
           </h3>
           <p class="text-xs text-text-muted">
-            Turns on RTK, Caveman and ADHD together: shorter tool output, shorter answers.
+            Turns on RTK and Caveman together: shorter tool output, shorter answers.
           </p>
         </div>
       </div>
@@ -313,7 +331,7 @@
               3. ADHD (Action-First Format)
             </div>
             <p class="text-2xs leading-relaxed">
-              Enforces structured action steps, numbered workflows under 2 minutes, and zero conversational fluff. Perfect pair with Caveman for coding.
+              Enforces structured action steps, numbered workflows under 2 minutes, and zero conversational fluff. Not part of this preset.
             </p>
           </div>
         </div>

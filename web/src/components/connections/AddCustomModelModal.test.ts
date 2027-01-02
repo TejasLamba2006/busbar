@@ -23,7 +23,7 @@ import { customModelKeyFor } from '../../lib/modelKindInference'
 import { MODEL_TYPE_OPTIONS } from './modelTypeOptions'
 
 const MODAL_SRC = readFileSync(join(import.meta.dirname, 'AddCustomModelModal.svelte'), 'utf8')
-const MODELS_SRC = readFileSync(join(import.meta.dirname, 'ProviderModelsSection.svelte'), 'utf8')
+const MODELS_SRC = readFileSync(join(import.meta.dirname, 'ModelsPanel.svelte'), 'utf8')
 
 /** The modal's script as the browser receives it, so the assertions are about behaviour. */
 function compiledModal(): string {

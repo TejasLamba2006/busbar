@@ -129,13 +129,12 @@ describe('quota tracker header', () => {
       const menu = page.getByRole('menu')
       await menu.waitFor()
 
-      // Email masking and both bulk toggles plus refresh. Expiring-first and
+      // Email masking and both bulk toggles; refresh all stays on the toolbar. Expiring-first and
       // auto-refresh are menuitemcheckboxes and are asserted separately.
       for (const label of [
         /Mask emails|Show full emails/,
         'Disable depleted accounts',
         'Turn on turned-off accounts',
-        'Refresh all',
       ]) {
         await menu.getByRole('menuitem', { name: label }).waitFor()
       }
@@ -145,6 +144,7 @@ describe('quota tracker header', () => {
       }
 
       await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Refresh all' }).waitFor()
     },
     SLOW,
   )

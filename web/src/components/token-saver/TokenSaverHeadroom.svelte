@@ -2,6 +2,7 @@
   import { BRAND } from '../../lib/brand'
   import { onMount, onDestroy } from 'svelte'
   import { api, type Settings } from '../../api/client'
+  import { settingsRollback } from '../../lib/settingsRollback'
   import { copyToClipboard } from '../../lib/clipboard'
   import Button from '../../lib/ui/Button.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
@@ -11,7 +12,7 @@
     settings?: Settings
     headroomEnabled?: boolean
     headroomAutostart?: boolean
-    patchSetting: (patch: Partial<Settings>) => Promise<void>
+    patchSetting: (patch: Partial<Settings>) => Promise<boolean>
   }
 
   let {
@@ -23,9 +24,13 @@
 
   // Headroom owns its engine/URL/timeout/extras settings; the parent keeps the
   // two switches the recommended preset also writes, as bindable props.
+  const DEFAULTS: Settings = { headroomEngine: 'builtin', headroomCodeAware: false, headroomKompress: false }
+
   $effect(() => {
-    const s = settings
-    if (!s) return
+    if (settings) applySettings(settings)
+  })
+
+  function applySettings(s: Settings) {
     if (s.headroomEngine === 'external') headroomEngine = 'external'
     else if (s.headroomEngine === 'builtin') headroomEngine = 'builtin'
     if (typeof s.headroomUrl === 'string' && s.headroomUrl) headroomUrl = s.headroomUrl
@@ -34,7 +39,13 @@
     }
     if (typeof s.headroomCodeAware === 'boolean') codeAware = s.headroomCodeAware
     if (typeof s.headroomKompress === 'boolean') kompress = s.headroomKompress
-  })
+  }
+
+  async function save(patch: Partial<Settings>) {
+    const saved = await patchSetting(patch)
+    if (!saved) applySettings(settingsRollback(patch, settings, DEFAULTS))
+    return saved
+  }
 
   onMount(() => {
     refreshHeadroomStatus()
@@ -136,23 +147,23 @@
     // The engine is written with the toggle so the two never disagree: a saved
     // row with headroomEnabled true and an unset engine resolves to the
     // built-in engine on the backend, and the panel must show that same choice.
-    await patchSetting({ headroomEnabled: value, headroomUrl: nextUrl, headroomEngine: headroomEngine })
+    await save({ headroomEnabled: value, headroomUrl: nextUrl, headroomEngine: headroomEngine })
   }
   async function handleHeadroomEngineChange(value: 'builtin' | 'external') {
     headroomEngine = value
-    await patchSetting({ headroomEngine: value })
+    await save({ headroomEngine: value })
     refreshHeadroomStatus()
   }
 
   async function handleToggleHeadroomAutostart(value: boolean) {
     headroomAutostart = value
-    await patchSetting({ headroomAutostart: value })
+    await save({ headroomAutostart: value })
   }
 
   async function handleHeadroomUrlBlur() {
     const next = headroomUrl.trim() || 'http://localhost:8787'
     headroomUrl = next
-    await patchSetting({ headroomUrl: next })
+    await save({ headroomUrl: next })
     refreshHeadroomStatus()
   }
 
@@ -160,7 +171,7 @@
     const raw = Math.round(Number(headroomTimeoutMs))
     const next = Number.isFinite(raw) && raw > 0 ? raw : 3000
     headroomTimeoutMs = next
-    await patchSetting({ headroomTimeoutMs: next })
+    await save({ headroomTimeoutMs: next })
   }
 
   async function refreshHeadroomStatus() {
@@ -352,7 +363,7 @@
     if (extra === 'code') codeAware = value
     if (extra === 'ml') kompress = value
     const key = extra === 'code' ? 'headroomCodeAware' : 'headroomKompress'
-    await patchSetting({ [key]: value })
+    if (!(await save({ [key]: value }))) return
     if (!headroomStatus.running) return
     restartingProxy = true
     try {

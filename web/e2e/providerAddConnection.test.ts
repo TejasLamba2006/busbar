@@ -37,14 +37,14 @@ afterAll(async () => {
 })
 
 describe('provider add connection action', () => {
-  test('two existing connections still show exactly one Add Connection button', async () => {
+  test('two existing connections still show exactly one Add account button', async () => {
     const page = app.page
     await page.goto(`${app.baseURL}/dashboard/providers/gemini-cli`)
 
     await page.getByText('First Gemini Account', { exact: true }).first().waitFor()
     await page.getByText('Second Gemini Account', { exact: true }).first().waitFor()
 
-    const addButtons = page.getByRole('button', { name: /Add Connection$/ })
+    const addButtons = page.getByRole('button', { name: 'Add account' })
     await expect(addButtons.count()).resolves.toBe(1)
     await addButtons.click()
     await page.getByRole('heading', { name: 'Connect Gemini CLI' }).waitFor()

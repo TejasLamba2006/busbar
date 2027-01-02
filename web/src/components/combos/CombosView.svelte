@@ -23,6 +23,7 @@
   import Button from '../../lib/ui/Button.svelte'
   import Card from '../../lib/ui/Card.svelte'
   import ComboCard from './ComboCard.svelte'
+  import ComboRoutingModal from './ComboRoutingModal.svelte'
   import CombosHeader from './CombosHeader.svelte'
   import CreateComboModal from './CreateComboModal.svelte'
   import ModelPickerModal from './ModelPickerModal.svelte'
@@ -77,14 +78,21 @@
     audioInput: { enabled: true, roundRobin: false, models: [] },
   })
   let settingsInitialized = $state(false)
+  // Writes still queued: a reload that started before them would undo them.
+  let pendingSaves = 0
+  // True until the map held here is known to match the server.
+  let strategiesStale = true
+
   $effect(() => {
     if (settingsLoading || settingsError) return
     settingsInitialized = true
-    if (settings.comboStrategies && typeof settings.comboStrategies === 'object') {
-      comboStrategies = settings.comboStrategies as Record<string, ComboStrategyInfo>
-    }
-    if (settings.capacityAdapter && typeof settings.capacityAdapter === 'object') {
-      capacityAdapter = parseCapacityAdapterSettings(settings.capacityAdapter as Record<string, unknown>)
+    // Read before the early return, or the effect stops tracking `settings`.
+    const loaded = settings
+    if (pendingSaves > 0) return
+    comboStrategies = (loaded.comboStrategies ?? {}) as Record<string, ComboStrategyInfo>
+    strategiesStale = false
+    if (loaded.capacityAdapter && typeof loaded.capacityAdapter === 'object') {
+      capacityAdapter = parseCapacityAdapterSettings(loaded.capacityAdapter as Record<string, unknown>)
     }
   })
   // Upstream #4576: the inherit option has to name what it inherits, and an
@@ -126,17 +134,19 @@
   let showModelPicker = $state(false)
   let modelPickerTarget = $state<'combo' | 'vision' | 'audio' | 'judge' | 'router'>('combo')
   let policyCombo = $state<Combo | null>(null)
+  let pickerCombo = $state<Combo | null>(null)
+  let routingId = $state<string | null>(null)
+  let routingCombo = $derived(llmCombos.find((c) => c.id === routingId) ?? null)
+  /** The edited combo's strategy entry as the dialog was seeded with it. */
+  let editingStrategy = $state.raw<ComboStrategyInfo | undefined>(undefined)
 
   // Confirm Delete Modal state (upstream confirmState parity). Carries the ids
   // to remove.
   let confirmState = $state<{ name: string; ids: string[] } | null>(null)
   let isSavingAdapter = $state(false)
-  let savingComboSettings = $state(false)
 
-  // Selection drives the bulk bar below the list, matching upstream: a checkbox
-  // per card plus a "Select all" that names the count, and bulk strategy /
-  // delete / clear actions that only exist while something is selected. The
-  // Set is re-created on every change so Svelte 5 sees it (mutating in place is
+  // Selection drives the bulk bar, which only exists while something is
+  // selected. The Set is re-created on every change so Svelte 5 sees it (mutating in place is
   // not tracked).
   let selectedIds = $state<Set<string>>(new Set())
 
@@ -237,6 +247,8 @@
     selectedIds = allSelected ? new Set() : new Set(filteredCombos.map((c) => c.id))
   }
 
+  let hiddenSelected = $derived(selectedCombos.filter((c) => !filteredCombos.includes(c)).length)
+
   function clearSelection() {
     selectedIds = new Set()
   }
@@ -266,173 +278,125 @@
     }, 2000)
   }
 
-  async function handleSetStrategy(combo: Combo, newStrategy: string) {
-    if (savingComboSettings) return
-    const previous = comboStrategies
-    const updated = updateComboStrategy(comboStrategies, combo.name, newStrategy)
-    comboStrategies = updated
-    savingComboSettings = true
-    try {
-      await api.patchSettings({ comboStrategies: updated })
-      // `inherit` is a dashboard-only value: the combo row has no override to
-      // write, and the server would read the literal string as a strategy the
-      // router does not implement.
-      if (newStrategy !== INHERIT_STRATEGY) {
-        await api.updateCombo(combo.id, { strategy: newStrategy })
+  // Every settings write replaces the whole comboStrategies map, so writes run
+  // one at a time: each builds on the last and a rollback is exact.
+  let saveQueue: Promise<unknown> = Promise.resolve()
+  function queueSave(job: () => Promise<void>): Promise<void> {
+    pendingSaves++
+    const run = saveQueue.then(job).finally(() => {
+      if (--pendingSaves === 0) onRefresh()
+    })
+    saveQueue = run.catch(() => {})
+    return run
+  }
+
+  let saveError = $state('')
+  function fail(what: string, e: unknown) {
+    saveError = `${what}: ${e instanceof Error ? e.message : String(e)}`
+    console.error(what, e)
+  }
+
+  // A rename or delete moves entries on the server. Writing the map held here
+  // before reading it again would bring the old name back.
+  async function freshenStrategies() {
+    if (!strategiesStale) return
+    const fresh = await api.getSettings()
+    comboStrategies = (fresh.comboStrategies ?? {}) as Record<string, ComboStrategyInfo>
+    strategiesStale = false
+  }
+
+  function saveStrategies(
+    change: (current: Record<string, ComboStrategyInfo>) => Record<string, ComboStrategyInfo>,
+    then?: () => Promise<void>
+  ) {
+    return queueSave(async () => {
+      saveError = ''
+      let previous = comboStrategies
+      const optimistic = change(previous)
+      if (optimistic === previous) return
+      // Shown before the first await, so a failure visibly puts the old value back.
+      comboStrategies = optimistic
+      try {
+        if (strategiesStale) {
+          await freshenStrategies()
+          previous = comboStrategies
+          comboStrategies = change(previous)
+        }
+        await api.patchSettings({ comboStrategies })
+        if (then) {
+          try {
+            await then()
+          } catch (e) {
+            await api.patchSettings({ comboStrategies: previous })
+            throw e
+          }
+        }
+      } catch (e) {
+        comboStrategies = previous
+        fail('Could not save the routing setting', e)
       }
-      onRefresh()
-    } catch (e) {
-      comboStrategies = previous
-      console.error('Failed to update combo strategy:', e)
-    } finally {
-      savingComboSettings = false
-    }
+    })
   }
-  // Respect stored order lives beside the strategy dropdown because it
-  // modifies how that strategy behaves: the rotation is skipped and the
-  // stored list is walked as-is. The capability reorder still runs, so a
-  // request that needs vision floats a capable model to the front.
-  async function handleToggleStoredOrder(combo: Combo, respect: boolean) {
-    const updated = { ...comboStrategies }
-    updated[combo.name] = { ...(updated[combo.name] || {}), respectStoredOrder: respect }
-    comboStrategies = updated
+
+  // `inherit` is dashboard-only: it removes the override, and the server would
+  // read the literal string as a strategy the router does not implement.
+  async function writeRowStrategies(targets: Combo[], strategy: string) {
+    if (strategy === INHERIT_STRATEGY) return
+    const done: Combo[] = []
     try {
-      await api.patchSettings({ comboStrategies: updated })
-      onRefresh()
+      for (const combo of targets) {
+        await api.updateCombo(combo.id, { strategy })
+        done.push(combo)
+      }
     } catch (e) {
-      console.error('Failed to update stored-order flag:', e)
+      for (const combo of done) await api.updateCombo(combo.id, { strategy: combo.strategy })
+      throw e
     }
   }
 
-  async function handleSetResponseTimeout(combo: Combo, timeoutMs: number) {
-    const previous = comboStrategies
-    const updated = updateFirstTokenTimeout(comboStrategies, combo.name, timeoutMs)
-    if (updated === previous) return
-    comboStrategies = updated
-    try {
-      await api.patchSettings({ comboStrategies: updated })
-    } catch (e) {
-      if (comboStrategies === updated) comboStrategies = previous
-      console.error('Failed to update model response timeout:', e)
-    }
-  }
-  // The budget ceiling sits beside the strategy for the same reason the
-  // stored-order flag does: it decides how long the combo keeps serving.
-  async function handleSetBudgetCalls(combo: Combo, budgetCalls: number) {
-    const previous = comboStrategies
-    const updated = updateComboBudgetCalls(comboStrategies, combo.name, budgetCalls)
-    if (updated === previous) return
-    comboStrategies = updated
-    try {
-      await api.patchSettings({ comboStrategies: updated })
-      onRefresh()
-    } catch (e) {
-      if (comboStrategies === updated) comboStrategies = previous
-      console.error('Failed to update combo budget:', e)
-    }
-  }
-  // The window rides along with the ceiling: setting a ceiling without a
-  // window leaves the backend default, so the two are edited in one place.
-  async function handleSetBudgetWindow(combo: Combo, windowMs: number) {
-    const previous = comboStrategies
-    const updated = updateComboBudgetWindow(comboStrategies, combo.name, windowMs)
-    if (updated === previous) return
-    comboStrategies = updated
-    try {
-      await api.patchSettings({ comboStrategies: updated })
-      onRefresh()
-    } catch (e) {
-      if (comboStrategies === updated) comboStrategies = previous
-      console.error('Failed to update combo budget window:', e)
-    }
-  }
-// The advertised context window mode rides beside the budget: min/max/min
-// fallback decide what /v1/models promises, and custom needs its own
-// explicit window written alongside it.
-async function handleSetContextWindowMode(
-  combo: Combo,
-  mode: 'min' | 'max' | 'custom' | null
-) {
-  const previous = comboStrategies
-  const updated = updateComboContextWindowMode(comboStrategies, combo.name, mode)
-  if (updated === previous) return
-  comboStrategies = updated
-  try {
-    await api.patchSettings({ comboStrategies: updated })
-    onRefresh()
-  } catch (e) {
-    if (comboStrategies === updated) comboStrategies = previous
-    console.error('Failed to update combo context window mode:', e)
-  }
-}
-async function handleSetContextWindow(combo: Combo, contextWindow: number) {
-  const previous = comboStrategies
-  const updated = updateComboContextWindow(comboStrategies, combo.name, contextWindow)
-  if (updated === previous) return
-  comboStrategies = updated
-  try {
-    await api.patchSettings({ comboStrategies: updated })
-    onRefresh()
-  } catch (e) {
-    if (comboStrategies === updated) comboStrategies = previous
-    console.error('Failed to update combo context window:', e)
-  }
-}
-
-  async function handleSetJudge(comboName: string, judgeModel: string) {
-    const updated = updateJudgeModel(comboStrategies, comboName, judgeModel)
-    comboStrategies = updated
-    try {
-      await api.patchSettings({ comboStrategies: updated })
-    } catch (e) {
-      console.error('Failed to update judge model:', e)
-    }
+  function handleSetStrategy(combo: Combo, strategy: string) {
+    return saveStrategies(
+      (s) => updateComboStrategy(s, combo.name, strategy),
+      () => writeRowStrategies([combo], strategy)
+    )
   }
 
-  async function clearJudge(comboName: string) {
-    const updated = clearJudgeModel(comboStrategies, comboName)
-    comboStrategies = updated
-    try {
-      await api.patchSettings({ comboStrategies: updated })
-    } catch (e) {
-      console.error('Failed to clear judge:', e)
-    }
+  function handleToggleStoredOrder(combo: Combo, respect: boolean) {
+    return saveStrategies((s) => ({ ...s, [combo.name]: { ...s[combo.name], respectStoredOrder: respect } }))
   }
 
-  async function handleSetRouterModel(comboName: string, routerModel: string) {
-    const updated = updateRouterModel(comboStrategies, comboName, routerModel)
-    comboStrategies = updated
-    try {
-      await api.patchSettings({ comboStrategies: updated })
-    } catch (e) {
-      console.error('Failed to set smart router model:', e)
-    }
-  }
-
-  async function handleSaveSmartPolicy(
+  const handleSetResponseTimeout = (combo: Combo, timeoutMs: number) =>
+    saveStrategies((s) => updateFirstTokenTimeout(s, combo.name, timeoutMs))
+  const handleSetBudgetCalls = (combo: Combo, calls: number) =>
+    saveStrategies((s) => updateComboBudgetCalls(s, combo.name, calls))
+  const handleSetBudgetWindow = (combo: Combo, windowMs: number) =>
+    saveStrategies((s) => updateComboBudgetWindow(s, combo.name, windowMs))
+  const handleSetContextWindowMode = (combo: Combo, mode: 'min' | 'max' | 'custom') =>
+    saveStrategies((s) => updateComboContextWindowMode(s, combo.name, mode))
+  const handleSetContextWindow = (combo: Combo, contextWindow: number) =>
+    saveStrategies((s) => updateComboContextWindow(s, combo.name, contextWindow))
+  const handleSetJudge = (comboName: string, judgeModel: string) =>
+    saveStrategies((s) => updateJudgeModel(s, comboName, judgeModel))
+  const clearJudge = (comboName: string) => saveStrategies((s) => clearJudgeModel(s, comboName))
+  const handleSetRouterModel = (comboName: string, routerModel: string) =>
+    saveStrategies((s) => updateRouterModel(s, comboName, routerModel))
+  const handleSaveSmartPolicy = (
     comboName: string,
     cfg: { smartPolicy: string; sessionSticky: boolean; confidenceThreshold: number }
-  ) {
-    const updated = updateSmartPolicy(comboStrategies, comboName, cfg)
-    comboStrategies = updated
-    try {
-      await api.patchSettings({ comboStrategies: updated })
-    } catch (e) {
-      console.error('Failed to save smart policy:', e)
-    }
-  }
+  ) => saveStrategies((s) => updateSmartPolicy(s, comboName, cfg))
 
   async function saveCapacityAdapter(next: CapacityAdapterState) {
     if (isSavingAdapter) return
     const previous = capacityAdapter
     capacityAdapter = next
     isSavingAdapter = true
+    saveError = ''
     try {
       await api.patchSettings({ capacityAdapter: next })
       onRefresh()
     } catch (e) {
       capacityAdapter = previous
-      console.error('Failed to update capacity adapter:', e)
+      fail('Could not save the adapter', e)
     } finally {
       isSavingAdapter = false
     }
@@ -440,19 +404,24 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
 
   function openCreateModal() {
     editingCombo = null
+    editingStrategy = undefined
     modalModels = []
     comboSaveError = ''
     isCreatingOpen = true
   }
+
   function openEditModal(combo: Combo) {
     editingCombo = combo
+    editingStrategy = comboStrategies[combo.name]
     modalModels = [...getComboModels(combo)]
     comboSaveError = ''
     isCreatingOpen = true
   }
+
   function closeModal() {
     isCreatingOpen = false
     editingCombo = null
+    editingStrategy = undefined
     comboSaveError = ''
   }
 
@@ -466,44 +435,50 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
   ) {
     isSavingCombo = true
     comboSaveError = ''
-    try {
-      if (editingCombo) {
-        await api.updateCombo(editingCombo.id, { name, models, matchRules, customPrompt })
-      } else {
-        await api.createCombo({ name, models, strategy: 'fallback', matchRules, customPrompt })
+    const editing = editingCombo
+    const before = editing ? editingStrategy : undefined
+    await queueSave(async () => {
+      try {
+        if (editing) {
+          await api.updateCombo(editing.id, { name, models, matchRules, customPrompt })
+          if (editing.name !== name) strategiesStale = true
+        } else {
+          await api.createCombo({ name, models, strategy: 'fallback', matchRules, customPrompt })
+        }
+        await freshenStrategies()
+        // Only the fields changed in the dialog are written, over the current
+        // entry, so a plain save never creates or overwrites a strategy row.
+        let updated = comboStrategies
+        if ((before?.firstTokenTimeoutMs ?? 0) !== timeoutMs) {
+          updated = updateFirstTokenTimeout(updated, name, timeoutMs)
+        }
+        if (before?.firstTokenGraceMs !== graceMs) {
+          updated = updateFirstTokenGrace(updated, name, graceMs)
+        }
+        if (updated !== comboStrategies) {
+          await api.patchSettings({ comboStrategies: updated })
+          comboStrategies = updated
+        }
+        closeModal()
+      } catch (e) {
+        // A refused write (the name already addresses a combo, a model alias or
+        // a custom model id) must be visible, or the guard looks inert.
+        comboSaveError = e instanceof Error ? e.message : String(e)
+        console.error('Failed to save combo:', e)
       }
-      // Strategies are keyed by combo name, so the timeout and grace are
-      // written under the saved name, in one patch, and only when they differ
-      // from what is stored: a plain save must not create an empty strategy row.
-      const stored = comboStrategies[name]
-      if ((stored?.firstTokenTimeoutMs ?? 0) !== timeoutMs || stored?.firstTokenGraceMs !== graceMs) {
-        const updated = updateFirstTokenGrace(
-          updateFirstTokenTimeout(comboStrategies, name, timeoutMs),
-          name,
-          graceMs
-        )
-        await api.patchSettings({ comboStrategies: updated })
-        comboStrategies = updated
-      }
-      closeModal()
-      onRefresh()
-    } catch (e) {
-      // A refused write (the name already addresses a combo, a model alias or
-      // a custom model id) must be visible, or the guard looks inert.
-      comboSaveError = e instanceof Error ? e.message : String(e)
-      console.error('Failed to save combo:', e)
-    } finally {
-      isSavingCombo = false
-    }
+    })
+    isSavingCombo = false
   }
 
   // Applying the rules on demand covers what no model write announces: a
   // catalogue sync that published new models, or a restore.
   let isReconciling = $state(false)
   let reconcileNote = $state('')
+
   async function handleReconcile() {
     isReconciling = true
-    reconcileNote = ''
+    reconcileNote = 'Updating smart rules…'
+    saveError = ''
     try {
       const res = await api.reconcileCombos()
       const parts: string[] = [`${res.reconciled} combo${res.reconciled === 1 ? '' : 's'} updated`]
@@ -512,8 +487,8 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
       reconcileNote = parts.join(' · ')
       onRefresh()
     } catch (e) {
-      reconcileNote = e instanceof Error ? e.message : String(e)
-      console.error('Failed to reconcile combos:', e)
+      reconcileNote = ''
+      fail('Could not update smart rules', e)
     } finally {
       isReconciling = false
     }
@@ -528,15 +503,9 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
     if (modelPickerTarget === 'combo') return modalModels
     if (modelPickerTarget === 'vision') return capacityAdapter.vision.models
     if (modelPickerTarget === 'audio') return capacityAdapter.audioInput.models
-    if (modelPickerTarget === 'judge') {
-      const judge = editingCombo?.name ? comboStrategies[editingCombo.name]?.judgeModel : undefined
-      return judge ? [judge] : []
-    }
-    if (modelPickerTarget === 'router') {
-      const router = editingCombo?.name ? comboStrategies[editingCombo.name]?.routerModel : undefined
-      return router ? [router] : []
-    }
-    return []
+    const info = pickerCombo ? comboStrategies[pickerCombo.name] : undefined
+    const model = modelPickerTarget === 'judge' ? info?.judgeModel : info?.routerModel
+    return model ? [model] : []
   })
 
   function handleSelectModel(val: string) {
@@ -552,11 +521,11 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
       if (!cur.includes(val)) {
         saveCapacityAdapter({ ...capacityAdapter, audioInput: { ...capacityAdapter.audioInput, models: [...cur, val] } })
       }
-    } else if (modelPickerTarget === 'judge' && editingCombo) {
-      handleSetJudge(editingCombo.name, val)
+    } else if (modelPickerTarget === 'judge' && pickerCombo) {
+      handleSetJudge(pickerCombo.name, val)
       showModelPicker = false
-    } else if (modelPickerTarget === 'router' && editingCombo) {
-      handleSetRouterModel(editingCombo.name, val)
+    } else if (modelPickerTarget === 'router' && pickerCombo) {
+      handleSetRouterModel(pickerCombo.name, val)
       showModelPicker = false
     }
   }
@@ -570,31 +539,40 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
     } else if (modelPickerTarget === 'audio') {
       const cur = capacityAdapter.audioInput.models
       saveCapacityAdapter({ ...capacityAdapter, audioInput: { ...capacityAdapter.audioInput, models: cur.filter((m) => m !== val) } })
-    } else if (modelPickerTarget === 'judge' && editingCombo) {
-      clearJudge(editingCombo.name)
+    } else if (modelPickerTarget === 'judge' && pickerCombo) {
+      clearJudge(pickerCombo.name)
       showModelPicker = false
-    } else if (modelPickerTarget === 'router' && editingCombo) {
-      handleSetRouterModel(editingCombo.name, '')
+    } else if (modelPickerTarget === 'router' && pickerCombo) {
+      handleSetRouterModel(pickerCombo.name, '')
       showModelPicker = false
     }
   }
+
+  let isDeleting = $state(false)
+
   async function handleDeleteCombos() {
-    if (!confirmState) return
+    if (!confirmState || isDeleting) return
     const ids = confirmState.ids
+    isDeleting = true
+    saveError = ''
     let deleted = 0
+    let lastError: unknown
     for (const id of ids) {
       try {
         await api.deleteCombo(id)
         deleted++
       } catch (e) {
+        lastError = e
         console.error(`Failed to delete combo ${id}:`, e)
       }
     }
+    strategiesStale = true
+    isDeleting = false
     confirmState = null
     clearSelection()
     onRefresh()
     if (deleted < ids.length) {
-      alert(`Deleted ${deleted} of ${ids.length} combo(s). The rest could not be removed.`)
+      fail(`Deleted ${deleted} of ${ids.length} combos. The rest could not be removed`, lastError)
     }
   }
 
@@ -608,137 +586,54 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
 
   let bulkStrategy = $state('')
 
-  // Upstream writes the strategy through the same settings patch a single card
-  // uses, then one updateCombo per row: comboStrategies is keyed by combo NAME,
-  // so it has to be rewritten as a whole or the last write wins.
   async function handleApplyBulkStrategy() {
     if (!bulkStrategy || selectedCombos.length === 0) return
     const targets = selectedCombos
-    let next = comboStrategies
-    for (const combo of targets) {
-      next = updateComboStrategy(next, combo.name, bulkStrategy)
-    }
-    comboStrategies = next
-    try {
-      await api.patchSettings({ comboStrategies: next })
-      // `inherit` is dashboard-only: it removes the override, so there is no
-      // strategy to write on the combo row. Sending the literal string would
-      // hand the router a mode it does not implement.
-      if (bulkStrategy !== INHERIT_STRATEGY) {
-        for (const combo of targets) {
-          await api.updateCombo(combo.id, { strategy: bulkStrategy })
-        }
-      }
-      bulkStrategy = ''
-      onRefresh()
-    } catch (e) {
-      alert(
-        'Failed to set strategy: ' + (e instanceof Error ? e.message : String(e))
-      )
-    }
+    const strategy = bulkStrategy
+    await saveStrategies(
+      (s) => targets.reduce((next, c) => updateComboStrategy(next, c.name, strategy), s),
+      () => writeRowStrategies(targets, strategy)
+    )
+    if (!saveError) bulkStrategy = ''
   }
-
 </script>
 
-<div class="flex min-w-0 flex-col gap-6 px-1 sm:px-0">
-  <CombosHeader onCreateClick={openCreateModal} />
+<div class="flex min-w-0 flex-col gap-4 px-1 sm:px-0">
+  <CombosHeader bind:searchQuery {isReconciling} onCreateClick={openCreateModal} onReconcile={handleReconcile} />
+  <p class="text-xs text-text-muted empty:-mt-4" role="status">{reconcileNote}</p>
+  {#if saveError}<p class="text-xs text-danger" role="alert">{saveError}</p>{/if}
   {#if combosError && combos.length > 0}<p class="text-xs text-danger" role="alert">{combosError}</p>{/if}
   {#if settingsError && settingsInitialized}<p class="text-xs text-danger" role="alert">{settingsError}</p>{/if}
-  <div class="flex flex-wrap items-center justify-end gap-2">
-    <div class="relative w-full sm:w-64">
-      <span class="material-symbols-outlined text-[18px] pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true">search</span>
-      <input
-        type="text"
-        bind:value={searchQuery}
-        placeholder="Search combos…"
-        aria-label="Search combos"
-        class="w-full rounded-control py-2 pl-9 pr-9 text-sm text-text-main transition duration-150 ease-out placeholder-text-muted/70 border border-field bg-surface"
-      />
-      {#if searchQuery}
-        <button
-          type="button"
-          onclick={() => (searchQuery = '')}
-          aria-label="Clear search"
-          class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-2.5 sm:p-1 text-text-muted transition-colors hover:text-text-main"
-        >
-          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
-        </button>
-      {/if}
-    </div>
-    <Button onclick={handleReconcile} variant="ghost" size="sm" loading={isReconciling}>
-      Reconcile rules
-    </Button>
-    {#if reconcileNote}
-      <span class="text-2xs text-text-muted">{reconcileNote}</span>
-    {/if}
-  </div>
 
-  <!-- Upstream selection bar: the count is on the checkbox, and the bulk
-       actions only exist while something is selected, so the destructive
-       Delete is never sitting next to Create. -->
-  {#if llmCombos.length > 0}
-    <div
-      class="flex min-w-0 flex-col gap-2 rounded-lg border border-border-subtle bg-surface px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
-    >
-      <label class="flex cursor-pointer items-center gap-2 text-xs text-text-muted hover:text-primary select-none">
+  {#if selectedCombos.length > 0}
+    <div class="flex min-w-0 flex-wrap items-center gap-2 rounded-panel bg-strip px-3 py-2 text-on-strip" role="group" aria-label="Selected combos">
+      <label class="flex min-h-10 cursor-pointer items-center gap-2 text-xs sm:min-h-8">
         <input
           type="checkbox"
           checked={allSelected}
+          indeterminate={!allSelected}
           onchange={toggleSelectAll}
-          class="h-3.5 w-3.5 rounded border-gray-300 text-primary focus:ring-primary"
+          aria-label="Select all {filteredCombos.length} shown"
+          class="size-[18px] cursor-pointer accent-brand-500"
         />
-        <span>
-          {selectedCombos.length > 0 ? `${selectedCombos.length} selected` : `Select all (${filteredCombos.length})`}
-        </span>
+        <span>{selectedCombos.length} selected{hiddenSelected > 0 ? `, ${hiddenSelected} not shown` : ''}</span>
       </label>
-
-      {#if selectedCombos.length > 0 || normalizedQuery}
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          {#if normalizedQuery}
-            <span class="text-xs text-text-muted">
-              {filteredCombos.length} of {llmCombos.length} shown
-            </span>
-          {/if}
-          {#if selectedCombos.length > 0}
-            <div class="w-full min-w-[160px] sm:w-[200px]">
-              <select
-                bind:value={bulkStrategy}
-                class="w-full rounded-lg px-2.5 py-1.5 text-xs text-text-main cursor-pointer border border-field bg-surface"
-              >
-                <option value="" disabled>Set strategy…</option>
-                {#each comboStrategyOptions(globalComboStrategy) as strategy (strategy.value)}
-                  <option value={strategy.value}>{strategy.label}</option>
-                {/each}
-              </select>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onclick={handleApplyBulkStrategy}
-              disabled={!bulkStrategy}
-              class="whitespace-nowrap"
-            >
-              Apply Strategy
-            </Button>
-            <Button
-              icon="delete"
-              size="sm"
-              variant="danger"
-              onclick={handleDeleteSelected}
-              class="whitespace-nowrap"
-            >
-              Delete ({selectedCombos.length})
-            </Button>
-            <Button size="sm" variant="ghost" onclick={clearSelection} class="whitespace-nowrap">
-              Clear
-            </Button>
-          {/if}
-        </div>
-      {/if}
+      <select
+        bind:value={bulkStrategy}
+        aria-label="Strategy for selected combos"
+        class="h-10 min-w-0 flex-1 cursor-pointer rounded-control border border-field bg-surface px-2.5 text-xs text-text-main sm:h-8 sm:flex-none"
+      >
+        <option value="" disabled>Set strategy…</option>
+        {#each comboStrategyOptions(globalComboStrategy) as strategy (strategy.value)}
+          <option value={strategy.value}>{strategy.label}</option>
+        {/each}
+      </select>
+      <Button size="sm" variant="secondary" onclick={handleApplyBulkStrategy} disabled={!bulkStrategy}>Apply strategy</Button>
+      <Button icon="delete" size="sm" variant="danger" onclick={handleDeleteSelected}>Delete ({selectedCombos.length})</Button>
+      <Button size="sm" variant="secondary" onclick={clearSelection}>Clear</Button>
     </div>
   {/if}
 
-  <!-- Combos List -->
   {#if combosLoading && combos.length === 0}
     {#if showInitialSkeleton}<Skeleton variant="grid" rows={3} />{:else}<div class="min-h-72" aria-busy="true"><span class="sr-only">Loading</span></div>{/if}
   {:else if combosError && combos.length === 0}
@@ -753,58 +648,55 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
         <p class="text-sm text-text-muted">A combo is one model name that tries several models in order until one answers.</p>
       </div>
     </Card>
-  {:else}
-    {#if filteredCombos.length === 0}
-      <Card>
-        <div class="text-center py-10">
-          <p class="text-text-main font-medium mb-1">No combos match “{searchQuery.trim()}”</p>
-          <p class="text-sm text-text-muted mb-4">
-            Try a shorter query, or clear the search to see all {llmCombos.length} combos.
-          </p>
-          <Button variant="secondary" onclick={() => (searchQuery = '')}>Clear search</Button>
-        </div>
-      </Card>
-    {:else}
-      <div class="flex flex-col gap-4">
-        {#each filteredCombos as combo (combo.id)}
-          <ComboCard
-            {combo}
-            strategyInfo={comboStrategies[combo.name]}
-            globalStrategy={globalComboStrategy}
-            {copiedId}
-            onSetStrategy={handleSetStrategy}
-            onSetResponseTimeout={handleSetResponseTimeout}
-            onToggleStoredOrder={handleToggleStoredOrder}
-            onSetBudgetCalls={handleSetBudgetCalls}
-            onSetBudgetWindow={handleSetBudgetWindow}
-            onSetContextWindowMode={handleSetContextWindowMode}
-            onSetContextWindow={handleSetContextWindow}
-            onOpenJudgePicker={(c) => { editingCombo = c; openModelPicker('judge') }}
-            onClearJudge={clearJudge}
-            onOpenRouterPicker={(c) => { editingCombo = c; openModelPicker('router') }}
-            onOpenPolicyModal={(c) => (policyCombo = c)}
-            onCopy={copyName}
-            onEdit={openEditModal}
-            onDelete={(c) => (confirmState = { name: c.name, ids: [c.id] })}
-            onTest={handleTestCombo}
-            isTesting={!!testingCombos[combo.id]}
-            testData={comboTestResults[combo.id]}
-            isSelected={selectedIds.has(combo.id)}
-            onToggleSelect={toggleSelect}
-            {providerNodes}
-          />
-        {/each}
+  {:else if filteredCombos.length === 0}
+    <Card>
+      <div class="text-center py-10">
+        <p class="text-text-main font-medium mb-1">No combos match “{searchQuery.trim()}”</p>
+        <p class="text-sm text-text-muted mb-4">
+          Try a shorter query, or clear the search to see all {llmCombos.length} combos.
+        </p>
+        <Button variant="secondary" onclick={() => (searchQuery = '')}>Clear search</Button>
       </div>
-    {/if}
+    </Card>
+  {:else}
+    <!-- svelte-ignore a11y_no_redundant_roles (the roles survive the display change on phones) -->
+    <div class="min-w-0 rounded-panel border border-border-subtle bg-surface">
+      <table role="table" class="block w-full sm:table">
+        <caption class="sr-only">Combos</caption>
+        <thead class="sr-only">
+          <tr><th scope="col">Select</th><th scope="col">Combo and models</th><th scope="col">Strategy</th><th scope="col">Actions</th></tr>
+        </thead>
+        <tbody role="rowgroup" class="block sm:table-row-group">
+          {#each filteredCombos as combo (combo.id)}
+            <ComboCard
+              {combo}
+              strategyInfo={comboStrategies[combo.name]}
+              globalStrategy={globalComboStrategy}
+              {copiedId}
+              onSetStrategy={handleSetStrategy}
+              onCopy={copyName}
+              onEdit={openEditModal}
+              onAdvanced={(c) => { saveError = ''; routingId = c.id }}
+              onDelete={(c) => (confirmState = { name: c.name, ids: [c.id] })}
+              onTest={handleTestCombo}
+              isTesting={!!testingCombos[combo.id]}
+              testData={comboTestResults[combo.id]}
+              isSelected={selectedIds.has(combo.id)}
+              onToggleSelect={toggleSelect}
+              {providerNodes}
+            />
+          {/each}
+        </tbody>
+      </table>
+    </div>
   {/if}
 
-  <!-- Vision / Audio Adapter Section -->
   {#if settingsLoading && !settingsInitialized}
     {#if showInitialSkeleton}<Skeleton variant="lines" rows={2} />{:else}<div class="min-h-24" aria-busy="true"><span class="sr-only">Loading</span></div>{/if}
-    {:else if settingsError && !settingsInitialized}
-      <div class="flex items-center justify-between gap-3 border border-danger/30 bg-surface p-4 text-sm" role="alert">
-        <p class="text-text-muted">{settingsError}</p>
-        {#if retrySettings}<Button variant="secondary" size="sm" disabled={settingsLoading} onclick={retrySettings}>Retry</Button>{/if}
+  {:else if settingsError && !settingsInitialized}
+    <div class="flex items-center justify-between gap-3 border border-danger/30 bg-surface p-4 text-sm" role="alert">
+      <p class="text-text-muted">{settingsError}</p>
+      {#if retrySettings}<Button variant="secondary" size="sm" disabled={settingsLoading} onclick={retrySettings}>Retry</Button>{/if}
     </div>
   {:else}
     <CapacityAdapterSection
@@ -824,8 +716,8 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
     models={modalModels}
     isSaving={isSavingCombo}
     saveError={comboSaveError}
-    responseTimeoutMs={editingCombo ? comboStrategies[editingCombo.name]?.firstTokenTimeoutMs ?? 0 : 0}
-    responseGraceMs={editingCombo ? comboStrategies[editingCombo.name]?.firstTokenGraceMs : undefined}
+    responseTimeoutMs={editingStrategy?.firstTokenTimeoutMs ?? 0}
+    responseGraceMs={editingStrategy?.firstTokenGraceMs}
     onClose={closeModal}
     onSave={handleSaveCombo}
     onOpenModelPicker={() => openModelPicker('combo')}
@@ -840,11 +732,29 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
   {connections}
   combos={llmCombos}
   {providerNodes}
-  currentComboName={editingCombo?.name}
+  currentComboName={modelPickerTarget === 'combo' ? editingCombo?.name : pickerCombo?.name}
   {addedModelValues}
   onSelect={handleSelectModel}
   onDeselect={handleDeselectModel}
   onClose={() => (showModelPicker = false)}
+/>
+
+<ComboRoutingModal
+  combo={routingCombo}
+  strategyInfo={routingCombo ? comboStrategies[routingCombo.name] : undefined}
+  globalStrategy={globalComboStrategy}
+  error={saveError}
+  onClose={() => (routingId = null)}
+  onSetResponseTimeout={handleSetResponseTimeout}
+  onToggleStoredOrder={handleToggleStoredOrder}
+  onSetBudgetCalls={handleSetBudgetCalls}
+  onSetBudgetWindow={handleSetBudgetWindow}
+  onSetContextWindowMode={handleSetContextWindowMode}
+  onSetContextWindow={handleSetContextWindow}
+  onOpenJudgePicker={(c) => { pickerCombo = c; openModelPicker('judge') }}
+  onClearJudge={clearJudge}
+  onOpenRouterPicker={(c) => { pickerCombo = c; openModelPicker('router') }}
+  onOpenPolicyModal={(c) => (policyCombo = c)}
 />
 
 <!-- Smart Router policy editor (upstream SmartPolicyModal parity) -->
@@ -860,7 +770,8 @@ async function handleSetContextWindow(combo: Combo, contextWindow: number) {
 <!-- Confirm Delete Modal (upstream ConfirmModal parity) -->
 <ConfirmModal
   isOpen={!!confirmState}
-  title="Delete Combo"
+  title="Delete combo"
+  loading={isDeleting}
   message={
     confirmState
       ? confirmState.ids.length === 1

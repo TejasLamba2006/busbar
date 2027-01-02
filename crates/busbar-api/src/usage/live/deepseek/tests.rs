@@ -122,6 +122,7 @@ async fn deeprelay_burn_row_only_when_reported() {
     let burn = &res.quotas["Burn rate ($/h)"];
     assert_eq!(f(&burn["used"]), Some(2.5));
     assert_eq!(burn["unlimited"], true);
+    assert_eq!(burn["limitUnknown"], true);
     assert_eq!(f(&burn["remainingPercentage"]), Some(100.0));
     assert_eq!(f(&burn["total"]), Some(0.0));
 }
@@ -152,6 +153,7 @@ async fn deeprelay_spend_row_sums_cost_cents() {
     let spend = &res.quotas["Spend (30d)"];
     assert_eq!(f(&spend["used"]), Some(4.75));
     assert_eq!(spend["unlimited"], true);
+    assert_eq!(spend["limitUnknown"], true);
     assert_eq!(f(&spend["remainingPercentage"]), Some(100.0));
 }
 

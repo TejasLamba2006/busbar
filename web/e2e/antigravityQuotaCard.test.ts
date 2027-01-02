@@ -28,7 +28,7 @@ async function shot(name: string): Promise<void> {
   await page
     .locator('[data-plan-badge]')
     .first()
-    .locator('xpath=ancestor::div[contains(@class,"rounded-panel")][1]')
+    .locator('xpath=ancestor::tbody[1]')
     .screenshot({ path: `${dir}/${name}.png` })
 }
 
@@ -41,15 +41,9 @@ async function seed(page: Page, baseURL: string, provider: string, name: string)
   const body = (await res.json()) as { id?: string; connection?: { id?: string } }
   return body.id ?? body.connection?.id ?? ''
 }
-/**
- * The card whose account name is `name`.
- *
- * `filter({ hasText })` also matches every ancestor containing the name, so the
- * deepest match is the card itself — the account name is a paragraph, not the
- * card's heading, which holds the provider label.
- */
+/** The account row named `name`. */
 function cardFor(name: string) {
-  return page.locator('div.rounded-panel').filter({ hasText: name }).last()
+  return page.locator('tbody[data-account]').filter({ hasText: name })
 }
 
 beforeAll(async () => {
@@ -92,20 +86,14 @@ afterAll(async () => {
   await app.stop()
 })
 
-/**
- * Expands every collapsed provider section. Only the first group starts open,
- * and which group that is depends on the sort, so a test that assumed the
- * Antigravity card was on screen would pass or fail on row order instead.
- */
-async function expandGroups(): Promise<void> {
-  await page.locator('section button[aria-expanded]').first().waitFor({ timeout: SLOW })
-  const collapsed = page.locator('section button[aria-expanded="false"]')
-  for (let i = 0, n = await collapsed.count(); i < n; i++) await collapsed.first().click()
+/** Waits for the account rows, which arrive after the first paint. */
+async function waitForRows(): Promise<void> {
+  await page.locator('tbody[data-account]').first().waitFor({ timeout: SLOW })
 }
 
 describe('antigravity quota card', () => {
   test('draws the reported plan as a badge', async () => {
-    await expandGroups()
+    await waitForRows()
     const badge = cardFor('e2e-antigravity').locator('[data-plan-badge]')
     await badge.waitFor({ timeout: SLOW })
     expect(await badge.innerText()).toContain('Ultra')
@@ -115,7 +103,7 @@ describe('antigravity quota card', () => {
   // A missing timestamp must read as missing. "N/A" claimed the window had no
   // reset at all, and the row beside it still reported 96% remaining.
   test('says the reset time is unknown when the provider sends none', async () => {
-    await expandGroups()
+    await waitForRows()
     const card = cardFor('e2e-antigravity')
     await card.getByText('Reset time unknown').first().waitFor({ timeout: SLOW })
     expect(await card.innerText()).toContain('96%')
@@ -126,7 +114,7 @@ describe('antigravity quota card', () => {
   test('draws no badge when the provider reports no plan', async () => {
     antigravityPlan = null
     await page.reload()
-    await expandGroups()
+    await waitForRows()
     await cardFor('e2e-antigravity').getByText('Reset time unknown').first().waitFor({ timeout: SLOW })
     expect(await cardFor('e2e-antigravity').locator('[data-plan-badge]').count()).toBe(0)
   }, SLOW)

@@ -46,3 +46,42 @@ test('the list is shown, sent with the other settings, and checked', async () =>
   expect(res.status()).toBe(400)
   expect(await res.text()).toContain('ssoAllowedEmails')
 }, SLOW)
+
+const read = async () => (await page.request.get(`${app.baseURL}/api/settings`)).json()
+
+async function save() {
+  const saved = page.waitForResponse((r) => r.url().endsWith('/api/settings') && r.request().method() !== 'GET')
+  await page.getByRole('button', { name: 'Save Changes' }).click()
+  return saved
+}
+
+test('a migrated "both" setup is shown and survives an unrelated save', async () => {
+  const stored = await page.request.put(`${app.baseURL}/api/settings`, {
+    data: { authMode: 'both', ssoType: 'oidc', ssoAllowedEmails: ['example.org'] },
+  })
+  expect(stored.ok()).toBe(true)
+  await page.goto(`${app.baseURL}/dashboard/profile`)
+  await page.getByLabel('Allowed emails or domains').waitFor()
+  expect(await page.locator('#auth-mode-select').inputValue()).toBe('both')
+  await page.getByRole('switch', { name: 'Enable Global System Prompt' }).click()
+  const res = await save()
+  expect(res.status()).toBe(200)
+  expect('authMode' in res.request().postDataJSON()).toBe(false)
+  expect((await read()).authMode).toBe('both')
+}, SLOW)
+
+test('a tested SAML setup can be saved', async () => {
+  const cert = await Bun.file(
+    new URL('../../crates/busbar-auth/src/sso/fixtures/idp1-cert.pem', import.meta.url),
+  ).text()
+  await page.goto(`${app.baseURL}/dashboard/profile`)
+  await page.getByLabel('Allowed emails or domains').waitFor()
+  await page.locator('#auth-mode-select').selectOption('saml')
+  await page.locator('#saml-entrypoint').fill('https://idp.example.com/sso')
+  await page.locator('#saml-issuer').fill('urn:busbar:e2e')
+  await page.locator('#saml-cert').fill(cert)
+  await page.getByRole('button', { name: 'Test connection' }).click()
+  await page.getByText('SAML 2.0 configuration verified successfully.').waitFor()
+  expect((await save()).status()).toBe(200)
+  expect((await read()).authMode).toBe('saml')
+}, SLOW)

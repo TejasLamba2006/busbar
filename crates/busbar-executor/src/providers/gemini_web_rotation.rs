@@ -383,7 +383,7 @@ async fn rotate_connection(
     connection: &busbar_db::repo::ProviderConnection,
 ) {
     use super::payload::{cookie_header, has_session_timestamp};
-    let mut data = if connection.data.trim().is_empty() {
+    let data = if connection.data.trim().is_empty() {
         serde_json::Map::new()
     } else {
         match serde_json::from_str::<serde_json::Value>(&connection.data) {
@@ -418,9 +418,20 @@ async fn rotate_connection(
     if result.cookie == cookie {
         return;
     }
-    data.insert("apiKey".into(), serde_json::Value::String(result.cookie));
     let (writer, id) = (repo.clone(), connection.id.clone());
-    let stored = tokio::task::spawn_blocking(move || writer.update_connection_data(&id, &data)).await;
+    let spent = data.get("apiKey").cloned();
+    let renewed = serde_json::Value::String(result.cookie);
+    // The rotation waited on the network: a credential stored since then wins.
+    let stored = tokio::task::spawn_blocking(move || {
+        writer.edit_connection_data(&id, |data| {
+            let unchanged = data.get("apiKey") == spent.as_ref();
+            if unchanged {
+                data.insert("apiKey".into(), renewed);
+            }
+            unchanged
+        })
+    })
+    .await;
     if !matches!(stored, Ok(Ok(()))) {
         tracing::warn!(conn = %connection.id, "[gemini-web] rotation could not store the new credential");
         return;

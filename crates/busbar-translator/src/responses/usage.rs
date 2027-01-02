@@ -53,13 +53,15 @@ pub fn parse_responses_usage(body: &[u8]) -> Option<busbar_core::Usage> {
     {
         return None;
     }
-    Some(busbar_core::Usage {
+    let mut parsed = busbar_core::Usage {
         prompt_tokens: input,
         completion_tokens: output,
         cached_tokens: cached,
         reasoning_tokens: reasoning,
         cache_creation_tokens: cache_creation,
-    })
+    };
+    parsed.include_reasoning(usage.get("total_tokens").and_then(Value::as_u64));
+    Some(parsed)
 }
 
 /// Convert upstream Chat token counts and selected detail counters.
@@ -82,6 +84,14 @@ pub(super) fn to_responses_usage(usage: &Value) -> Value {
         .and_then(Value::as_u64)
         .unwrap_or(0);
     let cache_creation = cache_creation_tokens(usage).unwrap_or(0);
+    let mut counts = busbar_core::Usage {
+        prompt_tokens: input,
+        completion_tokens: output,
+        reasoning_tokens: reasoning,
+        ..busbar_core::Usage::default()
+    };
+    counts.include_reasoning(usage.get("total_tokens").and_then(Value::as_u64));
+    let output = counts.completion_tokens;
     let mut result = json!({"input_tokens":input,"output_tokens":output,"total_tokens":input.saturating_add(output)});
     if cached > 0 || cache_creation > 0 {
         result["input_tokens_details"] =

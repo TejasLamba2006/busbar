@@ -6,7 +6,10 @@ COPY web/dist ./web/dist
 RUN cargo build --release --locked -p busbar-server
 
 FROM debian:bookworm-slim
-RUN useradd --system --uid 10001 --create-home busbar \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --create-home busbar \
     && mkdir -p /data \
     && chown busbar:busbar /data
 COPY --from=builder /src/target/release/busbar /usr/local/bin/busbar

@@ -5,6 +5,7 @@ use super::{ModelPricing, get_pricing_for_model};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TokenCounts {
     pub prompt_tokens: i64,
+    /// Includes `reasoning_tokens`.
     pub completion_tokens: i64,
     pub cached_tokens: i64,
     pub cache_creation_tokens: i64,
@@ -67,15 +68,17 @@ pub fn calculate_cost_breakdown(tokens: &TokenCounts, p: &ModelPricing) -> (Cost
         };
         cached_term = tokens.cached_tokens as f64 / M * rate;
     }
-    let output_term = tokens.completion_tokens as f64 / M * p.output_per_1m;
+    // Reasoning is a slice of completion, priced at its own rate and never twice.
+    let reasoning = tokens.reasoning_tokens.min(tokens.completion_tokens).max(0);
+    let output_term = (tokens.completion_tokens - reasoning) as f64 / M * p.output_per_1m;
     let mut reasoning_term = 0.0;
-    if tokens.reasoning_tokens > 0 {
+    if reasoning > 0 {
         let rate = if p.reasoning_per_1m == 0.0 {
             p.output_per_1m
         } else {
             p.reasoning_per_1m
         };
-        reasoning_term = tokens.reasoning_tokens as f64 / M * rate;
+        reasoning_term = reasoning as f64 / M * rate;
     }
     let (mut write_1h_term, mut write_rest_term) = (0.0, 0.0);
     if tokens.cache_creation_tokens > 0 {

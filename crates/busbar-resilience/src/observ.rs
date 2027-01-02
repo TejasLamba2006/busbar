@@ -17,6 +17,12 @@ pub const FALLBACK_NO_CONNECTION: &str = "no_connection";
 /// Fallback reason for unhealthy target.
 pub const FALLBACK_UNHEALTHY: &str = "unhealthy";
 const MAX_LABEL_LEN: usize = 64;
+/// Provider and model names come from clients, and every new one would add series that live until
+/// restart.
+/// shortcut: first come keeps its name, so junk can crowd out later real names; admit only
+/// served or catalogued names if that is ever seen.
+const MAX_CLIENT_LABELS: usize = 500;
+const OTHER: &str = "other";
 const UNKNOWN: &str = "unknown";
 const LATENCY: &[f64] = &[0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 120.0];
 const TTFT: &[f64] = &[0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 15.0, 30.0];
@@ -97,6 +103,24 @@ pub struct Metrics {
     queue: HistogramVec,
     guardrail_decisions: CounterVec,
     guardrail_eval: HistogramVec,
+    providers: SeenLabels,
+    models: SeenLabels,
+}
+#[derive(Default)]
+struct SeenLabels(std::sync::Mutex<std::collections::HashSet<String>>);
+impl SeenLabels {
+    fn admit(&self, value: &str) -> String {
+        let value = label(value);
+        let mut seen = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if seen.contains(&value) {
+            return value;
+        }
+        if seen.len() >= MAX_CLIENT_LABELS {
+            return OTHER.into();
+        }
+        seen.insert(value.clone());
+        value
+    }
 }
 impl Metrics {
     /// Creates collectors on a new isolated registry.
@@ -192,6 +216,8 @@ impl Metrics {
             queue,
             guardrail_decisions,
             guardrail_eval,
+            providers: Default::default(),
+            models: Default::default(),
         }
     }
     /// Private registry for gathering or operator collectors.
@@ -201,20 +227,20 @@ impl Metrics {
     /// Counts one completed request.
     pub fn record_request(&self, p: &str, m: &str, e: &str, status: i32) {
         self.requests
-            .with_label_values(&[&label(p), &label(m), &label(e), &status_label(status)])
+            .with_label_values(&[&self.providers.admit(p), &self.models.admit(m), &label(e), &status_label(status)])
             .inc()
     }
     /// Observes request latency.
     pub fn record_duration(&self, p: &str, m: &str, d: Duration) {
         self.duration
-            .with_label_values(&[&label(p), &label(m)])
+            .with_label_values(&[&self.providers.admit(p), &self.models.admit(m)])
             .observe(d.as_secs_f64())
     }
     /// Observes TTFT only when positive.
     pub fn record_ttft(&self, p: &str, m: &str, ms: i64) {
         if ms > 0 {
             self.ttft
-                .with_label_values(&[&label(p), &label(m)])
+                .with_label_values(&[&self.providers.admit(p), &self.models.admit(m)])
                 .observe(ms as f64 / 1000.0)
         }
     }
@@ -222,7 +248,7 @@ impl Metrics {
     pub fn add_tokens(&self, p: &str, m: &str, kind: &str, n: i64) {
         if n > 0 {
             self.tokens
-                .with_label_values(&[&label(p), &label(m), &label(kind)])
+                .with_label_values(&[&self.providers.admit(p), &self.models.admit(m), &label(kind)])
                 .inc_by(n as f64)
         }
     }
@@ -230,20 +256,20 @@ impl Metrics {
     pub fn add_cost_micros(&self, p: &str, m: &str, n: f64) {
         if n.is_finite() && n > 0.0 {
             self.cost
-                .with_label_values(&[&label(p), &label(m)])
+                .with_label_values(&[&self.providers.admit(p), &self.models.admit(m)])
                 .inc_by(n)
         }
     }
     /// Counts fallback move.
     pub fn inc_fallback(&self, p: &str, m: &str, r: &str) {
         self.fallbacks
-            .with_label_values(&[&label(p), &label(m), &label(r)])
+            .with_label_values(&[&self.providers.admit(p), &self.models.admit(m), &label(r)])
             .inc()
     }
     /// Counts upstream error.
     pub fn inc_upstream_error(&self, p: &str, m: &str, status: i32) {
         self.upstream_errors
-            .with_label_values(&[&label(p), &label(m), &status_label(status)])
+            .with_label_values(&[&self.providers.admit(p), &self.models.admit(m), &status_label(status)])
             .inc()
     }
     /// Counts rate-limit rejection without exposing key.

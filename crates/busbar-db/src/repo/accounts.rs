@@ -213,7 +213,8 @@ impl Repo {
         let key = format!("modelLock_{model}");
         let until = fmt_ts(Utc::now() + Duration::seconds(duration_seconds));
         self.db().with(|c| {
-            let raw: String = c
+            let tx = c.unchecked_transaction().db()?;
+            let raw: String = tx
                 .query_row(
                     "SELECT data FROM providerConnections WHERE id=?",
                     [id],
@@ -223,12 +224,12 @@ impl Repo {
             let mut data = data_map(&raw);
             data.insert(key, Value::String(until));
             data.insert("backoffLevel".into(), Value::from(backoff));
-            c.execute(
+            tx.execute(
                 "UPDATE providerConnections SET data=?,updatedAt=? WHERE id=?",
                 rusqlite::params![serde_json::to_string(&data)?, now_utc(), id],
             )
             .db()?;
-            Ok(())
+            tx.commit().db()
         })
     }
     /// Check if model lock timestamp is in future.
@@ -254,7 +255,8 @@ impl Repo {
         let mut key = String::from("modelLock_");
         key.push_str(model);
         self.db().with(|c| {
-            let raw: String = c
+            let tx = c.unchecked_transaction().db()?;
+            let raw: String = tx
                 .query_row(
                     "SELECT data FROM providerConnections WHERE id=?",
                     [id],
@@ -264,18 +266,19 @@ impl Repo {
             let mut data = data_map(&raw);
             data.insert(key, Value::Null);
             data.insert("backoffLevel".into(), Value::from(0));
-            c.execute(
+            tx.execute(
                 "UPDATE providerConnections SET data=?,updatedAt=? WHERE id=?",
                 rusqlite::params![serde_json::to_string(&data)?, now_utc(), id],
             )
             .db()?;
-            Ok(())
+            tx.commit().db()
         })
     }
     /// Clear account cooldown and error status fields.
     pub fn clear_connection_rate_limit(&self, id: &str) -> Result<()> {
         self.db().with(|c| {
-            let raw: String = c
+            let tx = c.unchecked_transaction().db()?;
+            let raw: String = tx
                 .query_row(
                     "SELECT data FROM providerConnections WHERE id=?",
                     [id],
@@ -287,12 +290,12 @@ impl Repo {
             data.insert("lastError".into(), Value::Null);
             data.insert("status".into(), Value::String("active".into()));
             data.insert("backoffLevel".into(), Value::from(0));
-            c.execute(
+            tx.execute(
                 "UPDATE providerConnections SET data=?,updatedAt=? WHERE id=?",
                 rusqlite::params![serde_json::to_string(&data)?, now_utc(), id],
             )
             .db()?;
-            Ok(())
+            tx.commit().db()
         })
     }
 
@@ -331,9 +334,10 @@ impl Repo {
                 reset(&format!("modelLock_{model}"), Value::Null);
             }
             if stale {
+                // Only over what was read: a token stored since then must not be put back.
                 c.execute(
-                    "UPDATE providerConnections SET data=?,updatedAt=? WHERE id=?",
-                    rusqlite::params![serde_json::to_string(&data)?, now_utc(), id],
+                    "UPDATE providerConnections SET data=?,updatedAt=? WHERE id=? AND data=?",
+                    rusqlite::params![serde_json::to_string(&data)?, now_utc(), id, raw],
                 )
                 .db()?;
             }
@@ -370,7 +374,8 @@ impl Repo {
         queued_until: Option<chrono::DateTime<Utc>>,
     ) -> Result<()> {
         self.db().with(|c| {
-            let raw: Option<String> = c
+            let tx = c.unchecked_transaction().db()?;
+            let raw: Option<String> = tx
                 .query_row("SELECT data FROM providerConnections WHERE id=?", [id], |r| r.get(0))
                 .optional()
                 .db()?;
@@ -409,12 +414,12 @@ impl Repo {
                 None => return Ok(()),
             };
             data.extend(fields.map(|(key, value)| (key.to_owned(), value)));
-            c.execute(
+            tx.execute(
                 "UPDATE providerConnections SET data=?,updatedAt=? WHERE id=?",
                 rusqlite::params![serde_json::to_string(&data)?, now_utc(), id],
             )
             .db()?;
-            Ok(())
+            tx.commit().db()
         })
     }
 
@@ -589,7 +594,8 @@ impl Repo {
         mutate: impl FnOnce(&mut serde_json::Map<String, Value>),
     ) -> Result<()> {
         self.db().with(|c| {
-            let raw: Option<String> = c
+            let tx = c.unchecked_transaction().db()?;
+            let raw: Option<String> = tx
                 .query_row(
                     "SELECT data FROM providerConnections WHERE id=?",
                     [id],
@@ -602,12 +608,12 @@ impl Repo {
             };
             let mut data = data_map(&raw);
             mutate(&mut data);
-            c.execute(
+            tx.execute(
                 "UPDATE providerConnections SET data=?,updatedAt=? WHERE id=?",
                 rusqlite::params![serde_json::to_string(&data)?, now_utc(), id],
             )
             .db()?;
-            Ok(())
+            tx.commit().db()
         })
     }
 }

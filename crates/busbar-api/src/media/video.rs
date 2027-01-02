@@ -157,7 +157,8 @@ fn poll_provider(state: &ApiState, pinned: &str, queried: Option<String>) -> Str
 /// A job id is all a poll names, so a key with a model list needs some grant at the provider.
 fn may_poll(state: &ApiState, memo: &busbar_db::repo::RequestMemo, key: &busbar_db::repo::ApiKey, provider: &str) -> Result<bool, String> {
     let provider = busbar_providers::models::resolve_provider_alias(provider);
-    let patterns = state.repo.get_allowed_models(&key.id).map_err(|cause| cause.to_string())?;
+    let key_ref = busbar_chat::access_policy::KeyRef { id: key.id.clone(), plan_id: None };
+    let patterns = busbar_chat::access_policy::effective_allowed_models(&state.repo, &key_ref).map_err(|cause| cause.to_string())?;
     let listed = |pattern: &String| {
         pattern == "*"
             || busbar_providers::models::resolve_provider_alias(pattern.split_once('/').map_or(pattern.as_str(), |(name, _)| name))

@@ -1,4 +1,4 @@
-//! Go `syncEnvFromViper`: `ALL_PROXY` set only in `./.env` reaches the upstream HTTP client, through
+//! Go `syncEnvFromViper`: `ALL_PROXY` set only in `DATA_DIR/.env` reaches the upstream HTTP client, through
 //! the real binary's `main`.
 
 #[path = "server4_real/harness.rs"]
@@ -9,10 +9,13 @@ use harness::{Boot, Upstream, common};
 #[tokio::test]
 async fn dotenv_all_proxy_routes_upstream_calls_through_the_proxy() {
     let data = tempfile::tempdir().expect("data dir");
-    let cwd = tempfile::tempdir().expect("cwd with .env");
+    let cwd = tempfile::tempdir().expect("someone's project");
     // Stands in for the forward proxy: an absolute-form request lands here whatever its host.
     let proxy = Upstream::start(|_| common::chat_completion()).await;
-    std::fs::write(cwd.path().join(".env"), format!("ALL_PROXY={}\n", proxy.url)).expect(".env");
+    std::fs::write(data.path().join(".env"), format!("ALL_PROXY={}\n", proxy.url)).expect(".env");
+    // A project's own file: taken, this database address would stop the start.
+    std::fs::write(cwd.path().join(".env"), "DATABASE_URL=postgres://app@db/app\nALL_PROXY=http://127.0.0.1:1\n")
+        .expect("project .env");
 
     let mut proc = Boot::new(data.path()).cwd(cwd.path()).start().await;
     proc.login().await;

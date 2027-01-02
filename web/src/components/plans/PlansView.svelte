@@ -163,6 +163,7 @@
   }
 
   async function remove(plan: Plan) {
+    if (!confirm(`Delete plan "${plan.name}"? This cannot be undone.`)) return
     error = null
     notice = null
     try {

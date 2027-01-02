@@ -180,7 +180,7 @@ fn resolve(
             ));
         }
     };
-    if connection.is_active != 1 {
+    if !super::quota::switched_on(&connection) {
         return Err(plain_error(
             StatusCode::BAD_REQUEST,
             "Connection is turned off.",
@@ -331,19 +331,19 @@ async fn resolve_claude(
             .await
             .filter(|org| !org.is_empty())
     {
-        let mut data = if target.data.is_object() {
-            target.data.clone()
-        } else {
-            json!({})
-        };
-        if !data["providerSpecificData"].is_object() {
-            data["providerSpecificData"] = json!({});
-        }
-        data["providerSpecificData"]["organizationUuid"] = json!(found);
-        // Best effort: the lookup is repeated next time if the write fails.
-        let _ = state
-            .repo
-            .update_connection_data_context(&target.connection_id, &data.to_string());
+        // Best effort: the lookup is repeated next time if the write fails. The row may have
+        // been refreshed during the lookup, so only this field is written.
+        let _lock = busbar_chat::service::lock_oauth_connection(&target.connection_id).await;
+        let _ = state.repo.edit_connection_data(&target.connection_id, |data| {
+            let psd = data
+                .entry("providerSpecificData")
+                .or_insert(Value::Null);
+            if !psd.is_object() {
+                *psd = json!({});
+            }
+            psd["organizationUuid"] = json!(found);
+            true
+        });
         org = found;
     }
     Ok((target, org))

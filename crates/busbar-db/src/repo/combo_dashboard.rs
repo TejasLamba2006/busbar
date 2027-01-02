@@ -1,6 +1,7 @@
 use super::Repo;
 use crate::{Result, SqlExt};
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
+use serde_json::Value;
 
 impl Repo {
     pub fn update_dashboard_combo(
@@ -15,7 +16,12 @@ impl Repo {
         let now = super::now_utc();
         // Busbar stores NULL for a combo without a kind, never "".
         let kind = Some(kind).filter(|kind| !kind.is_empty());
-        self.db().with(|conn| {
+        // `comboStrategies` is keyed by name, so a rename moves the entry in the same transaction.
+        crate::settings::update_settings_with(self.db(), |conn, settings| {
+            let old = conn
+                .query_row("SELECT name FROM combos WHERE id=?", [id], |row| row.get::<_, String>(0))
+                .optional()
+                .db()?;
             conn.execute(
                 "UPDATE combos SET name=?,kind=?,models=?,customPrompt=?,updatedAt=? WHERE id=?",
                 params![name, kind, models, custom_prompt, now, id],
@@ -26,6 +32,14 @@ impl Repo {
                     "UPDATE combos SET strategy=? WHERE id=?",
                     params![strategy, id],
                 );
+            }
+            if let Some(old) = old.filter(|old| old != name)
+                && let Some(all) = settings.get_mut("comboStrategies").and_then(Value::as_object_mut)
+                && let Some(entry) = all.remove(&old)
+                && let Some(replaced) = all.insert(name.to_owned(), entry)
+            {
+                // Left behind by an earlier combo of that name; logged so it can be restored.
+                tracing::warn!(combo = name, %replaced, "combo rename replaced the settings stored under the new name");
             }
             Ok(())
         })
