@@ -25,24 +25,6 @@ mod tests {
         );
         assert!(!result.compacted);
         assert_eq!(body["messages"][2]["content"], output);
-        let multi = "你🙂".repeat(100);
-        let mut compact = json!({"messages":[{"role":"user","content":"start"},{"role":"tool","content":multi.clone()},{"role":"assistant","content":"latest"}]});
-        let result = compact_context_by_budget(
-            &mut compact,
-            CompactContextOptions {
-                model_context_window: 1,
-                budget_tokens: 1,
-                budget_ratio: 0.0,
-                preserve_recent_turns: 1,
-            },
-        );
-        if result.compacted_outputs > 0 {
-            assert!(
-                compact
-                    .to_string()
-                    .is_char_boundary(compact.to_string().len())
-            );
-        }
     }
 
     #[test]

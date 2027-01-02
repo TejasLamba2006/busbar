@@ -144,6 +144,28 @@ fn insert_raw(repo: &Repo, key: &str, expires: DateTime<Utc>, stamp: DateTime<Ut
         .expect("insert raw row");
 }
 
+#[test]
+fn signatures_stay_isolated_between_api_keys() {
+    let store = SignatureStore::new();
+    let (call, model) = ("call_shared", "gemini-2.5-pro");
+    store.store(call, "SIG_A", "", model, "key-a");
+    store.store(call, "SIG_B", "", model, "key-b");
+    assert_eq!(store.get(call, "", model, "key-a"), "SIG_A");
+    assert_eq!(store.get(call, "", model, "key-b"), "SIG_B");
+    assert_eq!(store.get(call, "", model, "key-c"), "", "another key's signature was returned");
+}
+
+#[test]
+fn purging_a_session_forgets_only_its_signatures() {
+    let store = SignatureStore::new();
+    let (call, model) = ("call_purge", "gemini-2.5-pro");
+    store.store(call, "SIG_ONE", "sess-1", model, "");
+    store.store(call, "SIG_TWO", "sess-2", model, "");
+    store.purge_session("sess-1");
+    assert_eq!(store.get(call, "sess-1", model, ""), "");
+    assert_eq!(store.get(call, "sess-2", model, ""), "SIG_TWO");
+}
+
 // go: internal/translator/thought_signature_bounds_test.go::TestThoughtSignatureStore_BoundsRowsAtWriteTime
 #[test]
 fn bounds_rows_at_write_time() {

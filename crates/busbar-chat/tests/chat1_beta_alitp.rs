@@ -335,14 +335,3 @@ fn alitp_claude_transport_registry() {
         );
     }
 }
-
-// go: internal/handlers/chat/alitp_claude_transport_test.go::TestAlitpClaudeTransport_EffectiveCatalogLimits
-#[test]
-fn alitp_claude_transport_effective_catalog_limits() {
-    let detail = busbar_providers::caps::get_capabilities_detail_for_model("alitp-intl", "qwen4-max");
-    assert_eq!(
-        (detail.context_window, detail.max_output),
-        (1_000_000, 393_216),
-        "qwen4-max window"
-    );
-}

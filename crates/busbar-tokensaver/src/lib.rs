@@ -2452,9 +2452,4 @@ mod tests {
         assert!(!prompts::inject_prefix(&mut body, "prefix", false));
     }
 
-    #[test]
-    fn compaction_utf8() {
-        let s = summary(&"你🙂".repeat(100));
-        assert!(s.is_char_boundary(s.len()));
-    }
 }

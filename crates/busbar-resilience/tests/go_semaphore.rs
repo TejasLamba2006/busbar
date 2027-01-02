@@ -35,16 +35,6 @@ async fn go_acquire_releases_slot() {
     assert!(snapshot("k1").is_none());
 }
 
-// go: internal/resilience/semaphore_test.go::TestAcquireIsIdempotent
-#[tokio::test]
-async fn go_acquire_is_idempotent() {
-    let permit = acquire("k2", options(0, Duration::from_secs(1)))
-        .await
-        .unwrap();
-    drop(permit);
-    assert!(snapshot("k2").is_none());
-}
-
 // go: internal/resilience/semaphore_test.go::TestAcquireZeroConcurrencyBypasses
 #[tokio::test]
 async fn go_acquire_zero_concurrency_bypasses() {

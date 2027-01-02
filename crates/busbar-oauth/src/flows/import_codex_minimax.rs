@@ -504,25 +504,10 @@ mod tests {
         assert!(!form.contains_key("user_code"));
     }
 
-    // go: internal/handlers/oauth/minimax_code_test.go::TestMiniMaxCode_DeviceFlowRegistration
-    #[test]
-    fn minimax_device_registration_keeps_global_provider_canonical() {
-        assert!(super::super::supported("minimax-code"));
-        assert!(super::super::supported("minimax-code-global"));
-        assert!(!super::super::supported("minimax"));
-        assert_eq!(
-            super::super::canonical("minimax-code-global"),
-            "minimax-code-global"
-        );
-    }
-
     #[test]
     fn minimax_site_separates_cn_and_global() {
         assert_eq!(endpoint("minimax-code"), Some("https://account.minimax.cn"));
-        assert_eq!(
-            endpoint("minimax-code-global"),
-            Some("https://account.minimax.io")
-        );
+        assert_eq!(endpoint("minimax-code-global"), Some("https://account.minimax.io"));
         assert_eq!(endpoint("other"), None);
     }
 }

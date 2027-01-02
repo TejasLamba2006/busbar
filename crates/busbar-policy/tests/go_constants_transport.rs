@@ -1,6 +1,6 @@
 use busbar_policy::constants::{
-    CLASSICAL_CURVE_FALLBACKS, DEFAULT_HTTP2_PING_TIMEOUT, DEFAULT_KEEP_ALIVE_TIMEOUT,
-    DEFAULT_RESPONSE_HEADER_TIMEOUT, HttpTransportConfig, MAX_RESPONSE_HEADER_TIMEOUT, TlsCurve,
+    DEFAULT_HTTP2_PING_TIMEOUT, DEFAULT_KEEP_ALIVE_TIMEOUT, DEFAULT_RESPONSE_HEADER_TIMEOUT,
+    HttpTransportConfig, MAX_RESPONSE_HEADER_TIMEOUT, TlsCurve,
     resolve_http2_ping_idle_timeout_with, resolve_http2_ping_timeout_with,
     resolve_keep_alive_timeout_with, resolve_minimax_code_response_header_timeout_with,
     resolve_response_header_timeout_with,
@@ -307,7 +307,6 @@ fn new_transport_offers_classical_curve_fallbacks() {
         outbound_curves(""),
         [TlsCurve::X25519, TlsCurve::P256, TlsCurve::P384]
     );
-    assert_eq!(outbound_curves(""), CLASSICAL_CURVE_FALLBACKS);
 }
 
 // go: internal/constants/transport_curve_fallback_test.go::TestNewTransportCurveEnvOverride

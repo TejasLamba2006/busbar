@@ -1,7 +1,7 @@
 //! Go `usage_providers_test.go` and the allowlist tests of the per-provider usage test files.
 
-use chrono::TimeZone;
 use busbar_db::repo::ProviderConnection;
+use chrono::TimeZone;
 use serde_json::json;
 
 use super::*;

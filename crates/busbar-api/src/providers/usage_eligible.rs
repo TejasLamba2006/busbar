@@ -26,6 +26,7 @@ pub(crate) const USAGE_SUPPORTED_PROVIDERS: &[&str] = &[
     "glm-cn",
     "grok-cli",
     "groq",
+    "jarvislabs",
     "kimi",
     "kiro",
     "minimax",
@@ -66,6 +67,7 @@ pub(crate) const USAGE_APIKEY_PROVIDERS: &[&str] = &[
     "glm",
     "glm-cn",
     "groq",
+    "jarvislabs",
     "kimi",
     "kiro",
     "minimax",
@@ -94,8 +96,9 @@ pub(crate) fn usage_provider_rank(provider: &str) -> usize {
 
 /// A connection that can feed the header-quota cache: preset declares header names or its own data does.
 fn connection_has_quota_headers(connection: &ProviderConnection) -> bool {
-    let preset =
-        busbar_providers::registry::get(busbar_providers::registry::resolve_alias(&connection.provider));
+    let preset = busbar_providers::registry::get(busbar_providers::registry::resolve_alias(
+        &connection.provider,
+    ));
     if preset.is_some_and(|config| config.quota_headers.enabled()) {
         return true;
     }

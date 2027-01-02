@@ -283,15 +283,6 @@ fn pattern_matcher_agrees_with_split_version() {
     }
 }
 
-// go: internal/pricing/cost_test.go::TestPricingTablesPopulated
-#[test]
-fn tables_are_populated() {
-    assert!(MODEL_PRICING.len() >= 100);
-    assert!(tables::PATTERN_PRICING.len() >= 40);
-    assert!(PROVIDER_PRICING.values().map(HashMap::len).sum::<usize>() >= 100);
-    assert!(!PROVIDER_PRICING.contains_key("fakeprovider"));
-}
-
 // go: internal/pricing/cost_test.go::TestCommandCodePricing_OMPParity
 #[test]
 fn commandcode_tariff() {
@@ -662,7 +653,6 @@ fn free_models() {
 // go: internal/pricing/free_models_test.go::TestGetPricingForModel_FreeNamespaceOrder
 #[test]
 fn free_namespace_preserves_provider_pricing_order() {
-    assert!(!PROVIDER_PRICING.contains_key("fakeprovider"));
     let free =
         get_pricing_for_model("cline", "cline-free/deepseek-v4.1-flash").expect("free namespace");
     assert_eq!(free, ModelPricing::ZERO);

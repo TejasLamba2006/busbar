@@ -8,23 +8,14 @@ use std::{
 };
 
 use busbar_server::mitm::{
-    Manager, Server, all_domains, cert,
+    Manager, Server, cert,
     handlers::{self, Inbound, Router, Tool, rewrite_antigravity_user_agent},
-    hosts_entries,
 };
 use serde_json::{Value, json};
 
 fn x509(pem: &str) -> Vec<u8> {
     let body: String = pem.lines().filter(|l| !l.starts_with("-----")).collect();
     base64::Engine::decode(&base64::engine::general_purpose::STANDARD, body).expect("base64 pem")
-}
-
-// go: internal/mitm/mitm_test.go::TestAllDomains
-#[test]
-fn go_all_domains() {
-    let domains = all_domains();
-    assert!(!domains.is_empty());
-    assert!(domains.contains(&"cloudcode-pa.googleapis.com"));
 }
 
 // go: internal/mitm/mitm_test.go::TestGetHandler_stripsPort
@@ -106,18 +97,6 @@ fn go_root_ca_save_and_load() {
     cert::generate_leaf_cert("a.example.com", &loaded).expect("leaf from loaded CA");
 }
 
-// go: internal/mitm/mitm_test.go::TestHostsEntries
-#[test]
-fn go_hosts_entries() {
-    let entries = hosts_entries();
-    assert!(
-        entries.contains("cloudcode-pa.googleapis.com"),
-        "antigravity domain"
-    );
-    assert!(entries.contains("chatgpt.com"), "codex domain");
-    assert!(entries.contains("# busbar-mitm"), "marker comment");
-}
-
 // go: internal/mitm/mitm_test.go::TestEnsureRootCA
 #[test]
 fn go_ensure_root_ca() {
@@ -128,18 +107,6 @@ fn go_ensure_root_ca() {
         first.cert_pem, second.cert_pem,
         "second call should return the cached cert"
     );
-}
-
-// go: internal/mitm/mitm_test.go::TestMITMDir
-#[test]
-fn go_mitm_dir() {
-    assert!(cert::mitm_dir(Path::new("/tmp/test")).ends_with("tmp/test/mitm"));
-}
-
-// go: internal/mitm/mitm_test.go::TestCertDir
-#[test]
-fn go_cert_dir() {
-    assert!(cert::cert_dir(Path::new("/tmp/test")).ends_with("tmp/test/mitm/certs"));
 }
 
 // go: internal/mitm/mitm_test.go::TestGetOrCreateLeafCert

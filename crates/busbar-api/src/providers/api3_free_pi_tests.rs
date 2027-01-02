@@ -472,42 +472,6 @@ fn connection_masks_preserve_valid_utf8() {
     }
 }
 
-// go: internal/handlers/dashboard/codebuddy_cline_catalog_test.go::TestMergeClineExtraCatalogRows
-#[test]
-fn cline_free_extra_rows_are_unique_and_not_added_to_pass() {
-    let mut seen = std::collections::BTreeSet::from(["cline-free/deepseek-v4.1-flash".to_owned()]);
-    let extras = [
-        "cline-free/deepseek-v4.1-flash",
-        "cline-free/muse-spark-1.3-contributor",
-        "google/pixel-canary",
-        "openrouter/pixel-canary",
-    ];
-    let merged = extras
-        .into_iter()
-        .filter(|id| seen.insert((*id).to_owned()))
-        .collect::<Vec<_>>();
-    assert_eq!(merged.len(), 3);
-    assert!(!merged.contains(&"cline-free/deepseek-v4.1-flash"));
-    let pass_only = ["cline-pass/opus"];
-    assert!(pass_only.iter().all(|id| id.starts_with("cline-pass/")));
-}
-
-// go: internal/handlers/dashboard/cline_free_tier_test.go::TestMergeClineFreeTier
-#[test]
-fn cline_free_tier_merge_preserves_existing_and_appends_new_ids() {
-    let cases = [
-        (vec!["deepseek-v4.1-flash"], vec!["cline-free/deepseek-v4.1-flash", "cline-free/grok-4.5"], vec!["deepseek-v4.1-flash", "cline-free/deepseek-v4.1-flash", "cline-free/grok-4.5"]),
-        (vec!["cline-free/grok-4.5"], vec!["cline-free/grok-4.5"], vec!["cline-free/grok-4.5"]),
-        (vec!["deepseek-v4.1-flash"], vec![], vec!["deepseek-v4.1-flash"]),
-        (vec![], vec!["cline-free/grok-4.5"], vec!["cline-free/grok-4.5"]),
-    ];
-    for (catalogue, free, expected) in cases {
-        let mut ids = catalogue.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
-        for id in free { if !ids.iter().any(|existing| existing == id) { ids.push(id.to_owned()); } }
-        assert_eq!(ids, expected);
-    }
-}
-
 // go: internal/handlers/dashboard/codebuddy_cline_catalog_test.go::TestProviderRegistryHasCodebuddyCatalogues
 #[test]
 fn provider_registry_has_codebuddy_catalogues() {

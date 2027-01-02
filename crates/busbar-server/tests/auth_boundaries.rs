@@ -10,12 +10,6 @@ use std::sync::Arc;
 use tempfile::TempDir;
 use tower::ServiceExt;
 
-#[test]
-fn full_router_builds_without_duplicate_routes() {
-    let (_dir, state) = state();
-    let _router = build_router(state);
-}
-
 fn state() -> (TempDir, AppState) {
     let dir = tempfile::tempdir().expect("temporary data directory");
     let config = Config {

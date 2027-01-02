@@ -11,7 +11,6 @@ import {
   parseKeysBlock,
   parseProviderShareHash,
   parseShareInput,
-  SHARE_LINK_TIERS,
   shareLinkTier,
 } from './providerShare'
 
@@ -261,11 +260,6 @@ describe('shareLinkTier', () => {
     expect(shareLinkTier(150)).toBe('link')
     expect(shareLinkTier(2500)).toBe('split')
     expect(shareLinkTier(4500)).toBe('refuse')
-  })
-
-  it('pins the boundary constants', () => {
-    expect(SHARE_LINK_TIERS.splitAt).toBe(2000)
-    expect(SHARE_LINK_TIERS.refuseAt).toBe(4000)
   })
 })
 

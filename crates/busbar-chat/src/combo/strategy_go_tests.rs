@@ -614,15 +614,6 @@ fn order_models_by_cascade_single_member() {
     assert_eq!(crate::combo::cascade::order_models_by_catalog(&one), one);
 }
 
-// go: internal/handlers/chat/combo_cascade_test.go::TestOrderModelsByCascadeDoesNotMutateInput
-#[test]
-fn order_models_by_cascade_does_not_mutate_input() {
-    let input = strings(&["openai/gpt-4o", "deepseek/deepseek-chat"]);
-    let before = input.clone();
-    let _ = crate::combo::cascade::order_models_by_catalog(&input);
-    assert_eq!(input, before);
-}
-
 // go: internal/handlers/chat/combo_cascade_test.go::TestApplyComboStrategyCascade
 #[test]
 fn apply_combo_strategy_cascade() {

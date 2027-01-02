@@ -157,19 +157,21 @@ async fn cursor_refresh_failures_cover_plain_token_missing_key_and_upstream_erro
     // A non-session_rt_ token is not refreshable here (Go returns nil/nil; the Rust refresher
     // refuses it outright, as the Go oauth layer does around that nil).
     let (jwk, _) = test_jwk();
+    let client = reqwest::Client::new();
+    let endpoint = "http://127.0.0.1:1/token";
     let plain = Map::from_iter([
         ("refreshToken".into(), json!("plain_refresh")),
         ("dpopJwk".into(), jwk.clone()),
     ]);
     assert!(
-        cursor_session::refresh(&reqwest::Client::new(), "http://127.0.0.1:1/token", &plain)
+        cursor_session::refresh(&client, endpoint, &plain)
             .await
             .is_err()
     );
     // Missing DPoP key.
     let missing = Map::from_iter([("refreshToken".into(), json!("session_rt_x"))]);
     assert!(
-        cursor_session::refresh(&reqwest::Client::new(), "http://127.0.0.1:1/token", &missing)
+        cursor_session::refresh(&client, endpoint, &missing)
             .await
             .is_err(),
         "a missing DPoP key must fail"
@@ -199,22 +201,4 @@ async fn cursor_refresh_failures_cover_plain_token_missing_key_and_upstream_erro
         "a 400 from the token endpoint must fail"
     );
     task.abort();
-}
-
-#[tokio::test]
-async fn cursor_refresh_rejects_non_session_tokens_and_missing_dpop_key() {
-    let client = reqwest::Client::new();
-    let endpoint = "http://127.0.0.1:1/token";
-    let invalid = Map::from_iter([("refreshToken".into(), json!("plain-refresh"))]);
-    assert!(
-        cursor_session::refresh(&client, endpoint, &invalid)
-            .await
-            .is_err()
-    );
-    let missing = Map::from_iter([("refreshToken".into(), json!("session_rt_refresh"))]);
-    assert!(
-        cursor_session::refresh(&client, endpoint, &missing)
-            .await
-            .is_err()
-    );
 }

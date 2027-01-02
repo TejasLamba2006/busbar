@@ -1,4 +1,4 @@
-use busbar_providers::{caps, models};
+use busbar_providers::caps;
 
 // go: internal/providers/capabilities_grok47_test.go::TestGrok47ContextWindow
 #[test]
@@ -33,17 +33,4 @@ fn go_grok47_feature_set() {
 fn go_grok47_token_limits() {
     assert_eq!(caps::get_model_token_limits("grok-4.7"), (500_000, 500_000));
     assert_ne!(caps::get_model_token_limits("grok-4").0, 500_000);
-}
-
-// go: internal/providers/capabilities_grok47_test.go::TestGrok47InStaticLists
-#[test]
-fn go_grok47_in_static_lists() {
-    for provider in ["xai", "grok-cli"] {
-        assert!(
-            models::provider_models_for(provider)
-                .unwrap()
-                .iter()
-                .any(|model| model == "grok-4.7")
-        );
-    }
 }

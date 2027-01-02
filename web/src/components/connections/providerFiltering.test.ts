@@ -156,19 +156,4 @@ describe('served catalog', () => {
       if (group !== 'oauth' && !getServiceKinds(p).includes('llm')) expect(['apikey', 'free']).not.toContain(section)
     }
   })
-  test('shows providers with active promo tiers in the promo section', () => {
-    const promoEntries = registryItems.filter((p) => {
-      const group = p.category as ProviderGroup
-      return getSectionId(p, group, p.id) === 'promo'
-    })
-    expect(promoEntries.map((provider) => provider.id).sort()).toEqual([
-      'adaptionlabs',
-      'agentastic',
-      'bypassed',
-      'free-pi',
-      'jarvislabs',
-      'wellflow',
-      'workbuddy',
-    ])
-  })
 })

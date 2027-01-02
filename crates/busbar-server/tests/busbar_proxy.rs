@@ -38,10 +38,17 @@ async fn proxy() -> Upstream {
 
 /// Retries while the usage writer of the request just served holds the database.
 async fn set_proxy(env: &Env, enabled: bool, url: &str, no_proxy: &str) {
+    // The shell may export NO_PROXY for loopback (OpenChamber sets localhost,127.0.0.1).
+    // An explicit outboundNoProxy replaces it so the proxy scenarios do not inherit it.
+    let bypass = if enabled && no_proxy.is_empty() {
+        "outbound-proxy-test.invalid"
+    } else {
+        no_proxy
+    };
     let updates = json!({
         "outboundProxyEnabled": enabled,
         "outboundProxyUrl": url,
-        "outboundNoProxy": no_proxy,
+        "outboundNoProxy": bypass,
     });
     let updates = updates.as_object().expect("settings object");
     for _ in 0..40 {

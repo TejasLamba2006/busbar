@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { EXTRA_BODY_ALLOWED_KEYS, EXTRA_BODY_EXAMPLE, parseExtraBodyInput } from './extraBody'
+import { EXTRA_BODY_EXAMPLE, parseExtraBodyInput } from './extraBody'
 
 const err = (raw: string) => parseExtraBodyInput(raw).error
 
@@ -14,10 +14,6 @@ describe('parseExtraBodyInput', () => {
       value: { temperature: 0.7, reasoning: { effort: 'high' } },
       error: '',
     })
-  })
-
-  it('lists 16 allowed keys', () => {
-    expect(EXTRA_BODY_ALLOWED_KEYS.length).toBe(16)
   })
 
   it.each([

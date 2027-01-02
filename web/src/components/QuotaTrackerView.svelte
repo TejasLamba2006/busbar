@@ -95,26 +95,23 @@
   }
 
   interface Props {
-    connections?: ProviderConnection[]
     connectionsLoading?: boolean
     connectionsError?: string
     retryConnections?: () => void
   }
 
   let {
-    connections: initialConns = [],
     connectionsLoading = true,
     connectionsError = '',
     retryConnections,
   }: Props = $props()
 
   // ─── State ─────────────────────────────────────────────────────────────────
-  let connections = $state<ProviderConnection[]>(untrack(() => initialConns))
-  let hasLoadedConnections = $state(untrack(() => initialConns.length > 0))
-  $effect(() => {
-    connections = initialConns
-    if (initialConns.length > 0) hasLoadedConnections = true
-  })
+  // The quota list comes from the filtered providers/client read, not the
+  // dashboard's full connection list: seeding it with every connection made
+  // untracked providers flash on screen until that read replaced them.
+  let connections = $state<ProviderConnection[]>([])
+  let hasLoadedConnections = $state(false)
   let quotaData = $state<Record<string, QuotaEntry>>({})
   let quotaLoading = $state<Record<string, boolean>>({})
   let quotaErrors = $state<Record<string, string>>({})
@@ -147,7 +144,9 @@
   let providerFilter = $state('all')
   let providerOptions = $state<string[]>([])
 
-  let accountFilter = $state('all')
+  // Disabled accounts stay out of the default view; the status filter still
+  // offers them when the operator asks for turned-off accounts.
+  let accountFilter = $state('active')
   let quotaSortMode = $state('default')
   let expiringFirst = $state(false)
 

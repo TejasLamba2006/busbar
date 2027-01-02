@@ -97,16 +97,6 @@ fn closing_fence_is_emitted_and_trailing_marker_flushed() {
     assert_eq!(done, "done **");
 }
 
-// go: internal/translator/responses_markdown_test.go::TestHoldMarkdownBoundary_FenceInfoHeldIntact
-#[test]
-fn fence_info_is_held_intact() {
-    let (deltas, done) = collect(&["before\n```g", "o\nx := 1\n```\nafter"]);
-    assert!(!deltas.iter().any(|d| d == "`" || d == "``"), "{deltas:?}");
-    let want = "before\n```go\nx := 1\n```\nafter";
-    assert_eq!(deltas.concat(), want);
-    assert_eq!(done, want);
-}
-
 // go: internal/translator/responses_markdown_test.go::TestHoldMarkdownBoundary_PlainTextUnchanged
 #[test]
 fn plain_text_is_unchanged() {

@@ -1,4 +1,4 @@
-use super::{AUTH_BASE, Bases, routes_at};
+use super::{Bases, routes_at};
 use crate::test_support::{call, json_request, raw_data, serve, test_state, with_vault};
 use axum::{
     Router,
@@ -63,7 +63,6 @@ fn poll_request(body: &str) -> axum::http::Request<Body> {
 // go: internal/handlers/oauth/freebuff_test.go::TestHandleFreebuffInitiate_Success
 #[tokio::test]
 async fn initiate_returns_login_url_and_fingerprint() {
-    assert_eq!(AUTH_BASE, "https://freebuff.com");
     let (state, _dir) = test_state();
     // The registration call fails (404): the locally minted values are returned.
     let base = upstream("/unused", 200, "{}").await;

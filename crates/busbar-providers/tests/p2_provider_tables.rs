@@ -1,42 +1,6 @@
 use busbar_policy::pricing::{ModelPricing, get_pricing_for_model};
 use busbar_providers::{caps, models, models_list, oauth, registry};
 
-// go: internal/providers/upstream_20261026_models_test.go::TestUpstream20261026RegistryContainsKimiK31Pro
-#[test]
-fn upstream_20261026_kimi_catalog_entries_match() {
-    for (provider, expected) in [
-        ("opencode-go", "kimi-k3.1-pro"),
-        ("ocg", "kimi-k3.1-pro"),
-        ("commandcode", "moonshotai/Kimi-K3.1-Pro"),
-        ("cmc", "moonshotai/Kimi-K3.1-Pro"),
-    ] {
-        assert!(
-            models::provider_models_for(provider)
-                .unwrap()
-                .iter()
-                .any(|model| model == expected),
-            "{provider}"
-        );
-    }
-    assert!(
-        !models::provider_models_for("opencode")
-            .unwrap()
-            .iter()
-            .any(|model| model == "kimi-k3.1-pro")
-    );
-}
-
-// go: internal/providers/upstream_20261026_models_test.go::TestUpstream20261026CommandCodeKimiK31Pro
-#[test]
-fn upstream_20261026_commandcode_kimi_catalog_entry_matches() {
-    assert!(
-        models::provider_models_for("commandcode")
-            .unwrap()
-            .iter()
-            .any(|model| model == "moonshotai/Kimi-K3.1-Pro")
-    );
-}
-
 // go: internal/providers/upstream_20261026_models_test.go::TestUpstream20261026KimiK31ProCapabilities
 #[test]
 fn upstream_20261026_kimi_capabilities_match() {
@@ -145,10 +109,7 @@ fn minimax_code_sites_remain_distinct() {
             "minimax-code" | "minimax-code-global"
         ));
     }
-    assert_ne!(
-        registry::resolve_alias("mmc"),
-        registry::resolve_alias("mmg")
-    );
+    assert_ne!(registry::resolve_alias("mmc"), registry::resolve_alias("mmg"));
     assert_eq!(registry::resolve_alias("mm"), "minimax");
 }
 

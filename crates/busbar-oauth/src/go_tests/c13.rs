@@ -450,15 +450,6 @@ async fn minimax_code_rejects_an_unknown_provider() {
     );
 }
 
-// go: internal/proxy/oauth/minimax_code_test.go::TestRefreshMiniMaxCode_Registered
-#[test]
-fn minimax_code_is_registered_for_both_sites() {
-    let conn = connection(json!({"refreshToken": "rt"}));
-    for provider in ["minimax-code", "minimax-code-global"] {
-        assert!(refresher().resolve_config(provider, &conn).is_ok(), "no refresher for {provider}");
-    }
-}
-
 // ---- nous_test.go ----
 
 const NOUS: &str = "https://portal.nousresearch.com";

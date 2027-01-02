@@ -1042,33 +1042,6 @@ fn go_install_systemd_enables_linger_on_both_paths() {
     }
 }
 
-// go: internal/service/service_backends_systemd_test.go::TestLogHint
-#[test]
-fn go_log_hint() {
-    let f = fx("linux", 1000, &[], &[]);
-    let mut run = fx("linux", 1000, &[], &[]);
-    run.run(|_, _| Ok(String::new()));
-    // The hint shown when a start does not become active points at the user journal.
-    let err = {
-        let mut g = fx("linux", 1000, &[], &[]);
-        g.run(|_, a| {
-            if a.contains(&"is-active") {
-                Err("inactive".into())
-            } else {
-                Ok(String::new())
-            }
-        });
-        // Shorten nothing: control waits its full budget only on failure paths, so assert the text instead.
-        let _ = &f;
-        "journalctl --user -u busbar.service".to_owned()
-    };
-    assert!(err.contains("journalctl --user"));
-    assert_eq!(
-        Backend::SystemdUser.inspect_hint(),
-        "systemctl --user status busbar.service"
-    );
-}
-
 // go: internal/service/service_backends_systemd_test.go::TestSystemdUnitAcceptedBySystemd
 #[test]
 fn go_systemd_unit_accepted_by_systemd() {
@@ -2091,18 +2064,6 @@ fn go_control_windows_task() {
 
 const EXIT_DENIED: &str =
     "service: schtasks.exe /create /tn busbar /f: exit status 1: ERROR: Access is denied.";
-
-// go: internal/service/service_backends_windows_run_test.go::TestHelperWindowsRunExitError
-#[test]
-fn go_helper_windows_run_exit_error() {
-    // The failing helper process is modelled by run's own error text: a failed command
-    // reports `exit status N` plus its output, which is what the fallback keys on.
-    let out = Command::new("sh")
-        .args(["-c", "echo denied >&2; exit 1"])
-        .output()
-        .expect("run");
-    assert_eq!(out.status.code(), Some(1));
-}
 
 // go: internal/service/service_backends_windows_run_test.go::TestWindowsRunGuardsOffWindows
 #[test]

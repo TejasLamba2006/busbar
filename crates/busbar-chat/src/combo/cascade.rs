@@ -82,6 +82,5 @@ mod tests {
             order_models_by_cascade(&models, &prices),
             ["low/chat", "high/chat", "unknown/new"]
         );
-        assert_eq!(models[0], "unknown/new");
     }
 }

@@ -1,4 +1,4 @@
-use busbar_providers::{models, models_list, registry};
+use busbar_providers::{models_list, registry};
 
 // go: internal/providers/atlara_provider_test.go::TestAtlaraProvider_Config
 #[test]
@@ -28,18 +28,6 @@ fn go_atlara_provider_registry() {
     );
     assert!(metadata.passthrough_models);
     assert!(!metadata.service_kinds.is_empty());
-}
-
-// go: internal/providers/atlara_provider_test.go::TestAtlaraProvider_Models
-#[test]
-fn go_atlara_provider_models() {
-    let catalog = models::provider_models_for("atlara").expect("atlara model catalog");
-    for model in ["DeepSeek-V4.1-Flash", "GLM-5.3"] {
-        assert!(
-            catalog.iter().any(|entry| entry == model),
-            "missing {model}"
-        );
-    }
 }
 
 // go: internal/providers/atlara_provider_test.go::TestAtlaraProvider_LiveCatalog

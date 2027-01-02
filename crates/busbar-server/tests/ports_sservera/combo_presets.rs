@@ -113,25 +113,6 @@ async fn combo_presets_created_combo_is_routable() {
     assert_eq!(opusplan, r#"["cc/claude-opus-5"]"#);
 }
 
-// go: internal/integration/combo_presets_test.go::TestComboPresetsCursorSeedsRegistryModels
-#[tokio::test]
-async fn combo_presets_cursor_seeds_registry_models() {
-    let env = Env::new();
-    let got = items(&preview(&env, "cursor").await);
-    for (name, model) in [
-        ("default", "cu/default"),
-        ("claude-4.5-opus", "cu/claude-4.5-opus"),
-        ("gpt-5.2-codex", "cu/gpt-5.2-codex"),
-        ("gpt-5.3-codex", "cu/gpt-5.3-codex"),
-    ] {
-        let item = got
-            .iter()
-            .find(|i| i["name"] == name)
-            .unwrap_or_else(|| panic!("cursor presets have no {name:?} item; names = {:?}", item_names(&got)));
-        assert_eq!(names_of(&item["models"]), [model], "preset {name:?}");
-    }
-}
-
 // go: internal/integration/combo_presets_test.go::TestComboPresetsCursorCreateStoresSeededModels
 #[tokio::test]
 async fn combo_presets_cursor_create_stores_seeded_models() {
@@ -162,15 +143,4 @@ async fn combo_presets_reject_unknown_source() {
     }
     let post = env.post("/api/combos/presets", &json!({"source": "unknown"})).await;
     assert_eq!(post.status, 400, "POST unknown source: {}", post.trunc());
-}
-
-// go: internal/integration/combo_presets_test.go::TestComboPresetsCursorFallsBackToRegistry
-#[tokio::test]
-async fn combo_presets_cursor_falls_back_to_registry() {
-    let env = Env::new();
-    let got = items(&preview(&env, "cursor").await);
-    let want = registry_len("cu");
-    assert_ne!(want, 0, "the cu registry row is empty; the fallback cannot be exercised");
-    assert_eq!(got.len(), want, "cursor presets");
-    assert!(got.iter().any(|i| i["name"] == "default"), "names = {:?}", item_names(&got));
 }

@@ -22,6 +22,3 @@ pub mod nous;
 pub mod oauth;
 pub mod r#override;
 pub mod registry; // catalog_sync, nous, zed, commandcode_goat_catalog and remaining files
-
-#[cfg(test)]
-mod go_tests_prov;

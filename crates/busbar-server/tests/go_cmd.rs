@@ -365,12 +365,6 @@ fn go_read_choice_eof_is_not_a_blank_line() {
     );
 }
 
-// go: cmd/9router-go/menu_test.go::TestTrayBinaryName
-#[test]
-fn go_tray_binary_name() {
-    assert!(menu::tray_binary_name().ends_with("-tray"));
-}
-
 /// A temp install dir holding stub `self` and `tray` binaries, and seams around it.
 fn tray_fixture(
     daemon_running: Option<u32>,

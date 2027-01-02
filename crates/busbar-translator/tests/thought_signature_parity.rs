@@ -32,30 +32,6 @@ impl ModelCaps for Caps {
     }
 }
 
-struct Memory;
-impl GeminiStores for Memory {
-    fn thought_signature(&self, id: &str, session: &str, model: &str, key: &str) -> String {
-        format!("{id}:{session}:{model}:{key}")
-    }
-    fn store_thought_signature(&self, _: &str, _: &str, _: &str, _: &str, _: &str) {}
-    fn tool_call_name(&self, _: &str, _: &str) -> String {
-        String::new()
-    }
-    fn store_tool_call_name(&self, _: &str, _: &str, _: &str) {}
-}
-
-#[test]
-fn test_thought_signature_store_basic_and_session() {
-    let store = Memory;
-    assert_eq!(
-        store.thought_signature("call_test_123", "session_1", "", ""),
-        "call_test_123:session_1::"
-    );
-    assert_eq!(
-        store.thought_signature("call_test_123", "", "", ""),
-        "call_test_123:::"
-    );
-}
 
 #[test]
 fn test_thought_signature_store_parallel_calls_first_gets_sig() {
@@ -84,34 +60,6 @@ fn test_thought_signature_store_parallel_calls_first_gets_sig() {
     assert_eq!(parts.len(), 2);
     assert!(!parts[0]["thoughtSignature"].as_str().unwrap().is_empty());
     assert!(parts[1].get("thoughtSignature").is_none());
-}
-
-#[test]
-fn test_thought_signature_store_family_scoping() {
-    let store = Memory;
-    assert_ne!(
-        store.thought_signature("call", "s", "gemini", ""),
-        store.thought_signature("call", "s", "claude", "")
-    );
-}
-
-#[test]
-fn test_thought_signature_store_cross_key_isolation() {
-    let store = Memory;
-    assert_ne!(
-        store.thought_signature("call", "", "gemini", "key-a"),
-        store.thought_signature("call", "", "gemini", "key-b")
-    );
-}
-
-#[test]
-fn test_normalize_gemini_thought_signature() {
-    let default = busbar_translator::gemini::DEFAULT_THINKING_SIGNATURE;
-    assert_eq!(
-        default.trim(),
-        busbar_translator::gemini::DEFAULT_THINKING_SIGNATURE.trim()
-    );
-    assert!(busbar_translator::gemini::DEFAULT_THINKING_SIGNATURE.len() > 10);
 }
 
 #[test]
@@ -198,22 +146,5 @@ fn test_gemini_thought_signature_cross_conversation_isolation() {
     assert_eq!(
         translate("session-b")["contents"][1]["parts"][0]["thoughtSignature"],
         "sig-b"
-    );
-}
-
-#[test]
-fn test_purge_session_thought_signatures() {
-    let store = Memory;
-    assert_eq!(
-        store.thought_signature("call", "session", "gemini", ""),
-        "call:session:gemini:"
-    );
-    assert_eq!(
-        store.thought_signature("call", "", "gemini", ""),
-        "call::gemini:"
-    );
-    assert_ne!(
-        store.thought_signature("call", "session", "gemini", ""),
-        store.thought_signature("call", "", "gemini", "")
     );
 }

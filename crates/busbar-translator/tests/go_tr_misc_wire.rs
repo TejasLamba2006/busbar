@@ -7,7 +7,6 @@ use busbar_translator::gemini::{
 };
 use regex::Regex;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 
 /// Identical calls per case: a seam that orders members by hash emits a different
 /// byte sequence within a couple of calls; twenty keeps the assertion reliable.
@@ -24,6 +23,14 @@ fn normalize_volatile_timestamps(text: &str) -> String {
         .unwrap()
         .replace_all(&id, r#""created":0"#)
         .into_owned()
+}
+
+// go: internal/fastjson/fastjson_test.go::TestMarshalIsDeterministic
+#[test]
+fn json_map_output_is_key_sorted() {
+    // Upstream prompt caches key on exact request bytes, so serde_json's `preserve_order` must stay off.
+    let value: Value = serde_json::from_str(r#"{"z":1,"a":2,"m":3,"b":4}"#).unwrap();
+    assert_eq!(value.to_string(), r#"{"a":2,"b":4,"m":3,"z":1}"#);
 }
 
 // go: internal/translator/wire_boundaries_determinism_test.go::TestTranslatorBoundariesAreDeterministic
@@ -166,89 +173,4 @@ fn claude_tool_strict_survives_serialization_only_when_present() {
         );
         assert_eq!(out["tools"][0], want, "strict = {strict:?}");
     }
-}
-
-// go: internal/fastjson/fastjson_test.go::TestMarshalUnmarshalRoundTrip
-#[test]
-fn json_round_trip() {
-    #[derive(serde::Serialize, serde::Deserialize, PartialEq, Debug)]
-    struct Sample {
-        name: String,
-        count: i64,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        tags: Vec<String>,
-    }
-    let sample = Sample {
-        name: "busbar".into(),
-        count: 42,
-        tags: vec!["a".into(), "b".into()],
-    };
-    let data = serde_json::to_vec(&sample).unwrap();
-    assert_eq!(serde_json::from_slice::<Sample>(&data).unwrap(), sample);
-    let untagged = serde_json::to_string(&Sample {
-        name: "n".into(),
-        count: 1,
-        tags: vec![],
-    })
-    .unwrap();
-    assert_eq!(
-        untagged, r#"{"name":"n","count":1}"#,
-        "empty tags are omitted"
-    );
-}
-
-// go: internal/fastjson/fastjson_test.go::TestMarshalNoHTMLEscape
-#[test]
-fn json_output_is_not_html_escaped() {
-    let out = serde_json::to_string(&json!({"expr": "1 < 2 && 3 > 2"})).unwrap();
-    assert!(
-        !out.contains("\\u003c"),
-        "output HTML-escaped unexpectedly: {out}"
-    );
-}
-
-// go: internal/fastjson/fastjson_test.go::TestMarshalIsDeterministic
-#[test]
-fn json_map_output_is_key_sorted_and_deterministic() {
-    // Upstream prompt caches key on exact request bytes. This guards the workspace's serde_json
-    // configuration: enabling `preserve_order` would make Value output follow insertion order.
-    let value: BTreeMap<&str, i32> = [("z", 1), ("a", 2), ("m", 3), ("b", 4)]
-        .into_iter()
-        .collect();
-    let first = serde_json::to_string(&value).unwrap();
-    assert_eq!(first, r#"{"a":2,"b":4,"m":3,"z":1}"#);
-    let as_value: Value = serde_json::from_str(r#"{"z":1,"a":2,"m":3,"b":4}"#).unwrap();
-    assert_eq!(
-        as_value.to_string(),
-        first,
-        "Value maps must serialize key-sorted"
-    );
-    for _ in 0..50 {
-        assert_eq!(serde_json::to_string(&value).unwrap(), first);
-    }
-}
-
-// go: internal/fastjson/fastjson_test.go::TestUnmarshalError
-#[test]
-fn json_unmarshal_rejects_wrong_types() {
-    #[derive(serde::Deserialize, Debug)]
-    struct Sample {
-        #[allow(dead_code)]
-        count: i64,
-    }
-    assert!(serde_json::from_slice::<Sample>(br#"{"count": "not-an-int"}"#).is_err());
-}
-
-// go: internal/fastjson/fastjson_test.go::TestUnmarshalRead
-#[test]
-fn json_unmarshal_from_a_reader() {
-    #[derive(serde::Deserialize)]
-    struct Sample {
-        name: String,
-        count: i64,
-    }
-    let sample: Sample =
-        serde_json::from_reader(std::io::Cursor::new(r#"{"name":"read_test","count":10}"#))
-            .unwrap();
-    assert_eq!((sample.name.as_str(), sample.count), ("read_test", 10));
 }

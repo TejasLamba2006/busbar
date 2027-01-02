@@ -84,15 +84,6 @@ fn test_ensure_core_schema_is_rerunnable() {
 }
 
 #[test]
-fn test_schema_database_file_is_not_left_behind() {
-    let dir = tempfile::tempdir().expect("temporary DB directory");
-    let path = dir.path().join("hygiene.sqlite");
-    let db = Db::open(&path).expect("open DB");
-    schema::ensure_core_schema(&db).expect("core schema");
-    assert!(path.exists());
-}
-
-#[test]
 fn test_usage_history_api_key_index_exists() {
     let (_dir, db) = setup();
     let count = db.with(|conn| conn.query_row("SELECT COUNT(1) FROM sqlite_master WHERE type='index' AND name='idx_uh_apikey_tok'", [], |row| row.get::<_, i64>(0)).map_err(|error| busbar_db::Error::Db(error.to_string()))).expect("probe index");

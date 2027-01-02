@@ -36,18 +36,3 @@ async fn kimchi_api_key_connection_is_stored_active() {
     assert_eq!(conn.is_active, 1, "a stored API-key connection must be usable");
     assert!(conn.data.contains("kc_live_test"), "{}", conn.data);
 }
-
-// go: internal/handlers/dashboard/kimchi_dual_auth_test.go::TestKimchiBothPathsResolveForChat
-#[tokio::test]
-async fn kimchi_both_credential_shapes_create_active_connections() {
-    for _shape in [r#"{"apiKey":"kc_live_test"}"#, r#"{"accessToken":"kim_tok_1"}"#] {
-        let (_file, state) = state();
-        let id = create_kimchi_key(
-            &state,
-            r#"{"provider":"kimchi","authType":"apiKey","name":"k","apiKey":"x"}"#,
-        )
-        .await;
-        let conn = state.repo.get_provider_connection_by_id(&id).unwrap().expect("persisted");
-        assert_eq!(conn.is_active, 1);
-    }
-}

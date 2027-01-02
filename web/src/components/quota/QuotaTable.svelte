@@ -186,13 +186,13 @@
               <span
                 class="text-text-muted truncate"
                 title={isUnlimited
-                  ? `${fmtNum(quota.used)} used, no limit`
+                  ? `${fmtNum(quota.used)} used, limit unknown`
                   : isCreditBalance
                     ? `Credit balance: ${(quota.total || 0).toFixed(2)} ${quota.currency || ''}`
                     : `${fmtNum(quota.used)} / ${(quota.total || 0) > 0 ? fmtNum(quota.total) : '∞'}`}
               >
                 {isUnlimited
-                  ? `${fmtNum(quota.used)} used, no limit`
+                  ? `${fmtNum(quota.used)} used, limit unknown`
                   : isCreditBalance
                     ? `Credit: ${(quota.total || 0).toFixed(2)} ${quota.currency || ''}`
                     : `${fmtNum(quota.used)} / ${(quota.total || 0) > 0 ? fmtNum(quota.total) : '∞'}`}
@@ -204,7 +204,7 @@
                     ? 'text-blue-600 dark:text-blue-400'
                     : colors.text}"
               >
-                {isUnlimited ? 'Unlimited' : isCreditBalance ? '' : isUnknown ? '—' : `${quota.remainingPct}%`}
+                {isUnlimited ? 'Unknown limit' : isCreditBalance ? '' : isUnknown ? '—' : `${quota.remainingPct}%`}
               </span>
             </div>
             {#if !compact && burnLabel}

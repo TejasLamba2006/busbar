@@ -319,11 +319,6 @@ async fn fetch_through_an_edge_relay_dials_the_relay_and_names_the_endpoint() {
 fn fetch_classifies_proxy_refusal() {
     assert!(proxy_refused("Get \"https://x\": Forbidden"));
     assert!(!proxy_refused("connection reset by peer"));
-    let error = Error::ProxyRefused {
-        url: "u".into(),
-        source: "Forbidden".into(),
-    };
-    assert!(matches!(error, Error::ProxyRefused { .. }));
 }
 
 // go: internal/codexquota/quota_test.go::TestFetch_Non2xxIsStatusError

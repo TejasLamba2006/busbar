@@ -83,10 +83,6 @@ mod tests {
                 .contains("cch")
         );
 
-        assert_eq!(
-            claude::derive_uuid("account"),
-            claude::derive_uuid("account")
-        );
         assert_ne!(
             claude::connection_identity("token", "conn-a").0,
             claude::connection_identity("token", "conn-b").0
